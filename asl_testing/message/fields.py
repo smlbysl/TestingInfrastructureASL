@@ -47,7 +47,6 @@ class FieldType(Structure, metaclass=EndianMeta):
                 return NotImplemented
         return mine == other
 
-
     def __int__(self):
         return int(self.val)
 
