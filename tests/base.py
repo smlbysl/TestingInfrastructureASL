@@ -16,6 +16,8 @@ Helpers (on self):
     values, send_and_wait
     expect_new, expect_sent, expect_value,         same, but fail the test; the message lists what
     expect_in_history, send_and_expect             did arrive (show= picks the field to list)
+    expect_no_value, expect_silence,               nothing of that kind for `duration` seconds; fail at the
+    expect_not_sent                                first one, the message says what came
 
 Environment:
     ASL_HARDWARE=1     run HardwareTestCase tests
@@ -160,6 +162,30 @@ class CommTestCase(unittest.TestCase):
         if values is None:
             self.fail(f"no matching answer to {type(request).__name__}: " + self._missing(answer, timeout, show, None))
         return values
+
+    def expect_no_value(self, msg, condition: Condition, duration: float, after: Optional[int] = None,
+                        show: Callable[[object], object] = None) -> None:
+        """No packet of msg meets condition for `duration` seconds (from now, or from after=mark)."""
+        values = self.wait_value(msg, condition, duration, after)
+        if values is not None:
+            seen = show(values) if show else "it"
+            self.fail(f"{type(msg).__name__}: a packet met the condition within {duration} s: {seen}")
+
+    def expect_silence(self, msg, duration: float) -> None:
+        """No new valid packet of msg for `duration` seconds (packets before the call are not counted)."""
+        mark = msg.rx_history.mark()
+        msg.has_new()
+        count = self.comm.wait_new(msg, timeout=duration)
+        if count:
+            self.fail(f"{type(msg).__name__}: {count} packet(s) within {duration} s, expected none")
+        self.assertEqual(msg.rx_history.since(mark), [], f"{type(msg).__name__}: a packet came, expected none")
+
+    def expect_not_sent(self, msg, duration: float) -> None:
+        """msg is not sent for `duration` seconds (e.g. after stop)."""
+        msg.has_sent()
+        count = self.comm.wait_sent(msg, timeout=duration)
+        if count:
+            self.fail(f"{type(msg).__name__}: sent {count} time(s) within {duration} s, expected not to be sent")
 
     # ---------------------------------------------------------------- internals
 

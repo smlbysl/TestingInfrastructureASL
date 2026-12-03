@@ -182,6 +182,9 @@ Değer döndürenler paketin değerlerini verir (`.snapshot()` gerekmez):
 | `self.values(msg, alan)` | Geçmişteki bütün paketlerden bir alanın listesi | `[]` |
 | `self.send_and_wait(istek, cevap, koşul, retries=0)` | İşareti göndermeden önce alır, gönderir, cevabı bekler | `None` |
 | `self.expect_new` / `expect_sent` / `expect_value` / `expect_in_history` / `send_and_expect` | Aynıları, doğrulayarak | Test başarısız; `show=alan` verilirse gelen son değerler mesajda listelenir |
+| `self.expect_no_value(msg, koşul, duration)` | Süre boyunca koşulu sağlayan paket gelmesin | Gelirse hemen test başarısız (gelen değerle) |
+| `self.expect_silence(msg, duration)` | Süre boyunca hiç paket gelmesin (öncekiler sayılmaz) | Gelirse test başarısız |
+| `self.expect_not_sent(msg, duration)` | Süre boyunca gönderilmesin (ör. `stop`'tan sonra) | Gönderilirse test başarısız |
 
 ```python
 class MotorTests(CommTestCase):

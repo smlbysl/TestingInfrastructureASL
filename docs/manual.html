@@ -240,6 +240,7 @@ Değer döndürenler paketin değerlerini verir; <code>.snapshot()</code> gerekm
   <tr><td><code>values(msg, alan)</code></td><td>Geçmişteki bütün paketlerden bir alanın listesi</td><td><code>[]</code></td></tr>
   <tr><td><code>send_and_wait(istek, cevap, koşul, retries=0)</code></td><td>İşareti göndermeden önce alır, gönderir, cevabı bekler</td><td><code>None</code></td></tr>
   <tr><td><code>expect_new</code>, <code>expect_sent</code>, <code>expect_value</code>, <code>expect_in_history</code>, <code>send_and_expect</code></td><td>Aynıları, doğrulayarak</td><td>Test başarısız; <code>show=alan</code> ile gelen son değerler mesajda</td></tr>
+  <tr><td><code>expect_no_value(msg, koşul, duration)</code>, <code>expect_silence(msg, duration)</code>, <code>expect_not_sent(msg, duration)</code></td><td>Süre boyunca: koşulu sağlayan paket gelmesin / hiç paket gelmesin / gönderilmesin</td><td>İlk ihlalde test başarısız</td></tr>
 </table>
 <pre><code>class MotorTests(CommTestCase):
     def test_counter(self):

@@ -204,6 +204,7 @@ Abonelik: `comm.subscribe(Tip, handler, where=msg)`; `where` belirli bir mesajla
 | `values(msg, alan, after=0)` | Geçmişteki bir alanın listesi | `[]` | Evet |
 | `send_and_wait(istek, cevap, koşul, timeout, retries)` | İşaret → gönder → cevap | `None` | Evet |
 | `expect_new` / `expect_sent` / `expect_value` / `expect_in_history` / `send_and_expect` | Doğrulayan halleri; `show=alan` ile gelen değerler hata mesajında | Test başarısız | Evet |
+| `expect_no_value(msg, koşul, duration)` / `expect_silence(msg, duration)` / `expect_not_sent(msg, duration)` | Süre boyunca gelmesin / hiç paket gelmesin / gönderilmesin | İlk ihlalde test başarısız | Evet |
 
 ## Açık tasarım soruları
 
