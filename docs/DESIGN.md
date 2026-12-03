@@ -341,7 +341,11 @@ Zorunlu değil; ihtiyaç olursa ele alınacak fikirler.
   - Alternatif: "bir sonraki gönderimde bir kez" yardımcısı (`msg.once(...)`); istek TX thread'inde uygulanıp geri
     alınır, yarış yapısal olarak kalkar ama yeni API gerektirir.
 
-## Tasarım 1: mesaj başına kilit ve `update()` (tasarım aşamasında, uygulanmadı)
+## Tasarım 1: mesaj başına kilit ve `update()` (büyük kısmı uygulandı)
+
+> **Durum:** mesaj başına kilit (`msg._lock`, `RLock`) ve `with msg.locked_update():` uygulandı. Ayrı bir
+> `update()` fonksiyonu ve kilitli periyodik mesajın ertelenmesi eklenmedi (sade API tercihi). Aşağıdaki metin
+> tasarım anındaki halidir.
 
 **Sorun.** Periyodik gönderimde paketi TX thread'i hazırlıyor, test thread'i aynı mesaja yazıyor.
 - Birbirine bağlı iki alan (`speed`, `mode`) ayrı ayrı yazılırken paket araya girerse yarım güncellenmiş içerik gider
@@ -401,7 +405,11 @@ bir `update`'inin ortası. Bu sadece aynı TX mesajını iki ayrı thread kullan
 - `Record.snapshot()` (geçmiş) ve `event.snapshot()` değişmeyen baytlardan kopyalar; kilit gerekmez.
 - Free-threaded Python'da (GIL yok, B13) tek kopyanın atomikliği garanti değildir; o durumda kilit şart olur.
 
-## Tasarım 2: UTS sürücü katmanı (tasarım aşamasında, uygulanmadı)
+## Tasarım 2: UTS sürücü katmanı (kısmen geçersiz)
+
+> **Durum:** sürücü katmanının yerini `Adapter` / `UtsAdapter` yapısı aldı (interface kilidi, UTS cevap biçimi,
+> `AdapterError`). Kalan fikirler ertelendi: istek süresi ölçümü ve performans istatistikleri (`comm.stats()`),
+> `TxLate` gecikme uyarısı, eşzamanlı istek sınırı. Aşağıdaki metin tasarım anındaki halidir.
 
 **Bugün UTS'e kim istek atıyor.**
 
@@ -480,7 +488,10 @@ blok boyunca kilitler. Blok kuralları: kısa tutulur; içinden `comm.send` ça�
 tek kopyayla yazdığı için gerekmez. `pack()`'teki kopya ve seçerek geri yazma kalır: düz yazmalar kilitsiz olduğu için
 CRC tutarlılığını onlar sağlar.
 
-## Tasarım 3: kanal başına thread ve kilitler (tasarım aşamasında, uygulanmadı)
+## Tasarım 3: kanal başına thread ve kilitler (uygulandı)
+
+> **Durum:** kanal başına RX thread'i (`Rx-<kanal>`) ve watchdog (`RxWatchdog`), periyodik mesajı olan kanal başına
+> TX thread'i (`Tx-<kanal>`), interface başına POST kilidi uygulandı. Aşağıdaki metin tasarım anındaki halidir.
 
 Amaç: cevap vermeyen ya da yavaş bir interface diğerlerini bekletmesin. Kanal ile interface bire bir eşleşir;
 "kanal başına" ile "interface başına" aynı anlamdadır.

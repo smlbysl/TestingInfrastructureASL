@@ -133,7 +133,7 @@ Durum: **Açık**, **Karar bekliyor**, **Doğrulandı** (ölçümle ya da testle
 
 | Konu | Önem | Durum | Not |
 |---|---|---|---|
-| Gerçek UTS adaptörü yok | Yüksek | Açık | `UtsAdapter` alt sınıfında `post` / `get` eldeki `ApiWrapper` ile yazılacak; o zamana kadar gerçek UTS ile çalışılamıyor. |
+| ~~Gerçek UTS adaptörü yok~~ | Yüksek | Çözüldü | Kullanıcı projesinde `UtsAdapter` alt sınıfı olarak HTTP adaptörü yazıldı (`post` / `get` mevcut script nesnesine bağlı). Not: `post` / `get` TX ve RX thread'lerinden aynı anda çağrılır. |
 | Hata enjeksiyonu yok | Özellik | Tasarlandı | `msg.fault` + `Fault.corrupt / resize / flip / raw`; gönderim sırası `pack()` → fault → envelope → UTS. |
 | `comm.unsubscribe` kısayolu yok | Düşük | Açık | Şimdilik `comm.bus.unsubscribe(sub)`. |
 | Monitor kayıtları bellekte sınırsız | Orta | Açık | Uzun koşularda üst sınır gerekir. |
