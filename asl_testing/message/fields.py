@@ -34,6 +34,26 @@ class FieldType(Structure, metaclass=EndianMeta):
     def on_get(self, v):
         return v
 
+    # comparisons go through .val, so conditions read like plain fields: s.messageCounter == 4
+    def __eq__(self, other):
+        try:
+            mine = self.val
+        except AttributeError:                    # a type without a single value (e.g. only bit fields)
+            return NotImplemented
+        if isinstance(other, FieldType):
+            try:
+                return mine == other.val
+            except AttributeError:
+                return NotImplemented
+        return mine == other
+
+
+    def __int__(self):
+        return int(self.val)
+
+    def __index__(self):
+        return int(self.val)
+
     def on_set(self, v):
         return v
 

@@ -90,6 +90,7 @@ Test, mesajın değerlerini ve durumunu bu nesne üzerinden okur ve yazar.
 |---|---|---|
 | Normal ctypes alanı (`c_uint16` vb.) | Değer okuma / yazma | Evet |
 | Bit alanları | `msg.cmd.startReq` gibi | Evet |
+| Özel tip karşılaştırma | `s.messageCounter == 4`, `int(s.messageCounter)` (`.val` üzerinden); tek değeri olmayan tip sayıya eşit sayılmaz | Evet | Evet |
 | `FieldType.val` | Özel tiplerin değeri | Evet |
 | `LengthType` | Paketlemede otomatik hesaplanır; test yanlış boy üretmek isterse el ile yazamaz | Evet, ama fault için yetersiz |
 | `CounterType` | Gönderimde artar; test değeri set edebilir | Evet |
@@ -189,6 +190,20 @@ Abonelik: `comm.subscribe(Tip, handler, where=msg)`; `where` belirli bir mesajla
 | Windows zamanlayıcısı (`runtime/timer.py`) | `Comm` açıkken 1 ms; TX zamanı `perf_counter` | Hayır (otomatik) | İç |
 
 ---
+
+## Test tabanı (`tests/base.py`)
+
+| API | Ne yapar | Bulamazsa | Durum |
+|---|---|---|---|
+| `CommTestCase` / `HardwareTestCase` | Her testte temiz registry, yeni adaptör, açık `Comm`; test sonunda kapanış (`HardwareTestCase` sadece `ASL_HARDWARE=1`) | — | Evet |
+| `send(msg)` / `start(msg)` / `device_sends(msg)` | Gönder / periyodik başlat (test sonunda durur) / simülasyonda cihaz gibi | Başarısız gönderim test hatası | Evet |
+| `mark(msg)` | Geçmişteki konum (`after=` için) | — | Evet |
+| `wait_new` / `wait_sent` | Yeni paket / gönderim sayısı | `0` | Evet |
+| `wait_value(msg, koşul, timeout, after)` | Koşulu sağlayan paketin değerleri; `after=None` sadece yeniler, `0` geçmiş dahil | `None` | Evet |
+| `find_value(msg, koşul, last)` | Geçmişte (beklemeden) | `None` | Evet |
+| `values(msg, alan, after=0)` | Geçmişteki bir alanın listesi | `[]` | Evet |
+| `send_and_wait(istek, cevap, koşul, timeout, retries)` | İşaret → gönder → cevap | `None` | Evet |
+| `expect_new` / `expect_sent` / `expect_value` / `expect_in_history` / `send_and_expect` | Doğrulayan halleri; `show=alan` ile gelen değerler hata mesajında | Test başarısız | Evet |
 
 ## Açık tasarım soruları
 

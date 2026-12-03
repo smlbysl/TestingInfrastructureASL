@@ -227,6 +227,28 @@ assert rec is not None</code></pre>
 <div class="sig">comm.unknown <span class="ret">-&gt; list[RxFrame]</span></div>
 <p>Hiçbir mesajla eşleşmeyen çerçevelerin listesi (en eski başta, son 1000 kayıt).</p>
 
+<h3>Testte: CommTestCase yardımcıları</h3>
+<p><code>tests/base.py</code> içindeki <code>CommTestCase</code> (ve <code>HardwareTestCase</code>) bekleme ve doğrulamayı <code>self</code> üzerinde toplar.
+Değer döndürenler paketin değerlerini verir; <code>.snapshot()</code> gerekmez.</p>
+<table>
+  <tr><th>Yardımcı</th><th>Ne yapar</th><th>Bulamazsa</th></tr>
+  <tr><td><code>send(msg)</code>, <code>start(msg)</code></td><td>Bir kez / periyodik gönder (periyodik test sonunda durur)</td><td>Gönderilemezse test başarısız</td></tr>
+  <tr><td><code>mark(msg)</code></td><td>Geçmişteki şu anki konum, <code>after=</code> için</td><td>—</td></tr>
+  <tr><td><code>wait_new</code>, <code>wait_sent</code></td><td>Yeni paket / gönderim bekle</td><td><code>0</code></td></tr>
+  <tr><td><code>wait_value(msg, koşul, after=None)</code></td><td>Koşulu sağlayan paketi bekle; <code>after=0</code> geçmişin tamamı da</td><td><code>None</code></td></tr>
+  <tr><td><code>find_value(msg, koşul, last=False)</code></td><td>Beklemeden geçmişte ara</td><td><code>None</code></td></tr>
+  <tr><td><code>values(msg, alan)</code></td><td>Geçmişteki bütün paketlerden bir alanın listesi</td><td><code>[]</code></td></tr>
+  <tr><td><code>send_and_wait(istek, cevap, koşul, retries=0)</code></td><td>İşareti göndermeden önce alır, gönderir, cevabı bekler</td><td><code>None</code></td></tr>
+  <tr><td><code>expect_new</code>, <code>expect_sent</code>, <code>expect_value</code>, <code>expect_in_history</code>, <code>send_and_expect</code></td><td>Aynıları, doğrulayarak</td><td>Test başarısız; <code>show=alan</code> ile gelen son değerler mesajda</td></tr>
+</table>
+<pre><code>class MotorTests(CommTestCase):
+    def test_counter(self):
+        pkt = self.expect_value(status, lambda s: s.messageCounter == 4, after=0, show=lambda s: s.messageCounter.val)
+        ack = self.send_and_expect(cmd, status, lambda s: s.mode == 2)</code></pre>
+<div class="note"><strong>Record ve snapshot</strong>
+<code>comm.wait_for</code> bir <code>Record</code> döndürür; alanlar onun üzerinde değil, <code>rec.snapshot()</code> üzerindedir (parantezle).
+Koşul parametreye bakmalı: <code>lambda s: s.speed == 10</code>, <code>status.speed</code> değil.</div>
+
 <h3>Olaylar ve yönetim</h3>
 <div class="sig">comm.subscribe(event_type, handler, where=None) <span class="ret">-&gt; Subscriber</span></div>
 <p>Herhangi bir olay tipine abone olur. <code>where</code> verilirse yalnızca o mesajın olayları gelir.</p>
@@ -361,6 +383,8 @@ envelope → protokol → UTS → başarılıysa <code>after_send</code> hook'la
 <h2 id="alanlar">Alan tipleri (FieldType)</h2>
 <p>Özel alan tipleri <code>FieldType</code>'tan türetilir. Yaşam döngüsünün belirli noktalarında otomatik çağrılan hook'ları vardır.
 Sıralama <code>_order</code> ile belirlenir (küçük önce). Checksum her zaman en sonda, <code>_order = 100</code>.</p>
+<p>Değer <code>.val</code> ile okunup yazılır. Karşılaştırma da <code>.val</code> üzerinden yapılır: <code>s.messageCounter == 4</code>,
+<code>int(s.messageCounter)</code>. Tek değeri olmayan tipler (yalnız bit alanları) sayıyla eşit sayılmaz; bit alanına adıyla bakılır.</p>
 
 <h3 id="alan-hook">Hook'lar</h3>
 <div class="hooks">

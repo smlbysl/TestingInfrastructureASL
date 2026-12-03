@@ -9,6 +9,14 @@ Each test:
 - gets a new adapter (self.adapter) and a new, opened Comm (self.comm)
 - stops its periodic messages and closes Comm at the end, even if it fails
 
+Helpers (on self):
+    send, start, device_sends                      send once / periodically / (simulation) as the device
+    mark(msg)                                      position in the history, for after=
+    wait_new, wait_sent, wait_value, find_value,   wait or look; return the values, None or 0, never fail
+    values, send_and_wait
+    expect_new, expect_sent, expect_value,         same, but fail the test; the message lists what
+    expect_in_history, send_and_expect             did arrive (show= picks the field to list)
+
 Environment:
     ASL_HARDWARE=1     run HardwareTestCase tests
     ASL_TIMEOUT=1.0    default wait time of the expect_* helpers (seconds)
@@ -18,9 +26,12 @@ __author__ = "İsmail Baysal"
 
 import os
 import unittest
+from typing import Callable, Optional
 
 from asl_testing import Comm
 from tests.settings import PROJECTS, make_adapter
+
+Condition = Callable[[object], bool]
 
 HARDWARE = os.environ.get("ASL_HARDWARE") == "1"
 TIMEOUT = float(os.environ.get("ASL_TIMEOUT", "1.0"))
@@ -72,6 +83,98 @@ class CommTestCase(unittest.TestCase):
         """Simulation only (FakeUtsAdapter): msg arrives as if the device had sent it."""
         ch = msg.channel
         self.adapter.inject(ch, ch.framing.envelope.on_send(msg.pack()))
+
+    # ---------------------------------------------------------------- wait and look (no failure)
+
+    def mark(self, msg) -> int:
+        """Current position in the history of msg; pass it as after= to look only at later packets."""
+        return msg.rx_history.mark()
+
+    def wait_new(self, msg, timeout: float = None) -> int:
+        """Number of new valid packets of msg (0 on timeout)."""
+        return self.comm.wait_new(msg, timeout=self._timeout(timeout))
+
+    def wait_sent(self, msg, timeout: float = None) -> int:
+        """Number of successful sends of msg (0 on timeout)."""
+        return self.comm.wait_sent(msg, timeout=self._timeout(timeout))
+
+    def wait_value(self, msg, condition: Condition, timeout: float = None, after: Optional[int] = None):
+        """Values of the first packet of msg that meets condition, or None.
+
+        after: a mark; default: only packets from now on. after=0: the whole history too.
+        """
+        start = msg.rx_history.mark() if after is None else after
+        rec = self.comm.wait_for(msg, condition, timeout=self._timeout(timeout), after=start)
+        return rec.snapshot() if rec else None
+
+    def find_value(self, msg, condition: Condition, last: bool = False):
+        """Values of a packet already in the history that meets condition (the first, or the last), or None."""
+        records = msg.rx_history.since(0)
+        for rec in (reversed(records) if last else records):
+            values = rec.snapshot()
+            if condition(values):
+                return values
+        return None
+
+    def values(self, msg, field: Callable[[object], object], after: int = 0) -> list:
+        """One field of every packet in the history: self.values(status, lambda s: s.messageCounter.val)."""
+        return [field(rec.snapshot()) for rec in msg.rx_history.since(after)]
+
+    def send_and_wait(self, request, answer, condition: Condition = None, timeout: float = None,
+                      retries: int = 0):
+        """Sends request and returns the values of the answer that meets condition, or None.
+
+        The mark is taken before the send, so an answer that comes very fast is not missed.
+        """
+        condition = condition or (lambda _: True)
+        for _ in range(retries + 1):
+            mark = answer.rx_history.mark()
+            if not self.comm.send(request):
+                continue
+            rec = self.comm.wait_for(answer, condition, timeout=self._timeout(timeout), after=mark)
+            if rec is not None:
+                return rec.snapshot()
+        return None
+
+    # ---------------------------------------------------------------- expect (fail the test)
+
+    def expect_value(self, msg, condition: Condition, timeout: float = None, after: Optional[int] = None,
+                     show: Callable[[object], object] = None):
+        """Like wait_value, but fails the test; the message lists the values that did arrive (show=field)."""
+        values = self.wait_value(msg, condition, timeout, after)
+        if values is None:
+            self.fail(self._missing(msg, timeout, show, after))
+        return values
+
+    def expect_in_history(self, msg, condition: Condition, show: Callable[[object], object] = None):
+        """A packet already in the history meets condition; fails the test otherwise."""
+        values = self.find_value(msg, condition)
+        if values is None:
+            self.fail(self._missing(msg, 0, show, 0))
+        return values
+
+    def send_and_expect(self, request, answer, condition: Condition = None, timeout: float = None,
+                        retries: int = 0, show: Callable[[object], object] = None):
+        """Like send_and_wait, but fails the test when no matching answer comes."""
+        values = self.send_and_wait(request, answer, condition, timeout, retries)
+        if values is None:
+            self.fail(f"no matching answer to {type(request).__name__}: " + self._missing(answer, timeout, show, None))
+        return values
+
+    # ---------------------------------------------------------------- internals
+
+    def _timeout(self, timeout: Optional[float]) -> float:
+        return self.timeout if timeout is None else timeout
+
+    def _missing(self, msg, timeout, show, after, tail: int = 10) -> str:
+        records = msg.rx_history.since(after or 0)[-tail:]
+        name = type(msg).__name__
+        if not records:
+            return f"{name}: no packet in the history (waited {self._timeout(timeout)} s)"
+        shown = [show(r.snapshot()) if show else r.seq for r in records]
+        dropped = msg.rx_history.dropped
+        return (f"{name}: no packet met the condition (waited {self._timeout(timeout)} s); "
+                f"last {len(shown)}: {shown}" + (f", {dropped} dropped" if dropped else ""))
 
 
 @unittest.skipUnless(HARDWARE, "hardware tests: set ASL_HARDWARE=1")

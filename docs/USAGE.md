@@ -164,6 +164,40 @@ rec = comm.wait_for(status, lambda s: s.speed == 10, timeout=1.0, after=mark)
 assert rec is not None, "speed 10 olmadı"
 ```
 
+- `wait_for` bir `Record` döndürür; değerler `rec.snapshot()` ile okunur: `rec.snapshot().speed` (parantezle).
+- Koşul parametreye bakmalı (`lambda s: s.speed == 10`); `status.speed` mesajın o anki değeridir.
+
+### Testte kısa yollar: `CommTestCase` yardımcıları
+
+`tests/base.py` içindeki `CommTestCase` (ve ondan türeyen `HardwareTestCase`) bekleme ve doğrulamayı `self` üzerinde toplar.
+Değer döndürenler paketin değerlerini verir (`.snapshot()` gerekmez):
+
+| Yardımcı | Ne yapar | Bulamazsa |
+|---|---|---|
+| `self.send(msg)` / `self.start(msg)` | Bir kez / periyodik gönder (periyodik test sonunda durur) | Gönderilemezse test başarısız |
+| `self.mark(msg)` | Geçmişteki şu anki konum, `after=` için | — |
+| `self.wait_new(msg)` / `self.wait_sent(msg)` | Yeni paket / gönderim bekle | `0` |
+| `self.wait_value(msg, koşul, after=None)` | Koşulu sağlayan paketi bekle; `after=0` geçmişin tamamı da | `None` |
+| `self.find_value(msg, koşul, last=False)` | Beklemeden geçmişte ara | `None` |
+| `self.values(msg, alan)` | Geçmişteki bütün paketlerden bir alanın listesi | `[]` |
+| `self.send_and_wait(istek, cevap, koşul, retries=0)` | İşareti göndermeden önce alır, gönderir, cevabı bekler | `None` |
+| `self.expect_new` / `expect_sent` / `expect_value` / `expect_in_history` / `send_and_expect` | Aynıları, doğrulayarak | Test başarısız; `show=alan` verilirse gelen son değerler mesajda listelenir |
+
+```python
+class MotorTests(CommTestCase):
+    def test_counter(self):
+        status = rt30_status()
+        ack = self.send_and_expect(cmd, status, lambda s: s.mode == 2, show=lambda s: s.mode)
+        pkt = self.expect_value(status, lambda s: s.messageCounter == 4, after=0)
+        self.assertEqual(self.values(status, lambda s: s.messageCounter.val)[:3], [1, 2, 3])
+```
+
+Hata mesajı örneği: `comut: no packet met the condition (waited 1.0 s); last 2: [7, 8]`.
+
+Özel alan tipleri (`CounterType`, `LengthType`, …) sayıyla doğrudan karşılaştırılabilir: `s.messageCounter == 4`,
+`int(s.messageCounter)`. `.val` de aynen çalışır. Tek değeri olmayan tipler (yalnız bit alanları, ör. `CmdByte`) sayıyla eşit sayılmaz;
+bit alanına adıyla bakılır: `s.cmd.mode == 2`.
+
 ### Bütün paketleri görmek: mesaj geçmişi
 
 UTS her yoklamada o ana kadar biriken paketlerin hepsini verir. Aynı mesajdan birkaç paket gelirse hepsi
