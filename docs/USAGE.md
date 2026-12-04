@@ -76,20 +76,22 @@ comm.stop_all()
   `receive buffer of ... overflowed`. Çözüm: UTS adaptörünün periyodik okuması (aşağıda); ya da yoklama aralığını
   küçült (`Comm(..., poll_interval=0.001)`) ya da UTS tampon boyutunu büyüt.
 
-UTS adaptörünün periyodik okuması: kanallar adaptöre verilir, adaptör açılınca her kanalı kendi thread'inde
-`poll_interval`'de okur ve paketleri saklar; GET, paketlerin işlenmesini beklemez.
+UTS adaptörünün okuması: kanallar adaptöre verilir; `comm.open()` adaptörü de açar (eski paketler atılır, okuma
+başlar), `comm.close()` kapatır. Her kanalı adaptörün kendi thread'i (`UtsRead-<kanal>`) `poll_interval`'de okur ve
+gelen paketi aynı thread'de mesaja işler; GET, frame'i beklemez.
 
 ```python
-uts  = MyUts(channels=MyChannels)            # manual=False (varsayılan), poll_interval=0.005, queue_limit=10000
-comm = Comm(uts, [ProjectBase], poll_interval=0.005)
-with uts, comm:                              # önce adaptör açılır: eski paketler atılır, okuma başlar
-    ...
+uts  = MyUts(channels=MyChannels)            # manual=False (varsayılan), poll_interval=0.005
+comm = Comm(uts, [ProjectBase])
+comm.open()
 ```
 
-- `manual=True`: periyodik okuma yok, her `receive()` bir GET yapar (eskisi gibi).
-- Açılmamış adaptör eskisi gibi çalışır (her `receive()` bir GET; bir kez uyarı loglanır).
-- Açıldıktan sonra `channels` içinde olmayan kanal `AdapterError` verir (`LinkError`).
-- `comm.adapter.pending(ch)`: alınmayı bekleyen paket sayısı; `comm.adapter.flush()`: UTS tamponunu ve bekleyenleri boşaltır.
+- `manual=True`: adaptör kendiliğinden okumaz; test `comm.receive(ch)` ile okur (tek GET, gelen paketler işlenir,
+  frame'ler döner). `wait_*` sadece bekler, okumaz. Bu adaptörün mesajları zaman aşımı denetimine girmez.
+  Periyodik okunan kanalda `comm.receive` `AdapterError` verir.
+- `channels` verilmemiş adaptör eskisi gibi çalışır: frame her kanalı kendi `Rx-<kanal>` thread'iyle yoklar.
+- `channels` içinde olmayan kanal okunmaz; bir kez hata loglanır.
+- `comm.adapter.flush()`: UTS tamponunu boşaltır.
 - Windows: `Comm` açıkken zamanlayıcı çözünürlüğü 1 ms'ye alınır (`timeBeginPeriod(1)`, kapanınca geri verilir) ve
   TX zamanı `time.perf_counter()` ile ölçülür. Aksi halde Windows'ta uyuma ve `time.monotonic()` (Python 3.12 ve öncesi)
   15,6 ms adımlarla ilerler; 5 ms periyot ~64 Hz'de kalır.

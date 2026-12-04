@@ -25,7 +25,7 @@ from asl_testing.runtime.dispatcher import Dispatcher
 from asl_testing.runtime.rx import RxPoller
 from asl_testing.runtime.transport import RxFrame, Transport
 from asl_testing.runtime.tx import TxScheduler
-from asl_testing.adapter.base import Adapter
+from asl_testing.adapter.base import Adapter, AdapterError
 from asl_testing.events.bus import EventBus, Subscriber
 from asl_testing.events.types import MessageReceived
 from asl_testing.message.base import BaseMessageStructure
@@ -59,18 +59,24 @@ class Comm:
     # ---------------------------------------------------------------- life cycle
 
     def open(self) -> None:
-        """Starts the RX and TX threads (on Windows with 1 ms timer resolution until close)."""
+        """Opens the adapter, starts the RX and TX threads (on Windows with 1 ms timer resolution until close)."""
         if not self._opened:
             timer.begin()
+            try:
+                self.adapter.open(self.rx.sink)             # adapters that read themselves start reading
+            except Exception:
+                timer.end()
+                raise
             self._opened = True
         self.rx.start()
         self.tx.start_thread()
         self.log.info("comm opened")
 
     def close(self) -> None:
-        """Stops TX, RX and the subscribers (after their queued events)."""
+        """Stops TX, RX, the adapter's reading and the subscribers (after their queued events)."""
         self.tx.stop_thread()
         self.rx.stop()
+        self.adapter.close()
         self.bus.close()
         if self._opened:
             timer.end()
@@ -155,6 +161,15 @@ class Comm:
     def wait_sent(self, msg: BaseMessageStructure, timeout: float = 1.0, interval: float = 0.005) -> int:
         """Waits for a successful send of msg since its last has_sent(); returns the count (cleared) or 0."""
         return _wait(msg.has_sent, timeout, interval)
+
+    def receive(self, channel: Channel) -> list[RxFrame]:
+        """Reads a channel of a manual adapter once (UTS: one GET) and handles the packets; returns the frames.
+
+        AdapterError if the channel is read by the adapter periodically or by the RX threads of the frame.
+        """
+        if not (self.adapter.manual and self.adapter.reads(channel)):
+            raise AdapterError(f"{channel} is read automatically; comm.receive() is for a manual adapter")
+        return self.rx.sink.deliver(channel, self.adapter.receive(channel))
 
     def listen(self, channel: Channel) -> None:
         """Polls a channel even if no RX message is registered on it."""

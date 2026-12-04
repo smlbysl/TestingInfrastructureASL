@@ -703,7 +703,7 @@ test altyapısının sınıflarını bu kaynaktan üretmek ve tanımı baştan d
   endian gerekiyor mu, kod üretimi mi çalışırken yükleme mi, kaynağın sahibi kim.
 - Kaynak, ortak tek dosya veri tabanı olursa (araçtan bağımsız) bu üretim onun üzerinden yapılır.
 
-## Tasarım 7: Adaptörden bağımsız haberleşme (branch `v2.2-adapter`; adım 1 uygulandı)
+## Tasarım 7: Adaptörden bağımsız haberleşme (branch `v2.2-adapter`; adım 1 ve 2 uygulandı)
 
 **Amaç:** test altyapısı adaptörden bağımsız olsun; UTS, doğrudan Ethernet, seri (Moxa), CAN aynı yapıyla ve birlikte
 kullanılabilsin. Mevcut yapı en az değişsin; her adımda mevcut testler çalışsın. Gelen paketin işlenmesi için tek davranış
@@ -741,7 +741,7 @@ Akış (stream) hatlar (seri, TCP) için frame'de kanal başına durumlu splitte
 | Adım | İş | Frame'e etkisi |
 |---|---|---|
 | 1 | `UtsAdapter`'a okuma: `open` / `close`, periyodik okuma, `manual` (uygulandı) | yok |
-| 2 | `Adapter.open(channels, sink)` / `close()`; Comm çağırır; push yapan adaptörün kanallarına RX thread'i açılmaz | `comm.py`, `rx.py` birkaç satır |
+| 2 | `Adapter.reads(ch)`, `open(sink)` / `close()`; Comm açar/kapatır; adaptörün okuduğu kanala RX thread'i açılmaz; `RxSink`; `comm.receive` (uygulandı) | `comm.py`, `rx.py`, `transport.py`, yeni `sink.py` |
 | 3 | Birden fazla adaptör: `Router`, `Comm(LINKS)`, adaptör başına saat | `transport.py`, `comm.py`, `rx.py` |
 | 4 | Durumlu splitter; `UdpAdapter`, `SerialAdapter`, `CanAdapter` | `framing.py`; yeni dosyalar |
 | 5 | Kanal başına poll thread'leri ve `poll_interval` kalkar | `rx.py` sadeleşir |
@@ -779,6 +779,25 @@ with uts, comm:                              # uts.open(): kanal kontrolü → e
   işlenir (`Comm(..., poll_interval=0.005)` önerilir); `host_time` paketin `receive()` ile alındığı an; manual adaptörün
   periyodik RX mesajları için `RxTimeout` gelebilir; adaptör kuyruğu taşması ve UTS tamponu taşması aynı `RxOverflow`
   (log mesajı farklı).
+
+### Adım 2: frame adaptörün okumasını kullanır (uygulandı)
+
+Kapsam: frame, adaptörün kendisi okuduğu kanalları yoklamaz; okunan paket adaptörün thread'inde işlenir.
+
+- **`Adapter` (base):** `manual = False`; `reads(channel)` (varsayılan False: frame yoklar); `open(sink)` / `close()`
+  (varsayılan boş). Mevcut adaptörler değişmeden çalışır.
+- **`RxSink` (`runtime/sink.py`):** `deliver(channel, polled)` → `RxOverflow` (varsa), split / envelope, saat,
+  `WireReceived`, dispatch; `fail(channel, error)` → `LinkError`. Kanal başına kilit; dispatch hatası loglanır, çağıran
+  devam eder. Kod `RxPoller.poll_channel`'dan taşındı; split / envelope `transport.frames_of`'a alındı.
+- **`RxPoller`:** sadece `adapter.reads(ch)` False olan kanallara RX thread'i açar (`polled()`); okuma `sink`'ten
+  geçer. `adapter.manual` ve `reads(ch)` ise zaman aşımı denetimi yok.
+- **`UtsAdapter`:** `channels` verilmişse `reads()` True (listede olmayan kanal okunmaz, bir kez hata loglanır);
+  `open(sink)` okuma thread'lerinin paketlerini `sink.deliver`'a, hatalarını `sink.fail`'e verir; sink'siz açılışta
+  1. adımdaki kuyruk kalır. Kanalsız adaptörde `open` bir şey yapmaz (frame eskisi gibi yoklar).
+- **`Comm`:** `open` → `adapter.open(rx.sink)` (hata olursa zamanlayıcı geri alınır) → RX → TX; `close` → TX → RX →
+  `adapter.close()` → olay yolu. `receive(ch)`: sadece manual adaptörün kanalında; tek okuma, `sink.deliver`, frame'ler döner.
+- `with uts, comm:` gerekmez; `comm.open()` / `close()` yeter.
+- `add_channel` / `remove_channel` yapılmadı: adaptör kendi `channels` listesini okur.
 
 ### Ertelenen: INI ve config yönetimi
 

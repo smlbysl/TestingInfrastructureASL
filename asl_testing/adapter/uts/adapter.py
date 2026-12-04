@@ -29,22 +29,24 @@ send() makes one POST at a time per interface: UTS may overwrite a message whose
 answered yet. Different interfaces do not wait for each other. GET takes no lock (one thread reads a
 channel: the periodic read, or the RX thread of Comm). Config and filter calls are synchronous, independent of the RX / TX threads, logged as INFO.
 
-Reading (open / close): the adapter knows the channels defined in UTS (channels=, a ChannelSet or a list).
-open() checks them, empties their receive buffers in UTS and, unless manual=True, starts one thread per
-channel that makes a GET every poll_interval seconds and keeps the packets until receive() takes them:
+Reading: the adapter knows the channels defined in UTS (channels=, a ChannelSet or a list). With channels
+the adapter reads them itself (reads(channel) is True) and the frame does not poll them. comm.open() calls
+open(sink): it checks the channels, empties their receive buffers in UTS and, unless manual=True, starts one
+thread per channel that makes a GET every poll_interval seconds and gives the packets to the sink (the
+frame handles them in that thread). comm.close() calls close().
 
     uts = MyUts(channels=MyChannels)                    # manual=False: periodic read
     comm = Comm(uts, [ProjectBase])
-    with uts, comm:                                     # uts.open() first, uts.close() last
-        ...
+    comm.open()                                         # opens the adapter too
 
-    manual=False    receive() returns what the periodic read kept; it does not wait and makes no GET
-    manual=True     no periodic read; receive() makes a GET
-    not opened      receive() makes a GET (as before open existed); a warning is logged once
+    manual=False    periodic read; the frame handles the packets in the reading thread
+    manual=True     no read by itself; the test reads with comm.receive(channel) (one GET)
+    no channels     the frame polls every channel with receive(), one GET each (as before)
 
-After open(), a channel that is not in channels raises AdapterError. The packets kept for a channel are
-limited to queue_limit; above it the oldest are dropped and the next receive() reports an overflow. An error
-of the periodic read is raised by the next receive() that has no packets to return.
+A channel that is not in channels is not read; an error is logged once. open() without a sink (adapter used
+without Comm) keeps the packets until receive() takes them, at most queue_limit per channel (above it the
+oldest are dropped and the next receive() reports an overflow; an error of the periodic read is raised by
+the next receive() that has no packets to return). Not opened: receive() makes a GET.
 
 Open until the UTS API is available: body of config and filter calls
 (master: {"type": kind, "filter": [[{"filterBytePos", "filterValue"}]]}).
@@ -89,8 +91,10 @@ class UtsAdapter(Adapter):
         self._queues: dict[Channel, _RxQueue] = {}
         self._readers: list[threading.Thread] = []
         self._stop = threading.Event()
+        self._sink = None                       # gets what the periodic read read; None: _queues keep it
         self._open = False
         self._warned = False
+        self._undefined: set[Channel] = set()   # channels not in channels that were asked for (logged once)
 
     def protocol(self, channel) -> Protocol:
         """Definition of the channel's protocol."""
@@ -118,9 +122,9 @@ class UtsAdapter(Adapter):
             return self._post_locks.setdefault((path, interface), threading.Lock())
 
     def receive(self, channel) -> Polled:
-        """What the channel's interface received since the last call (see open())."""
+        """What the channel's interface received since the last call (see the reading notes above)."""
         if not self._open:
-            if not self._warned:
+            if self.channels and not self._warned:
                 self._warned = True
                 self.log.warning("UTS adapter is not opened: every receive() makes a GET")
             return self._read(channel)
@@ -137,6 +141,16 @@ class UtsAdapter(Adapter):
         answer = self.get(protocol.path, channel.interface, self.timeout_of(protocol))
         return Polled([protocol.decode(channel, item) for item in protocol.items(answer)], protocol.overflow(answer))
 
+    def reads(self, channel) -> bool:
+        """True with channels: the adapter reads them (the frame does not poll). A channel not in channels is
+        not read at all; an error is logged once."""
+        if not self.channels:
+            return False
+        if channel not in self.channels and channel not in self._undefined:
+            self._undefined.add(channel)
+            self.log.error("%s is not defined in the UTS adapter (channels=): it is not read", channel)
+        return True
+
     def pending(self, channel) -> int:
         """Packets kept by the periodic read that receive() has not taken yet."""
         queue = self._queues.get(channel)
@@ -144,20 +158,26 @@ class UtsAdapter(Adapter):
 
     # ---------------------------------------------------------------- open and close
 
-    def open(self, channels: Optional[Iterable[Channel]] = None) -> None:
+    def open(self, sink=None) -> None:
         """Checks the channels, empties their receive buffers in UTS, starts the periodic read (not if manual).
 
-        AdapterError if a GET fails (UTS not reachable): the test does not start.
+        sink: gets what was read (sink.deliver / sink.fail); None: kept until receive() takes it. Opened
+        already: only the sink is set (if it had none). AdapterError if a GET fails (UTS not reachable).
         """
         if self._open:
+            if sink is not None and self._sink is None:
+                for queue in self._queues.values():
+                    queue.clear()
+                self._sink = sink
             return
-        if channels is not None:
-            self.channels = _channel_list(channels)
+        if not self.channels:
+            return                                          # no channels: the frame polls with receive()
         check_channels(self.channels)
         for channel in self.channels:
             self.protocol(channel)                          # ValueError for a protocol UTS does not have
         self._queues = {channel: _RxQueue(channel, self.queue_limit, self.log) for channel in self.channels}
         self.flush()
+        self._sink = sink
         self._stop.clear()
         self._open = True
         if not self.manual:
@@ -178,6 +198,7 @@ class UtsAdapter(Adapter):
             reader.join()
         self._readers.clear()
         dropped = sum(queue.clear() for queue in self._queues.values())
+        self._sink = None
         self._open = False
         self.log.info("UTS adapter closed%s", f"; {dropped} packets not taken were dropped" if dropped else "")
 
@@ -199,15 +220,25 @@ class UtsAdapter(Adapter):
         self.close()
 
     def _poll(self, channel: Channel) -> None:
-        """Periodic read of a channel: GET, keep the packets, wait poll_interval."""
+        """Periodic read of a channel: GET, give the packets to the sink (or keep them), wait poll_interval."""
         queue = self._queues[channel]
         while not self._stop.is_set():
+            sink = self._sink
             try:
                 polled = self._read(channel)
             except Exception as error:
-                queue.fail(error)
+                if sink is None:
+                    queue.fail(error)
+                else:
+                    sink.fail(channel, error)
             else:
-                queue.put(polled)
+                if sink is None:
+                    queue.put(polled)
+                elif polled.received or polled.overflow:
+                    try:
+                        sink.deliver(channel, polled)
+                    except Exception:
+                        self.log.exception("handling what was read on %s failed", channel)
             self._stop.wait(self.poll_interval)
 
     @staticmethod

@@ -9,6 +9,10 @@ Watchdog (RxWatchdog), every interval:
 1. starts the RX thread of a channel that has RX messages or was added with listen()
 2. checks periodic RX messages for timeout on the UTS clock (RxTimeout / RxRestored)
 
+An adapter that reads a channel itself (adapter.reads(channel), e.g. UtsAdapter with channels) gets no RX
+thread for it: its reading thread gives the packets to the sink. The messages of a channel that the adapter
+reads manually (adapter.manual) are not checked for timeout.
+
 A channel whose request hangs or is slow does not hold up the other channels or the timeout check.
 The RX thread of a channel that is no longer needed ends. A failed poll gives LinkError; a packet
 that fails in the dispatcher is logged and skipped. Polling goes on in both cases.
@@ -22,9 +26,10 @@ from typing import Iterable, Optional, Sequence
 
 from asl_testing.runtime.clock import UtsClock
 from asl_testing.runtime.dispatcher import Dispatcher
+from asl_testing.runtime.sink import RxSink
 from asl_testing.runtime.transport import Transport
 from asl_testing.events.bus import EventBus
-from asl_testing.events.types import LinkError, RxOverflow, RxRestored, RxTimeout, WireReceived
+from asl_testing.events.types import RxRestored, RxTimeout
 from asl_testing.message.base import BaseMessageStructure
 from asl_testing.channel.channel import Channel
 
@@ -40,6 +45,7 @@ class RxPoller:
         self.log = log or logging.getLogger(__name__)
         self.interval = interval                    # seconds between two cycles
         self.clock = UtsClock()
+        self.sink = RxSink(dispatcher, bus, self.clock, log=self.log)     # handles what was received
         self._extra = set(channels)                 # polled even without RX messages
         self._late: set[int] = set()                # id() of late messages; ctypes objects are not hashable
         self._started: Optional[float] = None
@@ -60,30 +66,25 @@ class RxPoller:
                 found |= reg.channels
         return found
 
+    def polled(self) -> set[Channel]:
+        """Channels the frame reads: those the adapter does not read itself."""
+        adapter = self.transport.adapter
+        return {channel for channel in self.channels() if not adapter.reads(channel)}
+
     def poll_once(self) -> None:
         """Polls every channel once in the calling thread, then checks the timeouts (tests without threads)."""
-        for channel in sorted(self.channels(), key=lambda ch: ch.key):
+        for channel in sorted(self.polled(), key=lambda ch: ch.key):
             self.poll_channel(channel)
         self._check_timeouts()
 
     def poll_channel(self, channel: Channel) -> None:
         """Reads one channel and passes its packets on."""
         try:
-            frames, overflow = self.transport.poll(channel)
+            polled = self.transport.adapter.receive(channel)
         except Exception as error:
-            self.log.exception("UTS poll failed on %s", channel)
-            self.bus.publish(LinkError(channel, "poll", error, time.time()))
+            self.sink.fail(channel, error)
             return
-        if overflow:
-            self.log.warning("receive buffer of %s overflowed: packets were lost", channel)
-            self.bus.publish(RxOverflow(channel, time.time()))
-        for frame in frames:
-            self.clock.update(frame.timestamp)
-            self.bus.publish(WireReceived(frame.channel, frame.wire, frame.timestamp, frame.host_time))
-            try:
-                self.dispatcher.dispatch(frame)
-            except Exception:
-                self.log.exception("RX of a %d byte packet on %s failed", len(frame.data), channel)
+        self.sink.deliver(channel, polled)
 
     # ---------------------------------------------------------------- timeouts
 
@@ -94,6 +95,9 @@ class RxPoller:
                     self._check(msg)
 
     def _check(self, msg: BaseMessageStructure) -> None:
+        adapter = self.transport.adapter
+        if adapter.manual and adapter.reads(msg._channel):
+            return                                          # read only when the test asks: no timeout
         rx = msg._rx
         limit = rx.timing.period * rx.timing.tolerance
         age = self._age(rx)
@@ -141,7 +145,7 @@ class RxPoller:
             self._check_timeouts()
 
     def _start_channels(self) -> None:
-        for channel in self.channels():
+        for channel in self.polled():
             with self._guard:
                 if channel in self._threads:
                     continue
@@ -150,7 +154,7 @@ class RxPoller:
             thread.start()
 
     def _run(self, channel: Channel) -> None:
-        while not self._stop.is_set() and channel in self.channels():
+        while not self._stop.is_set() and channel in self.polled():
             self.poll_channel(channel)
             self._stop.wait(self.interval)
         with self._guard:

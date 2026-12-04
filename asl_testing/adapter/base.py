@@ -5,6 +5,11 @@
     receive(channel)        what the channel's interface received since the last call: Polled
                             (list of Received, and whether the adapter's receive buffer lost packets)
 
+Reading the channels: by default the frame reads each channel with receive() in its own RX thread. An
+adapter that reads a channel itself returns True from reads(channel); open(sink) starts its reading and it
+gives what it read to sink.deliver(channel, polled) (sink.fail(channel, error) for a failed read); close()
+stops it. manual=True: the adapter does not read by itself; the test reads with comm.receive(channel).
+
 Config and filters are optional; an adapter without them raises AdapterError("... not supported").
 The target of those calls is a channel or a message (its channel).
 UtsAdapter (adapter/uts) is the adapter of UTS; another system gets its own adapter.
@@ -45,6 +50,8 @@ FilterGroups = list[list[tuple[int, int]]]   # OR of groups; a group is an AND o
 
 
 class Adapter(ABC):
+    manual = False      # True: the channels the adapter reads are read only when the test asks (comm.receive)
+
     @abstractmethod
     def send(self, channel, wire: bytes) -> Optional[float]:
         """Sends the bytes on the line of a channel; time of the send (seconds) or None; AdapterError if it fails."""
@@ -52,6 +59,18 @@ class Adapter(ABC):
     @abstractmethod
     def receive(self, channel) -> Polled:
         """What the channel's interface received since the last call; AdapterError if it fails."""
+
+    # ---------------------------------------------------------------- reading (optional)
+
+    def reads(self, channel) -> bool:
+        """True if the adapter reads the channel itself (the frame does not poll it). Default: False."""
+        return False
+
+    def open(self, sink=None) -> None:
+        """Starts reading (adapters that read themselves); sink gets what was read. Default: nothing."""
+
+    def close(self) -> None:
+        """Stops reading. Default: nothing."""
 
     # ---------------------------------------------------------------- config and filters (optional)
 

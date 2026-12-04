@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from asl_testing.channel.channel import Channel
-from asl_testing.adapter.base import Adapter
+from asl_testing.adapter.base import Adapter, Polled
 
 
 @dataclass(frozen=True)
@@ -39,12 +39,16 @@ class Transport:
 
         Returns the frames and whether the receive buffer of the adapter lost packets before them.
         """
-        now = time.time()
-        frames = []
         polled = self.adapter.receive(channel)
-        for received in polled.received:
-            for wire in channel.framing.splitter.split(received.data):
-                data = channel.framing.envelope.on_receive(wire)
-                accepted = data is not None
-                frames.append(RxFrame(channel, data if accepted else wire, wire, received.timestamp, now, accepted))
-        return frames, polled.overflow
+        return frames_of(channel, polled, time.time()), polled.overflow
+
+
+def frames_of(channel: Channel, polled: Polled, host_time: float) -> list[RxFrame]:
+    """What the adapter received on a channel -> frames: splitter, then envelope of each packet."""
+    frames = []
+    for received in polled.received:
+        for wire in channel.framing.splitter.split(received.data):
+            data = channel.framing.envelope.on_receive(wire)
+            accepted = data is not None
+            frames.append(RxFrame(channel, data if accepted else wire, wire, received.timestamp, host_time, accepted))
+    return frames

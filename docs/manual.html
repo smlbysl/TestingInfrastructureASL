@@ -671,15 +671,24 @@ comm.bus.unsubscribe(sub)</code></pre>
 her alan 16 bitlik sınırda başlamalı ve çift bayt olmalıdır. Zaman birimi adaptörde verilir (varsayılan mikrosaniye: <code>time_unit=1e-6</code>).</p>
 <p>UTS cevapları: POST <code>{"statusInfo": {...}, "timestamp": t}</code>, GET <code>{"statusInfo": {...}, "messages": [{"message": [...], "timestamp": t}], "isBufferOverflow": false}</code>.
 <code>post</code> / <code>get</code> cevap gövdesini döndürür; 200 olmayan cevabı <code>UtsAdapter.answer(status, body)</code> <code>AdapterError</code> yapar.
-POST zamanı <code>MessageSent.timestamp</code> olur. Taşmada RX thread'i uyarı loglar ve <code>RxOverflow</code> yayınlar; paketler yine işlenir.
+POST zamanı <code>MessageSent.timestamp</code> olur. Taşmada uyarı loglanır ve <code>RxOverflow</code> yayınlanır; paketler yine işlenir.
 Simülasyonda <code>FakeUtsAdapter.overflow(channel)</code> bir sonraki GET'te taşma bildirir.</p>
 <p>Config ve filtre istekleri (<code>read_config</code>, <code>write_config</code>, <code>read_filter</code>, <code>write_filter</code>) gerektiğinde yazılır;
 yazılmamışsa <code>NotImplementedError</code> fırlatır, mesaj akışı yine de çalışır.</p>
 <div class="note"><strong>Alım tamponu ve yoklama aralığı</strong>
 UTS'in alım tamponu (varsayılan 10 paket) iki GET arasında dolarsa en eski paketler silinir; RX thread'i
 <code>receive buffer of ... overflowed</code> uyarısı loglar ve <code>RxOverflow</code> yayınlar. Yüksek hızlı RX'te (ör. 200 Hz'de tampon
-sadece ~50 ms pay verir) <code>Comm(..., poll_interval=...)</code> ile yoklama aralığını küçültün ya da UTS tampon boyutunu büyütün.
+sadece ~50 ms pay verir) adaptörün kendi okumasını kullanın ya da UTS tampon boyutunu büyütün.
 Windows'ta 1 ms zamanlayıcı açık olduğu için <code>poll_interval=0.001</code> gerçekten 1 ms'dir; UTS'e saniyede yüzlerce GET gider.</div>
+<h3>Adaptörün okuması (channels, manual)</h3>
+<div class="sig">MyUts(channels=MyChannels, manual=False, poll_interval=0.005)</div>
+<p>Kanallar verilince adaptör onları kendisi okur: <code>comm.open()</code> adaptörü de açar (her kanalda bir GET ile eski
+paketler atılır, kanal başına <code>UtsRead-&lt;kanal&gt;</code> thread'i başlar), <code>comm.close()</code> kapatır. Okuma thread'i
+<code>poll_interval</code>'de GET yapar ve gelen paketi aynı thread'de mesaja işler; frame o kanalı yoklamaz.
+<code>channels</code> içinde olmayan kanal okunmaz, bir kez hata loglanır. Kanallar verilmezse frame eskisi gibi yoklar.</p>
+<div class="sig">comm.receive(channel) <span class="ret">-&gt; list[RxFrame]</span></div>
+<p><code>manual=True</code> adaptörde okuma sadece testin isteğiyle olur: tek GET, gelen paketler işlenir. <code>wait_*</code> sadece
+bekler. Bu adaptörün mesajları zaman aşımı denetimine girmez. Periyodik okunan kanalda <code>AdapterError</code>.</p>
 
 <h3>FakeUtsAdapter: simülasyon</h3>
 <p>Gerçek cihazın yerine geçer. Test ettiğiniz kodu bir hata olmadan çalıştırmak için kullanılır.</p>
