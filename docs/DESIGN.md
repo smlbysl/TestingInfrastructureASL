@@ -750,29 +750,33 @@ Akış (stream) hatlar (seri, TCP) için frame'de kanal başına durumlu splitte
 
 ```python
 uts  = PollingUtsAdapter(RealUts(), channels=MyChannels, settings=MyUtsSettings,
-                         ini_path=r"\\UTS-PC\UTS\uts.ini", periodic=True, poll_interval=0.005,
+                         ini_path=r"\\UTS-PC\UTS\uts.ini", manual=False, poll_interval=0.005,
                          queue_limit=10000, flush=True)
 comm = Comm(uts, [ProjectBase])
 with uts, comm:          # uts.open(): INI → config → flush → poller'lar
     ...
 ```
 
-- **Sarmalama (öneri; karar bekliyor):** mevcut UTS adaptörünü (gerçek ya da `FakeUtsAdapter`) içine alır; `send`, filtre ve config çağrıları
+- **Sarmalama (karar verildi):** mevcut UTS adaptörünü (gerçek ya da `FakeUtsAdapter`) içine alır; `send`, filtre ve config çağrıları
   içeridekine gider (POST kilidi orada kalır).
 - **Kanallar:** `channels=` ile projenin `ChannelSet`'i verilir; `(path, interface)` kanalın `protocol` / `interface`
-  bilgisinden çıkar. Listede olmayan kanal: karar bekliyor (aşağıda).
-- **Periyodik okuma:** `periodic=True` ise interface başına poller thread'i GET yapar, sonucu `sink`'e verir. Adım 1'de
-  `sink` adaptörün kendi kuyruğudur; Comm'un `receive()` çağrısı bu kuyruğu boşaltır (Comm değişmez). Kuyruk üst sınırı
-  aşılırsa en eski paket atılır ve taşma bildirilir. `open()` çağrılmadıysa ya da `periodic=False` ise `receive()`
-  bugünkü gibi doğrudan GET yapar.
+  bilgisinden çıkar. Listede olmayan kanal (UTS'te tanımlı değil) için `AdapterError` verir: hata loglanır
+  (`LinkError`), paket alınmaz; başka bir şey yapılmaz.
+- **Okuma şekli adaptör başına, tek bayrak: `manual` (varsayılan `False`).** Kanal başına ya da çalışırken değiştirme
+  yoktur.
+  - `manual=False`: interface başına poller thread'i periyodik GET yapar, sonucu `sink`'e verir. Adım 1'de `sink`
+    adaptörün kendi kuyruğudur; Comm'un `receive()` çağrısı bu kuyruğu boşaltır (Comm değişmez). Kuyruk üst sınırı
+    aşılırsa en eski paket atılır ve taşma bildirilir.
+  - `manual=True`: poller yok; `receive()` doğrudan GET yapar (mevcut adaptör gibi). Adım 1'de Comm'un RX thread'leri
+    hâlâ yokladığı için davranış bugünküyle aynıdır; adım 5'ten sonra okumayı sadece kullanıcı yapar.
+  - `open()` çağrılmadıysa `receive()` doğrudan GET yapar ve bir kez uyarı loglar.
 - **Ayarlar (proje dosyası):**
 
 ```python
 class MyUtsSettings(UtsSettings):
     ethernet = {...}                                 # protokol bazlı: o protokoldeki her kanala
     rs422    = {...}
-    channels = {MyChannels.CONTROL: {..., "periodic": False}}   # kanal bazlı: protokol ayarının üstüne yazar;
-                                                                 # "periodic" UTS'e gitmez, kanalın okuma şekli
+    channels = {MyChannels.CONTROL: {...}}           # kanal bazlı: protokol ayarının üstüne yazar
     ini      = {"Bölüm": {"Anahtar": "Değer"}}       # UTS dizinindeki INI dosyası
     check    = "apply"                               # "apply" | "verify" | "none" (aşağıda)
 ```
@@ -790,7 +794,7 @@ class MyUtsSettings(UtsSettings):
   3. Flush (`flush=True` ise): her interface'te bir GET, eski paketler atılır (önceki koşudan kalan loopback paketleri).
   4. Poller'lar başlar. Her adım INFO loglanır.
 - **Comm üzerinden erişim (`comm.adapter.…`):** `add_filter` / `set_filter` / `clear_filter` / `get_config` / `set_config`
-  (bugünkü gibi), `start_polling(ch=None)` / `stop_polling(ch=None)`, `pull(ch)` (ham `Polled`; mesajlara işlemek için
+  (bugünkü gibi), `manual` (okuma şekli), `pull(ch)` (ham `Polled`; mesajlara işlemek için
   mevcut `comm.rx.poll_channel(ch)`), `flush(ch=None)`, `pending(ch)`.
 - **`close()`:** poller'lar durur; `restore=False` (istenirse test sırasında değişen config, ayarlardaki değere döner).
 - **Tahmini:** `polling.py` ~180 satır, `tests/test_polling_adapter.py` ~200 satır.
@@ -811,12 +815,13 @@ class MyUtsSettings(UtsSettings):
 | `TxScheduler` | değişmez | `transport.send` zaten kanal alıyor |
 | `Comm` | `comm.py` | adaptörleri açar/kapatır, yönlendirme, modlar |
 
-**Elle okuma (manual):** "manual" frame'in değil adaptörün işidir: adaptör o kanalı periyodik okumaz, istendiğinde
-okur. Gelen paket her zaman hemen işlenir; frame'de bekletme kuyruğu yoktur.
-- UTS: `periodic=False` ya da `stop_polling(ch)` → o kanalda poller yok.
+**Elle okuma (manual):** adaptörün özelliğidir (`manual=True`), frame'in değil. Gelen paket her zaman hemen işlenir;
+frame'de bekletme kuyruğu yoktur.
 - `comm.receive(ch)` → `adapter.pull(ch)` (UTS: tek GET) → her paket `RxSink`'ten işlenir → işlenen paketler döner.
   History ve `wait_*` aynen çalışır.
-- Adaptörün periyodik okumadığı kanal (`adapter.is_polling(ch)` False) zaman aşımı denetimine girmez.
+- `wait_*` sadece bekler, kendisi okumaz: elle okuma bilinçli bir seçimdir, okumayı kullanıcı yönetir (örneğin kendi
+  döngüsünde `comm.receive(ch)`).
+- Manual adaptörün kanalları zaman aşımı denetimine girmez (`adapter.manual`).
 - Kendiliğinden paket veren hatlarda (socket, seri, CAN) manual yoktur; `pull` opsiyoneldir.
 
 **Comm**
@@ -832,8 +837,7 @@ Comm({uts: [CH.DIAG], moxa: [CH.CONTROL]}, [ProjectBase])  # adım 3: bağlama t
   `bus.close` → `timer.end`.
 - Tek adaptörde kanallar: kayıtlı mesajların kanalları + `listen` ile eklenenler (bugünkü `rx.channels()`).
 - Erişim: `comm.adapter` (tek adaptör ya da ilki), `comm.adapter_of(ch)`, `comm.adapters`.
-- Yeni: `comm.receive(ch)` (elle okuma); periyodik okumayı açma/kapama adaptörde (`comm.adapter.start_polling` /
-  `stop_polling`).
+- Yeni: `comm.receive(ch)` (manual adaptörde elle okuma).
 - `poll_interval` adım 5'te `check_interval` olur (eski ad uyarıyla kabul edilir).
 
 **Adaptör tabanı (`adapter/base.py`), adım 2:** `pushes = False`, boş `open(channels, sink)` / `close()`,
@@ -876,9 +880,7 @@ cihaz cevabı → UTS tamponu → adaptör poller'ı (poll_interval'de GET) │ 
      ayrıca `RxOverflow`, `LinkError`. NACK da sıradan bir `MessageReceived`'dır; olumlu / olumsuz kararını testteki koşul
      verir. Cevap gelmezse bekleme süre dolunca testi düşürür.
 - Gecikme: en fazla `poll_interval` + GET süresi (`poll_interval=0.005` ile ~10 ms).
-- **Elle okunan kanal** (poller yok): `comm.receive(ch)` ile okunur. Önerilen: `wait_*` döngüsü beklenen mesajın kanalı
-  periyodik okunmuyorsa (`is_polling(ch)` False) her turda `comm.receive(ch)` çağırır; `send_and_wait` değişmeden çalışır.
-  Değişiklik `comm.py`'de `_wait` / `wait_for` içinde birkaç satır; `CommTestCase` yardımcıları değişmez.
+- **Manual adaptör** (poller yok): cevap `comm.receive(ch)` çağrılınca okunur; `wait_*` sadece bekler, kendisi okumaz.
 - **Birden fazla adaptör:** istek bir adaptörden gidip cevap diğerinden gelse de akış aynıdır; bekleme mesaja ve
   history'ye bakar.
 - Olaylar ve sırası bugünküyle aynıdır; sadece ikinci akışı `Rx-<ch>` yerine adaptörün poller'ı yürütür.
@@ -911,20 +913,27 @@ cihaz cevabı → UTS tamponu → adaptör poller'ı (poll_interval'de GET) │ 
 | Yapı | Yer | Görev |
 |---|---|---|
 | Poller thread'leri (interface başına), `_stop`, kuyruk | `PollingUtsAdapter` | adım 1'de `queue.Queue`; adım 2'de kuyruk kalkar, poller `sink`'i çağırır |
-| Poller başlat/durdur kilidi | `PollingUtsAdapter` | `start_polling` / `stop_polling` test thread'inden çağrılabilir |
-| Kanal başına kilit | `RxSink` | bir kanalı aynı anda tek thread işler (poller çalışırken `comm.receive(ch)`): sıra ve akış ayırıcının kalan baytları bozulmaz |
+| Kanal başına kilit | `RxSink` | bir kanalı aynı anda tek thread işler (geçiş sürecinde `Rx-<ch>` ile `comm.receive(ch)` birlikte): sıra ve akış ayırıcının kalan baytları bozulmaz |
 
 Kilit sırası: TX mesaj → interface; RX kanal → mesaj. TX kanal kilidini almaz, döngü yoktur. Paralellik bugünkü gibi:
 UTS'te interface başına bir poller (bugün kanal başına bir RX thread'i; bir kanal bir interface).
+
+### Verilen kararlar
+
+| Konu | Karar |
+|---|---|
+| Gelen paketin işlenmesi | doğrudan adaptörün okuma thread'inde; frame'de dispatch thread'i ve kuyruk yok |
+| Adaptör yapısı | sarmalama |
+| UTS'te tanımlı olmayan kanal | `AdapterError`: hata loglanır, başka bir şey yapılmaz |
+| Okuma şekli | adaptör başına tek bayrak `manual` (varsayılan `False` = periyodik okuma); kanal başına ya da çalışırken değiştirme yok |
+| Manual'da bekleme | `wait_*` sadece bekler; okumayı kullanıcı `comm.receive(ch)` ile yönetir |
+| INI ve config | ertelendi |
 
 ### Karar bekleyenler
 
 | Konu | Seçenekler | Öneri |
 |---|---|---|
-| Adaptör yapısı | sarmalama / kalıtım | sarmalama |
 | `check` varsayılanı | `apply` / `verify` / `none` | INI: `verify`, REST config: `apply` |
-| Listede olmayan kanal | hata / uyarı + doğrudan GET (`strict=True` ile hata) | uyarı + doğrudan GET |
-| Kanal bazında okuma şekli | ayarlarda `"periodic": False` ve/veya çalışırken `start_polling` / `stop_polling` | ikisi |
 | `open` sonrası eklenen kanal (`listen`) | adaptöre `add_channel(ch)` / sadece `open` öncesi | `add_channel` |
 | `close()` sonrası config geri alma | `restore=False` / `True` | `False` |
 
