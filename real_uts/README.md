@@ -1,5 +1,18 @@
 # Gerçek UTS adaptörü - Devir notu (yerel AI için)
 
+Bu klasör (`real_uts/`) gerçek UTS işine ait her şeyi tutar:
+
+| Dosya | Ne | Kim yazar |
+|---|---|---|
+| `README.md` | Bu not | hazır |
+| `settings.py` | Yerel istasyon: wrapper'ın kurulumu, kullanılan interface'ler, loopback çiftleri, yük limitleri | **yerel AI doldurur** |
+| `conftest.py` | Test mesajı (`Probe`), `adapter` ve `comm` fixture'ları | hazır, değiştirme |
+| `test_real_uts.py` | Gerçek UTS testleri (kabul kriteri) | hazır, değiştirme |
+
+Testler hazır: adaptör yazılıp `settings.py` doldurulunca `python -m pytest -q -s real_uts` ile koşulur. Hepsi geçince
+iş bitmiş sayılır. `pytest.ini` yalnızca `tests/`'i topladığı için varsayılan koşu (`python -m pytest -q`) bu klasörü
+almaz; UTS olmayan ortam etkilenmez.
+
 Bu not, gerçek UTS servisiyle konuşan adaptörün **ayrı bir oturumda, yerel bir AI tarafından** yazılması için
 hazırlandı. Branch: `v2.2-adapter`. Çekirdek tamam ve testli; yazılacak olan, eldeki `ApiWrapper` modülünün
 **sunduğu her şeyi** (mesaj gönderme / alma, config, filtre ve wrapper'da olan diğer UTS işlemleri) `UtsAdapter`
@@ -16,7 +29,7 @@ hazırlandı. Branch: `v2.2-adapter`. Çekirdek tamam ve testli; yazılacak olan
 | `asl_testing/adapter/uts/fake.py` | Aynı sözleşmenin bellekteki örneği: cevaplar hangi biçimde dönmeli |
 | `asl_testing/adapter/base.py` | `AdapterError`, `Polled`, `Received` |
 | `tests/test_uts_reading.py`, `tests/test_protocol.py`, `tests/test_mil1553.py` | Adaptörün beklenen davranışı |
-| `tests/base.py`, `tests/conftest.py` | Test yardımcıları, fixture'lar |
+| `real_uts/settings.py`, `real_uts/conftest.py`, `real_uts/test_real_uts.py` | Doldurulacak ayarlar ve hazır kabul testleri |
 | `docs/DESIGN.md` → "Adaptör", "Protokol tanımları", "UTS yönetimi", "Tasarım 7" | Kararlar ve gerekçeler |
 | Kullanıcının `ApiWrapper` modülü | HTTP isteğini gerçekte yapan mevcut kod (repoda yok, kullanıcı verir) |
 
@@ -126,33 +139,42 @@ def post(self, path, interface, body, timeout):
 
 ---
 
-## 5. Testler (gerçek UTS ve gerçek wrapper ile)
+## 5. Testler (hazır: `real_uts/test_real_uts.py`)
 
-Yerel ortamda `ApiWrapper` ve UTS servisi çalışıyor; testler doğrudan onlarla yazılır, sahte wrapper gerekmez.
-Mevcut testler (158) `FakeUtsAdapter` ve onun `inject()` ile oynanan sahte cihazına dayanır; gerçek adaptör için
-hazır bir test **yok**. Bu yüzden gerçek UTS testleri yeni bir dosyaya yazılır: `tests/test_real_uts.py`. İşaret
-(marker) ya da atlama koşulu gerekmez; dosya doğrudan çalıştırılır.
+Testleri **yazma, değiştirme**; yalnızca `real_uts/settings.py`'yi doldur:
 
-Kurulum: UTS adresi ve kullanılacak interface'ler ortam değişkeninden ya da test başındaki sabitlerden; IP koda
-gömülmez. Mümkünse **loopback** (aynı UTS'te bir interface'ten gönderip diğerinden almak, ya da kablo ile geri
-döngü): böylece cihaz olmadan uçtan uca sınanır. Loopback düzeni yoksa kullanıcıya sor.
+| Ayar | Ne |
+|---|---|
+| `make_wrapper()` | Yerel UTS'e bağlı `ApiWrapper` örneği (adres ortam değişkeninden, koda gömülmez) |
+| `make_unreachable_wrapper()` | Cevap vermeyen bir adres / port'a bağlı wrapper (bağlantı hatası testi) |
+| `RealChannels` | Testlerin kullandığı UTS interface'leri (INI'de olmalı) |
+| `LOOPBACKS` | `(gönderilen, alınan)` çiftleri: kablo ya da UTS loopback'i. Loopback düzeni yoksa kullanıcıya sor |
+| `MISSING` | UTS'te olmayan bir interface |
+| `CONFIG` | Yazılıp geri alınabilecek güvenli bir ayar; yoksa `None` (test atlanır) |
+| `LOAD_RATES`, `LOAD_SECONDS`, `POLL_INTERVAL`, `WAIT` | Yük testi ve bekleme süreleri |
 
-1. POST: `comm.send` True döner; `MessageSent.timestamp` dolu ve saniye cinsinden makul (UTS saatine yakın).
-2. GET / loopback: gönderilen paket diğer interface'ten `comm.wait_new` ile geliyor, baytlar aynı.
-3. Hata: var olmayan bir interface'e istek → `AdapterError` (`status`, `code` dolu); `comm.send` False, `LinkError`.
-4. Zaman aşımı / bağlantı hatası: yanlış port ya da adresle wrapper → `AdapterError`, `__cause__` orijinal hata;
-   `comm.open()` bu durumda hata verir.
-5. Config / filtre: `set_config` sonra `get_config` aynı değeri okuyor; `add_filter(msg)` sonrası `get_filter` grubu
-   içeriyor ve loopback'te yalnızca o mesaj geliyor; `clear_filter` sonrası `"NONE"`. Test sonunda config ve filtre
-   eski haline getirilir. Bölüm 6'daki ek işlemlerin her biri en az bir kez çağrılır.
-6. Açılış: `comm.open()` öncesi tamponda kalan paketler atılıyor (log: `old packets dropped`).
-7. Yük: loopback'te 200 Hz ve 1000 Hz periyodik gönderim birkaç saniye; kayıp, `RxOverflow` ve GET süresi ölçülür
-   (kayıt rapora).
-8. Eşzamanlılık: birkaç kanal aynı anda okunurken ve gönderilirken hata yok.
+Testlerin sınadığı:
+
+1. **Gönderim:** `comm.send` True; `MessageSent.timestamp` dolu, saniye cinsinden ve artan.
+2. **Loopback** (her çift): giden baytlar aynen geri geliyor; ilk cevabın süresi yazdırılır.
+3. **Olmayan interface:** gönderim False + `LinkError`; `receive` `AdapterError` (`status` / `code` yazdırılır).
+4. **Ulaşılamayan UTS:** `comm.open()` `AdapterError` verir; orijinal hata `__cause__`'da (`raise ... from error`).
+5. **Açılış:** açılıştan önce tampona düşen paket atılır (`old packets dropped` logu) ve işlenmez.
+6. **Config:** `set_config` sonra `get_config` aynı değeri okur; test sonunda eski değer geri yazılır.
+7. **Filtre:** `set_filter([[(0, 0x5A)]])` sonrası yalnızca o paket gelir; `get_filter` aynı grubu döndürür;
+   `clear_filter` sonrası `"NONE"`; test sonunda eski filtre geri yazılır.
+8. **Yük** (`LOAD_RATES`, ilk çift): kayıp, sıra bozulması, `RxOverflow`, `LinkError` yok; GET süreleri (ortalama,
+   p95, en büyük) yazdırılır.
+9. **Eşzamanlılık:** bütün çiftler aynı anda gönderirken hepsi eksiksiz gelir, `LinkError` yok.
 
 Çalıştır:
-- `python -m pytest -q tests/test_real_uts.py`: gerçek UTS ile.
-- `python -m pytest -q`: mevcut 158 test de değişmeden geçmeli (gerçek UTS testleri de bu koşuya dahil olur).
+- `python -m pytest -q -s real_uts`: gerçek UTS ile; `-s` ölçümleri ekrana basar, rapora konur.
+- `python -m pytest -q`: mevcut 158 test değişmeden geçmeli.
+
+**Ek işlemler** (bölüm 6'da wrapper'dan gelip base'de karşılığı olmayanlar): onların testlerini aynı klasöre ayrı
+bir dosyada yaz: `real_uts/test_real_uts_extra.py`, aynı fixture'larla.
+
+Bir test geçmiyorsa testi değiştirme: sebebi (UTS davranışı mı, adaptör mü) rapora yaz, kullanıcıya sor.
 
 ---
 
@@ -178,7 +200,7 @@ Wrapper'ın desteklediği her şey yazılır. Base'deki ham istekler (şu an `No
 - Ad: ne yaptığını söyleyen, snake_case (`interfaces()`, `version()`, `clear_buffer(target)`).
 - Hedef alan işlemler base'deki gibi kanal ya da mesaj alır; `(path, interface)`'e `self._interface(target)` çevirir.
 - Her çağrı INFO loglanır (config / filtre gibi). Dönüş Python tipi olur (dict / list / str), ham HTTP cevabı değil.
-- Her biri için en az bir test (gerçek UTS ile, bölüm 5).
+- Her biri için en az bir test: `real_uts/test_real_uts_extra.py` (bölüm 5).
 
 **INI kapsam dışı:** interface sayısı / türü, 1553 periyodik tablosu gibi UTS'in açılışta INI'den okuduğu ayarlar bu
 adaptörde yazılmaz (DESIGN.md "Ertelenen: INI ve config yönetimi"). Wrapper INI okuyabiliyorsa yalnızca **okuma**
@@ -198,10 +220,12 @@ metodu eklenebilir (`read_ini()`), yazma yok.
 ## 8. Teslim
 
 - `asl_testing/adapter/uts/real.py`: `RealUtsAdapter` (mesaj akışı, config, filtre, wrapper'ın diğer işlemleri)
-- `tests/test_real_uts.py`: bölüm 5'teki testler (gerçek UTS ile)
+- `real_uts/settings.py`: yerel istasyona göre doldurulmuş
+- `real_uts/test_real_uts_extra.py`: ek işlemlerin testleri (varsa)
+- `python -m pytest -q -s real_uts` çıktısı: hepsi geçmeli; ölçüm satırları rapora
 - Kısa rapor:
   - `ApiWrapper` metotları → adaptör metotları eşleme tablosu; eşlenemeyenler
   - `ApiWrapper` ile beklenen UTS biçimi arasındaki farklar ve nerede çevrildikleri
   - thread-safety notu
-  - bölüm 7'nin cevaplananları; yazılmayan ya da emin olunmayan her şey
-- `asl_testing/` altında başka değişiklik yok.
+  - bölüm 7'nin cevaplananları; geçmeyen test varsa sebebi; yazılmayan ya da emin olunmayan her şey
+- `asl_testing/` altında başka değişiklik yok; `test_real_uts.py` ve `conftest.py` değişmedi.
