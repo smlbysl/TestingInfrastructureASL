@@ -9,8 +9,8 @@ Bu klasör (`real_uts/`) gerçek UTS işine ait her şeyi tutar:
 | `conftest.py` | Test mesajı (`Probe`), `adapter` ve `comm` fixture'ları | hazır, değiştirme |
 | `test_real_uts.py` | Gerçek UTS testleri (kabul kriteri) | hazır, değiştirme |
 
-Testler hazır: adaptör yazılıp `settings.py` doldurulunca `python -m pytest -q -s real_uts` ile koşulur. Hepsi geçince
-iş bitmiş sayılır. `pytest.ini` yalnızca `tests/`'i topladığı için varsayılan koşu (`python -m pytest -q`) bu klasörü
+Testler hazır: adaptör yazılıp `settings.py` doldurulunca `python -m pytest -q -s real_uts` ile koşulur. Testleri
+koşmak ve sonuçları kontrol etmek de bu işin parçası (bölüm 5). Hepsi geçince iş bitmiş sayılır. `pytest.ini` yalnızca `tests/`'i topladığı için varsayılan koşu (`python -m pytest -q`) bu klasörü
 almaz; UTS olmayan ortam etkilenmez.
 
 Bu not, gerçek UTS servisiyle konuşan adaptörün **ayrı bir oturumda, yerel bir AI tarafından** yazılması için
@@ -148,7 +148,7 @@ Testleri **yazma, değiştirme**; yalnızca `real_uts/settings.py`'yi doldur:
 | `make_wrapper()` | Yerel UTS'e bağlı `ApiWrapper` örneği (adres ortam değişkeninden, koda gömülmez) |
 | `make_unreachable_wrapper()` | Cevap vermeyen bir adres / port'a bağlı wrapper (bağlantı hatası testi) |
 | `RealChannels` | Testlerin kullandığı UTS interface'leri (INI'de olmalı) |
-| `LOOPBACKS` | `(gönderilen, alınan)` çiftleri: kablo ya da UTS loopback'i. Loopback düzeni yoksa kullanıcıya sor |
+| `LOOPBACKS` | `(gönderilen, alınan)` çiftleri: kablo ya da UTS loopback'i. Hangi interface'lerin bağlı olduğunu kendin bul (INI, wrapper, deneme gönderimi) |
 | `MISSING` | UTS'te olmayan bir interface |
 | `CONFIG` | Yazılıp geri alınabilecek güvenli bir ayar; yoksa `None` (test atlanır) |
 | `LOAD_RATES`, `LOAD_SECONDS`, `POLL_INTERVAL`, `WAIT` | Yük testi ve bekleme süreleri |
@@ -167,14 +167,22 @@ Testlerin sınadığı:
    p95, en büyük) yazdırılır.
 9. **Eşzamanlılık:** bütün çiftler aynı anda gönderirken hepsi eksiksiz gelir, `LinkError` yok.
 
-Çalıştır:
-- `python -m pytest -q -s real_uts`: gerçek UTS ile; `-s` ölçümleri ekrana basar, rapora konur.
-- `python -m pytest -q`: mevcut 158 test değişmeden geçmeli.
+**Koşma ve sonuçların kontrolü senin işin** (kullanıcı koşmaz):
 
-**Ek işlemler** (bölüm 6'da wrapper'dan gelip base'de karşılığı olmayanlar): onların testlerini aynı klasöre ayrı
-bir dosyada yaz: `real_uts/test_real_uts_extra.py`, aynı fixture'larla.
+1. `python -m pytest -q -s real_uts` koş; çıktıyı oku.
+2. Geçmeyen her test için sebebi bul: adaptör mü, `settings.py` mi (yanlış interface, loopback yok), UTS davranışı mı.
+   - Adaptör ya da ayar hatasıysa düzelt ve yalnızca geçmeyen testi yeniden koş (`-k <ad>`); hepsi geçince bir kez
+     tümünü koş.
+   - UTS davranışıysa (ör. 1000 Hz'de UTS tamponu taşıyor, eşzamanlı istek reddediliyor) adaptörde geçici çözüm
+     uydurma; ölçümü ve sebebi rapora yaz.
+   - Testi değiştirme, atlatma, süreleri gevşetme. `settings.py`'deki değerler (`WAIT`, `LOAD_RATES`) yerel istasyonun
+     gerçeğine göre ayarlanabilir; değiştirdiysen nedenini rapora yaz.
+3. Ölçüm satırlarını (`-s` çıktısı) değerlendir: ilk cevap süresi, GET süreleri (ortalama / p95 / en büyük), yük
+   testindeki kayıp ve overflow. 5 ms okuma aralığına göre yeterli mi, yorumla.
+4. `python -m pytest -q`: mevcut 158 test de geçmeli.
 
-Bir test geçmiyorsa testi değiştirme: sebebi (UTS davranışı mı, adaptör mü) rapora yaz, kullanıcıya sor.
+Takıldığın ve ancak kullanıcının cevaplayabileceği bir şey olursa (ör. hiç loopback yok, UTS'e erişim yok), işi
+durdurma: o testi raporda "koşulamadı" diye işaretle, sebebini yaz, diğerleriyle devam et.
 
 ---
 
@@ -222,10 +230,11 @@ metodu eklenebilir (`read_ini()`), yazma yok.
 - `asl_testing/adapter/uts/real.py`: `RealUtsAdapter` (mesaj akışı, config, filtre, wrapper'ın diğer işlemleri)
 - `real_uts/settings.py`: yerel istasyona göre doldurulmuş
 - `real_uts/test_real_uts_extra.py`: ek işlemlerin testleri (varsa)
-- `python -m pytest -q -s real_uts` çıktısı: hepsi geçmeli; ölçüm satırları rapora
+- `python -m pytest -q -s real_uts` son çıktısı: hepsi geçmeli; geçmeyen ya da koşulamayan varsa sebebiyle
 - Kısa rapor:
   - `ApiWrapper` metotları → adaptör metotları eşleme tablosu; eşlenemeyenler
   - `ApiWrapper` ile beklenen UTS biçimi arasındaki farklar ve nerede çevrildikleri
   - thread-safety notu
-  - bölüm 7'nin cevaplananları; geçmeyen test varsa sebebi; yazılmayan ya da emin olunmayan her şey
+  - ölçümlerin değerlendirmesi (bölüm 5, adım 3) ve bölüm 7'nin cevapları
+  - geçmeyen / koşulamayan test varsa sebebi; `settings.py`'de değiştirilen değerler; emin olunmayan her şey
 - `asl_testing/` altında başka değişiklik yok; `test_real_uts.py` ve `conftest.py` değişmedi.
