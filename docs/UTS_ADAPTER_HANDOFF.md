@@ -16,6 +16,7 @@ hazırlandı. Branch: `v2.2-adapter`. Çekirdek tamam ve testli; yazılacak olan
 | `asl_testing/adapter/uts/fake.py` | Aynı sözleşmenin bellekteki örneği: cevaplar hangi biçimde dönmeli |
 | `asl_testing/adapter/base.py` | `AdapterError`, `Polled`, `Received` |
 | `tests/test_uts_reading.py`, `tests/test_protocol.py`, `tests/test_mil1553.py` | Adaptörün beklenen davranışı |
+| `tests/base.py`, `tests/conftest.py` | `hardware` işareti, `ASL_HARDWARE=1` |
 | `docs/DESIGN.md` → "Adaptör", "Protokol tanımları", "UTS yönetimi", "Tasarım 7" | Kararlar ve gerekçeler |
 | Kullanıcının `ApiWrapper` modülü | HTTP isteğini gerçekte yapan mevcut kod (repoda yok, kullanıcı verir) |
 
@@ -125,25 +126,32 @@ def post(self, path, interface, body, timeout):
 
 ---
 
-## 5. Testler (donanımsız)
+## 5. Testler (gerçek UTS ve gerçek wrapper ile)
 
-`tests/test_real_uts.py` (yeni). Gerçek `ApiWrapper` yerine sahte bir wrapper ver:
+Yerel ortamda `ApiWrapper` ve UTS servisi çalışıyor; testler doğrudan onlarla yazılır, sahte wrapper gerekmez.
+`tests/test_real_uts.py` (yeni). Bütün testler `@pytest.mark.hardware` ile işaretlenir, böylece UTS olmayan
+ortamda varsayılan koşu (`python -m pytest -q`) bunları atlar.
 
-1. POST: doğru `path` / `interface` / gövde / timeout ile çağrılıyor; cevaptaki `timestamp` `comm.send` sonrası
-   `MessageSent.timestamp`'e saniye olarak geliyor.
-2. GET: `messages` öğeleri `Received`'a dönüyor; `isBufferOverflow` → `RxOverflow`.
-3. 200 olmayan cevap → `AdapterError` (`status`, `code` dolu); `comm.send` False döner, `LinkError` yayınlanır.
-4. Zaman aşımı / bağlantı hatası → `AdapterError`, `__cause__` orijinal hata.
-5. Config / filtre: `set_config` → `write_config` doğru gövdeyle; `add_filter(msg)` → `read_filter` + `write_filter`
-   (grup eklenmiş); `clear_filter` → `"NONE"`. Bölüm 6'daki ek işlemlerin her biri.
-6. Comm ile uçtan uca: `channels=MyChannels`, sahte wrapper'a cihaz paketi koy, `comm.wait_new` paketi görüyor.
-7. Eşzamanlılık: birkaç kanal aynı anda okunurken hata yok (sahte wrapper'da küçük `sleep`).
+Kurulum: UTS adresi ve kullanılacak interface'ler ortam değişkeninden ya da test başındaki sabitlerden; IP koda
+gömülmez. Mümkünse **loopback** (aynı UTS'te bir interface'ten gönderip diğerinden almak, ya da kablo ile geri
+döngü): böylece cihaz olmadan uçtan uca sınanır. Loopback düzeni yoksa kullanıcıya sor.
 
-Çalıştır: `python -m pytest -q` (hepsi geçmeli; mevcut 158 test değişmeden).
+1. POST: `comm.send` True döner; `MessageSent.timestamp` dolu ve saniye cinsinden makul (UTS saatine yakın).
+2. GET / loopback: gönderilen paket diğer interface'ten `comm.wait_new` ile geliyor, baytlar aynı.
+3. Hata: var olmayan bir interface'e istek → `AdapterError` (`status`, `code` dolu); `comm.send` False, `LinkError`.
+4. Zaman aşımı / bağlantı hatası: yanlış port ya da adresle wrapper → `AdapterError`, `__cause__` orijinal hata;
+   `comm.open()` bu durumda hata verir.
+5. Config / filtre: `set_config` sonra `get_config` aynı değeri okuyor; `add_filter(msg)` sonrası `get_filter` grubu
+   içeriyor ve loopback'te yalnızca o mesaj geliyor; `clear_filter` sonrası `"NONE"`. Test sonunda config ve filtre
+   eski haline getirilir. Bölüm 6'daki ek işlemlerin her biri en az bir kez çağrılır.
+6. Açılış: `comm.open()` öncesi tamponda kalan paketler atılıyor (log: `old packets dropped`).
+7. Yük: loopback'te 200 Hz ve 1000 Hz periyodik gönderim birkaç saniye; kayıp, `RxOverflow` ve GET süresi ölçülür
+   (kayıt rapora).
+8. Eşzamanlılık: birkaç kanal aynı anda okunurken ve gönderilirken hata yok.
 
-**Donanımda (kullanıcı yapar):** `tests/settings.make_adapter()` gerçek adaptörü döndürecek şekilde değiştirilir,
-`ASL_HARDWARE=1 python -m pytest -q -m hardware`. Loopback testinde logda şunlara bakılır: açılışta atılan eski paket
-sayısı, `receive buffer ... overflowed` uyarısı, sayaçta atlama.
+Çalıştır:
+- `python -m pytest -q`: mevcut 158 test değişmeden geçmeli (donanım testleri atlanır).
+- `ASL_HARDWARE=1 python -m pytest -q tests/test_real_uts.py`: gerçek UTS ile.
 
 ---
 
@@ -169,13 +177,13 @@ Wrapper'ın desteklediği her şey yazılır. Base'deki ham istekler (şu an `No
 - Ad: ne yaptığını söyleyen, snake_case (`interfaces()`, `version()`, `clear_buffer(target)`).
 - Hedef alan işlemler base'deki gibi kanal ya da mesaj alır; `(path, interface)`'e `self._interface(target)` çevirir.
 - Her çağrı INFO loglanır (config / filtre gibi). Dönüş Python tipi olur (dict / list / str), ham HTTP cevabı değil.
-- Her biri için en az bir test (sahte wrapper ile).
+- Her biri için en az bir test (gerçek UTS ile, bölüm 5).
 
 **INI kapsam dışı:** interface sayısı / türü, 1553 periyodik tablosu gibi UTS'in açılışta INI'den okuduğu ayarlar bu
 adaptörde yazılmaz (DESIGN.md "Ertelenen: INI ve config yönetimi"). Wrapper INI okuyabiliyorsa yalnızca **okuma**
 metodu eklenebilir (`read_ini()`), yazma yok.
 
-## 7. Gerçek UTS'te doğrulanacaklar (kullanıcıya rapor et)
+## 7. Gerçek UTS'te ölçülecek ve doğrulanacaklar (rapora yaz)
 
 1. Ethernet ve 1553 cevapları seri port ile aynı biçimde mi (belgelenmiş olan seri)?
 2. `timestamp` mikrosaniye mi (`time_unit=1e-6`)?
@@ -189,7 +197,7 @@ metodu eklenebilir (`read_ini()`), yazma yok.
 ## 8. Teslim
 
 - `asl_testing/adapter/uts/real.py`: `RealUtsAdapter` (mesaj akışı, config, filtre, wrapper'ın diğer işlemleri)
-- `tests/test_real_uts.py`: bölüm 5'teki testler (sahte wrapper ile)
+- `tests/test_real_uts.py`: bölüm 5'teki testler (gerçek UTS ile, `hardware` işaretli)
 - Kısa rapor:
   - `ApiWrapper` metotları → adaptör metotları eşleme tablosu; eşlenemeyenler
   - `ApiWrapper` ile beklenen UTS biçimi arasındaki farklar ve nerede çevrildikleri
