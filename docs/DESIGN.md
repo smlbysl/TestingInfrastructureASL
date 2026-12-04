@@ -703,36 +703,88 @@ test altyapısının sınıflarını bu kaynaktan üretmek ve tanımı baştan d
   endian gerekiyor mu, kod üretimi mi çalışırken yükleme mi, kaynağın sahibi kim.
 - Kaynak, ortak tek dosya veri tabanı olursa (araçtan bağımsız) bu üretim onun üzerinden yapılır.
 
-## Tasarım 7: Yoklamanın adaptöre taşınması ve RX modları (planlanacak, uygulanmadı)
+## Tasarım 7: Adaptörden bağımsız haberleşme (tasarım, branch `v2.2-adapter`, uygulanmadı)
 
-**Fikir:** "sorarak mı alıyorum, bekleyerek mi alıyorum" hattın özelliği; adaptöre ait olmalı. Runtime için her adaptör
-beklemeli görünür: RX thread'i `adapter.receive(kanal, timeout)` ile bekler, araya `poll_interval` koymaz.
+**Amaç:** test altyapısı adaptörden bağımsız olsun; UTS, doğrudan Ethernet, seri (Moxa), CAN aynı yapıyla ve birlikte
+kullanılabilsin. Mevcut yapı en az değişsin; her adımda mevcut testler çalışsın. Seçenek sayısı en az tutulur: her konuda
+tek, en mantıklı davranış seçildi.
+
+### Hedef mimari
 
 ```
-runtime RX thread'i:  döngü { adapter.receive(kanal, timeout) → işle }
-   UtsAdapter    : interface başına kendi yoklama thread'i (GET + poll_interval) → kanal kuyruğu; receive kuyruktan bekler
-   UdpAdapter    : receive = sock.recvfrom (bekler)
-   SerialAdapter : receive = port.read (bekler) + boya göre ayıran ayırıcı
+TX:  msg → Transport → Router (kanal → adaptör) → adaptor.send
+RX:  adaptörün okuma thread'i → sink.received(kanal, paket) → splitter → envelope → mesaj/history → publish
+     frame: sadece RxWatchdog (zaman aşımı); kanal başına RX thread'i ve poll_interval yok
 ```
 
-**Getirileri:**
-- `poll_interval` runtime'dan kalkar (`UtsAdapter(poll_interval=...)`); UTS'e özgü her şey (aralık, GET süresi,
-  taşma, yavaş GET uyarısı) adaptörde.
-- Doğrudan sürücüler (Ethernet socket, Moxa seri port, CAN, 1553 kartları) sadece beklemeli bir `receive` yazar.
-- RX modu kanal başına: `auto` (thread alır) / `manual` (test `comm.receive(kanal)` ile alır; `pause_rx` / `resume_rx`).
-  Manual modda UTS adaptörü yoklamaya devam edip kuyrukta biriktirdiği için UTS'in 10 paketlik tamponu taşmaz.
-- `FakeUtsAdapter.inject` doğrudan kuyruğa koyar; testler yoklama zamanlamasına bağlı kalmaz.
+- **Okumayı adaptör yapar** (UTS: GET yapan poller; Ethernet/seri: bekleyen okuma thread'i; CAN: python-can Notifier),
+  gelen paketi `sink`'e verir. Paketi işleme (dispatch) **doğrudan adaptörün thread'inde** çalışır; kuyruk ve ayrı dispatch
+  thread'i yok. Bugünkü model ile aynı: dispatcher zaten kanal thread'lerinden paralel çağrılıyor (mesaj `RLock`).
+  Dispatch kısadır; yavaş işler subscriber thread'lerindedir. Dispatch hatası adaptör thread'ini durdurmaz.
+- **Birden fazla adaptör:** projede bağlama tablosu, `Comm(LINKS, ...)`; `Comm(adapter, ...)` aynen çalışır.
+- **Kanal mantıksal kalır:** fiziksel ayarlar (IP, COM port, baud) adaptörün ayarlarındadır.
 
-**Dikkat:**
-- Adaptörün yaşam döngüsü: `open()` / `close()` (`Comm.open` / `close` çağırır).
-- GET hatası ve taşma kuyruktan iletilir: `receive` `AdapterError` fırlatır → `LinkError`; taşma → `Polled.overflow`.
-- Kuyruğa üst sınır ve aşılınca taşma bilgisi (manual modda uzun süre okunmazsa).
-- Manual kanallar zaman aşımı denetiminden çıkarılır (ya da sadece `receive` anında denetlenir).
-- Periyodik RX mesajının zaman aşımı denetimi (`rx=Timing(...)`) yoklamadan bağımsız; watchdog'da kalır.
+### Adaptör sözleşmesi (hedef)
 
-**İlgili:** kanal başına adaptör (yönlendirici adaptör); doğrudan sürücü adaptörleri (UDP, seri, CAN, 1553);
-donanımda periyodik gönderim (1553 BC, bazı CAN kartları); performans ölçümü (`comm.stats()`); RX önceliği
-(Windows thread / süreç önceliği, `sys.setswitchinterval`).
+| Metot | |
+|---|---|
+| `open(channels, sink)` / `close()` | bağlantı, config, okuma thread'leri |
+| `send(channel, wire) -> Optional[float]` | bugünkü gibi |
+| `sink.received / overflow / error` | adaptör çağırır → işleme, `RxOverflow`, `LinkError` |
+| `pull(channel)` | elle okuma (opsiyonel) |
+| filtre / config | adaptörün yeteneği; desteklemeyen `AdapterError` verir |
 
-**Tahmini değişiklik:** `adapter/base.py`, `adapter/uts/adapter.py`, `adapter/uts/fake.py`, `runtime/rx.py`, `comm.py`
-ve yoklamaya bağlı testler; ~100–150 satır. Uygulamadan önce dosya dosya ayrıntılı plan çıkarılacak.
+Akış (stream) hatlar (seri, TCP) için frame'de kanal başına durumlu splitter gerekir; zaman tabanı adaptör başınadır.
+
+### Adımlar
+
+| Adım | İş | Frame'e etkisi |
+|---|---|---|
+| 1 | `PollingUtsAdapter` (aşağıda) | yok, sadece yeni dosya |
+| 2 | `Adapter.open(channels, sink)` / `close()`; Comm çağırır; push yapan adaptörün kanallarına RX thread'i açılmaz | `comm.py`, `rx.py` birkaç satır |
+| 3 | Birden fazla adaptör: `Router`, `Comm(LINKS)`, adaptör başına saat | `transport.py`, `comm.py`, `rx.py` |
+| 4 | Durumlu splitter; `UdpAdapter`, `SerialAdapter`, `CanAdapter` | `framing.py`; yeni dosyalar |
+| 5 | Kanal başına poll thread'leri ve `poll_interval` kalkar | `rx.py` sadeleşir |
+
+### Adım 1: `PollingUtsAdapter` (yeni dosya `adapter/uts/polling.py`, başka dosya değişmez)
+
+```python
+uts  = PollingUtsAdapter(RealUts(), channels=MyChannels, settings=MyUtsSettings,
+                         ini_path=r"\\UTS-PC\UTS\uts.ini", periodic=True, poll_interval=0.005)
+comm = Comm(uts, [ProjectBase])
+with uts, comm:          # uts.open(): INI → config → flush → poller'lar
+    ...
+```
+
+- **Sarmalama:** mevcut UTS adaptörünü (gerçek ya da `FakeUtsAdapter`) içine alır; `send`, filtre ve config çağrıları
+  içeridekine gider (POST kilidi orada kalır).
+- **Kanallar:** `channels=` ile projenin `ChannelSet`'i verilir; `(path, interface)` kanalın `protocol` / `interface`
+  bilgisinden çıkar. Listede olmayan kanal kullanılırsa hata.
+- **Periyodik okuma:** `periodic=True` ise interface başına poller thread'i GET yapar, sonucu `sink`'e verir. Adım 1'de
+  `sink` adaptörün kendi kuyruğudur; Comm'un `receive()` çağrısı bu kuyruğu boşaltır (Comm değişmez). Kuyruk üst sınırı
+  aşılırsa en eski paket atılır ve taşma bildirilir. `open()` çağrılmadıysa ya da `periodic=False` ise `receive()`
+  bugünkü gibi doğrudan GET yapar.
+- **Ayarlar (proje dosyası):**
+
+```python
+class MyUtsSettings(UtsSettings):
+    ethernet = {...}                                 # protokol bazlı: o protokoldeki her kanala
+    rs422    = {...}
+    channels = {MyChannels.CONTROL: {...}}           # kanal bazlı: protokol ayarının üstüne yazar
+    ini      = {"Bölüm": {"Anahtar": "Değer"}}       # UTS dizinindeki INI dosyası
+```
+
+- **`open()` sırası:**
+  1. INI: tanımlı anahtarlar karşılaştırılır. Fark varsa dosyanın yedeği alınır (`.bak`), sadece farklı satırlar değiştirilir
+     (yorum ve sıra korunur) ve `open` "INI güncellendi, UTS yeniden başlatılmalı" hatasıyla durur. UTS INI'yi sadece
+     açılışta okur.
+  2. Config: kanal başına (protokol + kanal ayarı) okunur, farklı anahtarlar yazılır, tekrar okunup doğrulanır.
+     UTS config okumayı desteklemiyorsa sadece yazılır.
+  3. Flush: her interface'te bir GET, eski paketler atılır (önceki koşudan kalan loopback paketleri).
+  4. Poller'lar başlar. Her adım INFO loglanır.
+- **Comm üzerinden erişim (`comm.adapter.…`):** `add_filter` / `set_filter` / `clear_filter` / `get_config` / `set_config`
+  (bugünkü gibi), `start_polling(ch=None)` / `stop_polling(ch=None)`, `pull(ch)` (ham `Polled`; mesajlara işlemek için
+  mevcut `comm.rx.poll_channel(ch)`), `flush(ch=None)`, `pending(ch)`.
+- **Tahmini:** `polling.py` ~180 satır, `tests/test_polling_adapter.py` ~200 satır.
+
+**Açık:** UTS REST config anahtarları ve config okunabiliyor mu; INI içeriği (hangi ayarlar INI'de, hangileri REST'te).
