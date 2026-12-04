@@ -817,15 +817,15 @@ yoklama yoluna gerek kalmadı.
   uyarısı, listede olmayan kanal için `AdapterError`. `receive()` her zaman tek GET (manual'da `comm.receive`, ya da
   adaptör Comm'suz kullanılırken). `open(sink)` sink ister; `reads(ch)` = kanal `channels` içinde mi.
   Kanalsız `UtsAdapter` hiçbir şey okumaz (watchdog her RX kanalı için hata loglar).
-- **`Adapter` (base):** sözleşme: okumayı adaptör yapar. Sadece gönderen bir adaptör (ör. güç kaynağı) varsayılanlarla
-  kalır: `reads` False, `open` / `close` boş.
+- **`Adapter` (base):** sözleşme: okumayı adaptör yapar. Sadece gönderen bir adaptör varsayılanlarla kalır: `reads`
+  False, `open` / `close` boş. Mesaj akışı olmayan cihazlar (güç kaynağı, röle) adaptör değil, cihazdır (tasarım 8).
 - **Testler:** `tests/settings.make_adapter()` → `FakeUtsAdapter(channels=MyChannels)`; 1553 testleri `channels=Bus`.
   `test_rx_threads.py` okuma thread'lerine göre güncellendi; `test_uts_reading.py` adaptör testleri kuyruk yerine
   sahte bir sink ile.
 
 **Birden fazla adaptör (plan, adım 3):** yetenek olarak korunacak, şimdilik odak UTS. Örnek ihtiyaçlar: UTS
-kullanılmadığında seri (Moxa) ve doğrudan Ethernet adaptörü birlikte; ileride bir güç kaynağı kontrol adaptörü
-(sadece config / komut, okuma yok). Bugünkü sözleşme (`reads`, `open(sink)`, `close`, `manual`) adaptör başına
+kullanılmadığında seri (Moxa) ve doğrudan Ethernet adaptörü birlikte. (Güç kaynağı burada değil: mesaj hattı
+değil, cihazdır; bkz. tasarım 8.) Bugünkü sözleşme (`reads`, `open(sink)`, `close`, `manual`) adaptör başına
 olduğu için adım 3'te sadece yönlendirme (`kanal → adaptör`), `Comm`'un adaptör listesini açıp kapatması ve adaptör
 başına saat eklenir.
 
@@ -992,3 +992,47 @@ UTS'te interface başına bir poller (bugün kanal başına bir RX thread'i; bir
 | `close()` sonrası config geri alma | `restore=False` / `True` | `False` |
 
 **Açık (UTS'den):** REST config anahtarları ve config okunabiliyor mu; INI içeriği (hangi ayarlar INI'de, hangileri REST'te).
+
+## Tasarım 8: Test altyapısı katmanları (not, uygulanmadı)
+
+**Durum:** şimdilik sadece not. Bugünkü yapı güçlü bir haberleşme çekirdeği (`Comm`, mesajlar, adaptör, olaylar) ve
+üstünde ince bir test katmanı (`CommTestCase` / pytest fixture'ları, `expect_*`, `CommLogger`, `ErrorLog`, Monitor).
+Bir test altyapısında bunun yanında aşağıdaki katmanlar gerekebilir. `Comm` genişletilmez; yanına katman eklenir.
+
+### Eksik olabilecek katmanlar
+
+| Katman | Görev | Bugün |
+|---|---|---|
+| 1. Test istasyonu (bench) | Hangi proje, hangi adaptörler (UTS, Moxa, Ethernet) ve adresleri, hangi cihazlar; testler aynı kalır, istasyon değişir | `tests/settings.make_adapter()` |
+| 2. Cihazlar (instrument) | Güç kaynağı, röle kartı, ölçü aletleri: `psu.set(28.0)`, `psu.current()` | yok |
+| 3. DUT yaşam döngüsü | Testten önce enerji, açılışı bekleme (ör. ilk heartbeat), testler arası reset, ön koşul kontrolü | her testin kendi `setUp`'ı |
+| 4. Adımlar, sonuç, rapor | `step("...")`, adım bazında PASS / FAIL, gereksinim ID'leri (test attribute blokları), test başına log ve CSV klasörü, JUnit XML / HTML rapor | attribute blokları korunuyor ama kullanılmıyor; log tek dosya |
+| 5. Simülasyon (rest-bus) | Testte olmayan düğümlerin periyodik mesajlarını otomatik göndermek | `examples/simulation.py` örneği |
+
+### Adaptör ile cihaz ayrımı
+
+- **Adaptör (`Adapter`):** mesajların aktığı bir hattın sözleşmesi: `send` / `receive`, kanal, okuma (`open(sink)`).
+- **Cihaz (`Instrument`):** mesaj akışı yok; ayar yazılır, değer ölçülür (güç kaynağı, röle, multimetre). SCPI ile seri
+  ya da Ethernet üzerinden konuşması kendi iç detayıdır. Adaptöre sığdırmak, eski `listen` gibi kavramları karıştırır.
+
+### Önerilen yapı
+
+```
+Test (CommTestCase / pytest)
+  └─ Bench: proje + adaptörler + cihazlar + DUT tanımı   ← yeni
+       ├─ Comm (bugünkü çekirdek, değişmez)
+       ├─ Instruments: psu, röle ...                      ← yeni
+       └─ Report: adımlar, sonuç, test başına artefakt    ← yeni
+```
+
+### Öncelik önerisi
+
+1. **Rapor ve adımlar:** attribute blokları zaten var, en hızlı değer; test başına klasör (log + CSV), JUnit XML.
+2. **Bench tanımı:** tasarım 7 adım 3'teki birden fazla adaptör buraya oturur.
+3. **Cihazlar ve DUT yaşam döngüsü:** ilk somut cihaz (ör. güç kaynağı) geldiğinde.
+
+### Netleşmesi gerekenler
+
+- Eski altyapıda test başına ne yapılıyordu (rapor, adım logu, güç kontrolü)?
+- Test attribute bloklarının alanları.
+- Mimari, kod değişikliğinden önce modellerle desteklenmiş bir HTML belge olarak çıkarılacak.

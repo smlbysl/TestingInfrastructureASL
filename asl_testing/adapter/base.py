@@ -11,7 +11,8 @@
 
 The frame does not read: every received packet comes from the adapter. manual=True: the adapter does not
 read by itself; the test reads with comm.receive(channel), which calls receive() once.
-An adapter that only sends (e.g. a power supply) keeps the defaults: reads nothing, open / close do nothing.
+An adapter that only sends keeps the defaults: reads nothing, open / close do nothing. A device without a message
+flow (power supply, relay) is not an adapter but an instrument (DESIGN.md, design 8).
 
 Config and filters are optional; an adapter without them raises AdapterError("... not supported").
 The target of those calls is a channel or a message (its channel).
