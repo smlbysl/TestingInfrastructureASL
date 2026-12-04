@@ -777,7 +777,9 @@ class MyUtsSettings(UtsSettings):
     check    = "apply"                               # "apply" | "verify" | "none" (aşağıda)
 ```
 
-- **`open()` sırası:**
+- **INI ve config yönetimi ertelendi** (aşağıdaki 1. ve 2. madde ile `check`, `restore`, `ini_path`, ayarlardaki protokol/kanal
+  config'i); adım 1 bunlarsız yapılır, `open()` sadece flush ve poller'ları başlatır.
+- **`open()` sırası (tam hali):**
   1. INI: tanımlı anahtarlar karşılaştırılır. Fark varsa `check`'e göre: `verify` → `open` farkı listeleyip durur;
      `apply` → yedek (`.bak`), sadece farklı satırlar değişir (yorum ve sıra korunur), `open` "INI güncellendi, UTS
      yeniden başlatılmalı" hatasıyla durur (UTS INI'yi sadece açılışta okur); `none` → sadece log. İstenirse yeniden
