@@ -1027,9 +1027,89 @@ Test (CommTestCase / pytest)
 
 ### Öncelik önerisi
 
-1. **Rapor ve adımlar:** attribute blokları zaten var, en hızlı değer; test başına klasör (log + CSV), JUnit XML.
-2. **Bench tanımı:** tasarım 7 adım 3'teki birden fazla adaptör buraya oturur.
-3. **Cihazlar ve DUT yaşam döngüsü:** ilk somut cihaz (ör. güç kaynağı) geldiğinde.
+Önce bench iskeleti (rapor ve cihazlar ona bağlanır), sonra trace ve rapor, sonra cihazlar ve DUT. Ayrıntı: aşağıda
+"Uygulama sırası".
+
+### pytest ile bütünsel mimari (tasarım, uygulanmadı)
+
+Mimari belge: `docs/bench_architecture.html`.
+
+**Yerleşim ve sahiplik**
+
+```
+asl_testing/                  çekirdek: Comm, mesaj, adaptör (pytest'i bilmez)
+asl_testing/bench.py          Bench: projeler, adaptörler, cihazlar, DUT; open / close (pytest'i bilmez)
+asl_testing/trace.py          Trace: testin zaman çizelgesi (eylem, kontrol, hata, adım); pytest'i bilmez
+asl_testing/pytest_plugin.py  fixture'lar, --bench seçeneği, marker'lar, rapor (pytest'e bağlı tek yer)
+benches/                      istasyonlar: sim.py (FakeUtsAdapter), lab1.py (gerçek UTS + PSU) ...
+tests/                        testler: yalnızca fixture kullanır
+```
+
+Kural: çekirdek, bench ve trace pytest'i bilmez (script, Monitor, unittest de kullanabilir); pytest'e bağlı tek
+dosya eklentidir. `CommTestCase` aynı bench'i kullanan ince bir katman olarak kalır.
+
+**Bench:** istasyonun ne olduğunu ve nasıl kurulduğunu tarif eder; ne yapılacağını test belirler.
+
+| Bench'te | Bugün |
+|---|---|
+| `projects` | `tests/settings.PROJECTS` |
+| `adapters()` (tanım ve ayarlar) | `tests/settings.make_adapter()` |
+| Comm'un kurulması, açılış / kapanış sırası | `tests/base.open_comm()` |
+| Registry temizliği (test başına) | `open_comm()` |
+| Ortak servisler (`CommLogger`, `ErrorLog`), cihazlar, DUT | testte elle / yok |
+
+Bench'te olmayanlar: gönderme / alma / bekleme (Comm), UTS istekleri ve okuma (adaptör), adımlar ve kontroller (test).
+
+**Bench seçimi:** `pytest --bench=sim` (varsayılan) / `pytest --bench=lab1 -m hardware`. Bench'ler Python sınıfı,
+isimle kaydedilir (INI / config ertelendi; ileride TOML olabilir).
+
+**Ömür (scope)**
+
+| Scope | Ne olur |
+|---|---|
+| session | `bench.open()`: adaptörler (UTS flush, okuma thread'leri), cihaz bağlantıları; koşu sonunda `close()` |
+| module (isteğe bağlı) | `dut_powered`: enerji, hazır olmayı bekleme (ör. ilk heartbeat) |
+| function (autouse) | registry temizliği, periyodik gönderimlerin durması, `unknown` temizliği; test sonunda sağlık kontrolü: test sırasında `LinkError` / `RxOverflow` olduysa uyarı ya da hata (sessiz geçmez) |
+
+Bugün her testte yeni adaptör ve Comm açılıyor; session'a taşınır, izolasyonu function reset'i sağlar.
+
+**Fixture ve marker'lar**
+
+- Fixture: `bench`, `comm`, cihazlar (`psu` ...), `dut`, `trace` / `step`, `artifacts` (test başına klasör).
+- Marker: `hardware` (var), `requirement("SRS-123")` (attribute bloğundan), `needs("psu")` (bench'te yoksa sebebiyle
+  atlanır, hata değil).
+
+**Otomatik adımlar (trace)**
+
+Test kodu `with step` yazmak zorunda değildir. Altyapının çağrıları zaman çizelgesine kendiliğinden yazılır:
+
+| Tür | Kaynak | Örnek kayıt |
+|---|---|---|
+| Eylem | `comm.send / start / stop / start_all / stop_all / receive`, cihaz metotları (`psu.set`) | `send request (CONTROL) mode=3` / `psu.set 28.0 V` |
+| Kontrol | `expect_*`, `send_and_expect`: PASS / FAIL, beklenen ve gelen | `FAIL status.mode == 3 (1.0 s): gelen 1, 1, 2` |
+| Bekleme | `wait_*`: sonuç ve süre | `wait_value status: 0.042 s` |
+| Hata | olay yolundan: `LinkError`, `RxOverflow`, `RxTimeout` | `LinkError CONTROL send: UTS 503` |
+| Adım (isteğe bağlı) | `with step("Mod 3'e geç")` | altındaki kayıtları gruplar, başlık verir |
+
+- `with step` yalnızca gruplama ve başlıktır; yazılmazsa kayıtlar testin altında sırayla durur.
+- Gürültü olmasın diye periyodik gönderimin her karesi ve gelen her paket yazılmaz (onlar CSV'de); yalnızca
+  `start` / `stop` ve bekleme / kontrol sonuçları yazılır.
+- Kaynak: Comm ve `Instrument` tabanı çağrıları `trace`'e bildirir (bench bağlar); hatalar olay yolundan gelir.
+  Testin kendi yazdığı alan atamaları (`msg.speed = 3`) görünmez, ama gönderimdeki değerler eylem kaydında yer alır.
+- Test başarısız olursa pytest çıktısına son kayıtlar eklenir; rapora tam çizelge yazılır.
+
+**Rapor**
+
+- JUnit XML (pytest `--junitxml`): gereksinim ID'leri `record_property` ile.
+- `results/<koşu>/<test>/`: o testin logu, CSV kaydı, `trace.json` (adımlar).
+- `trace` kendi küçük API'miz; ileride Allure gibi bir araç test kodu değişmeden arkasına bağlanabilir.
+
+**Uygulama sırası**
+
+1. `Bench`, `benches/sim.py`; fixture'lar session'a, function reset'i ve sağlık kontrolü.
+2. `--bench`, `requirement` / `needs`, `trace` (otomatik eylem / kontrol / hata, isteğe bağlı `step`), `artifacts`, JUnit.
+3. Cihazlar (`Instrument`) ve `dut`: ilk somut cihazla.
+4. Birden fazla adaptör (tasarım 7 adım 3): `adapters()` üzerinden.
 
 ### Netleşmesi gerekenler
 

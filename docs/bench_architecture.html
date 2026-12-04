@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="author" content="İsmail Baysal">
+<title>Bench ve pytest mimarisi</title>
+<style>
+/* VOICE: sakin teknik belge, sonuç önce
+   IDEA: istasyonun bağlantı şeması; katmanlar ve sahiplik
+   PICTURE: katman şeması, scope zaman çizelgesi, örnek trace
+   COLOUR and TYPE: architecture.html ile aynı renk ailesi; sistem fontu
+   LAYOUT: tek sütun, üstte bölüm bağlantıları */
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#0e1116);--panel:light-dark(#f6f7f9,#161b23);--ink:light-dark(#1d2433,#e4e8ef);
+  --muted:light-dark(#5b6474,#9aa4b5);--line:light-dark(#d9dde4,#2c3440);--accent:light-dark(#2456c7,#7ea6ff);
+  --accent-soft:light-dark(#e8efff,#1b2740);
+  --c-test:light-dark(#eef0f3,#1b2029);--c-test-l:light-dark(#8a93a3,#6b7587);
+  --c-plug:light-dark(#fdeef0,#2c171c);--c-plug-l:light-dark(#b4405a,#f08aa0);
+  --c-bench:light-dark(#fff1e3,#2b1f12);--c-bench-l:light-dark(#c06a12,#f0a050);
+  --c-core:light-dark(#e8efff,#16223a);--c-core-l:light-dark(#4c74d0,#7ea6ff);
+  --c-new:light-dark(#e7f5ee,#13261d);--c-new-l:light-dark(#2f8f5b,#4fc287);
+  --ok:light-dark(#2f8f5b,#4fc287);--bad:light-dark(#c1121f,#ff6b6b);--warn:light-dark(#b07d00,#e0a526)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+main{max-width:1080px;margin:0 auto;padding:32px max(4vw,16px) 80px}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.1;margin:0 0 10px;text-wrap:balance}
+h2{font-size:23px;line-height:1.25;margin:44px 0 10px;padding-top:14px;border-top:1px solid var(--line);text-wrap:balance}
+h3{font-size:17px;margin:22px 0 6px}
+p,li{max-width:76ch}.lead{font-size:17px;color:var(--muted)}
+code{font:13.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--panel);border:1px solid var(--line);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+pre{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;font:13.5px/1.5 ui-monospace,Menlo,Consolas,monospace}
+pre code{background:none;border:0;padding:0}
+.scroll{display:flex;gap:6px;flex-wrap:wrap;margin:18px 0 6px}
+.scroll a{flex:none;font-size:14px;padding:5px 10px;border:1px solid var(--line);border-radius:99px;color:var(--ink);text-decoration:none}
+.scroll a:hover,.scroll a:focus-visible{background:var(--accent-soft);color:var(--accent);outline:none}
+table{border-collapse:collapse;width:100%;margin:10px 0 6px;font-size:15px}
+th,td{border-bottom:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+th{background:var(--panel);font-weight:600}
+figure{margin:16px 0 8px}figcaption{color:var(--muted);font-size:14px;margin-top:6px}
+.dia{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px}
+.dia svg{display:block;width:100%;height:auto}
+.dia text{font:13px system-ui,sans-serif;fill:var(--ink)}.dia .s{font-size:11.5px;fill:var(--muted)}.dia .b{font-weight:600}
+.note{border-left:4px solid var(--accent);background:var(--accent-soft);padding:10px 14px;border-radius:6px;margin:14px 0}
+.tag{display:inline-block;font-size:12px;padding:1px 7px;border-radius:99px;border:1px solid currentColor;margin-right:6px;white-space:nowrap}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}.mu{color:var(--muted)}
+.trace{list-style:none;padding:0;margin:8px 0;font:13.5px/1.5 ui-monospace,Menlo,Consolas,monospace}
+.trace li{display:grid;grid-template-columns:6.5em 6em minmax(0,1fr);gap:8px;padding:3px 8px;border-bottom:1px dashed var(--line);max-width:none}
+.trace li.step{grid-template-columns:minmax(0,1fr);font-weight:600;background:var(--panel);border-bottom:1px solid var(--line);font-family:system-ui,sans-serif}
+.trace li.in{padding-left:22px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--muted)}.stack td:empty{display:none}
+.trace li{grid-template-columns:5.5em minmax(0,1fr)}.trace li .k{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
+<main>
+<h1>Test altyapısı: bench ve pytest eklentisi</h1>
+<p class="lead">Öneri: <code>Comm</code> genişletilmez. İstasyon bir <b>Bench</b> olarak tarif edilir, pytest'e tek bir <b>eklenti</b> bağlanır;
+testler yalnızca fixture kullanır, adımlar altyapının çağrılarından <b>otomatik</b> kaydedilir. Durum: tasarım, uygulanmadı
+(branch <code>v2.2-adapter</code>, DESIGN.md tasarım 8).</p>
+
+<nav class="scroll" aria-label="Bölümler">
+<a href="#katmanlar">Katmanlar</a><a href="#bench">Bench</a><a href="#secim">Bench seçimi</a><a href="#omur">Ömür (scope)</a>
+<a href="#test">Testin gördüğü API</a><a href="#trace">Otomatik adımlar</a><a href="#rapor">Rapor</a><a href="#sira">Uygulama sırası</a>
+</nav>
+
+<h2 id="katmanlar">Katmanlar ve sahiplik</h2>
+<figure class="dia"><svg viewBox="0 0 960 430" role="img" aria-label="Katmanlar: testler, pytest eklentisi, bench, çekirdek ve yeni parçalar">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--muted)"/></marker></defs>
+<rect x="20" y="16" width="920" height="62" rx="10" fill="var(--c-test)" stroke="var(--c-test-l)"/>
+<text x="40" y="42" class="b">tests/</text><text x="40" y="62" class="s">yalnızca fixture kullanır: comm, step, psu ... · CommTestCase (unittest) aynı bench'i kullanır</text>
+<rect x="20" y="98" width="920" height="62" rx="10" fill="var(--c-plug)" stroke="var(--c-plug-l)"/>
+<text x="40" y="124" class="b">asl_testing/pytest_plugin.py  (pytest'e bağlı tek yer)</text>
+<text x="40" y="144" class="s">--bench seçeneği · fixture'lar ve scope'lar · marker'lar: hardware, requirement, needs · JUnit, test başına klasör</text>
+<rect x="20" y="180" width="920" height="80" rx="10" fill="var(--c-bench)" stroke="var(--c-bench-l)"/>
+<text x="40" y="206" class="b">Bench  (asl_testing/bench.py; istasyonlar benches/sim.py, benches/lab1.py)</text>
+<text x="40" y="226" class="s">projects · adapters() · instruments() · dut · open / close · registry temizliği · ortak servisler</text>
+<text x="40" y="246" class="s">istasyonun ne olduğunu ve nasıl kurulduğunu tarif eder; ne yapılacağını bilmez</text>
+<rect x="20" y="290" width="440" height="120" rx="10" fill="var(--c-core)" stroke="var(--c-core-l)"/>
+<text x="40" y="316" class="b">Çekirdek (bugünkü, değişmez)</text>
+<text x="40" y="338" class="s">Comm: send, start, wait_*, olaylar</text>
+<text x="40" y="358" class="s">Adapter: UtsAdapter (okuma thread'leri), Fake</text>
+<text x="40" y="378" class="s">mesaj, kanal, registry, history</text>
+<rect x="480" y="290" width="215" height="120" rx="10" fill="var(--c-new)" stroke="var(--c-new-l)" stroke-dasharray="5 4"/>
+<text x="496" y="316" class="b">Instrument (yeni)</text>
+<text x="496" y="338" class="s">psu, röle, ölçü aleti</text><text x="496" y="358" class="s">mesaj akışı yok:</text><text x="496" y="378" class="s">ayar yaz, değer ölç</text>
+<rect x="715" y="290" width="225" height="120" rx="10" fill="var(--c-new)" stroke="var(--c-new-l)" stroke-dasharray="5 4"/>
+<text x="731" y="316" class="b">Trace (yeni)</text>
+<text x="731" y="338" class="s">eylem, kontrol, bekleme,</text><text x="731" y="358" class="s">hata, isteğe bağlı adım</text><text x="731" y="378" class="s">pytest'i bilmez</text>
+<line x1="480" y1="78" x2="480" y2="96" stroke="var(--muted)" marker-end="url(#ar)"/>
+<line x1="480" y1="160" x2="480" y2="178" stroke="var(--muted)" marker-end="url(#ar)"/>
+<line x1="240" y1="260" x2="240" y2="288" stroke="var(--muted)" marker-end="url(#ar)"/>
+<line x1="587" y1="260" x2="587" y2="288" stroke="var(--muted)" marker-end="url(#ar)"/>
+<line x1="827" y1="260" x2="827" y2="288" stroke="var(--muted)" marker-end="url(#ar)"/>
+</svg><figcaption>Oklar "kullanır" anlamında. Kesikli kutular yeni parçalar. Bench, çekirdek ve trace pytest'i bilmez; script, Monitor ve unittest de kullanabilir.</figcaption></figure>
+
+<table class="stack"><thead><tr><th>Dosya</th><th>Sorumluluk</th><th>Bilmediği</th></tr></thead><tbody>
+<tr><td><code>asl_testing/</code> (çekirdek)</td><td>Mesaj, kanal, adaptör, Comm, olaylar</td><td>pytest, istasyon</td></tr>
+<tr><td><code>asl_testing/bench.py</code></td><td>İstasyonun tarifi ve kurulumu: projeler, adaptörler, cihazlar, DUT, açılış / kapanış</td><td>pytest, test adımları</td></tr>
+<tr><td><code>asl_testing/trace.py</code></td><td>Testin zaman çizelgesi: eylem, kontrol, bekleme, hata, adım</td><td>pytest, rapor formatı</td></tr>
+<tr><td><code>asl_testing/pytest_plugin.py</code></td><td>Fixture, scope, <code>--bench</code>, marker, JUnit, test başına klasör</td><td>UTS, mesaj yapısı</td></tr>
+<tr><td><code>benches/</code></td><td>İstasyonlar: <code>sim.py</code> (FakeUtsAdapter), <code>lab1.py</code> (gerçek UTS + PSU)</td><td>testler</td></tr>
+<tr><td><code>tests/</code></td><td>Test adımları ve kontroller</td><td>hangi istasyonda koştuğu</td></tr>
+</tbody></table>
+
+<h2 id="bench">Bench: istasyonun tarifi</h2>
+<pre><code>class SimBench(Bench):                         # benches/sim.py
+    name = "sim"
+    projects = [ProjectBase]
+    def adapters(self):
+        return {"uts": FakeUtsAdapter(channels=MyChannels)}
+
+class Lab1Bench(SimBench):                     # benches/lab1.py
+    name = "lab1"
+    def adapters(self):
+        return {"uts": MyUts(channels=MyChannels, poll_interval=0.005)}
+    def instruments(self):
+        return {"psu": ScpiPsu("192.168.1.50")}   # ileride</code></pre>
+<table class="stack"><thead><tr><th>Bench'te</th><th>Bugün nerede</th></tr></thead><tbody>
+<tr><td>Proje listesi</td><td><code>tests/settings.PROJECTS</code></td></tr>
+<tr><td>Adaptörlerin tanımı ve ayarları</td><td><code>tests/settings.make_adapter()</code></td></tr>
+<tr><td>Comm'un kurulması, açılış / kapanış sırası</td><td><code>tests/base.open_comm()</code></td></tr>
+<tr><td>Registry temizliği</td><td><code>open_comm()</code></td></tr>
+<tr><td>Ortak servisler, cihazlar, DUT</td><td>testte elle / yok</td></tr>
+</tbody></table>
+<p>Bench'te olmayanlar: gönderme, alma, bekleme (Comm); UTS istekleri ve okuma (adaptör); adımlar ve kontroller (test).</p>
+
+<h2 id="secim">Bench seçimi</h2>
+<pre><code>pytest                               # --bench=sim (varsayılan)
+pytest --bench=lab1 -m hardware      # gerçek istasyon, yalnızca donanım testleri
+pytest --bench=lab1 --junitxml=results/junit.xml</code></pre>
+<p>Bench'ler Python sınıfıdır ve adlarıyla kaydedilir. INI / config ertelendiği için önce Python; ileride istenirse aynı ayarlar bir TOML dosyasından okunabilir.</p>
+
+<h2 id="omur">Ömür (scope)</h2>
+<figure class="dia"><svg viewBox="0 0 960 250" role="img" aria-label="Session, module ve function scope'larının zaman çizelgesi">
+<text x="20" y="34" class="b">session</text>
+<rect x="120" y="18" width="820" height="26" rx="6" fill="var(--c-bench)" stroke="var(--c-bench-l)"/>
+<text x="132" y="36" class="s">bench.open(): adaptörler (flush, UtsRead-*), cihazlar  ·····························  bench.close()</text>
+<text x="20" y="94" class="b">module</text>
+<rect x="150" y="78" width="370" height="26" rx="6" fill="var(--c-new)" stroke="var(--c-new-l)"/>
+<text x="162" y="96" class="s">dut_powered: enerji, ilk heartbeat'i bekle</text>
+<rect x="560" y="78" width="350" height="26" rx="6" fill="none" stroke="var(--line)" stroke-dasharray="4 4"/>
+<text x="572" y="96" class="s">başka modül: DUT gerekmiyorsa yok</text>
+<text x="20" y="154" class="b">function</text>
+<g fill="var(--c-core)" stroke="var(--c-core-l)">
+<rect x="160" y="138" width="110" height="26" rx="6"/><rect x="290" y="138" width="110" height="26" rx="6"/><rect x="420" y="138" width="90" height="26" rx="6"/>
+<rect x="580" y="138" width="110" height="26" rx="6"/><rect x="710" y="138" width="110" height="26" rx="6"/></g>
+<g class="s"><text x="172" y="156">test_a</text><text x="302" y="156">test_b</text><text x="432" y="156">test_c</text><text x="592" y="156">test_d</text><text x="722" y="156">test_e</text></g>
+<text x="20" y="206" class="s">her testten önce:</text><text x="160" y="206" class="s">registry temizlenir · periyodik gönderimler durur · unknown temizlenir · trace başlar</text>
+<text x="20" y="230" class="s">her testten sonra:</text><text x="160" y="230" class="s">sağlık kontrolü: test sırasında LinkError / RxOverflow olduysa uyarı ya da hata (sessiz geçmez)</text>
+</svg><figcaption>Bugün her testte yeni bir adaptör ve Comm açılıyor. Öneri: açılış session'a taşınır, izolasyonu function-scope reset sağlar.</figcaption></figure>
+
+<h2 id="test">Testin gördüğü API</h2>
+<pre><code>@pytest.mark.requirement("SRS-123")
+@pytest.mark.needs("psu")                  # bench'te PSU yoksa sebebiyle atlanır
+def test_mode_change(comm, psu):
+    psu.set(28.0)                          # trace'e kendiliğinden yazılır
+    req.mode = 3
+    send_and_expect(comm, req, status, lambda s: s.mode == 3)</code></pre>
+<table class="stack"><thead><tr><th>Ad</th><th>Tür</th><th>Ne verir</th></tr></thead><tbody>
+<tr><td><code>bench</code></td><td>fixture (session)</td><td>açılmış istasyon</td></tr>
+<tr><td><code>comm</code></td><td>fixture</td><td><code>bench.comm</code>; bugünkü adıyla</td></tr>
+<tr><td><code>psu</code>, ...</td><td>fixture</td><td>bench'in cihazları; yoksa test atlanır</td></tr>
+<tr><td><code>dut</code></td><td>fixture</td><td><code>power_on</code>, <code>wait_ready</code>, <code>reset</code></td></tr>
+<tr><td><code>step</code>, <code>trace</code></td><td>fixture</td><td>isteğe bağlı gruplama, not ekleme</td></tr>
+<tr><td><code>artifacts</code></td><td>fixture</td><td>test başına klasör (<code>results/&lt;koşu&gt;/&lt;test&gt;/</code>)</td></tr>
+<tr><td><code>hardware</code></td><td>marker (var)</td><td>yalnızca donanımda koşar</td></tr>
+<tr><td><code>requirement(...)</code></td><td>marker</td><td>gereksinim ID'leri; JUnit'e yazılır</td></tr>
+<tr><td><code>needs(...)</code></td><td>marker</td><td>istasyonda olması gereken yetenekler</td></tr>
+</tbody></table>
+
+<h2 id="trace">Otomatik adımlar (trace)</h2>
+<div class="note"><b><code>with step</code> zorunlu değil.</b> Altyapının çağrıları (Comm, cihazlar, <code>expect_*</code>) testin zaman çizelgesine kendiliğinden yazılır. <code>with step("...")</code> yalnızca bu kayıtları bir başlık altında gruplar.</div>
+<table class="stack"><thead><tr><th>Tür</th><th>Kaynak</th><th>Örnek</th></tr></thead><tbody>
+<tr><td>Eylem</td><td><code>comm.send / start / stop / start_all / stop_all / receive</code>, cihaz metotları</td><td><code>send request (CONTROL) mode=3</code></td></tr>
+<tr><td>Kontrol</td><td><code>expect_*</code>, <code>send_and_expect</code></td><td><code>FAIL status.mode == 3 (1.0 s): gelen 1, 1, 2</code></td></tr>
+<tr><td>Bekleme</td><td><code>wait_*</code></td><td><code>wait_value status: 0.042 s</code></td></tr>
+<tr><td>Hata</td><td>olay yolu: <code>LinkError</code>, <code>RxOverflow</code>, <code>RxTimeout</code></td><td><code>LinkError CONTROL send: UTS 503</code></td></tr>
+<tr><td>Adım</td><td><code>with step(...)</code> (isteğe bağlı)</td><td>başlık; altındakileri gruplar</td></tr>
+</tbody></table>
+
+<h3>Örnek: aynı test, iki yazım</h3>
+<p class="mu">Örnek kayıtlar temsilîdir.</p>
+<ul class="trace" aria-label="step yazılmadan">
+<li><span>0.000</span><span class="k">eylem</span><span>psu.set 28.0 V</span></li>
+<li><span>0.003</span><span class="k">eylem</span><span>send request (CONTROL) mode=3</span></li>
+<li><span>0.045</span><span class="k ok">PASS</span><span>status.mode == 3 (0.042 s)</span></li>
+</ul>
+<ul class="trace" aria-label="step ile">
+<li class="step">Adım: Besleme ver</li>
+<li class="in"><span>0.000</span><span class="k">eylem</span><span>psu.set 28.0 V</span></li>
+<li class="step">Adım: Mod 3'e geç</li>
+<li class="in"><span>0.003</span><span class="k">eylem</span><span>send request (CONTROL) mode=3</span></li>
+<li class="in"><span>0.512</span><span class="k warn">hata</span><span>RxOverflow DIAG</span></li>
+<li class="in"><span>1.003</span><span class="k bad">FAIL</span><span>status.mode == 3 (1.0 s): gelen 1, 1, 2</span></li>
+</ul>
+<h3>Kurallar</h3>
+<ul>
+<li>Periyodik gönderimin her karesi ve gelen her paket yazılmaz (onlar CSV'de); yalnızca <code>start</code> / <code>stop</code> ile bekleme ve kontrol sonuçları yazılır.</li>
+<li>Comm ve <code>Instrument</code> tabanı çağrıları trace'e bildirir (bench bağlar); hatalar olay yolundan gelir. Testin kendi alan atamaları (<code>req.mode = 3</code>) ayrıca yazılmaz, ama gönderilen değerler eylem kaydında görünür.</li>
+<li>Test başarısız olursa pytest çıktısına son kayıtlar eklenir; rapora tam çizelge yazılır.</li>
+</ul>
+
+<h2 id="rapor">Rapor</h2>
+<ul>
+<li><b>JUnit XML</b> (<code>--junitxml</code>, pytest'te yerleşik): CI ve test yönetim araçlarının ortak dili; gereksinim ID'leri <code>record_property</code> ile.</li>
+<li><b>Test başına klasör:</b> <code>results/&lt;koşu&gt;/&lt;test&gt;/</code> içinde log, CSV (<code>CommLogger</code>) ve <code>trace.json</code>.</li>
+<li><b>Trace kendi küçük API'miz:</b> ileride Allure gibi bir araç, test kodu değişmeden arkasına bağlanabilir. Baştan dış bağımlılık yok.</li>
+</ul>
+
+<h2 id="sira">Uygulama sırası</h2>
+<table class="stack"><thead><tr><th>#</th><th>İş</th><th>Testlere etkisi</th></tr></thead><tbody>
+<tr><td>1</td><td><code>Bench</code>, <code>benches/sim.py</code>; fixture'lar session'a; function reset ve sağlık kontrolü</td><td>yok: <code>comm</code> ve <code>CommTestCase</code> aynı adlarla</td></tr>
+<tr><td>2</td><td><code>--bench</code>; <code>requirement</code> / <code>needs</code>; trace (otomatik kayıt, isteğe bağlı <code>step</code>); <code>artifacts</code>; JUnit</td><td>isteğe bağlı marker'lar</td></tr>
+<tr><td>3</td><td><code>Instrument</code> tabanı ve <code>dut</code>: ilk somut cihazla</td><td>yeni fixture'lar</td></tr>
+<tr><td>4</td><td>Birden fazla adaptör (tasarım 7, adım 3): <code>adapters()</code> üzerinden</td><td>yok</td></tr>
+</tbody></table>
+<h3>Netleşmesi gerekenler</h3>
+<ul>
+<li>Eski altyapıda test başına ne yapılıyordu (rapor, adım logu, güç kontrolü)?</li>
+<li>Test attribute bloklarının alanları (gereksinim, açıklama ...): <code>requirement</code> marker'ı bunlardan beslenecek.</li>
+</ul>
+</main>
+</body></html>
