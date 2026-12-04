@@ -25,13 +25,13 @@ class FakeUtsAdapter(UtsAdapter):
     Configs and filters are only stored; the filter is not applied.
     """
 
-    def __init__(self, time_unit: float = 1e-6, timeout: Optional[float] = None, log=None):
-        super().__init__(time_unit, timeout, log)
+    def __init__(self, time_unit: float = 1e-6, timeout: Optional[float] = None, log=None, **reading):
+        super().__init__(time_unit, timeout, log, **reading)      # reading: channels, manual, poll_interval, ...
         self.time_unit = time_unit
         self.posted: list[tuple[str, int, dict]] = []                  # (path, interface, body)
         self._items: dict[tuple[str, int], list[dict]] = defaultdict(list)
         self._overflowed: set[tuple[str, int]] = set()
-        self._items_lock = threading.Lock()   # inject (test thread) vs get (RX thread)
+        self._items_lock = threading.Lock()   # inject (test thread) vs get (reading thread)
         self.configs: dict[tuple[str, int], dict] = defaultdict(dict)
         self.filters: dict[tuple[str, int], tuple[str, FilterGroups]] = {}
 

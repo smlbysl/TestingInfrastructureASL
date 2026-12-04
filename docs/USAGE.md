@@ -73,8 +73,23 @@ comm.stop_all()
 - Bir sonraki gönderim zamanı `önceki planlanan zaman + periyot`: saniyedeki gönderim sayısı periyotla birebir tutar;
   bir gönderim geç kalırsa sonraki tur telafi eder.
 - Yüksek hızlı RX'te (ör. 200 Hz) UTS alım tamponu iki GET arasında taşabilir: logda
-  `receive buffer of ... overflowed`. Yoklama aralığını küçült (`Comm(..., poll_interval=0.001)`) ya da UTS tampon
-  boyutunu büyüt.
+  `receive buffer of ... overflowed`. Çözüm: UTS adaptörünün periyodik okuması (aşağıda); ya da yoklama aralığını
+  küçült (`Comm(..., poll_interval=0.001)`) ya da UTS tampon boyutunu büyüt.
+
+UTS adaptörünün periyodik okuması: kanallar adaptöre verilir, adaptör açılınca her kanalı kendi thread'inde
+`poll_interval`'de okur ve paketleri saklar; GET, paketlerin işlenmesini beklemez.
+
+```python
+uts  = MyUts(channels=MyChannels)            # manual=False (varsayılan), poll_interval=0.005, queue_limit=10000
+comm = Comm(uts, [ProjectBase], poll_interval=0.005)
+with uts, comm:                              # önce adaptör açılır: eski paketler atılır, okuma başlar
+    ...
+```
+
+- `manual=True`: periyodik okuma yok, her `receive()` bir GET yapar (eskisi gibi).
+- Açılmamış adaptör eskisi gibi çalışır (her `receive()` bir GET; bir kez uyarı loglanır).
+- Açıldıktan sonra `channels` içinde olmayan kanal `AdapterError` verir (`LinkError`).
+- `comm.adapter.pending(ch)`: alınmayı bekleyen paket sayısı; `comm.adapter.flush()`: UTS tamponunu ve bekleyenleri boşaltır.
 - Windows: `Comm` açıkken zamanlayıcı çözünürlüğü 1 ms'ye alınır (`timeBeginPeriod(1)`, kapanınca geri verilir) ve
   TX zamanı `time.perf_counter()` ile ölçülür. Aksi halde Windows'ta uyuma ve `time.monotonic()` (Python 3.12 ve öncesi)
   15,6 ms adımlarla ilerler; 5 ms periyot ~64 Hz'de kalır.

@@ -703,7 +703,7 @@ test altyapısının sınıflarını bu kaynaktan üretmek ve tanımı baştan d
   endian gerekiyor mu, kod üretimi mi çalışırken yükleme mi, kaynağın sahibi kim.
 - Kaynak, ortak tek dosya veri tabanı olursa (araçtan bağımsız) bu üretim onun üzerinden yapılır.
 
-## Tasarım 7: Adaptörden bağımsız haberleşme (tasarım, branch `v2.2-adapter`, uygulanmadı)
+## Tasarım 7: Adaptörden bağımsız haberleşme (branch `v2.2-adapter`; adım 1 uygulandı)
 
 **Amaç:** test altyapısı adaptörden bağımsız olsun; UTS, doğrudan Ethernet, seri (Moxa), CAN aynı yapıyla ve birlikte
 kullanılabilsin. Mevcut yapı en az değişsin; her adımda mevcut testler çalışsın. Gelen paketin işlenmesi için tek davranış
@@ -740,36 +740,48 @@ Akış (stream) hatlar (seri, TCP) için frame'de kanal başına durumlu splitte
 
 | Adım | İş | Frame'e etkisi |
 |---|---|---|
-| 1 | `PollingUtsAdapter` (aşağıda) | yok, sadece yeni dosya |
+| 1 | `UtsAdapter`'a okuma: `open` / `close`, periyodik okuma, `manual` (uygulandı) | yok |
 | 2 | `Adapter.open(channels, sink)` / `close()`; Comm çağırır; push yapan adaptörün kanallarına RX thread'i açılmaz | `comm.py`, `rx.py` birkaç satır |
 | 3 | Birden fazla adaptör: `Router`, `Comm(LINKS)`, adaptör başına saat | `transport.py`, `comm.py`, `rx.py` |
 | 4 | Durumlu splitter; `UdpAdapter`, `SerialAdapter`, `CanAdapter` | `framing.py`; yeni dosyalar |
 | 5 | Kanal başına poll thread'leri ve `poll_interval` kalkar | `rx.py` sadeleşir |
 
-### Adım 1: `PollingUtsAdapter` (yeni dosya `adapter/uts/polling.py`, başka dosya değişmez)
+### Adım 1: `UtsAdapter` içinde okuma (uygulandı)
+
+Ayrı bir sınıf yok: tek UTS adaptörü. Okuma `UtsAdapter`'a eklendi; gerçek UTS alt sınıfı ve `FakeUtsAdapter` bunu
+kendiliğinden alır. Değişen dosyalar: `adapter/uts/adapter.py`, `adapter/uts/fake.py` (parametreleri üst sınıfa geçirir),
+yeni `tests/test_uts_reading.py`. Frame (Comm, runtime) değişmedi.
 
 ```python
-uts  = PollingUtsAdapter(RealUts(), channels=MyChannels, settings=MyUtsSettings,
-                         ini_path=r"\\UTS-PC\UTS\uts.ini", manual=False, poll_interval=0.005,
-                         queue_limit=10000, flush=True)
+uts  = MyUts(channels=MyChannels)            # manual=False, poll_interval=0.005, queue_limit=10000
 comm = Comm(uts, [ProjectBase])
-with uts, comm:          # uts.open(): INI → config → flush → poller'lar
+with uts, comm:                              # uts.open(): kanal kontrolü → eski paketleri at → okuma thread'leri
     ...
 ```
 
-- **Sarmalama (karar verildi):** mevcut UTS adaptörünü (gerçek ya da `FakeUtsAdapter`) içine alır; `send`, filtre ve config çağrıları
-  içeridekine gider (POST kilidi orada kalır).
-- **Kanallar:** `channels=` ile projenin `ChannelSet`'i verilir; `(path, interface)` kanalın `protocol` / `interface`
-  bilgisinden çıkar. Listede olmayan kanal (UTS'te tanımlı değil) için `AdapterError` verir: hata loglanır
-  (`LinkError`), paket alınmaz; başka bir şey yapılmaz.
-- **Okuma şekli adaptör başına, tek bayrak: `manual` (varsayılan `False`).** Kanal başına ya da çalışırken değiştirme
-  yoktur.
-  - `manual=False`: interface başına poller thread'i periyodik GET yapar, sonucu `sink`'e verir. Adım 1'de `sink`
-    adaptörün kendi kuyruğudur; Comm'un `receive()` çağrısı bu kuyruğu boşaltır (Comm değişmez). Kuyruk üst sınırı
-    aşılırsa en eski paket atılır ve taşma bildirilir.
-  - `manual=True`: poller yok; `receive()` doğrudan GET yapar (mevcut adaptör gibi). Adım 1'de Comm'un RX thread'leri
-    hâlâ yokladığı için davranış bugünküyle aynıdır; adım 5'ten sonra okumayı sadece kullanıcı yapar.
-  - `open()` çağrılmadıysa `receive()` doğrudan GET yapar ve bir kez uyarı loglar.
+- **Kanallar:** `channels=` ile projenin `ChannelSet`'i (ya da kanal listesi) verilir; `(path, interface)` kanalın
+  `protocol` / `interface` bilgisinden çıkar. `open()` sonrası listede olmayan kanal için `AdapterError` (Comm'da
+  `LinkError` olarak loglanır); başka bir şey yapılmaz.
+- **Okuma şekli adaptör başına, tek bayrak `manual` (varsayılan `False`).** Kanal başına ya da çalışırken değiştirme yok.
+  - `manual=False`: kanal başına `UtsRead-<kanal>` thread'i `poll_interval`'de bir GET yapar, paketleri saklar;
+    `receive()` saklananları beklemeden döner, GET yapmaz. `queue_limit` aşılırsa en eski paketler atılır, sonraki
+    `receive()` taşma bildirir. Okuma hatası, döndürecek paketi olmayan sonraki `receive()`'ta fırlatılır; okuma
+    sürer.
+  - `manual=True`: okuma thread'i yok; `receive()` GET yapar. Adım 1'de Comm'un RX thread'leri hâlâ yokladığı için
+    davranış bugünküyle aynıdır; adım 5'ten sonra okumayı sadece kullanıcı yapar.
+  - `open()` çağrılmadıysa `receive()` GET yapar (eskisi gibi) ve bir kez uyarı loglar.
+- **`open()`:** kanal kontrolü (aynı interface iki kez, UTS'te olmayan protokol) → her kanalda bir GET ile eski paketleri
+  atma (önceki koşudan kalan loopback paketleri; atılan sayı loglanır) → okuma thread'leri. GET başarısızsa `open`
+  `AdapterError` ile durur, test başlamaz.
+- **`close()`:** okuma thread'leri durur (süren GET en fazla timeout kadar), alınmamış paketler atılır.
+- **Diğer:** `flush()`, `pending(ch)`, `with uts:`.
+- **Adım 1'in sınırları (adım 2'de düzelir):** açılış elle (`with uts, comm:`); paketler Comm'un `poll_interval`'inde
+  işlenir (`Comm(..., poll_interval=0.005)` önerilir); `host_time` paketin `receive()` ile alındığı an; manual adaptörün
+  periyodik RX mesajları için `RxTimeout` gelebilir; adaptör kuyruğu taşması ve UTS tamponu taşması aynı `RxOverflow`
+  (log mesajı farklı).
+
+### Ertelenen: INI ve config yönetimi
+
 - **Ayarlar (proje dosyası):**
 
 ```python
@@ -781,8 +793,6 @@ class MyUtsSettings(UtsSettings):
     check    = "apply"                               # "apply" | "verify" | "none" (aşağıda)
 ```
 
-- **INI ve config yönetimi ertelendi** (aşağıdaki 1. ve 2. madde ile `check`, `restore`, `ini_path`, ayarlardaki protokol/kanal
-  config'i); adım 1 bunlarsız yapılır, `open()` sadece flush ve poller'ları başlatır.
 - **`open()` sırası (tam hali):**
   1. INI: tanımlı anahtarlar karşılaştırılır. Fark varsa `check`'e göre: `verify` → `open` farkı listeleyip durur;
      `apply` → yedek (`.bak`), sadece farklı satırlar değişir (yorum ve sıra korunur), `open` "INI güncellendi, UTS
@@ -793,11 +803,7 @@ class MyUtsSettings(UtsSettings):
      desteklemiyorsa sadece yazılabilir.
   3. Flush (`flush=True` ise): her interface'te bir GET, eski paketler atılır (önceki koşudan kalan loopback paketleri).
   4. Poller'lar başlar. Her adım INFO loglanır.
-- **Comm üzerinden erişim (`comm.adapter.…`):** `add_filter` / `set_filter` / `clear_filter` / `get_config` / `set_config`
-  (bugünkü gibi), `manual` (okuma şekli), `pull(ch)` (ham `Polled`; mesajlara işlemek için
-  mevcut `comm.rx.poll_channel(ch)`), `flush(ch=None)`, `pending(ch)`.
-- **`close()`:** poller'lar durur; `restore=False` (istenirse test sırasında değişen config, ayarlardaki değere döner).
-- **Tahmini:** `polling.py` ~180 satır, `tests/test_polling_adapter.py` ~200 satır.
+- **`close()`:** `restore=False` (istenirse test sırasında değişen config, ayarlardaki değere döner).
 
 ### Frame tarafı (adım 2–5)
 
@@ -912,7 +918,7 @@ cihaz cevabı → UTS tamponu → adaptör poller'ı (poll_interval'de GET) │ 
 
 | Yapı | Yer | Görev |
 |---|---|---|
-| Poller thread'leri (interface başına), `_stop`, kuyruk | `PollingUtsAdapter` | adım 1'de `queue.Queue`; adım 2'de kuyruk kalkar, poller `sink`'i çağırır |
+| `UtsRead-<kanal>` thread'leri, `_stop`, kanal kuyruğu (`_RxQueue`, kendi kilidi) | `UtsAdapter` | adım 1 (uygulandı); adım 2'de kuyruk kalkar, okuma thread'i `sink`'i çağırır |
 | Kanal başına kilit | `RxSink` | bir kanalı aynı anda tek thread işler (geçiş sürecinde `Rx-<ch>` ile `comm.receive(ch)` birlikte): sıra ve akış ayırıcının kalan baytları bozulmaz |
 
 Kilit sırası: TX mesaj → interface; RX kanal → mesaj. TX kanal kilidini almaz, döngü yoktur. Paralellik bugünkü gibi:
@@ -923,7 +929,7 @@ UTS'te interface başına bir poller (bugün kanal başına bir RX thread'i; bir
 | Konu | Karar |
 |---|---|
 | Gelen paketin işlenmesi | doğrudan adaptörün okuma thread'inde; frame'de dispatch thread'i ve kuyruk yok |
-| Adaptör yapısı | sarmalama |
+| Adaptör yapısı | tek UTS adaptörü: okuma `UtsAdapter`'ın içinde (ayrı sınıf ya da sarmalama yok) |
 | UTS'te tanımlı olmayan kanal | `AdapterError`: hata loglanır, başka bir şey yapılmaz |
 | Okuma şekli | adaptör başına tek bayrak `manual` (varsayılan `False` = periyodik okuma); kanal başına ya da çalışırken değiştirme yok |
 | Manual'da bekleme | `wait_*` sadece bekler; okumayı kullanıcı `comm.receive(ch)` ile yönetir |
