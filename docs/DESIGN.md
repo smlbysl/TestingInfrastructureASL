@@ -804,20 +804,20 @@ class MyUtsSettings(UtsSettings):
 
 | Bileşen | Dosya | Görev |
 |---|---|---|
-| `RxSink` | `runtime/sink.py` (yeni) | adaptörün çağırdığı uç: `received(ch, Received)` → splitter → envelope → saat → `WireReceived` → `dispatch`; `overflow(ch)` → `RxOverflow`; `error(ch, exc)` → `LinkError`. Hatayı yakalar, adaptör thread'ini durdurmaz. Kanal modu (auto / manual / paused) burada |
+| `RxSink` | `runtime/sink.py` (yeni) | adaptörün çağırdığı uç: `received(ch, Received)` → splitter → envelope → saat → `WireReceived` → `dispatch`; `overflow(ch)` → `RxOverflow`; `error(ch, exc)` → `LinkError`. Hatayı yakalar, adaptör thread'ini durdurmaz |
 | `Transport` | `runtime/transport.py` | TX: kanal → adaptör (yönlendirme) → `send`. RX tarafı `RxSink`'e geçer; `poll` geçiş sürecinde kalır |
 | `RxPoller` → `RxWatchdog` | `runtime/rx.py` | adım 2–4: sadece push yapmayan adaptörlerin kanallarını yoklar (bugünkü kod). Adım 5: sadece zaman aşımı denetimi |
 | `Dispatcher` | değişmez | |
 | `TxScheduler` | değişmez | `transport.send` zaten kanal alıyor |
 | `Comm` | `comm.py` | adaptörleri açar/kapatır, yönlendirme, modlar |
 
-**Kanal modları (frame'de, adaptörde değil):** `RxSink` kanal başına:
-- `auto`: gelen paket hemen işlenir.
-- `manual`: paket sınırlı bir bekleme kuyruğuna alınır; `comm.receive(ch)` kuyruğu ve `adapter.pull(ch)`'yi
-  (adaptör o kanalı kendisi okumuyorsa, örn. UTS `periodic=False`) alıp işler, gelenleri döner.
-- `paused`: manual gibi bekletir; `resume_rx(ch, drop=False)` bekleyenleri işler ya da atar.
-- manual ve paused kanallar zaman aşımı denetimine girmez; resume'da süre yeniden başlar.
-Böylece adaptör modu bilmez, sözleşmede `set_mode` olmaz.
+**Elle okuma (manual):** "manual" frame'in değil adaptörün işidir: adaptör o kanalı periyodik okumaz, istendiğinde
+okur. Gelen paket her zaman hemen işlenir; frame'de bekletme kuyruğu yoktur.
+- UTS: `periodic=False` ya da `stop_polling(ch)` → o kanalda poller yok.
+- `comm.receive(ch)` → `adapter.pull(ch)` (UTS: tek GET) → her paket `RxSink`'ten işlenir → işlenen paketler döner.
+  History ve `wait_*` aynen çalışır.
+- Adaptörün periyodik okumadığı kanal (`adapter.is_polling(ch)` False) zaman aşımı denetimine girmez.
+- Kendiliğinden paket veren hatlarda (socket, seri, CAN) manual yoktur; `pull` opsiyoneldir.
 
 **Comm**
 
@@ -832,7 +832,8 @@ Comm({uts: [CH.DIAG], moxa: [CH.CONTROL]}, [ProjectBase])  # adım 3: bağlama t
   `bus.close` → `timer.end`.
 - Tek adaptörde kanallar: kayıtlı mesajların kanalları + `listen` ile eklenenler (bugünkü `rx.channels()`).
 - Erişim: `comm.adapter` (tek adaptör ya da ilki), `comm.adapter_of(ch)`, `comm.adapters`.
-- Yeni: `comm.receive(ch, timeout=1.0)`, `manual(ch)`, `auto(ch)`, `pause_rx(ch=None)`, `resume_rx(ch=None, drop=False)`.
+- Yeni: `comm.receive(ch)` (elle okuma); periyodik okumayı açma/kapama adaptörde (`comm.adapter.start_polling` /
+  `stop_polling`).
 - `poll_interval` adım 5'te `check_interval` olur (eski ad uyarıyla kabul edilir).
 
 **Adaptör tabanı (`adapter/base.py`), adım 2:** `pushes = False`, boş `open(channels, sink)` / `close()`,
@@ -861,9 +862,7 @@ adım 5 ~−60 (silme).
 | `check` varsayılanı | `apply` / `verify` / `none` | INI: `verify`, REST config: `apply` |
 | Listede olmayan kanal | hata / uyarı + doğrudan GET (`strict=True` ile hata) | uyarı + doğrudan GET |
 | Kanal bazında okuma şekli | ayarlarda `"periodic": False` ve/veya çalışırken `start_polling` / `stop_polling` | ikisi |
-| Comm tarafında RX modları | frame'de (`RxSink`) / adaptörde | frame'de |
 | `open` sonrası eklenen kanal (`listen`) | adaptöre `add_channel(ch)` / sadece `open` öncesi | `add_channel` |
-| manual bekleme kuyruğu sınırı | sabit / parametre; dolunca en eski atılır + `RxOverflow` | parametre, 10000 |
 | `close()` sonrası config geri alma | `restore=False` / `True` | `False` |
 
 **Açık (UTS'den):** REST config anahtarları ve config okunabiliyor mu; INI içeriği (hangi ayarlar INI'de, hangileri REST'te).
