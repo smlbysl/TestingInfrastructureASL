@@ -854,6 +854,69 @@ subscriber thread'leri.
 **Tahmini satır (kod, test hariç):** adım 2 ~90 (sink ~60, comm ~20, base ~10), adım 3 ~60, adım 4 ~40 + adaptörler,
 adım 5 ~−60 (silme).
 
+### Gönderim ve cevap akışı
+
+Test API'si değişmez (gönder, cevabı bekle); değişen sadece cevabı hattan kimin okuduğu.
+
+```
+test thread : mark → comm.send(req) → adapter.send → UTS POST (~4.5 ms) → döner
+                 └─ wait_value / send_and_wait: koşul sağlanana ya da süre dolana kadar bekler
+                                                       ▲
+cihaz cevabı → UTS tamponu → adaptör poller'ı (poll_interval'de GET) │ mesaj güncellenir,
+            → sink → splitter / envelope → dispatch ─────────────────┘ history'ye eklenir
+```
+
+- İşaret gönderimden önce alınır (`send_and_wait`, `mark()`); `send` dönmeden gelen cevap kaçmaz.
+- İki ayrı "cevap" vardır:
+  1. **UTS'in POST cevabı** (gönderimin sonucu): cihazdan değil UTS'ten gelir, içinde cihaz verisi yoktur. Başarılı →
+     `WireSent`, `MessageSent` (`wait_sent`, `has_sent`); başarısız → `LinkError`, `send` False döner. Received olarak
+     yayınlanmaz; `send`'i çağıran thread (test ya da `Tx-<ch>`) alır.
+  2. **Cihazın cevap mesajı** (hattan gelen paket): TX'e bağlı değildir; hattan gelen her paket gibi işlenir. Önce
+     `WireReceived`, sonra `MessageReceived` (geçerli), `InvalidReceived` (CRC, boy), `UnknownReceived` (eşleşmedi);
+     ayrıca `RxOverflow`, `LinkError`. NACK da sıradan bir `MessageReceived`'dır; olumlu / olumsuz kararını testteki koşul
+     verir. Cevap gelmezse bekleme süre dolunca testi düşürür.
+- Gecikme: en fazla `poll_interval` + GET süresi (`poll_interval=0.005` ile ~10 ms).
+- **Elle okunan kanal** (poller yok): `comm.receive(ch)` ile okunur. Önerilen: `wait_*` döngüsü beklenen mesajın kanalı
+  periyodik okunmuyorsa (`is_polling(ch)` False) her turda `comm.receive(ch)` çağırır; `send_and_wait` değişmeden çalışır.
+  Değişiklik `comm.py`'de `_wait` / `wait_for` içinde birkaç satır; `CommTestCase` yardımcıları değişmez.
+- **Birden fazla adaptör:** istek bir adaptörden gidip cevap diğerinden gelse de akış aynıdır; bekleme mesaja ve
+  history'ye bakar.
+- Olaylar ve sırası bugünküyle aynıdır; sadece ikinci akışı `Rx-<ch>` yerine adaptörün poller'ı yürütür.
+
+### Kilitler ve thread'ler
+
+**Aynen kalan**
+
+| Yapı | Yer | Neden |
+|---|---|---|
+| Mesaj `RLock` (`locked_update`) | `message/base.py` | dispatch adaptör thread'inden, TX ve test thread'i aynı mesaja erişir; bugünkü model ile aynı |
+| History `Condition` | `message/history.py` | `wait_*` |
+| Olay yolu kilidi, subscriber thread'leri | `events/bus.py` | değişmez |
+| TX: `wake`, `_guard`, `_stop`, `Tx-<ch>` | `runtime/tx.py` | TX değişmez |
+| UTS POST kilidi (interface başına), `_guard` | `adapter/uts/adapter.py` | `send` içerideki adaptörden geçer |
+| Fake `_items_lock` | `adapter/uts/fake.py` | `get`'i RX thread'i yerine poller çağırır |
+| Timer kilidi | `runtime/timer.py` | değişmez |
+| Saat kilidi | `runtime/clock.py` | adım 3'te adaptör başına saat, kilit yine gerekli |
+| Monitor recorder kilidi | `services/monitor/recorder.py` | değişmez |
+
+**Değişen**
+
+| Yapı | Yer | Ne olur |
+|---|---|---|
+| `Rx-<ch>` thread'leri, `_guard` | `runtime/rx.py` | adım 2–4: sadece push yapmayan adaptörler için; adım 5'te kalkar |
+| `RxWatchdog`, `_stop` | `runtime/rx.py` | kalır; sadece zaman aşımı |
+
+**Yeni**
+
+| Yapı | Yer | Görev |
+|---|---|---|
+| Poller thread'leri (interface başına), `_stop`, kuyruk | `PollingUtsAdapter` | adım 1'de `queue.Queue`; adım 2'de kuyruk kalkar, poller `sink`'i çağırır |
+| Poller başlat/durdur kilidi | `PollingUtsAdapter` | `start_polling` / `stop_polling` test thread'inden çağrılabilir |
+| Kanal başına kilit | `RxSink` | bir kanalı aynı anda tek thread işler (poller çalışırken `comm.receive(ch)`): sıra ve akış ayırıcının kalan baytları bozulmaz |
+
+Kilit sırası: TX mesaj → interface; RX kanal → mesaj. TX kanal kilidini almaz, döngü yoktur. Paralellik bugünkü gibi:
+UTS'te interface başına bir poller (bugün kanal başına bir RX thread'i; bir kanal bir interface).
+
 ### Karar bekleyenler
 
 | Konu | Seçenekler | Öneri |
