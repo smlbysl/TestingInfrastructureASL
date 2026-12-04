@@ -706,8 +706,8 @@ test altyapısının sınıflarını bu kaynaktan üretmek ve tanımı baştan d
 ## Tasarım 7: Adaptörden bağımsız haberleşme (tasarım, branch `v2.2-adapter`, uygulanmadı)
 
 **Amaç:** test altyapısı adaptörden bağımsız olsun; UTS, doğrudan Ethernet, seri (Moxa), CAN aynı yapıyla ve birlikte
-kullanılabilsin. Mevcut yapı en az değişsin; her adımda mevcut testler çalışsın. Seçenek sayısı en az tutulur: her konuda
-tek, en mantıklı davranış seçildi.
+kullanılabilsin. Mevcut yapı en az değişsin; her adımda mevcut testler çalışsın. Gelen paketin işlenmesi için tek davranış
+seçildi (doğrudan adaptör thread'inde); diğer konulardaki seçenekler aşağıda "Karar bekleyenler"de.
 
 ### Hedef mimari
 
@@ -750,16 +750,17 @@ Akış (stream) hatlar (seri, TCP) için frame'de kanal başına durumlu splitte
 
 ```python
 uts  = PollingUtsAdapter(RealUts(), channels=MyChannels, settings=MyUtsSettings,
-                         ini_path=r"\\UTS-PC\UTS\uts.ini", periodic=True, poll_interval=0.005)
+                         ini_path=r"\\UTS-PC\UTS\uts.ini", periodic=True, poll_interval=0.005,
+                         queue_limit=10000, flush=True)
 comm = Comm(uts, [ProjectBase])
 with uts, comm:          # uts.open(): INI → config → flush → poller'lar
     ...
 ```
 
-- **Sarmalama:** mevcut UTS adaptörünü (gerçek ya da `FakeUtsAdapter`) içine alır; `send`, filtre ve config çağrıları
+- **Sarmalama (öneri; karar bekliyor):** mevcut UTS adaptörünü (gerçek ya da `FakeUtsAdapter`) içine alır; `send`, filtre ve config çağrıları
   içeridekine gider (POST kilidi orada kalır).
 - **Kanallar:** `channels=` ile projenin `ChannelSet`'i verilir; `(path, interface)` kanalın `protocol` / `interface`
-  bilgisinden çıkar. Listede olmayan kanal kullanılırsa hata.
+  bilgisinden çıkar. Listede olmayan kanal: karar bekliyor (aşağıda).
 - **Periyodik okuma:** `periodic=True` ise interface başına poller thread'i GET yapar, sonucu `sink`'e verir. Adım 1'de
   `sink` adaptörün kendi kuyruğudur; Comm'un `receive()` çağrısı bu kuyruğu boşaltır (Comm değişmez). Kuyruk üst sınırı
   aşılırsa en eski paket atılır ve taşma bildirilir. `open()` çağrılmadıysa ya da `periodic=False` ise `receive()`
@@ -770,21 +771,37 @@ with uts, comm:          # uts.open(): INI → config → flush → poller'lar
 class MyUtsSettings(UtsSettings):
     ethernet = {...}                                 # protokol bazlı: o protokoldeki her kanala
     rs422    = {...}
-    channels = {MyChannels.CONTROL: {...}}           # kanal bazlı: protokol ayarının üstüne yazar
+    channels = {MyChannels.CONTROL: {..., "periodic": False}}   # kanal bazlı: protokol ayarının üstüne yazar;
+                                                                 # "periodic" UTS'e gitmez, kanalın okuma şekli
     ini      = {"Bölüm": {"Anahtar": "Değer"}}       # UTS dizinindeki INI dosyası
+    check    = "apply"                               # "apply" | "verify" | "none" (aşağıda)
 ```
 
 - **`open()` sırası:**
-  1. INI: tanımlı anahtarlar karşılaştırılır. Fark varsa dosyanın yedeği alınır (`.bak`), sadece farklı satırlar değiştirilir
-     (yorum ve sıra korunur) ve `open` "INI güncellendi, UTS yeniden başlatılmalı" hatasıyla durur. UTS INI'yi sadece
-     açılışta okur.
-  2. Config: kanal başına (protokol + kanal ayarı) okunur, farklı anahtarlar yazılır, tekrar okunup doğrulanır.
-     UTS config okumayı desteklemiyorsa sadece yazılır.
-  3. Flush: her interface'te bir GET, eski paketler atılır (önceki koşudan kalan loopback paketleri).
+  1. INI: tanımlı anahtarlar karşılaştırılır. Fark varsa `check`'e göre: `verify` → `open` farkı listeleyip durur;
+     `apply` → yedek (`.bak`), sadece farklı satırlar değişir (yorum ve sıra korunur), `open` "INI güncellendi, UTS
+     yeniden başlatılmalı" hatasıyla durur (UTS INI'yi sadece açılışta okur); `none` → sadece log. İstenirse yeniden
+     başlatma kancası `restart=...` (varsayılan yok).
+  2. Config: kanal başına (protokol + kanal ayarı) okunur, sadece tanımlı anahtarlar karşılaştırılır; `check`'e göre
+     `apply` → farklılar yazılır ve tekrar okunup doğrulanır, `verify` → durur, `none` → log. UTS config okumayı
+     desteklemiyorsa sadece yazılabilir.
+  3. Flush (`flush=True` ise): her interface'te bir GET, eski paketler atılır (önceki koşudan kalan loopback paketleri).
   4. Poller'lar başlar. Her adım INFO loglanır.
 - **Comm üzerinden erişim (`comm.adapter.…`):** `add_filter` / `set_filter` / `clear_filter` / `get_config` / `set_config`
   (bugünkü gibi), `start_polling(ch=None)` / `stop_polling(ch=None)`, `pull(ch)` (ham `Polled`; mesajlara işlemek için
   mevcut `comm.rx.poll_channel(ch)`), `flush(ch=None)`, `pending(ch)`.
+- **`close()`:** poller'lar durur; `restore=False` (istenirse test sırasında değişen config, ayarlardaki değere döner).
 - **Tahmini:** `polling.py` ~180 satır, `tests/test_polling_adapter.py` ~200 satır.
 
-**Açık:** UTS REST config anahtarları ve config okunabiliyor mu; INI içeriği (hangi ayarlar INI'de, hangileri REST'te).
+### Karar bekleyenler
+
+| Konu | Seçenekler | Öneri |
+|---|---|---|
+| Adaptör yapısı | sarmalama / kalıtım | sarmalama |
+| `check` varsayılanı | `apply` / `verify` / `none` | INI: `verify`, REST config: `apply` |
+| Listede olmayan kanal | hata / uyarı + doğrudan GET (`strict=True` ile hata) | uyarı + doğrudan GET |
+| Kanal bazında okuma şekli | ayarlarda `"periodic": False` ve/veya çalışırken `start_polling` / `stop_polling` | ikisi |
+| Comm tarafında RX modları (adım 2+) | `comm.manual(ch)` / `auto(ch)`, `comm.receive(ch)`, `pause_rx` / `resume_rx(drop=)`; manual ve duraklatılmış kanal zaman aşımı denetimine girmez | adım 2'de |
+| `close()` sonrası config geri alma | `restore=False` / `True` | `False` |
+
+**Açık (UTS'den):** REST config anahtarları ve config okunabiliyor mu; INI içeriği (hangi ayarlar INI'de, hangileri REST'te).
