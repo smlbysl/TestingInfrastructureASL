@@ -1,8 +1,9 @@
 # Gerçek UTS adaptörü - Devir notu (yerel AI için)
 
 Bu not, gerçek UTS servisiyle konuşan adaptörün **ayrı bir oturumda, yerel bir AI tarafından** yazılması için
-hazırlandı. Branch: `v2.2-adapter`. Çekirdek tamam ve testli; yazılacak olan tek şey, UTS'in HTTP isteklerini eldeki
-`ApiWrapper` modülüyle yapan **bir alt sınıf**.
+hazırlandı. Branch: `v2.2-adapter`. Çekirdek tamam ve testli; yazılacak olan, eldeki `ApiWrapper` modülünün
+**sunduğu her şeyi** (mesaj gönderme / alma, config, filtre ve wrapper'da olan diğer UTS işlemleri) `UtsAdapter`
+üzerinden kullanılabilir yapan **bir alt sınıf**: `RealUtsAdapter`. Yalnızca `get` / `post` yazıp bırakılmaz.
 
 ---
 
@@ -29,28 +30,41 @@ class RealUtsAdapter(UtsAdapter):
     def __init__(self, wrapper, *, channels, manual=False, poll_interval=0.005,
                  time_unit=1e-6, timeout=None, log=None):
         super().__init__(time_unit, timeout, log, channels=channels, manual=manual, poll_interval=poll_interval)
-        self.wrapper = wrapper                       # ApiWrapper örneği (dışarıdan verilir)
+        self.wrapper = wrapper                       # ApiWrapper örneği (dışarıdan verilir, import edilmez)
 
+    # mesaj akışı (zorunlu)
     def post(self, path, interface, body, timeout) -> dict: ...
     def get(self, path, interface, timeout) -> dict: ...
-    # config / filtre: yalnızca UTS'in REST uçları biliniyorsa (bölüm 6)
+    # config ve filtre (wrapper destekliyorsa hepsi)
+    def read_config(self, path, interface) -> dict: ...
+    def write_config(self, path, interface, settings) -> None: ...
+    def read_filter(self, path, interface) -> tuple[str, FilterGroups]: ...
+    def write_filter(self, path, interface, kind, groups) -> None: ...
+    # wrapper'ın sunduğu diğer UTS işlemleri (bölüm 6)
 ```
 
-Kullanım (değişmez):
+Kullanım:
 
 ```python
+from asl_testing.adapter.uts.real import RealUtsAdapter
+from my_tools.api_wrapper import ApiWrapper          # kullanıcının modülü; adaptör bunu import etmez
+
 uts  = RealUtsAdapter(ApiWrapper(...), channels=MyChannels)
 comm = Comm(uts, [ProjectBase])
-comm.open()                 # adaptörü açar: kanal kontrolü, eski paketleri atma, okuma thread'leri
+comm.open()                         # adaptörü açar: kanal kontrolü, eski paketleri atma, okuma thread'leri
+comm.adapter.set_config(MyChannels.CONTROL, baudRate=115200)
+comm.adapter.add_filter(status)
 ```
 
-**Yer:** adaptör kütüphanenin dışında, kullanıcının tarafında durur, çünkü `ApiWrapper`'a bağlı:
-`benches/uts.py` (bench yapısı gelene kadar bu klasör yoksa oluştur). `asl_testing/` içine `ApiWrapper` import'u
-**eklenmez**.
+**Yer:** `asl_testing/adapter/uts/real.py`. Adaptör `ApiWrapper`'ı **import etmez**; hazır bir nesne olarak
+constructor'da alır (duck typing). Böylece kütüphane kullanıcının modülüne bağımlı olmaz. Wrapper'ın metot adlarına
+yalnızca bu dosya bağlıdır. `asl_testing/adapter/uts/__init__.py` ve `asl_testing/__init__.py`'ye `RealUtsAdapter`
+dışa aktarımı eklenebilir. Bench yapısı sonraki adım; bu işte yok.
 
----
+**İlk iş:** `ApiWrapper`'ın bütün public metotlarını listele ve her birini bölüm 2 / 6'daki bir adaptör metoduna eşle
+(tablo halinde, rapora koy). Eşlenemeyenleri de yaz.
 
-## 2. Yazılacak iki metot
+## 2. Mesaj akışı: `post` ve `get` (zorunlu)
 
 ### `post(path, interface, body, timeout) -> dict`
 
@@ -90,9 +104,12 @@ def post(self, path, interface, body, timeout):
 ## 3. Yazılmayacaklar (base hazır)
 
 - `send`, `receive`, `open`, `close`, `flush`, `reads`, `_poll`: **override etme.**
+- `get_config`, `set_config`, `get_filter`, `set_filter`, `clear_filter`, `add_filter`, `remove_filter`: **override
+  etme.** Bunlar kanal / mesajı `(path, interface)`'e çevirip ham istekleri (`read_*` / `write_*`) çağırır; loglar.
 - Thread açma, okuma döngüsü, kuyruk: yok. Okuma thread'lerini (`UtsRead-<kanal>`) base açar.
 - POST kilidi: base `send` interface başına bir POST'u zaten sıraya koyar. Ek kilit koyma.
-- Çekirdekte (`asl_testing/`) değişiklik: yok. Bir şey eksikse yazma, bölüm 7'ye not düş.
+- Çekirdekte değişiklik yok: `asl_testing/` altında yalnızca yeni `adapter/uts/real.py` ve dışa aktarım satırları.
+  Bir şey eksikse çekirdeği değiştirme, bölüm 7'ye not düş.
 
 ---
 
@@ -117,8 +134,10 @@ def post(self, path, interface, body, timeout):
 2. GET: `messages` öğeleri `Received`'a dönüyor; `isBufferOverflow` → `RxOverflow`.
 3. 200 olmayan cevap → `AdapterError` (`status`, `code` dolu); `comm.send` False döner, `LinkError` yayınlanır.
 4. Zaman aşımı / bağlantı hatası → `AdapterError`, `__cause__` orijinal hata.
-5. Comm ile uçtan uca: `channels=MyChannels`, sahte wrapper'a cihaz paketi koy, `comm.wait_new` paketi görüyor.
-6. Eşzamanlılık: birkaç kanal aynı anda okunurken hata yok (sahte wrapper'da küçük `sleep`).
+5. Config / filtre: `set_config` → `write_config` doğru gövdeyle; `add_filter(msg)` → `read_filter` + `write_filter`
+   (grup eklenmiş); `clear_filter` → `"NONE"`. Bölüm 6'daki ek işlemlerin her biri.
+6. Comm ile uçtan uca: `channels=MyChannels`, sahte wrapper'a cihaz paketi koy, `comm.wait_new` paketi görüyor.
+7. Eşzamanlılık: birkaç kanal aynı anda okunurken hata yok (sahte wrapper'da küçük `sleep`).
 
 Çalıştır: `python -m pytest -q` (hepsi geçmeli; mevcut 158 test değişmeden).
 
@@ -128,23 +147,33 @@ sayısı, `receive buffer ... overflowed` uyarısı, sayaçta atlama.
 
 ---
 
-## 6. Config ve filtre (isteğe bağlı, REST uçları biliniyorsa)
+## 6. Config, filtre ve diğer UTS işlemleri
 
-Base'deki ham istekler (varsayılan `NotImplementedError`; mesaj akışı onlarsız çalışır):
+Wrapper'ın desteklediği her şey yazılır. Base'deki ham istekler (şu an `NotImplementedError`):
 
-| Metot | Ne yapar |
-|---|---|
-| `read_config(path, interface) -> dict` | Interface ayarları |
-| `write_config(path, interface, settings)` | Ayar yazma |
-| `read_filter(path, interface) -> (kind, groups)` | `kind`: `"INCLUSIVE"` / `"NONE"`; `groups`: `[[(bayt_konumu, değer), ...], ...]` |
-| `write_filter(path, interface, kind, groups)` | Filtre yazma (master'daki biçim: `{"type": kind, "filter": [[{"filterBytePos", "filterValue"}]]}`) |
+| Metot | Ne yapar | Test API'si (base, hazır) |
+|---|---|---|
+| `read_config(path, interface) -> dict` | Interface ayarlarını okur | `comm.adapter.get_config(kanal ya da mesaj)` |
+| `write_config(path, interface, settings)` | Ayar yazar | `comm.adapter.set_config(hedef, **ayarlar)` |
+| `read_filter(path, interface) -> (kind, groups)` | Filtreyi okur; `kind`: `"INCLUSIVE"` / `"NONE"`; `groups`: `[[(bayt_konumu, değer), ...], ...]` | `get_filter(hedef)` |
+| `write_filter(path, interface, kind, groups)` | Filtreyi yazar | `set_filter`, `clear_filter`, `add_filter(msg)`, `remove_filter(msg)` |
 
-- Yalnızca UTS'in **REST** ile değişen, çalışırken ayarlanabilen şeyleri kapsar.
-- **INI kapsam dışı:** interface sayısı / türü, 1553 periyodik tablosu gibi UTS'in açılışta okuduğu ayarlar bu
-  adaptörde yazılmaz (bkz. DESIGN.md "Ertelenen: INI ve config yönetimi").
-- Uçlar ve gövdeler belli değilse bu bölümü yazma; `NotImplementedError` kalsın, bölüm 7'ye not düş.
+- Filtre gövdesi (master'daki biçim, wrapper başka diyorsa o geçerli):
+  `{"type": kind, "filter": [[{"filterBytePos": p, "filterValue": v}, ...], ...]}`. `groups` ile bu biçim arasındaki
+  dönüşüm `read_filter` / `write_filter` içinde yapılır.
+- Config ayar adları (`baudRate` gibi) wrapper / UTS'in kullandığı adlarla aynen geçirilir; çeviri tablosu icat etme.
+- Hepsi `self.answer(status, body)` ve `AdapterError` kurallarına uyar (bölüm 2).
 
----
+**Wrapper'da olup base'de karşılığı olmayan işlemler** (ör. interface listesi, UTS sürümü / durumu, tampon temizleme,
+1553 RT etkinleştirme): `RealUtsAdapter`'a public metot olarak eklenir.
+- Ad: ne yaptığını söyleyen, snake_case (`interfaces()`, `version()`, `clear_buffer(target)`).
+- Hedef alan işlemler base'deki gibi kanal ya da mesaj alır; `(path, interface)`'e `self._interface(target)` çevirir.
+- Her çağrı INFO loglanır (config / filtre gibi). Dönüş Python tipi olur (dict / list / str), ham HTTP cevabı değil.
+- Her biri için en az bir test (sahte wrapper ile).
+
+**INI kapsam dışı:** interface sayısı / türü, 1553 periyodik tablosu gibi UTS'in açılışta INI'den okuduğu ayarlar bu
+adaptörde yazılmaz (DESIGN.md "Ertelenen: INI ve config yönetimi"). Wrapper INI okuyabiliyorsa yalnızca **okuma**
+metodu eklenebilir (`read_ini()`), yazma yok.
 
 ## 7. Gerçek UTS'te doğrulanacaklar (kullanıcıya rapor et)
 
@@ -159,8 +188,11 @@ Base'deki ham istekler (varsayılan `NotImplementedError`; mesaj akışı onlars
 
 ## 8. Teslim
 
-- `benches/uts.py`: `RealUtsAdapter`
+- `asl_testing/adapter/uts/real.py`: `RealUtsAdapter` (mesaj akışı, config, filtre, wrapper'ın diğer işlemleri)
 - `tests/test_real_uts.py`: bölüm 5'teki testler (sahte wrapper ile)
-- Kısa rapor: `ApiWrapper` ile gerçek UTS arasındaki biçim farkları, thread-safety notu, bölüm 7'nin cevaplananları,
-  yazılmayan ya da emin olunmayan her şey.
-- `asl_testing/` altında değişiklik yok.
+- Kısa rapor:
+  - `ApiWrapper` metotları → adaptör metotları eşleme tablosu; eşlenemeyenler
+  - `ApiWrapper` ile beklenen UTS biçimi arasındaki farklar ve nerede çevrildikleri
+  - thread-safety notu
+  - bölüm 7'nin cevaplananları; yazılmayan ya da emin olunmayan her şey
+- `asl_testing/` altında başka değişiklik yok.
