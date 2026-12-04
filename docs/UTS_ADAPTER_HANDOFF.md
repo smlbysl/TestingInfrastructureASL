@@ -16,7 +16,7 @@ hazırlandı. Branch: `v2.2-adapter`. Çekirdek tamam ve testli; yazılacak olan
 | `asl_testing/adapter/uts/fake.py` | Aynı sözleşmenin bellekteki örneği: cevaplar hangi biçimde dönmeli |
 | `asl_testing/adapter/base.py` | `AdapterError`, `Polled`, `Received` |
 | `tests/test_uts_reading.py`, `tests/test_protocol.py`, `tests/test_mil1553.py` | Adaptörün beklenen davranışı |
-| `tests/base.py`, `tests/conftest.py` | `hardware` işareti, `ASL_HARDWARE=1` |
+| `tests/base.py`, `tests/conftest.py` | Test yardımcıları, fixture'lar |
 | `docs/DESIGN.md` → "Adaptör", "Protokol tanımları", "UTS yönetimi", "Tasarım 7" | Kararlar ve gerekçeler |
 | Kullanıcının `ApiWrapper` modülü | HTTP isteğini gerçekte yapan mevcut kod (repoda yok, kullanıcı verir) |
 
@@ -129,8 +129,9 @@ def post(self, path, interface, body, timeout):
 ## 5. Testler (gerçek UTS ve gerçek wrapper ile)
 
 Yerel ortamda `ApiWrapper` ve UTS servisi çalışıyor; testler doğrudan onlarla yazılır, sahte wrapper gerekmez.
-`tests/test_real_uts.py` (yeni). Bütün testler `@pytest.mark.hardware` ile işaretlenir, böylece UTS olmayan
-ortamda varsayılan koşu (`python -m pytest -q`) bunları atlar.
+Mevcut testler (158) `FakeUtsAdapter` ve onun `inject()` ile oynanan sahte cihazına dayanır; gerçek adaptör için
+hazır bir test **yok**. Bu yüzden gerçek UTS testleri yeni bir dosyaya yazılır: `tests/test_real_uts.py`. İşaret
+(marker) ya da atlama koşulu gerekmez; dosya doğrudan çalıştırılır.
 
 Kurulum: UTS adresi ve kullanılacak interface'ler ortam değişkeninden ya da test başındaki sabitlerden; IP koda
 gömülmez. Mümkünse **loopback** (aynı UTS'te bir interface'ten gönderip diğerinden almak, ya da kablo ile geri
@@ -150,8 +151,8 @@ döngü): böylece cihaz olmadan uçtan uca sınanır. Loopback düzeni yoksa ku
 8. Eşzamanlılık: birkaç kanal aynı anda okunurken ve gönderilirken hata yok.
 
 Çalıştır:
-- `python -m pytest -q`: mevcut 158 test değişmeden geçmeli (donanım testleri atlanır).
-- `ASL_HARDWARE=1 python -m pytest -q tests/test_real_uts.py`: gerçek UTS ile.
+- `python -m pytest -q tests/test_real_uts.py`: gerçek UTS ile.
+- `python -m pytest -q`: mevcut 158 test de değişmeden geçmeli (gerçek UTS testleri de bu koşuya dahil olur).
 
 ---
 
@@ -197,7 +198,7 @@ metodu eklenebilir (`read_ini()`), yazma yok.
 ## 8. Teslim
 
 - `asl_testing/adapter/uts/real.py`: `RealUtsAdapter` (mesaj akışı, config, filtre, wrapper'ın diğer işlemleri)
-- `tests/test_real_uts.py`: bölüm 5'teki testler (gerçek UTS ile, `hardware` işaretli)
+- `tests/test_real_uts.py`: bölüm 5'teki testler (gerçek UTS ile)
 - Kısa rapor:
   - `ApiWrapper` metotları → adaptör metotları eşleme tablosu; eşlenemeyenler
   - `ApiWrapper` ile beklenen UTS biçimi arasındaki farklar ve nerede çevrildikleri
