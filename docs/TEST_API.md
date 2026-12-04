@@ -27,7 +27,6 @@ Test kodunun başlıca konuştuğu nesne. Tek başına katmanları kurar ve bağ
 | `wait_new(msg, timeout)` | Yeni geçerli paket gelene kadar bekler | Evet | Evet |
 | `wait_for(msg, predicate, timeout, after) -> Record \| None` | Değerleri koşulu sağlayan paket gelene kadar bekler; tek yoklamadaki ara paketlere de bakar | Evet | Evet |
 | `wait_sent(msg, timeout)` | Yeni başarılı gönderim olana kadar bekler | Evet | Evet |
-| `listen(channel)` | Kayıtlı mesajı olmayan kanalı da yoklar | Evet | Evet |
 | `unknown` | Hiçbir mesajla eşleşmeyen çerçevelerin listesi | Evet | Evet |
 | `subscribe(event_type, handler, where)` | Herhangi bir olaya abone ol | Evet | Evet |
 | `adapter` (`UtsAdapter`) | Adaptör: UTS yapılandırması ve filtreler (`comm.adapter.add_filter(msg)` vb.) | Evet | Evet |

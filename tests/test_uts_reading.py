@@ -43,96 +43,96 @@ def readers() -> list[str]:
     return sorted(t.name for t in threading.enumerate() if t.name.startswith("UtsRead-"))
 
 
+class RecordingSink:
+    """Stands in for the frame: keeps what the adapter gave it."""
+
+    def __init__(self):
+        self.delivered: list = []           # (channel, Polled)
+        self.failed: list = []              # (channel, error)
+        self.threads: set[str] = set()
+        self._lock = threading.Lock()
+
+    def deliver(self, channel, polled):
+        with self._lock:
+            self.delivered.append((channel, polled))
+            self.threads.add(threading.current_thread().name)
+
+    def fail(self, channel, error):
+        with self._lock:
+            self.failed.append((channel, error))
+
+    def data(self, channel) -> list[bytes]:
+        with self._lock:
+            return [r.data for ch, polled in self.delivered if ch is channel for r in polled.received]
+
+
 class ReadingTests(unittest.TestCase):
     def make(self, **reading) -> CountingUtsAdapter:
         adapter = CountingUtsAdapter(**{"channels": MyChannels, "poll_interval": 0.002, **reading})
         self.addCleanup(adapter.close)
         return adapter
 
-    def test_not_opened_receive_makes_a_get(self):
+    def test_receive_makes_one_get(self):
         adapter = self.make()
         adapter.inject(DIAG, b"\x01\x02")
         self.assertEqual([r.data for r in adapter.receive(DIAG).received], [b"\x01\x02"])
+        self.assertEqual(adapter.gets, 1)
         self.assertEqual(readers(), [])
+
+    def test_reads_only_the_channels_given(self):
+        adapter = self.make(channels=[DIAG])
+        self.assertEqual((adapter.reads(DIAG), adapter.reads(CONTROL)), (True, False))
 
     def test_open_drops_old_packets_and_starts_one_reader_per_channel(self):
-        adapter = self.make()
+        adapter, sink = self.make(), RecordingSink()
         adapter.inject(DIAG, b"old")
-        adapter.open()
+        adapter.open(sink)
         self.assertEqual(readers(), sorted(f"UtsRead-{ch}" for ch in MyChannels.all()))
         adapter.inject(DIAG, b"new")
-        self.assertTrue(wait_until(lambda: adapter.pending(DIAG) == 1))
-        self.assertEqual([r.data for r in adapter.receive(DIAG).received], [b"new"])
-        self.assertEqual(adapter.receive(DIAG).received, [])
+        self.assertTrue(wait_until(lambda: sink.data(DIAG) == [b"new"]))
+        self.assertEqual(sink.threads, {"UtsRead-DIAG"})
 
     def test_periodic_read_keeps_the_order(self):
-        adapter = self.make()
-        adapter.open()
+        adapter, sink = self.make(), RecordingSink()
+        adapter.open(sink)
         for i in range(20):
             adapter.inject(DIAG, bytes([i]))
-        self.assertTrue(wait_until(lambda: adapter.pending(DIAG) == 20))
-        self.assertEqual([r.data[0] for r in adapter.receive(DIAG).received], list(range(20)))
+        self.assertTrue(wait_until(lambda: len(sink.data(DIAG)) == 20))
+        self.assertEqual([d[0] for d in sink.data(DIAG)], list(range(20)))
 
-    def test_receive_does_not_make_a_get_when_reading_periodically(self):
-        adapter = self.make(poll_interval=10.0)       # the reader makes one GET, then waits
-        adapter.open()
-        self.assertTrue(wait_until(lambda: adapter.gets >= 2 * len(adapter.channels)))   # flush + first read
-        gets = adapter.gets
-        adapter.receive(DIAG)
-        self.assertEqual(adapter.gets, gets)
-
-    def test_manual_has_no_reader_and_receive_makes_a_get(self):
-        adapter = self.make(manual=True)
-        adapter.open()
+    def test_manual_has_no_reader(self):
+        adapter, sink = self.make(manual=True), RecordingSink()
+        adapter.open(sink)
         self.assertEqual(readers(), [])
-        adapter.inject(DIAG, b"\x07")
-        self.assertEqual([r.data for r in adapter.receive(DIAG).received], [b"\x07"])
+        gets = adapter.gets
+        time.sleep(0.02)
+        self.assertEqual((adapter.gets, sink.delivered), (gets, []))
 
-    def test_channel_not_defined_raises_after_open(self):
-        adapter = self.make()
-        adapter.channels = [DIAG]
-        adapter.open()
-        with self.assertRaises(AdapterError):
-            adapter.receive(CONTROL)
-
-    def test_uts_overflow_is_reported(self):
-        adapter = self.make()
-        adapter.open()
+    def test_uts_overflow_is_delivered(self):
+        adapter, sink = self.make(), RecordingSink()
+        adapter.open(sink)
         adapter.overflow(DIAG)
-        self.assertTrue(wait_until(lambda: adapter.receive(DIAG).overflow))
+        self.assertTrue(wait_until(lambda: any(p.overflow for ch, p in list(sink.delivered) if ch is DIAG)))
 
-    def test_queue_limit_drops_the_oldest_and_reports_an_overflow(self):
-        adapter = self.make(queue_limit=5)
-        adapter.open()
-        for i in range(8):
-            adapter.inject(DIAG, bytes([i]))
-        time.sleep(0.05)
-        polled = adapter.receive(DIAG)
-        self.assertTrue(polled.overflow)
-        self.assertEqual([r.data[0] for r in polled.received], [3, 4, 5, 6, 7])
-
-    def test_error_of_the_periodic_read_is_raised_by_receive_and_reading_goes_on(self):
-        adapter = self.make()
-        adapter.open()
+    def test_error_of_the_periodic_read_goes_to_the_sink_and_reading_goes_on(self):
+        adapter, sink = self.make(), RecordingSink()
+        adapter.open(sink)
         adapter.error = AdapterError("UTS not reachable")
-        time.sleep(0.03)                                    # every reader failed at least once
-        with self.assertRaises(AdapterError):
-            adapter.receive(DIAG)
+        self.assertTrue(wait_until(lambda: len(sink.failed) >= len(adapter.channels)))
         adapter.error = None
         adapter.inject(DIAG, b"\x09")
-        self.assertTrue(wait_until(lambda: adapter.pending(DIAG) == 1))
-        self.assertEqual([r.data for r in adapter.receive(DIAG).received], [b"\x09"])
+        self.assertTrue(wait_until(lambda: sink.data(DIAG) == [b"\x09"]))
 
     def test_open_fails_when_uts_is_not_reachable(self):
         adapter = self.make()
         adapter.error = AdapterError("UTS not reachable")
         with self.assertRaises(AdapterError):
-            adapter.open()
+            adapter.open(RecordingSink())
         self.assertEqual(readers(), [])
 
     def test_close_stops_the_readers(self):
         adapter = self.make()
-        adapter.open()
+        adapter.open(RecordingSink())
         adapter.close()
         self.assertEqual(readers(), [])
         gets = adapter.gets
@@ -214,12 +214,12 @@ class CommReadingTests(unittest.TestCase):
 
     def test_channel_not_defined_is_not_read_and_logged_once(self):
         adapter = FakeUtsAdapter(channels=[DIAG], poll_interval=0.002)
-        with self.assertLogs("asl_testing.adapter.uts.adapter", "ERROR") as logs:
+        with self.assertLogs("asl_testing.runtime.rx", "ERROR") as logs:
             self.comm(adapter)
             from projects.example_project.messages import comut
             comut(0x0002, SRC, 0x20)                        # an RX message on CONTROL
             time.sleep(0.05)
-        self.assertEqual(sum("CONTROL is not defined" in line for line in logs.output), 1)
+        self.assertEqual(sum("CONTROL has RX messages" in line for line in logs.output), 1)
         self.assertEqual(rx_threads(), [])
         self.assertEqual(readers(), ["UtsRead-DIAG"])
 
@@ -250,11 +250,9 @@ class CommReadingTests(unittest.TestCase):
         comm = self.comm(FakeUtsAdapter(channels=MyChannels, poll_interval=0.002))
         with self.assertRaises(AdapterError):
             comm.receive(DIAG)
-        for project in PROJECTS:
-            project.clear_registry()
-        legacy = self.comm(FakeUtsAdapter())                 # no channels: the frame polls
+        manual = self.comm(FakeUtsAdapter(channels=[CONTROL], manual=True))
         with self.assertRaises(AdapterError):
-            legacy.receive(DIAG)
+            manual.receive(DIAG)                            # not in channels
 
 
 if __name__ == "__main__":

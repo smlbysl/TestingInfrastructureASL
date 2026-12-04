@@ -22,11 +22,12 @@ class FakeUtsAdapter(UtsAdapter):
     isBufferOverflow}. overflow(channel) makes the next GET of the channel report a buffer overflow.
 
     inject() stores the item UTS would return, built by the protocol definition (protocol.simulate).
+    Give the channels like for the real UTS (FakeUtsAdapter(channels=MyChannels)): only they are read.
     Configs and filters are only stored; the filter is not applied.
     """
 
     def __init__(self, time_unit: float = 1e-6, timeout: Optional[float] = None, log=None, **reading):
-        super().__init__(time_unit, timeout, log, **reading)      # reading: channels, manual, poll_interval, ...
+        super().__init__(time_unit, timeout, log, **reading)      # reading: channels, manual, poll_interval
         self.time_unit = time_unit
         self.posted: list[tuple[str, int, dict]] = []                  # (path, interface, body)
         self._items: dict[tuple[str, int], list[dict]] = defaultdict(list)

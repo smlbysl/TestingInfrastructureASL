@@ -33,8 +33,9 @@ asl_testing/                 ÇERÇEVE (projeden bağımsız)
     filters.py               filtre hesapları (mesaj -> hattaki byte konumu, değer)
     fake.py                  FakeUtsAdapter: UTS yerine bellekte (posted, inject)
   runtime/                   4. Çalışma zamanı: ne zaman ve nasıl taşınır
-    transport.py             kanal başına: envelope, `UtsAdapter` (send / receive), splitter
-    rx.py                    RxPoller: sorgu, WireReceived, zaman aşımı
+    transport.py             TX: envelope → adaptör; RX: `frames_of` (splitter, envelope)
+    sink.py                  RxSink: adaptörün okuduğu paket → WireReceived → dispatch (adaptörün thread'inde)
+    rx.py                    RxWatchdog: zaman aşımı, adaptörün okumadığı kanal uyarısı
     tx.py                    TxScheduler: send (kilit), periyodik gönderim, WireSent
     dispatcher.py            lookup + decode + olay, unknown listesi
     clock.py                 UtsClock: tahmini UTS "şimdi"si
@@ -64,11 +65,11 @@ Bağımlılık yukarıdan aşağıya: `comm.py` → `services` / `runtime` → `
 ```
 Test kodu        mesaj nesneleri + Comm (send, start/stop, on_receive, unknown)
 Comm             katmanları kurar, open/close
-TxScheduler      ne zaman gönderilir        RxPoller   ne zaman sorgulanır + zaman aşımı
+TxScheduler      ne zaman gönderilir        RxSink     adaptörün okuduğunu işler; RxWatchdog: zaman aşımı
                                             Dispatcher registry ile eşleme, decode, olay
 EventBus         olayları abonelere dağıtır (CommLogger, ErrorLog, test dinleyicileri, ileride simülasyon/UI)
 Transport        kanal başına: envelope, splitter; baytları adaptöre verir / alır
-Adapter          çekirdeğin gördüğü sözleşme: send / receive (config, filtre isteğe bağlı)
+Adapter          çekirdeğin gördüğü sözleşme: send / receive, reads / open(sink) / close (config, filtre isteğe bağlı)
   UtsAdapter     UTS'e ait her şey: protokol tanımını seçer, config ve filtre, UTS istekleri (post / get, read_ / write_)
     Protocol     protokol tanımı: baytlar <-> UTS isteği / öğesi (encode, decode), URL yolu
 ```
@@ -132,11 +133,11 @@ Adapter          çekirdeğin gördüğü sözleşme: send / receive (config, fi
 - Kanal mesaja sınıf varsayılanı olarak verilir (`_channel = MyChannels.CONTROL`); nesne oluştururken verilmez.
 - Bir interface'in tek kanalı var; gelen paketin kanalı her zaman bellidir. Envelope'u kabul etmeyen paket o kanalda
   unknown olur.
-- Sorgulanan kanallar: RX mesajı kayıtlı kanallar ve `comm.listen(kanal)` ile eklenenler; her kanal kendi RX
-  thread'inde. Kanal içi paket sırası korunur; farklı kanalların olayları arasında sıra yok.
+- Okunan kanallar: adaptöre `channels=` ile verilenler (RX mesajı olmasa da okunur, paketleri unknown olur); her
+  kanal adaptörün kendi okuma thread'inde. Kanal içi paket sırası korunur; farklı kanalların olayları arasında sıra yok.
 ```
 TX:  msg.pack() -> envelope.on_send -> adapter.send(kanal) [protocol.encode -> post(path, interface, timeout) -> sent_time]
-RX:  adapter.receive(kanal) [get(path, interface, timeout) -> items -> protocol.decode, overflow] -> splitter -> envelope.on_receive -> Dispatcher
+RX:  UtsRead-<kanal>: adapter.receive(kanal) [get(path, interface, timeout) -> items -> protocol.decode, overflow] -> RxSink: splitter -> envelope.on_receive -> Dispatcher
 ```
 
 ## Monitor (services/monitor)
@@ -231,11 +232,11 @@ RX:  adapter.receive(kanal) [get(path, interface, timeout) -> items -> protocol.
   (o durumda abone hataları o logger'a gider, bu dosyaya değil).
 
 ## Thread modeli
-- RX: kanal başına 1 thread (`Rx-<kanal>`: yokla, `WireReceived`, dispatch, `poll_interval` bekle) ve 1 denetçi
-  (`RxWatchdog`: RX mesajı olan ya da `listen` edilen kanalın thread'ini başlatır, RX zaman aşımlarını kontrol eder).
-  Cevap vermeyen bir kanal diğerlerini ve zaman aşımı kontrolünü bekletmez; artık gerekmeyen kanalın thread'i biter.
-  `UtsClock` bütün RX thread'lerinden güncellenir, kendi kilidi var. `comm.close()` cevap bekleyen bir GET'i en fazla
-  timeout kadar bekler.
+- RX: adaptörün kanal başına 1 okuma thread'i (`UtsRead-<kanal>`: GET, `RxSink` ile `WireReceived` ve dispatch,
+  adaptörün `poll_interval`'i kadar bekle; `manual=True` ise yok) ve frame'de 1 denetçi (`RxWatchdog`: RX zaman
+  aşımları, adaptörün okumadığı kanal için bir kez hata). Frame'in kendi RX thread'i yok (tasarım 7, adım 5).
+  Cevap vermeyen bir kanal diğerlerini ve zaman aşımı kontrolünü bekletmez. `UtsClock` bütün okuma thread'lerinden
+  güncellenir, kendi kilidi var. `comm.close()` cevap bekleyen bir GET'i en fazla timeout kadar bekler.
 - TX: periyodik mesajı olan kanal başına 1 thread (`Tx-<kanal>`), kanalın ilk `comm.start(msg)`'inde açılır; her
   kanalın kendi tablosu ve uyandırma olayı var. POST'u takılan bir kanal diğerlerinin periyodik gönderimini durdurmaz.
   Kanal kaydını (tablo, thread) küçük bir iç kilit korur: aynı kanal için iki thread açılmaz; gönderimde alınmaz.
@@ -703,7 +704,7 @@ test altyapısının sınıflarını bu kaynaktan üretmek ve tanımı baştan d
   endian gerekiyor mu, kod üretimi mi çalışırken yükleme mi, kaynağın sahibi kim.
 - Kaynak, ortak tek dosya veri tabanı olursa (araçtan bağımsız) bu üretim onun üzerinden yapılır.
 
-## Tasarım 7: Adaptörden bağımsız haberleşme (branch `v2.2-adapter`; adım 1 ve 2 uygulandı)
+## Tasarım 7: Adaptörden bağımsız haberleşme (branch `v2.2-adapter`; adım 1, 2 ve 5 uygulandı)
 
 **Amaç:** test altyapısı adaptörden bağımsız olsun; UTS, doğrudan Ethernet, seri (Moxa), CAN aynı yapıyla ve birlikte
 kullanılabilsin. Mevcut yapı en az değişsin; her adımda mevcut testler çalışsın. Gelen paketin işlenmesi için tek davranış
@@ -742,9 +743,9 @@ Akış (stream) hatlar (seri, TCP) için frame'de kanal başına durumlu splitte
 |---|---|---|
 | 1 | `UtsAdapter`'a okuma: `open` / `close`, periyodik okuma, `manual` (uygulandı) | yok |
 | 2 | `Adapter.reads(ch)`, `open(sink)` / `close()`; Comm açar/kapatır; adaptörün okuduğu kanala RX thread'i açılmaz; `RxSink`; `comm.receive` (uygulandı) | `comm.py`, `rx.py`, `transport.py`, yeni `sink.py` |
-| 3 | Birden fazla adaptör: `Router`, `Comm(LINKS)`, adaptör başına saat | `transport.py`, `comm.py`, `rx.py` |
+| 3 | Birden fazla adaptör: `Router`, `Comm(LINKS)`, adaptör başına saat (plan; şimdilik odak UTS) | `transport.py`, `comm.py`, `rx.py` |
 | 4 | Durumlu splitter; `UdpAdapter`, `SerialAdapter`, `CanAdapter` | `framing.py`; yeni dosyalar |
-| 5 | Kanal başına poll thread'leri ve `poll_interval` kalkar | `rx.py` sadeleşir |
+| 5 | Frame'in kanal başına poll thread'leri kalkar; `rx.py` sadece watchdog (uygulandı, 3–4'ten önce) | `rx.py`, `transport.py`, `comm.py` |
 
 ### Adım 1: `UtsAdapter` içinde okuma (uygulandı)
 
@@ -798,6 +799,35 @@ Kapsam: frame, adaptörün kendisi okuduğu kanalları yoklamaz; okunan paket ad
   `adapter.close()` → olay yolu. `receive(ch)`: sadece manual adaptörün kanalında; tek okuma, `sink.deliver`, frame'ler döner.
 - `with uts, comm:` gerekmez; `comm.open()` / `close()` yeter.
 - `add_channel` / `remove_channel` yapılmadı: adaptör kendi `channels` listesini okur.
+
+### Adım 5: frame okuma yapmaz (uygulandı)
+
+Adım 3 ve 4'ü beklemeden yapıldı: tek adaptör UTS olduğu ve `FakeUtsAdapter` da `channels=` ile çalıştığı için eski
+yoklama yoluna gerek kalmadı.
+
+- **`runtime/rx.py`:** `RxPoller` → `RxWatchdog`. Kalanlar: `sink`, saat, zaman aşımı denetimi; yeni: RX mesajı olup
+  adaptörün okumadığı kanal için bir kez hata logu (`... not in channels=`). Silinenler: `Rx-<kanal>` thread'leri,
+  `_threads` / `_guard`, `poll_channel`, `poll_once`, `polled`, `listen`, `channels=` parametresi.
+- **`runtime/transport.py`:** `Transport.poll` silindi; `frames_of` kaldı (`RxSink` kullanır).
+- **`comm.py`:** `listen()` ve `Comm(channels=)` silindi (adaptör `channels=` listesindeki her kanalı okur; RX mesajı
+  olmayan kanalın paketleri unknown olur). `open()` iki kez çağrılırsa ikinci çağrı bir şey yapmaz (önceden watchdog
+  ikinci kez başlıyordu). `poll_interval` adı korundu; artık sadece zaman aşımı denetiminin aralığı.
+  `receive(ch)`: kanal adaptörde yoksa ya da periyodik okunuyorsa `AdapterError` (mesaj ayrı).
+- **`UtsAdapter`:** 1. adımın sink'siz yolu silindi: `_RxQueue`, `queue_limit`, `pending()`, `with uts:`, "açılmadı"
+  uyarısı, listede olmayan kanal için `AdapterError`. `receive()` her zaman tek GET (manual'da `comm.receive`, ya da
+  adaptör Comm'suz kullanılırken). `open(sink)` sink ister; `reads(ch)` = kanal `channels` içinde mi.
+  Kanalsız `UtsAdapter` hiçbir şey okumaz (watchdog her RX kanalı için hata loglar).
+- **`Adapter` (base):** sözleşme: okumayı adaptör yapar. Sadece gönderen bir adaptör (ör. güç kaynağı) varsayılanlarla
+  kalır: `reads` False, `open` / `close` boş.
+- **Testler:** `tests/settings.make_adapter()` → `FakeUtsAdapter(channels=MyChannels)`; 1553 testleri `channels=Bus`.
+  `test_rx_threads.py` okuma thread'lerine göre güncellendi; `test_uts_reading.py` adaptör testleri kuyruk yerine
+  sahte bir sink ile.
+
+**Birden fazla adaptör (plan, adım 3):** yetenek olarak korunacak, şimdilik odak UTS. Örnek ihtiyaçlar: UTS
+kullanılmadığında seri (Moxa) ve doğrudan Ethernet adaptörü birlikte; ileride bir güç kaynağı kontrol adaptörü
+(sadece config / komut, okuma yok). Bugünkü sözleşme (`reads`, `open(sink)`, `close`, `manual`) adaptör başına
+olduğu için adım 3'te sadece yönlendirme (`kanal → adaptör`), `Comm`'un adaptör listesini açıp kapatması ve adaptör
+başına saat eklenir.
 
 ### Ertelenen: INI ve config yönetimi
 
@@ -874,8 +904,8 @@ Zaman aşımı denetimi mesajın kanalının adaptör saatini kullanır.
 **Akış hatlar (adım 4):** `framing.py`'ye `StreamSplitter` (kalan baytları tutar, `reset()`); mevcut `Splitter`
 değişmez. Bir kanalı tek bir adaptör thread'i okuduğu için kilit gerekmez; `open` ve flush'ta `reset`.
 
-**Adım 5:** push yapmayan adaptör kalmayınca (gerekirse genel bir `Poller` sarmalayıcısı, adım 1'deki poller'ın
-genellenmiş hali) `RxPoller`'ın kanal thread'leri ve `poll_interval` kalkar; `rx.py` sadece watchdog olur.
+**Adım 5 (uygulandı):** `RxPoller`'ın kanal thread'leri kalktı; `rx.py` sadece `RxWatchdog`. `poll_interval` adı
+korundu (zaman aşımı denetim aralığı). Ayrıntı: yukarıda "Adım 5".
 
 **Thread'ler (son hali):** adaptör okuma thread'leri (dispatch dahil), `RxWatchdog`, kanal başına `Tx-<ch>`,
 subscriber thread'leri.
@@ -930,15 +960,15 @@ cihaz cevabı → UTS tamponu → adaptör poller'ı (poll_interval'de GET) │ 
 
 | Yapı | Yer | Ne olur |
 |---|---|---|
-| `Rx-<ch>` thread'leri, `_guard` | `runtime/rx.py` | adım 2–4: sadece push yapmayan adaptörler için; adım 5'te kalkar |
+| `Rx-<ch>` thread'leri, `_guard` | `runtime/rx.py` | adım 5'te silindi |
 | `RxWatchdog`, `_stop` | `runtime/rx.py` | kalır; sadece zaman aşımı |
 
 **Yeni**
 
 | Yapı | Yer | Görev |
 |---|---|---|
-| `UtsRead-<kanal>` thread'leri, `_stop`, kanal kuyruğu (`_RxQueue`, kendi kilidi) | `UtsAdapter` | adım 1 (uygulandı); adım 2'de kuyruk kalkar, okuma thread'i `sink`'i çağırır |
-| Kanal başına kilit | `RxSink` | bir kanalı aynı anda tek thread işler (geçiş sürecinde `Rx-<ch>` ile `comm.receive(ch)` birlikte): sıra ve akış ayırıcının kalan baytları bozulmaz |
+| `UtsRead-<kanal>` thread'leri, `_stop` | `UtsAdapter` | okuma thread'i `sink`'i çağırır; 1. adımdaki kuyruk (`_RxQueue`) adım 5'te silindi |
+| Kanal başına kilit | `RxSink` | bir kanalı aynı anda tek thread işler (manual'da birden fazla test thread'i `comm.receive(ch)` çağırabilir): sıra ve akış ayırıcının kalan baytları bozulmaz |
 
 Kilit sırası: TX mesaj → interface; RX kanal → mesaj. TX kanal kilidini almaz, döngü yoktur. Paralellik bugünkü gibi:
 UTS'te interface başına bir poller (bugün kanal başına bir RX thread'i; bir kanal bir interface).
@@ -949,7 +979,7 @@ UTS'te interface başına bir poller (bugün kanal başına bir RX thread'i; bir
 |---|---|
 | Gelen paketin işlenmesi | doğrudan adaptörün okuma thread'inde; frame'de dispatch thread'i ve kuyruk yok |
 | Adaptör yapısı | tek UTS adaptörü: okuma `UtsAdapter`'ın içinde (ayrı sınıf ya da sarmalama yok) |
-| UTS'te tanımlı olmayan kanal | `AdapterError`: hata loglanır, başka bir şey yapılmaz |
+| UTS'te tanımlı olmayan kanal | okunmaz; RX mesajı varsa watchdog bir kez hata loglar; `comm.receive` `AdapterError` verir |
 | Okuma şekli | adaptör başına tek bayrak `manual` (varsayılan `False` = periyodik okuma); kanal başına ya da çalışırken değiştirme yok |
 | Manual'da bekleme | `wait_*` sadece bekler; okumayı kullanıcı `comm.receive(ch)` ile yönetir |
 | INI ve config | ertelendi |
@@ -959,7 +989,6 @@ UTS'te interface başına bir poller (bugün kanal başına bir RX thread'i; bir
 | Konu | Seçenekler | Öneri |
 |---|---|---|
 | `check` varsayılanı | `apply` / `verify` / `none` | INI: `verify`, REST config: `apply` |
-| `open` sonrası eklenen kanal (`listen`) | adaptöre `add_channel(ch)` / sadece `open` öncesi | `add_channel` |
 | `close()` sonrası config geri alma | `restore=False` / `True` | `False` |
 
 **Açık (UTS'den):** REST config anahtarları ve config okunabiliyor mu; INI içeriği (hangi ayarlar INI'de, hangileri REST'te).

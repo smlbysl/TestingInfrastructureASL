@@ -1,4 +1,5 @@
-"""One RX thread per channel: a channel whose request hangs does not hold up the others."""
+"""One reading thread per channel (UtsRead-<channel>, in the adapter): a channel whose request hangs does not
+hold up the others or the timeout check of the watchdog."""
 
 __author__ = "İsmail Baysal"
 
@@ -18,7 +19,7 @@ class HangingUtsAdapter(FakeUtsAdapter):
     """GET on the channels in `hanging` does not return until release() is called."""
 
     def __init__(self):
-        super().__init__()
+        super().__init__(channels=MyChannels)
         self.hanging: set = set()
         self._released = threading.Event()
 
@@ -38,8 +39,8 @@ class RxThreadTests(CommTestCase):
         self.addCleanup(self.comm.close)
         self.addCleanup(self.adapter.release)                  # runs first, so close() can join the threads
 
-    def rx_threads(self) -> list[str]:
-        return sorted(t.name for t in threading.enumerate() if t.name.startswith("Rx-"))
+    def readers(self) -> list[str]:
+        return sorted(t.name for t in threading.enumerate() if t.name.startswith("UtsRead-"))
 
     def wait_until(self, condition) -> bool:
         deadline = time.monotonic() + self.timeout
@@ -72,25 +73,16 @@ class RxThreadTests(CommTestCase):
         self.assertTrue(any(m is hanging for m in late))   # found by the watchdog while its channel hangs
         self.assertFalse(any(m is diag for m in late))
 
-    def test_channel_gets_its_thread_when_its_first_rx_message_is_defined(self):
-        self.assertEqual(self.rx_threads(), [])
+    def test_every_channel_of_the_adapter_has_its_reading_thread_and_the_frame_has_none(self):
+        self.assertEqual(self.readers(), sorted(f"UtsRead-{ch}" for ch in MyChannels.all()))
         comut(DEST, SRC, 0x20)
-        self.assertTrue(self.wait_until(lambda: self.rx_threads() == ["Rx-CONTROL"]))
-        self.comm.listen(DIAG)
-        self.assertTrue(self.wait_until(lambda: self.rx_threads() == ["Rx-CONTROL", "Rx-DIAG"]))
+        time.sleep(0.05)
+        self.assertEqual([t.name for t in threading.enumerate() if t.name.startswith("Rx-")], [])
 
-    def test_thread_ends_when_the_channel_is_no_longer_needed(self):
+    def test_close_ends_every_reading_thread(self):
         comut(DEST, SRC, 0x20)
-        self.assertTrue(self.wait_until(lambda: self.rx_threads() == ["Rx-CONTROL"]))
-        type(comut(DEST, SRC, 0x20)).clear_registry()
-        self.assertTrue(self.wait_until(lambda: self.rx_threads() == []))
-
-    def test_close_ends_every_rx_thread(self):
-        comut(DEST, SRC, 0x20)
-        self.comm.listen(DIAG)
-        self.assertTrue(self.wait_until(lambda: len(self.rx_threads()) == 2))
         self.comm.close()
-        alive = [t.name for t in threading.enumerate() if t.name.startswith("Rx")]
+        alive = [t.name for t in threading.enumerate() if t.name.startswith(("UtsRead-", "RxWatchdog"))]
         self.assertEqual(alive, [])
 
     def test_packets_of_one_channel_keep_their_order(self):

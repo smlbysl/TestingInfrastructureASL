@@ -7,7 +7,7 @@ Tests and project definitions import everything from here:
 Sub-packages (each uses only the ones below it):
     comm.py      Comm, the entry point
     services/    CSV log, error log, monitor
-    runtime/     transport, RX poller, dispatcher, TX scheduler
+    runtime/     transport, RX sink and watchdog, dispatcher, TX scheduler
     events/      event types, event bus
     adapter/     Adapter (what the core needs); adapter/uts: UtsAdapter, protocol definitions, fake
     channel/     channels, framing

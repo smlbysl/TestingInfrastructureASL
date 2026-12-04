@@ -31,7 +31,7 @@ def main() -> None:
     # General log: every layer (and the test code) in one file; set once by the test side
     logging.basicConfig(filename="comm.log", filemode="w", level=logging.DEBUG,
                         format="%(asctime)s %(levelname)-7s %(name)-28s %(message)s")
-    adapter = FakeUtsAdapter()
+    adapter = FakeUtsAdapter(channels=MyChannels)
     comm = Comm(adapter, [ProjectBase], poll_interval=0.01)
     history = CommLogger(comm, "comm_history.csv")
     errors = ErrorLog(comm, "comm_errors.log")

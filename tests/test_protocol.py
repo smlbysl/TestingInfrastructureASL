@@ -118,7 +118,7 @@ class EthernetThroughCommTests(CommTestCase):
     def test_packet_rejected_by_the_envelope_is_unknown_on_its_channel(self):
         events = []
         self.comm.subscribe(UnknownReceived, events.append)
-        self.comm.listen(MyChannels.DIAG)                                      # no RX message on DIAG here
+        # no RX message on DIAG here: the adapter reads it all the same (it is in channels=)
         self.adapter.inject(MyChannels.DIAG, b"\x01\x02\x03")                    # no header
         deadline = time.monotonic() + self.timeout
         while not events and time.monotonic() < deadline:

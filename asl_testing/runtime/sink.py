@@ -4,9 +4,9 @@
                                 splitter / envelope -> clock -> WireReceived -> dispatcher
     fail(channel, error)        a read failed: LinkError
 
-Called by the RX thread of the frame (adapters that do not read themselves), by the reading thread of an
-adapter that does (UtsAdapter with channels), and by comm.receive(). One channel is handled by one thread at
-a time (a lock per channel), so the packets of a channel keep their order. A packet that fails in the
+Called by the reading thread of the adapter (UtsAdapter: UtsRead-<channel>) and by comm.receive() (manual
+adapter). One channel is handled by one thread at a time (a lock per channel), so the packets of a channel
+keep their order. A packet that fails in the
 dispatcher is logged and skipped; the caller goes on.
 """
 

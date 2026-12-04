@@ -92,7 +92,7 @@ class BigEndianThroughCommTests(unittest.TestCase):
 
     def setUp(self):
         BigEndian1553.clear_registry()
-        self.adapter = FakeUtsAdapter()
+        self.adapter = FakeUtsAdapter(channels=Bus)
         self.comm = Comm(self.adapter, [BigEndian1553])
         self.comm.open()
         self.addCleanup(self.comm.close)
@@ -111,7 +111,7 @@ class BigEndianThroughCommTests(unittest.TestCase):
 class ThroughCommTests(unittest.TestCase):
     def setUp(self):
         Project1553.clear_registry()
-        self.adapter = FakeUtsAdapter()
+        self.adapter = FakeUtsAdapter(channels=Bus)
         self.comm = Comm(self.adapter, [Project1553])
         self.comm.open()
         self.addCleanup(self.comm.close)

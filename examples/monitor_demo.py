@@ -15,6 +15,7 @@ import threading
 import time
 
 from asl_testing import Comm, Direction, FakeUtsAdapter, Timing, CommLogger, MonitorService
+from projects.example_project.channels import MyChannels
 from projects.example_project.header import ProjectBase
 from projects.example_project.messages import bambaşka, comut, motor_cmd, request
 
@@ -52,7 +53,7 @@ def main() -> None:
     parser.add_argument("--record", action="store_true", help="start measuring at once (no Tools > Start)")
     args = parser.parse_args()
 
-    adapter = FakeUtsAdapter()
+    adapter = FakeUtsAdapter(channels=MyChannels)
     comm = Comm(adapter, [ProjectBase])
     history = CommLogger(comm, "monitor_demo.csv")
     monitor = MonitorService(comm, [ProjectBase], port=args.port)

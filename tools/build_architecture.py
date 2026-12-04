@@ -126,7 +126,7 @@ def layer_diagram() -> str:
 
          band(20, 170, W, 64, "Çalışma|zamanı", "run"),
          chip(150, 190, 150, "TxScheduler", "kanal başına periyot"),
-         chip(310, 190, 150, "RxPoller", "watchdog, eski yoklama"),
+         chip(310, 190, 150, "RxWatchdog", "RX zaman aşımı"),
          chip(470, 190, 150, "Dispatcher", "tanıma, decode"),
          chip(630, 190, 150, "Transport", "kanal ↔ UTS"),
          chip(790, 190, 160, "UtsClock", "UTS saati tahmini"),
@@ -259,7 +259,7 @@ def rx_sequence() -> str:
         ("Dispatcher", "EventBus", "Message / Invalid / UnknownReceived", "call"),
     ]
     return sequence(lifelines, steps, "Alım (RX): adaptörün okuma thread'i GET yapar, paketi RxSink aynı thread'de işler "
-                    "(kanalları olmayan adaptörde bu işi frame'in Rx-<kanal> thread'i yapar); zaman aşımını RxWatchdog "
+                    "(frame kendisi okumaz); zaman aşımını RxWatchdog "
                     "kontrol eder", col=122)
 
 
@@ -269,7 +269,7 @@ def thread_diagram() -> str:
                                                 "snapshot, rx_history"], "test"),
         box(265, 20, 225, 150, "TX thread'leri", ["kanal başına bir (Tx-<kanal>)", "periyodik mesajlar, _pack, send",
                                                         "_sent, olay yayını"], "run"),
-        box(510, 20, 225, 150, "RX thread'leri", ["adaptör: UtsRead-<kanal>", "(kanalsız: Rx-<kanal>)",
+        box(510, 20, 225, 150, "RX thread'leri", ["adaptör: UtsRead-<kanal>", "(frame okumaz)",
                                                   "get, RxSink, dispatch", "denetçi: zaman aşımı"], "run"),
         box(755, 20, 225, 150, "Abone thread'leri", ["her subscribe için bir", "kendi kuyruğu", "CommLogger, ErrorLog,",
                                                      "Monitor, comm.on_receive"], "evt"),
@@ -389,7 +389,7 @@ def page() -> str:
          "Diğer alanlar, UTS", "BaseMessageStructure"],
         ["<code>Signature</code>", "Alan listesinden offset + mask; paketten tek kimlik.", "Kanal, UTS", "Registry, UtsAdapter (filtre)"],
         ["<code>Registry</code>", "Ailenin nesneleri; (kanal, signature) → nesne; zaman aşımı listesi.", "Paket içeriği",
-         "BaseMessageStructure, Dispatcher, RxPoller"],
+         "BaseMessageStructure, Dispatcher, RxWatchdog"],
         ["<code>RxState</code> / <code>TxState</code>", "Sayaçlar ve zamanlar (has_new, has_sent, rx_age).", "Mesaj içeriği", "BaseMessageStructure"],
         ["<code>MessageHistory</code>", "Son N alınan paketin kaydı; mark / since / wait_for.", "Kanal, UTS", "BaseMessageStructure, Comm"],
         ["<code>Channel</code> / <code>ChannelSet</code>", "Bir UTS interface'i: numara, protokol adı, framing; "
@@ -401,13 +401,13 @@ def page() -> str:
         ["<code>FakeUtsAdapter</code>", "UTS yerine geçer: gönderilenleri tutar; inject(kanal, ...) ile cihazı oynar, aynı protokol tanımlarını kullanır.", "Gerçek zaman davranışı",
          "Testler, örnekler"],
         ["<code>Transport</code>", "Kanal ↔ UTS: envelope, kanalın protokolü, splitter.", "Mesaj, signature, zamanlama",
-         "TxScheduler, RxPoller"],
+         "TxScheduler"],
         ["<code>TxScheduler</code>", "Tek seferlik ve periyodik gönderim; kanal başına TX thread'i; mesaj kilidi altında paketleme ve gönderim; sabit takvim (perf_counter); TX olayları.", "UTS JSON'u", "Comm"],
-        ["<code>RxPoller</code>", "Watchdog (RX zaman aşımı); kendisi okumayan adaptörde kanal başına RX thread'i (yoklama).", "Mesaj tanıma kuralı", "Comm"],
-        ["<code>RxSink</code>", "Okunan paketi işler: RxOverflow, split / envelope, WireReceived, dispatch; kanal başına kilit. Adaptörün okuma thread'inden, RX thread'inden ve comm.receive'den çağrılır.", "Okuma", "RxPoller, UtsAdapter, Comm"],
+        ["<code>RxWatchdog</code>", "RX zaman aşımı; RX mesajı olup adaptörün okumadığı kanal için bir kez hata. Okuma yapmaz.", "Mesaj tanıma kuralı, okuma", "Comm"],
+        ["<code>RxSink</code>", "Okunan paketi işler: RxOverflow, split / envelope, WireReceived, dispatch; kanal başına kilit. Adaptörün okuma thread'inden ve comm.receive'den çağrılır.", "Okuma", "RxWatchdog, UtsAdapter, Comm"],
         ["<code>Dispatcher</code>", "Paketin mesajını bulur, decode eder, sonuç olayını yayınlar; bilinmeyenleri tutar.",
-         "UTS, kanal biçimi", "RxPoller"],
-        ["<code>UtsClock</code>", "Paketlerdeki UTS zamanından şu anki UTS zamanını tahmin eder.", "Mesajlar", "RxPoller"],
+         "UTS, kanal biçimi", "RxSink"],
+        ["<code>UtsClock</code>", "Paketlerdeki UTS zamanından şu anki UTS zamanını tahmin eder.", "Mesajlar", "RxSink, RxWatchdog"],
         ["<code>timer</code>", "Windows'ta Comm açıkken 1 ms zamanlayıcı çözünürlüğü (timeBeginPeriod / timeEndPeriod, sayılı).", "Zamanlama kuralı", "Comm"],
         ["<code>EventBus</code>", "Olayları abonelere dağıtır; abone başına kuyruk ve thread.", "Olayın içeriği", "Bütün katmanlar"],
         ["<code>CommLogger</code> / <code>ErrorLog</code> / <code>MonitorService</code>",
@@ -415,13 +415,13 @@ def page() -> str:
     ])
     events = table(["Olay", "Yayınlayan", "Ne zaman"], [
         ["<code>WireSent</code>, <code>MessageSent</code>", "TxScheduler", "Başarılı gönderimden sonra"],
-        ["<code>LinkError</code>", "TxScheduler / RxPoller", "UTS isteği başarısız"],
+        ["<code>LinkError</code>", "TxScheduler / RxSink", "UTS isteği başarısız"],
         ["<code>WireReceived</code>", "RxSink", "Her gelen paket, tanınmadan önce"],
         ["<code>MessageReceived</code>", "Dispatcher", "Paket bir mesaja ait ve geçerli"],
         ["<code>InvalidReceived</code>", "Dispatcher", "Mesaja ait, boy / uzunluk / CRC tutmuyor"],
         ["<code>UnknownReceived</code>", "Dispatcher", "Hiçbir mesaja ait değil"],
-        ["<code>RxTimeout</code>, <code>RxRestored</code>", "RxPoller", "Periyodik RX mesajı gecikti / yeniden geldi"],
-        ["<code>RxOverflow</code>", "RxSink", "UTS GET cevabında isBufferOverflow ya da adaptör kuyruğu doldu"],
+        ["<code>RxTimeout</code>, <code>RxRestored</code>", "RxWatchdog", "Periyodik RX mesajı gecikti / yeniden geldi"],
+        ["<code>RxOverflow</code>", "RxSink", "UTS GET cevabında isBufferOverflow"],
     ])
     extend = table(["Ne eklenir", "Nerede", "Ne yazılır"], [
         ["Yeni hat tipi (ör. CAN)", "<code>adapter/uts/protocols.py</code>, <code>adapter/uts/adapter.py</code>, <code>channel/channel.py</code>",
@@ -439,7 +439,7 @@ def page() -> str:
   channel/           channel (Channel, ChannelSet, kanal tipleri), framing (Envelope, Splitter)
   adapter/           base (Adapter, AdapterError, Received)
   adapter/uts/       adapter (UtsAdapter), protocols (Protocol tanımları), filters, fake (FakeUtsAdapter)
-  runtime/           transport, rx (RxPoller), sink (RxSink), tx (TxScheduler), dispatcher, clock, timer (Windows 1 ms)
+  runtime/           transport, rx (RxWatchdog), sink (RxSink), tx (TxScheduler), dispatcher, clock, timer (Windows 1 ms)
   events/            bus (EventBus), types
   services/          comm_logger (CommLogger), errors (ErrorLog), monitor/
 projects/example_project/   channels, header (proje, aileler), messages, types, framing

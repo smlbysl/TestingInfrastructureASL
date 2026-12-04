@@ -1,7 +1,7 @@
 """Minimal send / receive over the fake UTS.
 
 The test sends a request. A fake device answers with a status message (request value + 1).
-The answer is polled from the fake UTS, dispatched to the status object and the listener runs.
+The answer is read from the fake UTS by the adapter, dispatched to the status object and the listener runs.
 
 Run from the repository root:  python -m examples.example_send_receive
 """
@@ -12,11 +12,12 @@ import time
 
 from asl_testing import Comm, FakeUtsAdapter, MessageReceived, MessageSent, Direction
 from projects.example_project.messages import comut, request
+from projects.example_project.channels import MyChannels
 from projects.example_project.header import ProjectBase
 
 SRC, DEST = 0x01, 0x02
 
-adapter = FakeUtsAdapter()
+adapter = FakeUtsAdapter(channels=MyChannels)
 comm = Comm(adapter, [ProjectBase], poll_interval=0.01)
 
 # --- Message objects -------------------------------------------------------------

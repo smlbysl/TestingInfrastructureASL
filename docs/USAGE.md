@@ -73,8 +73,8 @@ comm.stop_all()
 - Bir sonraki gönderim zamanı `önceki planlanan zaman + periyot`: saniyedeki gönderim sayısı periyotla birebir tutar;
   bir gönderim geç kalırsa sonraki tur telafi eder.
 - Yüksek hızlı RX'te (ör. 200 Hz) UTS alım tamponu iki GET arasında taşabilir: logda
-  `receive buffer of ... overflowed`. Çözüm: UTS adaptörünün periyodik okuması (aşağıda); ya da yoklama aralığını
-  küçült (`Comm(..., poll_interval=0.001)`) ya da UTS tampon boyutunu büyüt.
+  `receive buffer of ... overflowed`. Çözüm: adaptörün okuma aralığını küçült (`MyUts(..., poll_interval=0.001)`)
+  ya da UTS tampon boyutunu büyüt. `Comm(..., poll_interval=...)` artık sadece zaman aşımı denetiminin aralığıdır.
 
 UTS adaptörünün okuması: kanallar adaptöre verilir; `comm.open()` adaptörü de açar (eski paketler atılır, okuma
 başlar), `comm.close()` kapatır. Her kanalı adaptörün kendi thread'i (`UtsRead-<kanal>`) `poll_interval`'de okur ve
@@ -89,8 +89,9 @@ comm.open()
 - `manual=True`: adaptör kendiliğinden okumaz; test `comm.receive(ch)` ile okur (tek GET, gelen paketler işlenir,
   frame'ler döner). `wait_*` sadece bekler, okumaz. Bu adaptörün mesajları zaman aşımı denetimine girmez.
   Periyodik okunan kanalda `comm.receive` `AdapterError` verir.
-- `channels` verilmemiş adaptör eskisi gibi çalışır: frame her kanalı kendi `Rx-<kanal>` thread'iyle yoklar.
-- `channels` içinde olmayan kanal okunmaz; bir kez hata loglanır.
+- Frame kendisi okuma yapmaz; `channels` verilmemiş adaptör hiçbir şey okumaz.
+- `channels` içinde olmayan kanal okunmaz; o kanalda RX mesajı varsa bir kez hata loglanır.
+- Testlerde adaptör `tests/settings.make_adapter()`'dan gelir: `FakeUtsAdapter(channels=MyChannels)`.
 - `comm.adapter.flush()`: UTS tamponunu boşaltır.
 - Windows: `Comm` açıkken zamanlayıcı çözünürlüğü 1 ms'ye alınır (`timeBeginPeriod(1)`, kapanınca geri verilir) ve
   TX zamanı `time.perf_counter()` ile ölçülür. Aksi halde Windows'ta uyuma ve `time.monotonic()` (Python 3.12 ve öncesi)
@@ -558,7 +559,7 @@ class rt30_status(Bus1553):
 - `Envelope.on_send` gönderimde başlık ekler, `Envelope.on_receive` alımda başlığı kontrol edip çıkarır. Paket bu kanala ait değilse `None` döner.
 - `Splitter` UTS'ten gelen akışı paketlere böler (ör. RS422'de bir GET öğesinde birden fazla paket). Protokol çözdükten sonra çalışır.
 - Envelope'u kabul etmeyen paket, geldiği kanalda bilinmeyen paket olur (`UnknownReceived`, `comm.unknown`).
-- RX mesajı olmayan bir kanalın paketlerini görmek için `comm.listen(kanal)`.
+- RX mesajı olmayan bir kanalın paketleri de görünür: adaptör `channels=` listesindeki her kanalı okur (eşleşmeyen paket `UnknownReceived`).
 
 ---
 

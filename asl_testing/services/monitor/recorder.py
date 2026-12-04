@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Optional, Sequence
 
-from asl_testing.events.types import MessageReceived, MessageSent
+from asl_testing.events.types import MessageReceived
 from asl_testing.services.monitor.signals import is_number, signal_paths
 
 StreamKey = tuple[str, str, str, str]       # direction, class, channel, signature (hex)

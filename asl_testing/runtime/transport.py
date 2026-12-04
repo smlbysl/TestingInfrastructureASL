@@ -1,13 +1,12 @@
 """Transport: moves bytes between a channel and its UTS interface.
 
 TX: envelope -> adapter.send
-RX: adapter.receive -> splitter -> envelope -> RxFrame
+RX: frames_of: what the adapter read -> splitter -> envelope -> RxFrame (used by RxSink)
 Knows channels and bytes only, not messages, signatures or timing.
 """
 
 __author__ = "İsmail Baysal"
 
-import time
 from dataclasses import dataclass
 from typing import Optional
 
@@ -21,7 +20,7 @@ class RxFrame:
     data: bytes                         # message bytes (envelope removed); the wire if rejected
     wire: bytes                         # bytes on the line
     timestamp: Optional[float]          # UTS time in seconds
-    host_time: float                    # host time (time.time) of the poll
+    host_time: float                    # host time (time.time) of the read
     accepted: bool = True               # False: the channel's envelope rejected the packet
 
 
@@ -33,14 +32,6 @@ class Transport:
         """Sends message bytes on a channel; returns the bytes on the line and the adapter's time of the send."""
         wire = channel.framing.envelope.on_send(data)
         return wire, self.adapter.send(channel, wire)
-
-    def poll(self, channel: Channel) -> tuple[list[RxFrame], bool]:
-        """Reads what UTS received on the channel's interface since the last call.
-
-        Returns the frames and whether the receive buffer of the adapter lost packets before them.
-        """
-        polled = self.adapter.receive(channel)
-        return frames_of(channel, polled, time.time()), polled.overflow
 
 
 def frames_of(channel: Channel, polled: Polled, host_time: float) -> list[RxFrame]:

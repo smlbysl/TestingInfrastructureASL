@@ -171,11 +171,12 @@ kanallar projelerden otomatik toplanır. Bu nedenle mesaj tanımı yapılmış o
 <p>Test kodunun tek giriş noktası. Katmanları kurar, bağlar ve test kodunu onlara yönlendirir.</p>
 
 <h3>Yaşam döngüsü</h3>
-<div class="sig">Comm(adapter, projects, poll_interval=0.01, channels=(), logger=None)</div>
+<div class="sig">Comm(adapter, projects, poll_interval=0.01, logger=None)</div>
+<p><code>poll_interval</code>: zaman aşımı denetiminin aralığı (okuma aralığı adaptörün kendi <code>poll_interval</code>'idir).</p>
 <table>
   <tr><th>Metod</th><th>Ne yapar</th></tr>
-  <tr><td><code>open()</code></td><td>Thread'leri başlatır: kanal başına bir RX thread'i, zaman aşımı denetçisi; periyodik mesajı olan kanal başına bir TX thread'i (kanalın ilk <code>start</code>'ında açılır). Cevap vermeyen bir kanal diğerlerinin alımını ve gönderimini bekletmez. Windows'ta <code>Comm</code> açıkken zamanlayıcı çözünürlüğü 1 ms'ye alınır (<code>timeBeginPeriod(1)</code>).</td></tr>
-  <tr><td><code>close()</code></td><td>Periyodik göndermeyi ve yoklamayı durdurur, sonra aboneleri kapatır (kuyruktaki olaylar işlendikten sonra). Windows zamanlayıcısını geri verir.</td></tr>
+  <tr><td><code>open()</code></td><td>Adaptörü açar (adaptör kanallarını okumaya başlar), zaman aşımı denetçisini ve periyodik mesajı olan kanal başına bir TX thread'ini başlatır (kanalın ilk <code>start</code>'ında açılır). İkinci <code>open()</code> bir şey yapmaz. Cevap vermeyen bir kanal diğerlerinin alımını ve gönderimini bekletmez. Windows'ta <code>Comm</code> açıkken zamanlayıcı çözünürlüğü 1 ms'ye alınır (<code>timeBeginPeriod(1)</code>).</td></tr>
+  <tr><td><code>close()</code></td><td>Periyodik göndermeyi, denetçiyi ve adaptörün okumasını durdurur, sonra aboneleri kapatır (kuyruktaki olaylar işlendikten sonra). Windows zamanlayıcısını geri verir.</td></tr>
   <tr><td><code>with comm:</code></td><td><code>open()</code> ve <code>close()</code> yerine geçer.</td></tr>
 </table>
 
@@ -221,8 +222,7 @@ assert rec is not None</code></pre>
 <div class="sig">comm.wait_sent(msg, timeout=1.0, interval=0.005) <span class="ret">-&gt; int</span></div>
 <p>Aynısı gönderim için. Periyodik mesajda bir sonraki karenin gittiğini bekler. Başarısız UTS gönderimleri sayılmaz.</p>
 
-<div class="sig">comm.listen(channel) <span class="ret">-&gt; None</span></div>
-<p>Kayıtlı mesajı olmayan bir kanalı da yoklar. Böylece o kanaldaki bilinmeyen paketler de görünür.</p>
+<p>RX mesajı olmayan bir kanalın paketleri de görünür: adaptör <code>channels=</code> listesindeki her kanalı okur.</p>
 
 <div class="sig">comm.unknown <span class="ret">-&gt; list[RxFrame]</span></div>
 <p>Hiçbir mesajla eşleşmeyen çerçevelerin listesi (en eski başta, son 1000 kayıt).</p>
@@ -676,16 +676,16 @@ Simülasyonda <code>FakeUtsAdapter.overflow(channel)</code> bir sonraki GET'te t
 <p>Config ve filtre istekleri (<code>read_config</code>, <code>write_config</code>, <code>read_filter</code>, <code>write_filter</code>) gerektiğinde yazılır;
 yazılmamışsa <code>NotImplementedError</code> fırlatır, mesaj akışı yine de çalışır.</p>
 <div class="note"><strong>Alım tamponu ve yoklama aralığı</strong>
-UTS'in alım tamponu (varsayılan 10 paket) iki GET arasında dolarsa en eski paketler silinir; RX thread'i
+UTS'in alım tamponu (varsayılan 10 paket) iki GET arasında dolarsa en eski paketler silinir; okuma thread'i
 <code>receive buffer of ... overflowed</code> uyarısı loglar ve <code>RxOverflow</code> yayınlar. Yüksek hızlı RX'te (ör. 200 Hz'de tampon
-sadece ~50 ms pay verir) adaptörün kendi okumasını kullanın ya da UTS tampon boyutunu büyütün.
+sadece ~50 ms pay verir) adaptörün <code>poll_interval</code>'ini küçültün ya da UTS tampon boyutunu büyütün.
 Windows'ta 1 ms zamanlayıcı açık olduğu için <code>poll_interval=0.001</code> gerçekten 1 ms'dir; UTS'e saniyede yüzlerce GET gider.</div>
 <h3>Adaptörün okuması (channels, manual)</h3>
 <div class="sig">MyUts(channels=MyChannels, manual=False, poll_interval=0.005)</div>
 <p>Kanallar verilince adaptör onları kendisi okur: <code>comm.open()</code> adaptörü de açar (her kanalda bir GET ile eski
 paketler atılır, kanal başına <code>UtsRead-&lt;kanal&gt;</code> thread'i başlar), <code>comm.close()</code> kapatır. Okuma thread'i
-<code>poll_interval</code>'de GET yapar ve gelen paketi aynı thread'de mesaja işler; frame o kanalı yoklamaz.
-<code>channels</code> içinde olmayan kanal okunmaz, bir kez hata loglanır. Kanallar verilmezse frame eskisi gibi yoklar.</p>
+<code>poll_interval</code>'de GET yapar ve gelen paketi aynı thread'de mesaja işler; frame kendisi okuma yapmaz.
+<code>channels</code> içinde olmayan kanal okunmaz; o kanalda RX mesajı varsa bir kez hata loglanır. Kanallar verilmezse hiçbir şey okunmaz.</p>
 <div class="sig">comm.receive(channel) <span class="ret">-&gt; list[RxFrame]</span></div>
 <p><code>manual=True</code> adaptörde okuma sadece testin isteğiyle olur: tek GET, gelen paketler işlenir. <code>wait_*</code> sadece
 bekler. Bu adaptörün mesajları zaman aşımı denetimine girmez. Periyodik okunan kanalda <code>AdapterError</code>.</p>

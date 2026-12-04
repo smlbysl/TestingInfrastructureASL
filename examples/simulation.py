@@ -20,6 +20,7 @@ import threading
 import time
 
 from asl_testing import Comm, Direction, FakeUtsAdapter, MessageSent, RxRestored, RxTimeout, Timing
+from projects.example_project.channels import MyChannels
 from projects.example_project.header import ProjectBase
 from projects.example_project.messages import comut, request
 
@@ -99,7 +100,7 @@ def fake_dut(adapter: FakeUtsAdapter, stop: threading.Event) -> None:
 
 
 def main() -> None:
-    adapter = FakeUtsAdapter()
+    adapter = FakeUtsAdapter(channels=MyChannels)
     comm = Comm(adapter, [ProjectBase])
     sim = NodeSimulator(comm)
 

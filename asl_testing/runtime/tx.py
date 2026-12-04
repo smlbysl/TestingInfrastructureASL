@@ -84,13 +84,15 @@ class TxScheduler:
         line.wake.set()
 
     def stop(self, msg: BaseMessageStructure) -> None:
-        line = self._line(msg._channel)
-        if line.table.pop(id(msg), None) is not None:
-            self.log.info("periodic TX stopped: %s", type(msg).__name__)
+        line = self._lines.get(msg._channel)
+        if line is None or line.table.pop(id(msg), None) is None:
+            return                                  # not running: nothing to stop
+        self.log.info("periodic TX stopped: %s", type(msg).__name__)
         line.wake.set()
 
     def is_running(self, msg: BaseMessageStructure) -> bool:
-        return id(msg) in self._line(msg._channel).table
+        line = self._lines.get(msg._channel)
+        return line is not None and id(msg) in line.table
 
     def running(self, channel: Optional[Channel] = None) -> list[BaseMessageStructure]:
         """Messages sent periodically now; with a channel, only those on it."""
