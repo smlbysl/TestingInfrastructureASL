@@ -9,7 +9,7 @@ import time
 from asl_testing import Direction, FakeUtsAdapter, RxTimeout, Timing
 from projects.example_project.channels import MyChannels
 from projects.example_project.messages import bambaşka, comut
-from tests.base import CommTestCase, open_comm
+from tests.base import CommTestCase, open_comm, running_threads
 from tests.settings import DEST, SRC
 
 CONTROL, DIAG = MyChannels.CONTROL, MyChannels.DIAG
@@ -40,7 +40,7 @@ class RxThreadTests(CommTestCase):
         self.addCleanup(self.adapter.release)                  # runs first, so close() can join the threads
 
     def readers(self) -> list[str]:
-        return sorted(t.name for t in threading.enumerate() if t.name.startswith("UtsRead-"))
+        return running_threads("UtsRead-")
 
     def wait_until(self, condition) -> bool:
         deadline = time.monotonic() + self.timeout
@@ -77,12 +77,12 @@ class RxThreadTests(CommTestCase):
         self.assertEqual(self.readers(), sorted(f"UtsRead-{ch}" for ch in MyChannels.all()))
         comut(DEST, SRC, 0x20)
         time.sleep(0.05)
-        self.assertEqual([t.name for t in threading.enumerate() if t.name.startswith("Rx-")], [])
+        self.assertEqual(running_threads("Rx-"), [])
 
     def test_close_ends_every_reading_thread(self):
         comut(DEST, SRC, 0x20)
         self.comm.close()
-        alive = [t.name for t in threading.enumerate() if t.name.startswith(("UtsRead-", "RxWatchdog"))]
+        alive = running_threads(("UtsRead-", "RxWatchdog"))
         self.assertEqual(alive, [])
 
     def test_packets_of_one_channel_keep_their_order(self):

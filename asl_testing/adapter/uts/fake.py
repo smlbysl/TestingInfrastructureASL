@@ -47,6 +47,15 @@ class FakeUtsAdapter(UtsAdapter):
             self._overflowed.discard((path, interface))
         return {"statusInfo": dict(OK), "messages": items, "isBufferOverflow": overflow}
 
+    def reset(self) -> None:
+        """Forgets everything a test left: received items, overflow flags, sends, configs, filters."""
+        with self._items_lock:
+            self._items.clear()
+            self._overflowed.clear()
+        self.posted.clear()
+        self.configs.clear()
+        self.filters.clear()
+
     def overflow(self, channel: Channel) -> None:
         """The next GET of the channel reports that the receive buffer of UTS overflowed."""
         with self._items_lock:

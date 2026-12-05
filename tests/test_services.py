@@ -17,6 +17,7 @@ from tests.settings import DEST, SRC
 class CommLoggerTests(CommTestCase):
     def setUp(self):
         super().setUp()
+        self.own_comm()                                         # rows() closes Comm
         self.path = Path(tempfile.mkdtemp()) / "traffic.csv"
         self.logger = CommLogger(self.comm, self.path)
 
@@ -56,6 +57,7 @@ class CommLoggerTests(CommTestCase):
 class ErrorLogTests(CommTestCase):
     def setUp(self):
         super().setUp()
+        self.own_comm()                                         # text() closes Comm
         self.path = Path(tempfile.mkdtemp()) / "errors.log"
         self.errors = ErrorLog(self.comm, self.path)
 
@@ -68,7 +70,7 @@ class ErrorLogTests(CommTestCase):
         def unreachable(*args):
             raise ConnectionError("UTS unreachable")
 
-        self.adapter.post = unreachable
+        self.replace(self.adapter, "post", unreachable)
         self.assertFalse(self.comm.send(request(SRC, DEST, 0x10, direction=Direction.TX)))
         time.sleep(0.05)
         text = self.text()

@@ -1,13 +1,16 @@
 """Base test classes: every test starts from the same clean state.
 
-CommTestCase      runs everywhere (the adapter comes from tests/settings.make_adapter)
+CommTestCase      runs everywhere (the bench comes from tests/settings.make_bench)
 HardwareTestCase  same, but only runs when ASL_HARDWARE=1 is set; otherwise skipped
 
-Each test:
-- clears the registry of the projects (messages of earlier tests are dropped,
-  so create messages inside the test or in setUp, not at module level)
-- gets a new adapter (self.adapter) and a new, opened Comm (self.comm)
-- stops its periodic messages and closes Comm at the end, even if it fails
+The bench is opened once for the whole run (shared_bench) and closed at exit. Each test:
+- starts from bench.reset(): registry of the projects cleared (messages of earlier tests are dropped, so
+  create messages inside the test or in setUp, not at module level), periodic sends stopped, subscribers of
+  earlier tests removed, unknown frames dropped, the fake UTS emptied
+- gets self.bench, self.comm (opened) and self.adapter; own_comm() gives a test its own Comm (special adapter,
+  or a test that closes Comm), replace() changes an attribute until the end of the test
+- stops its periodic messages at the end, even if it fails; a LinkError or RxOverflow during the test gives a
+  warning (bench.problems())
 
 Helpers (on self):
     send, start, device_sends                      send once / periodically / (simulation) as the device
@@ -26,12 +29,16 @@ Environment:
 
 __author__ = "İsmail Baysal"
 
+import atexit
 import os
+import threading
 import unittest
+import warnings
+from unittest import mock
 from typing import Callable, Optional
 
 from asl_testing import Comm
-from tests.settings import PROJECTS, make_adapter
+from tests.settings import PROJECTS, make_adapter, make_bench
 
 Condition = Callable[[object], bool]
 
@@ -39,8 +46,37 @@ HARDWARE = os.environ.get("ASL_HARDWARE") == "1"
 TIMEOUT = float(os.environ.get("ASL_TIMEOUT", "1.0"))
 
 
+_bench = None
+_bench_threads: set = set()
+
+
+def shared_bench():
+    """The bench of the run: opened at the first call, closed at exit (shared by the base classes and conftest.py)."""
+    global _bench, _bench_threads
+    if _bench is None:
+        before = set(threading.enumerate())
+        _bench = make_bench().open()
+        _bench_threads = set(threading.enumerate()) - before
+        atexit.register(_bench.close)
+    return _bench
+
+
+def running_threads(prefix) -> list[str]:
+    """Names of the running threads that start with prefix, without the reading threads of the shared bench
+    (for tests that count the threads of their own Comm or adapter)."""
+    return sorted(t.name for t in threading.enumerate() if t.name.startswith(prefix) and t not in _bench_threads)
+
+
+def check_problems(bench, test_name: str) -> None:
+    """Warns about the LinkError / RxOverflow events of a test (they do not fail it)."""
+    problems = bench.problems()
+    if problems:
+        names = ", ".join(f"{type(ev).__name__} {getattr(ev, 'channel', '')}" for ev in problems[:5])
+        warnings.warn(f"{test_name}: {len(problems)} link problems during the test: {names}", stacklevel=2)
+
+
 def open_comm(adapter) -> Comm:
-    """Clean registry, opened Comm on the given adapter (shared by the base classes and conftest.py)."""
+    """Clean registry, opened Comm on its own adapter (tests of the infrastructure that need a new Comm)."""
     for project in PROJECTS:
         project.clear_registry()
     comm = Comm(adapter, PROJECTS)
@@ -52,11 +88,33 @@ class CommTestCase(unittest.TestCase):
     timeout = TIMEOUT
 
     def setUp(self):
-        self.adapter = make_adapter()
-        self.comm = open_comm(self.adapter)
-        self.addCleanup(self.comm.close)
+        self.bench = shared_bench()
+        self.bench.reset()
+        self.comm = self.bench.comm
+        self.adapter = self.bench.adapter
+        self.addCleanup(self._end)
+
+    def _end(self) -> None:
+        self.comm.stop_all()
+        check_problems(self.bench, self.id())
 
     # ---------------------------------------------------------------- helpers
+
+    def own_comm(self, adapter=None) -> Comm:
+        """A Comm of this test only (a special adapter, or a test that closes Comm); closed at the end.
+
+        The shared bench stays open; self.comm and self.adapter point to the new ones.
+        """
+        self.adapter = adapter if adapter is not None else make_adapter()
+        self.comm = open_comm(self.adapter)
+        self.addCleanup(self.comm.close)
+        return self.comm
+
+    def replace(self, obj, name: str, value) -> None:
+        """obj.name = value until the end of the test (the bench is shared: e.g. a failing adapter.post)."""
+        patcher = mock.patch.object(obj, name, value)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def start(self, msg) -> None:
         """Starts a periodic message; it is stopped when the test ends."""

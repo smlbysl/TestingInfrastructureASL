@@ -1,0 +1,97 @@
+"""Bench: opens the station once, gives every test a clean state with reset(), collects link problems."""
+
+__author__ = "İsmail Baysal"
+
+import threading
+import time
+import unittest
+
+from asl_testing import Bench, Direction, FakeUtsAdapter, LinkError, MessageReceived, Timing
+from benches.sim import SimBench
+from projects.example_project.channels import MyChannels
+from projects.example_project.messages import comut, motor_cmd
+from tests.settings import DEST, SRC
+
+
+class TwoAdapterBench(Bench):
+    projects = SimBench.projects
+
+    def adapters(self):
+        return {"uts": FakeUtsAdapter(channels=MyChannels), "serial": FakeUtsAdapter(channels=MyChannels)}
+
+
+class BenchTests(unittest.TestCase):
+    """Each test opens its own SimBench (not the shared one of the other tests)."""
+
+    def setUp(self):
+        self.bench = SimBench().open()
+        self.addCleanup(self.bench.close)
+        self.bench.reset()
+
+    def wait_until(self, condition, timeout=1.0) -> bool:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if condition():
+                return True
+            time.sleep(0.002)
+        return False
+
+    def test_find_by_name(self):
+        self.assertIs(Bench.find("sim"), SimBench)
+        with self.assertRaises(KeyError) as ctx:
+            Bench.find("lab9")
+        self.assertIn("sim", str(ctx.exception))
+
+    def test_open_creates_the_adapter_and_comm_once(self):
+        comm = self.bench.comm
+        self.assertIsInstance(self.bench.adapter, FakeUtsAdapter)
+        self.assertEqual(list(self.bench.adapters_by_name), ["uts"])
+        self.assertIs(self.bench.open().comm, comm)              # opened already: nothing
+
+    def test_one_adapter_per_bench_for_now(self):
+        with self.assertRaises(NotImplementedError):
+            TwoAdapterBench().open()
+
+    def test_close_and_with(self):
+        others = set(threading.enumerate())
+        readers = lambda: [t for t in threading.enumerate() if t.name.startswith("UtsRead-") and t not in others]
+        with SimBench() as bench:
+            self.assertEqual(len(readers()), len(list(MyChannels.all())))   # the adapter reads every channel
+        self.assertIsNone(bench.comm)
+        self.assertEqual(readers(), [])
+        bench.close()                                            # closed already: nothing
+
+    def test_reset_stops_periodic_sends_and_clears_the_registry(self):
+        msg = motor_cmd(SRC, DEST, 0x30, direction=Direction.TX, tx=Timing(0.01))
+        self.bench.comm.start(msg)
+        self.assertTrue(self.bench.comm.tx.is_running(msg))
+        self.bench.reset()
+        self.assertFalse(self.bench.comm.tx.is_running(msg))
+        self.assertFalse(msg._registered)
+
+    def test_reset_removes_the_subscribers_of_the_test_and_empties_the_fake(self):
+        got = []
+        self.bench.comm.subscribe(MessageReceived, got.append)
+        self.bench.adapter.inject(MyChannels.CONTROL, b"\x99" * 12)
+        self.assertTrue(self.wait_until(lambda: self.bench.comm.dispatcher.unknown))
+        self.bench.reset()
+        self.assertEqual(len(self.bench.comm.dispatcher.unknown), 0)
+        self.assertEqual(self.bench.adapter.posted, [])
+        rx = comut(DEST, SRC, 0x20)
+        self.bench.adapter.inject(rx.channel, comut(DEST, SRC, 0x20, direction=Direction.TX, comut=(1, 2)).pack())
+        self.assertTrue(self.wait_until(rx.has_new))
+        time.sleep(0.02)
+        self.assertEqual(got, [])                                # the old subscriber is gone
+
+    def test_problems_since_reset(self):
+        self.bench.comm.bus.publish(LinkError(MyChannels.CONTROL, "send", OSError("down"), time.time()))
+        self.assertTrue(self.wait_until(lambda: self.bench.problems()))
+        self.assertEqual(self.bench.problems()[0].channel, MyChannels.CONTROL)
+        self.bench.reset()
+        self.assertEqual(self.bench.problems(), [])
+        self.bench.comm.bus.publish(LinkError(MyChannels.CONTROL, "send", OSError("down"), time.time()))
+        self.assertTrue(self.wait_until(lambda: self.bench.problems()))   # the bench keeps its own subscribers
+
+
+if __name__ == "__main__":
+    unittest.main()

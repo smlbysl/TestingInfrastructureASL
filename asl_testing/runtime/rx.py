@@ -63,6 +63,12 @@ class RxWatchdog:
                 self._unread.add(channel)
                 self.log.error("%s has RX messages but the adapter does not read it (not in channels=)", channel)
 
+    def reset(self) -> None:
+        """Forgets late messages and logged channels (between tests: id() of a dropped message can be reused)."""
+        self._late.clear()
+        self._unread.clear()
+        self._started = time.monotonic()
+
     # ---------------------------------------------------------------- timeouts
 
     def _check_timeout(self, msg: BaseMessageStructure) -> None:

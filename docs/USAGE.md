@@ -38,6 +38,29 @@ with Comm(adapter, [ProjectBase]) as comm:
 
 `Comm`, test kodunun konuştuğu tek nesnedir. Gönderim, alım, olay aboneliği, UTS yönetimi ve izleme servisleri bu nesneden bağlanır.
 
+### İstasyon: `Bench`
+
+Adaptör ve `Comm` kurulumu bir istasyon sınıfında bir kez yazılır; testler istasyonu değil `comm`'u kullanır:
+
+```python
+# benches/sim.py
+class SimBench(Bench):
+    name = "sim"
+    projects = [ProjectBase]
+    def adapters(self):
+        return {"uts": FakeUtsAdapter(channels=MyChannels)}   # gerçekte RealUtsAdapter(wrapper, channels=...)
+    def on_reset(self):
+        self.adapter.reset()                                  # test başına ek temizlik (isteğe bağlı)
+
+with SimBench() as bench:          # open(): adaptör + Comm
+    bench.reset()                  # test başına temiz durum (aynı açık Comm)
+    bench.comm.send(...)
+    bench.problems()               # son reset'ten beri LinkError / RxOverflow
+```
+
+Testler (`CommTestCase`, pytest `comm` fixture'ı) `tests/settings.make_bench()`'in verdiği bench'i koşu başına bir kez
+açar, her testten önce `reset()` çağırır. Kendi Comm'u gereken test `self.own_comm(adapter)` kullanır.
+
 ---
 
 ## 2. Mesajı göndermek

@@ -9,6 +9,7 @@ import unittest
 from asl_testing import AdapterError, Comm, Direction, FakeUtsAdapter, RxTimeout, Timing
 from projects.example_project.channels import MyChannels
 from projects.example_project.messages import bambaşka
+from tests.base import running_threads
 from tests.settings import PROJECTS, SRC
 
 CONTROL, DIAG = MyChannels.CONTROL, MyChannels.DIAG
@@ -40,7 +41,7 @@ def wait_until(condition, timeout=1.0) -> bool:
 
 
 def readers() -> list[str]:
-    return sorted(t.name for t in threading.enumerate() if t.name.startswith("UtsRead-"))
+    return running_threads("UtsRead-")
 
 
 class RecordingSink:
@@ -141,7 +142,7 @@ class ReadingTests(unittest.TestCase):
 
 
 def rx_threads() -> list[str]:
-    return sorted(t.name for t in threading.enumerate() if t.name.startswith("Rx-"))
+    return running_threads("Rx-")
 
 
 class CommReadingTests(unittest.TestCase):

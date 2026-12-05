@@ -34,10 +34,7 @@ class SlowUtsAdapter(FakeUtsAdapter):
 
 class LockTests(CommTestCase):
     def use(self, adapter: SlowUtsAdapter) -> None:
-        self.comm.close()
-        self.adapter = adapter
-        self.comm = open_comm(adapter)
-        self.addCleanup(self.comm.close)
+        self.own_comm(adapter)
 
     def send_together(self, *messages) -> None:
         threads = [threading.Thread(target=self.comm.send, args=(m,)) for m in messages]

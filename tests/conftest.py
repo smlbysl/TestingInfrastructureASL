@@ -1,21 +1,22 @@
 """pytest fixtures: the same clean start as tests/base.py, for function-style tests.
 
-    def test_answer(comm):                     # opened Comm, closed after the test
+    def test_answer(comm):                     # opened Comm of the bench, clean state, stopped after the test
         ...
 
     @pytest.mark.hardware                      # skipped unless ASL_HARDWARE=1
     def test_on_target(comm):
         ...
 
-unittest-style classes (CommTestCase, HardwareTestCase) also run under pytest as they are.
+The bench (tests/settings.make_bench) is opened once for the session; every test that uses comm starts from
+bench.reset(). unittest-style classes (CommTestCase, HardwareTestCase) also run under pytest as they are and
+share the same bench.
 """
 
 __author__ = "İsmail Baysal"
 
 import pytest
 
-from tests.base import HARDWARE, TIMEOUT, open_comm
-from tests.settings import make_adapter
+from tests.base import HARDWARE, TIMEOUT, check_problems, shared_bench
 
 
 def pytest_collection_modifyitems(config, items):
@@ -27,18 +28,27 @@ def pytest_collection_modifyitems(config, items):
             item.add_marker(skip)
 
 
-@pytest.fixture
-def adapter():
-    """New adapter (tests/settings.make_adapter)."""
-    return make_adapter()
+@pytest.fixture(scope="session")
+def bench():
+    """The opened bench of the run (closed at the end of the session)."""
+    b = shared_bench()
+    yield b
+    b.close()
 
 
 @pytest.fixture
-def comm(adapter):
-    """Clean registry, opened Comm on the adapter fixture; closed after the test."""
-    c = open_comm(adapter)
-    yield c
-    c.close()
+def comm(bench, request):
+    """Opened Comm of the bench, clean state; periodic sends stopped and link problems warned after the test."""
+    bench.reset()
+    yield bench.comm
+    bench.comm.stop_all()
+    check_problems(bench, request.node.nodeid)
+
+
+@pytest.fixture
+def adapter(bench):
+    """Adapter of the bench."""
+    return bench.adapter
 
 
 @pytest.fixture

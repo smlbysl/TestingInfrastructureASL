@@ -993,7 +993,7 @@ UTS'te interface başına bir poller (bugün kanal başına bir RX thread'i; bir
 
 **Açık (UTS'den):** REST config anahtarları ve config okunabiliyor mu; INI içeriği (hangi ayarlar INI'de, hangileri REST'te).
 
-## Tasarım 8: Test altyapısı katmanları (not, uygulanmadı)
+## Tasarım 8: Test altyapısı katmanları (adım 1 uygulandı)
 
 **Durum:** şimdilik sadece not. Bugünkü yapı güçlü bir haberleşme çekirdeği (`Comm`, mesajlar, adaptör, olaylar) ve
 üstünde ince bir test katmanı (`CommTestCase` / pytest fixture'ları, `expect_*`, `CommLogger`, `ErrorLog`, Monitor).
@@ -1003,7 +1003,7 @@ Bir test altyapısında bunun yanında aşağıdaki katmanlar gerekebilir. `Comm
 
 | Katman | Görev | Bugün |
 |---|---|---|
-| 1. Test istasyonu (bench) | Hangi proje, hangi adaptörler (UTS, Moxa, Ethernet) ve adresleri, hangi cihazlar; testler aynı kalır, istasyon değişir | `tests/settings.make_adapter()` |
+| 1. Test istasyonu (bench) | Hangi proje, hangi adaptörler (UTS, Moxa, Ethernet) ve adresleri, hangi cihazlar; testler aynı kalır, istasyon değişir | `Bench` / `benches/sim.py` (adım 1) |
 | 2. Cihazlar (instrument) | Güç kaynağı, röle kartı, ölçü aletleri: `psu.set(28.0)`, `psu.current()` | yok |
 | 3. DUT yaşam döngüsü | Testten önce enerji, açılışı bekleme (ör. ilk heartbeat), testler arası reset, ön koşul kontrolü | her testin kendi `setUp`'ı |
 | 4. Adımlar, sonuç, rapor | `step("...")`, adım bazında PASS / FAIL, gereksinim ID'leri (test attribute blokları), test başına log ve CSV klasörü, JUnit XML / HTML rapor | attribute blokları korunuyor ama kullanılmıyor; log tek dosya |
@@ -1053,7 +1053,7 @@ dosya eklentidir. `CommTestCase` aynı bench'i kullanan ince bir katman olarak k
 | Bench'te | Bugün |
 |---|---|
 | `projects` | `tests/settings.PROJECTS` |
-| `adapters()` (tanım ve ayarlar) | `tests/settings.make_adapter()` |
+| `adapters()` (tanım ve ayarlar) | `Bench` / `benches/sim.py` (adım 1) |
 | Comm'un kurulması, açılış / kapanış sırası | `tests/base.open_comm()` |
 | Registry temizliği (test başına) | `open_comm()` |
 | Ortak servisler (`CommLogger`, `ErrorLog`), cihazlar, DUT | testte elle / yok |
@@ -1106,10 +1106,28 @@ Test kodu `with step` yazmak zorunda değildir. Altyapının çağrıları zaman
 
 **Uygulama sırası**
 
-1. `Bench`, `benches/sim.py`; fixture'lar session'a, function reset'i ve sağlık kontrolü.
+1. `Bench`, `benches/sim.py`; fixture'lar session'a, function reset'i ve sağlık kontrolü. **Uygulandı**, aşağıya bakın.
 2. `--bench`, `requirement` / `needs`, `trace` (otomatik eylem / kontrol / hata, isteğe bağlı `step`), `artifacts`, JUnit.
 3. Cihazlar (`Instrument`) ve `dut`: ilk somut cihazla.
 4. Birden fazla adaptör (tasarım 7 adım 3): `adapters()` üzerinden.
+
+### Adım 1: `Bench` (uygulandı)
+
+- `asl_testing/bench.py`: `Bench` taban sınıfı (pytest'i bilmez). Alt sınıf `name`, `projects` ve `adapters()`
+  verir; adaptör ayarları constructor parametreleri. `Bench.find("sim")` adla bulur.
+- `open()`: adaptörü ve `Comm`'u kurar, açar; `LinkError` / `RxOverflow`'u kendi abonesiyle toplar. Şimdilik tek
+  adaptör: birden fazlası `NotImplementedError` (tasarım 7 adım 3 ile gelecek). `close()`, `with` da var.
+- `reset()` (test başına, açık Comm üzerinde): periyodik gönderimler durur, projelerin registry'si temizlenir,
+  testin aboneleri silinir (bench'inkiler kalır), bilinmeyen paketler ve RX zaman aşımı işaretleri sıfırlanır,
+  sonra bench'in `on_reset()`'i (sim: `FakeUtsAdapter.reset()`). `problems()`: son reset'ten beri link sorunları.
+- `benches/sim.py`: `SimBench` (örnek proje + `FakeUtsAdapter`). `tests/settings.make_bench()` bunu verir.
+- Testler: bench koşu başına bir kez açılır (`tests/base.shared_bench()`, pytest'te session fixture `bench`).
+  `CommTestCase.setUp` ve `comm` fixture'ı `bench.reset()` çağırır; test sonunda periyodikler durur, link sorunu
+  varsa uyarı (testi düşürmez).
+- Paylaşılan Comm'u kapatan ya da özel adaptör isteyen test `self.own_comm(adapter)` kullanır; adaptörün bir
+  metodunu değiştiren test `self.replace(obj, ad, değer)` (test sonunda geri alınır). Thread sayan testler
+  `running_threads(prefix)` ile paylaşılan bench'in thread'lerini saymaz.
+- Eklenenler: `EventBus.subscribers()`, `RxWatchdog.reset()`, `FakeUtsAdapter.reset()`.
 
 ### Netleşmesi gerekenler
 

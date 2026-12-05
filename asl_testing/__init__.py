@@ -6,6 +6,7 @@ Tests and project definitions import everything from here:
 
 Sub-packages (each uses only the ones below it):
     comm.py      Comm, the entry point
+    bench.py     Bench: a test station (projects, adapters), opened once, reset between tests
     services/    CSV log, error log, monitor
     runtime/     transport, RX sink and watchdog, dispatcher, TX scheduler
     events/      event types, event bus
@@ -19,6 +20,8 @@ __version__ = "2.1.dev3"
 
 # comm first: it imports the layers below; the rest only re-exports names
 from asl_testing.comm import Comm
+
+from asl_testing.bench import Bench
 
 # message model
 from asl_testing.message.base import BaseMessageStructure
@@ -50,7 +53,7 @@ from asl_testing.services.comm_logger import CommLogger
 from asl_testing.services.monitor import MonitorService
 
 __all__ = [
-    "Comm", "BaseMessageStructure", "Signature", "Timing", "Direction",
+    "Comm", "Bench", "BaseMessageStructure", "Signature", "Timing", "Direction",
     "FieldType", "LengthType", "CounterType", "ChecksumType", "AsciiType", "MessageHistory", "Record",
     "Channel", "ChannelSet", "EthernetChannel", "Rs422Channel", "Mil1553Channel",
     "Framing", "Envelope", "Splitter", "Protocol", "Received", "EthernetProtocol", "Rs422Protocol", "Mil1553Protocol",

@@ -52,10 +52,7 @@ class SlowPostUtsAdapter(FakeUtsAdapter):
 
 class TxTimingTests(CommTestCase):
     def test_late_sends_are_caught_up_without_a_gap_in_the_counter(self):
-        self.adapter = SlowPostUtsAdapter(slow_every=5, delay=0.03)        # every 5th POST takes 3 periods
-        self.comm.close()
-        self.comm = open_comm(self.adapter)
-        self.addCleanup(self.comm.close)
+        self.own_comm(SlowPostUtsAdapter(slow_every=5, delay=0.03))       # every 5th POST takes 3 periods
         motor = motor_cmd(SRC, DEST, 0x30, direction=Direction.TX, tx=Timing(0.01))
         self.comm.start(motor)
         time.sleep(0.35)
@@ -68,6 +65,7 @@ class TxTimingTests(CommTestCase):
 
 class TxThreadTests(CommTestCase):
     def setUp(self):
+        self.others = set(threading.enumerate())               # TX threads of the shared bench stay while it is open
         self.adapter = HangingUtsAdapter()
         self.comm = open_comm(self.adapter)
         self.addCleanup(self.comm.close)
@@ -75,7 +73,7 @@ class TxThreadTests(CommTestCase):
         self.addCleanup(self.comm.stop_all)
 
     def tx_threads(self) -> list[str]:
-        return sorted(t.name for t in threading.enumerate() if t.name.startswith("Tx-"))
+        return sorted(t.name for t in threading.enumerate() if t.name.startswith("Tx-") and t not in self.others)
 
     def wait_until(self, condition) -> bool:
         deadline = time.monotonic() + self.timeout

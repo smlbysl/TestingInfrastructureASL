@@ -139,7 +139,7 @@ class EthernetThroughCommTests(CommTestCase):
         def no_answer(path, interface, body, timeout):
             raise AdapterError(f"no answer within {timeout} s")
 
-        self.adapter.post = no_answer
+        self.replace(self.adapter, "post", no_answer)
         msg = comut(SRC, DEST, 0x21, direction=Direction.TX)
         self.assertFalse(self.comm.send(msg))
         self.assertEqual(msg.peek_sent(), 0)
@@ -155,7 +155,7 @@ class EthernetThroughCommTests(CommTestCase):
         def unreachable(*args):
             raise ConnectionError("UTS unreachable")
 
-        self.adapter.post = unreachable
+        self.replace(self.adapter, "post", unreachable)
         msg = comut(SRC, DEST, 0x21, direction=Direction.TX)
         self.assertFalse(self.comm.send(msg))
         self.assertEqual(msg.peek_sent(), 0)                                   # not counted as sent

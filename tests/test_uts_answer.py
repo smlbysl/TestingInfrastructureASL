@@ -82,7 +82,7 @@ class ThroughCommTests(CommTestCase):
         def not_ready(path, interface, timeout=0.0):
             return UtsAdapter.answer(503, {"statusInfo": {"status": "eINIT", "code": 503, "message": "not ready"}})
 
-        self.adapter.get = not_ready
+        self.replace(self.adapter, "get", not_ready)
         comut(DEST, SRC, 0x20)
         self.wait_for(errors)
         self.assertEqual((errors[0].operation, errors[0].error.status), ("poll", 503))
