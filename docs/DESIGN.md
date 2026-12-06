@@ -993,7 +993,7 @@ UTS'te interface başına bir poller (bugün kanal başına bir RX thread'i; bir
 
 **Açık (UTS'den):** REST config anahtarları ve config okunabiliyor mu; INI içeriği (hangi ayarlar INI'de, hangileri REST'te).
 
-## Tasarım 8: Test altyapısı katmanları (adım 1 uygulandı)
+## Tasarım 8: Test altyapısı katmanları (adım 1 ve 2 uygulandı)
 
 **Durum:** şimdilik sadece not. Bugünkü yapı güçlü bir haberleşme çekirdeği (`Comm`, mesajlar, adaptör, olaylar) ve
 üstünde ince bir test katmanı (`CommTestCase` / pytest fixture'ları, `expect_*`, `CommLogger`, `ErrorLog`, Monitor).
@@ -1076,8 +1076,8 @@ Bugün her testte yeni adaptör ve Comm açılıyor; session'a taşınır, izola
 **Fixture ve marker'lar**
 
 - Fixture: `bench`, `comm`, cihazlar (`psu` ...), `dut`, `trace` / `step`, `artifacts` (test başına klasör).
-- Marker: `hardware` (var), `requirement("SRS-123")` (attribute bloğundan), `needs("psu")` (bench'te yoksa sebebiyle
-  atlanır, hata değil).
+- Marker: `hardware` (var), `requirement("SRS-123")` (`@spec` koyar). `needs("psu")` marker'ı yok: test cihazı
+  fixture parametresiyle ister (`def test_x(comm, psu)`), bench'te yoksa fixture testi sebebiyle atlar.
 
 **Otomatik adımlar (trace)**
 
@@ -1107,7 +1107,8 @@ Test kodu `with step` yazmak zorunda değildir. Altyapının çağrıları zaman
 **Uygulama sırası**
 
 1. `Bench`, `benches/sim.py`; fixture'lar session'a, function reset'i ve sağlık kontrolü. **Uygulandı**, aşağıya bakın.
-2. `--bench`, `requirement` / `needs`, `trace` (otomatik eylem / kontrol / hata, isteğe bağlı `step`), `artifacts`, JUnit.
+2. `--bench`, `@spec` / `requirement`, `trace` (otomatik eylem / kontrol / hata, isteğe bağlı `step`), test başına
+   klasör, `report.json`. **Uygulandı**, aşağıya bakın.
 3. Cihazlar (`Instrument`) ve `dut`: ilk somut cihazla.
 4. Birden fazla adaptör (tasarım 7 adım 3): `adapters()` üzerinden.
 
@@ -1128,6 +1129,32 @@ Test kodu `with step` yazmak zorunda değildir. Altyapının çağrıları zaman
   metodunu değiştiren test `self.replace(obj, ad, değer)` (test sonunda geri alınır). Thread sayan testler
   `running_threads(prefix)` ile paylaşılan bench'in thread'lerini saymaz.
 - Eklenenler: `EventBus.subscribers()`, `RxWatchdog.reset()`, `FakeUtsAdapter.reset()`.
+
+### Adım 2: pytest eklentisi, `@spec`, trace, `report.json` (uygulandı)
+
+- `asl_testing/pytest_plugin.py` (pytest'i bilen tek modül), `pytest.ini`'de açılır:
+  `addopts = -p asl_testing.pytest_plugin --bench=sim`, `asl_benches = benches.sim benches.lab1`,
+  `asl_results = results`. `pytest --bench=lab1` istasyonu değiştirir; `--no-asl-report` rapor yazmaz.
+- Bench'ler projede (`benches/`), kütüphanede değil. Modülü import edilince adıyla kaydolur; eklenti
+  `asl_benches`'i import eder, `Bench.find(ad)` bulur. Paylaşılan bench `asl_testing.bench.shared_bench()`:
+  pytest eklentisi ve `CommTestCase` aynısını kullanır. unittest'te seçim `ASL_BENCH` / `ASL_BENCHES`, yoksa
+  `tests/settings.BENCH`. `tests/settings.make_bench()` kalktı.
+- Fixture'lar eklentide: `bench` (session), `comm` (reset + test sonu durdurma ve uyarı), `adapter`.
+- `@spec(id, title, description, verifies, preconditions, author, notes, extra)` (`asl_testing/spec.py`):
+  testin üzerinde durur, pytest'i bilmez. Eklenti `requirement(*verifies)` marker'ını ve id'leri keyword olarak
+  ekler (`-m requirement`, `-k SRS-123`). Bilinmeyen alan `TypeError`. Alanlar eski attribute bloğuna göre
+  netleşecek.
+- `asl_testing/trace.py`: bench açılışta bağlar. `Comm.action_listeners` (yeni) gönderim, periyodik başlat /
+  durdur ve bekleme sonuçlarını, olay yolu `LinkError`, `RxOverflow`, `RxTimeout`, `RxRestored`,
+  `InvalidReceived`'ı verir. `CommTestCase.expect_*` ve `send` birer kontrol (pass / fail + sebep) yazar.
+  `with step("..."):` isteğe bağlı başlık. Aynı anda tek test kaydedilir. Periyodik gönderimlerin her paketi
+  yazılmaz (sadece başlat / durdur).
+- Test sonunda `EventBus.flush()` (yeni): kuyruktaki olaylar trace'e ulaşır, sonra kayıt kapanır.
+- `asl_testing/report.py`: `results/<koşu>/report.json` (run özeti, test başına outcome, süre, spec, hata mesajı,
+  trace, klasör; `requirements`: gereksinim → testler ve sonuçları) ve test başına `log.txt`, `trace.json`.
+  Rapor her testten sonra yeniden yazılır (yarıda kalan koşu da kayıtlı). JUnit isteğe bağlı: `--junitxml`.
+- `benches/lab1.py`: iskelet; `RealUtsAdapter` ve lab `ApiWrapper`'ı gelince dolacak.
+- Henüz yok: düz unittest koşusunda rapor (trace ve rapor pytest altında), test başına trafik CSV'si.
 
 ### Netleşmesi gerekenler
 

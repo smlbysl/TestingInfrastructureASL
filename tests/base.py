@@ -1,9 +1,10 @@
 """Base test classes: every test starts from the same clean state.
 
-CommTestCase      runs everywhere (the bench comes from tests/settings.make_bench)
+CommTestCase      runs everywhere (the bench: pytest --bench, ASL_BENCH, or tests/settings.BENCH)
 HardwareTestCase  same, but only runs when ASL_HARDWARE=1 is set; otherwise skipped
 
-The bench is opened once for the whole run (shared_bench) and closed at exit. Each test:
+The bench is opened once for the whole run (asl_testing.bench.shared_bench, the same one as the pytest
+plugin's) and closed at the end. Each test:
 - starts from bench.reset(): registry of the projects cleared (messages of earlier tests are dropped, so
   create messages inside the test or in setUp, not at module level), periodic sends stopped, subscribers of
   earlier tests removed, unknown frames dropped, the fake UTS emptied
@@ -22,23 +23,27 @@ Helpers (on self):
     expect_no_value, expect_silence,               nothing of that kind for `duration` seconds; fail at the
     expect_not_sent                                first one, the message says what came
 
+Every expect_* is a check in the trace of the test (pass / fail with the reason); under pytest the trace goes
+to report.json. A heading: `with step("..."):` (from asl_testing.trace import step).
+
 Environment:
+    ASL_BENCH=lab1     bench of the run (with ASL_BENCHES=benches.lab1 if not in settings.BENCH_MODULES)
     ASL_HARDWARE=1     run HardwareTestCase tests
     ASL_TIMEOUT=1.0    default wait time of the expect_* helpers (seconds)
 """
 
 __author__ = "İsmail Baysal"
 
-import atexit
 import os
 import threading
 import unittest
-import warnings
 from unittest import mock
 from typing import Callable, Optional
 
-from asl_testing import Comm
-from tests.settings import PROJECTS, make_adapter, make_bench
+from asl_testing import Comm, trace
+from asl_testing import bench as bench_module
+from asl_testing.bench import opened_bench, use_bench
+from tests.settings import BENCH, BENCH_MODULES, PROJECTS, make_adapter
 
 Condition = Callable[[object], bool]
 
@@ -46,33 +51,18 @@ HARDWARE = os.environ.get("ASL_HARDWARE") == "1"
 TIMEOUT = float(os.environ.get("ASL_TIMEOUT", "1.0"))
 
 
-_bench = None
-_bench_threads: set = set()
-
-
 def shared_bench():
-    """The bench of the run: opened at the first call, closed at exit (shared by the base classes and conftest.py)."""
-    global _bench, _bench_threads
-    if _bench is None:
-        before = set(threading.enumerate())
-        _bench = make_bench().open()
-        _bench_threads = set(threading.enumerate()) - before
-        atexit.register(_bench.close)
-    return _bench
+    """The bench of the run (shared with the pytest plugin): pytest --bench, ASL_BENCH, or settings.BENCH."""
+    use_bench(BENCH, BENCH_MODULES, default=True)
+    return bench_module.shared_bench()
 
 
 def running_threads(prefix) -> list[str]:
-    """Names of the running threads that start with prefix, without the reading threads of the shared bench
+    """Names of the running threads that start with prefix, without the threads of the shared bench
     (for tests that count the threads of their own Comm or adapter)."""
-    return sorted(t.name for t in threading.enumerate() if t.name.startswith(prefix) and t not in _bench_threads)
-
-
-def check_problems(bench, test_name: str) -> None:
-    """Warns about the LinkError / RxOverflow events of a test (they do not fail it)."""
-    problems = bench.problems()
-    if problems:
-        names = ", ".join(f"{type(ev).__name__} {getattr(ev, 'channel', '')}" for ev in problems[:5])
-        warnings.warn(f"{test_name}: {len(problems)} link problems during the test: {names}", stacklevel=2)
+    bench = opened_bench()
+    others = bench.threads if bench is not None else set()
+    return sorted(t.name for t in threading.enumerate() if t.name.startswith(prefix) and t not in others)
 
 
 def open_comm(adapter) -> Comm:
@@ -96,7 +86,7 @@ class CommTestCase(unittest.TestCase):
 
     def _end(self) -> None:
         self.comm.stop_all()
-        check_problems(self.bench, self.id())
+        self.bench.warn_problems(self.id())
 
     # ---------------------------------------------------------------- helpers
 
@@ -123,20 +113,20 @@ class CommTestCase(unittest.TestCase):
 
     def send(self, msg) -> None:
         """Sends msg once; fails the test if the send fails."""
-        self.assertTrue(self.comm.send(msg), f"{type(msg).__name__} could not be sent")
+        self._check(f"send {type(msg).__name__}", self.comm.send(msg), f"{type(msg).__name__} could not be sent")
 
     def expect_new(self, msg, timeout: float = None) -> int:
         """Waits for a new valid packet of msg; fails the test on timeout. Returns the count."""
         timeout = self.timeout if timeout is None else timeout
         count = self.comm.wait_new(msg, timeout=timeout)
-        self.assertGreater(count, 0, f"{type(msg).__name__} not received within {timeout} s")
+        self._check(f"new {type(msg).__name__}", count > 0, f"{type(msg).__name__} not received within {timeout} s")
         return count
 
     def expect_sent(self, msg, timeout: float = None) -> int:
         """Waits for a successful send of msg; fails the test on timeout. Returns the count."""
         timeout = self.timeout if timeout is None else timeout
         count = self.comm.wait_sent(msg, timeout=timeout)
-        self.assertGreater(count, 0, f"{type(msg).__name__} not sent within {timeout} s")
+        self._check(f"sent {type(msg).__name__}", count > 0, f"{type(msg).__name__} not sent within {timeout} s")
         return count
 
     def device_sends(self, msg) -> None:
@@ -202,50 +192,57 @@ class CommTestCase(unittest.TestCase):
                      show: Callable[[object], object] = None):
         """Like wait_value, but fails the test; the message lists the values that did arrive (show=field)."""
         values = self.wait_value(msg, condition, timeout, after)
-        if values is None:
-            self.fail(self._missing(msg, timeout, show, after))
+        self._check(f"value of {type(msg).__name__}", values is not None,
+                    lambda: self._missing(msg, timeout, show, after))
         return values
 
     def expect_in_history(self, msg, condition: Condition, show: Callable[[object], object] = None):
         """A packet already in the history meets condition; fails the test otherwise."""
         values = self.find_value(msg, condition)
-        if values is None:
-            self.fail(self._missing(msg, 0, show, 0))
+        self._check(f"{type(msg).__name__} in history", values is not None, lambda: self._missing(msg, 0, show, 0))
         return values
 
     def send_and_expect(self, request, answer, condition: Condition = None, timeout: float = None,
                         retries: int = 0, show: Callable[[object], object] = None):
         """Like send_and_wait, but fails the test when no matching answer comes."""
         values = self.send_and_wait(request, answer, condition, timeout, retries)
-        if values is None:
-            self.fail(f"no matching answer to {type(request).__name__}: " + self._missing(answer, timeout, show, None))
+        self._check(f"answer {type(answer).__name__} to {type(request).__name__}", values is not None,
+                    lambda: f"no matching answer to {type(request).__name__}: "
+                            + self._missing(answer, timeout, show, None))
         return values
 
     def expect_no_value(self, msg, condition: Condition, duration: float, after: Optional[int] = None,
                         show: Callable[[object], object] = None) -> None:
         """No packet of msg meets condition for `duration` seconds (from now, or from after=mark)."""
         values = self.wait_value(msg, condition, duration, after)
-        if values is not None:
-            seen = show(values) if show else "it"
-            self.fail(f"{type(msg).__name__}: a packet met the condition within {duration} s: {seen}")
+        self._check(f"no value of {type(msg).__name__} for {duration} s", values is None,
+                    lambda: f"{type(msg).__name__}: a packet met the condition within {duration} s: "
+                            f"{show(values) if show else 'it'}")
 
     def expect_silence(self, msg, duration: float) -> None:
         """No new valid packet of msg for `duration` seconds (packets before the call are not counted)."""
         mark = msg.rx_history.mark()
         msg.has_new()
         count = self.comm.wait_new(msg, timeout=duration)
-        if count:
-            self.fail(f"{type(msg).__name__}: {count} packet(s) within {duration} s, expected none")
-        self.assertEqual(msg.rx_history.since(mark), [], f"{type(msg).__name__}: a packet came, expected none")
+        late = msg.rx_history.since(mark)
+        self._check(f"silence of {type(msg).__name__} for {duration} s", not count and not late,
+                    f"{type(msg).__name__}: {count or len(late)} packet(s) within {duration} s, expected none")
 
     def expect_not_sent(self, msg, duration: float) -> None:
         """msg is not sent for `duration` seconds (e.g. after stop)."""
         msg.has_sent()
         count = self.comm.wait_sent(msg, timeout=duration)
-        if count:
-            self.fail(f"{type(msg).__name__}: sent {count} time(s) within {duration} s, expected not to be sent")
+        self._check(f"{type(msg).__name__} not sent for {duration} s", not count,
+                    f"{type(msg).__name__}: sent {count} time(s) within {duration} s, expected not to be sent")
 
     # ---------------------------------------------------------------- internals
+
+    def _check(self, what: str, passed: bool, reason) -> None:
+        """Records the check in the trace; fails the test with reason (text, or a function giving it) if not passed."""
+        detail = "" if passed else (reason() if callable(reason) else reason)
+        trace.check(what, passed, detail)
+        if not passed:
+            self.fail(detail)
 
     def _timeout(self, timeout: Optional[float]) -> float:
         return self.timeout if timeout is None else timeout

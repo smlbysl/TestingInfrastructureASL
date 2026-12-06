@@ -13,6 +13,9 @@
     comm.adapter.add_filter(status)                 # config and filters of the adapter (UTS)
     comm.close()
 
+Actions (send, start, stop, waits) are told to the callables in comm.action_listeners as
+listener(kind, msg, info): the trace of a test records them without code in the test (asl_testing/trace.py).
+
 Every part logs on its own logger (asl_testing.*). Comm(..., logger=x) sends all of it to x.
 """
 
@@ -57,6 +60,14 @@ class Comm:
         self.rx = RxWatchdog(adapter, self.dispatcher, self.bus, projects, poll_interval, log=logger)
         self.tx = TxScheduler(self.transport, self.bus, log=logger)
         self._opened = False
+        self.action_listeners: list[Callable[[str, BaseMessageStructure, dict], None]] = []
+
+    def _action(self, kind: str, msg: BaseMessageStructure, **info) -> None:
+        for listener in list(self.action_listeners):
+            try:
+                listener(kind, msg, info)
+            except Exception:
+                self.log.exception("action listener failed on %s", kind)
 
     # ---------------------------------------------------------------- life cycle
 
@@ -100,15 +111,21 @@ class Comm:
 
     def send(self, msg: BaseMessageStructure) -> bool:
         """Sends a message once."""
-        return self.tx.send(msg)
+        ok = self.tx.send(msg)
+        self._action("send", msg, ok=ok)
+        return ok
 
     def start(self, msg: BaseMessageStructure) -> None:
         """Starts sending a message every tx period."""
         self.tx.start(msg)
+        self._action("start", msg)
 
     def stop(self, msg: BaseMessageStructure) -> None:
         """Stops the periodic sending of a message."""
+        running = self.tx.is_running(msg)
         self.tx.stop(msg)
+        if running:
+            self._action("stop", msg)
 
     def start_all(self, channel: Optional[Channel] = None) -> list[BaseMessageStructure]:
         """Starts every registered message with a periodic tx timing (on a channel, or on all).
@@ -124,6 +141,7 @@ class Comm:
                             and (channel is None or msg._channel is channel)
                             and not self.tx.is_running(msg)):
                         self.tx.start(msg)
+                        self._action("start", msg)
                         started.append(msg)
         return started
 
@@ -145,7 +163,10 @@ class Comm:
 
         Call msg.has_new() before the request, so an earlier packet is not taken as the answer.
         """
-        return _wait(msg.has_new, timeout, interval)
+        started = time.monotonic()
+        count = _wait(msg.has_new, timeout, interval)
+        self._action("wait_new", msg, timeout=timeout, found=bool(count), elapsed=time.monotonic() - started)
+        return count
 
     def wait_for(self, msg: BaseMessageStructure, predicate: Callable[[BaseMessageStructure], bool],
                  timeout: float = 1.0, after: Optional[int] = None) -> Optional[Record]:
@@ -162,11 +183,17 @@ class Comm:
         if history is None:
             raise ValueError(f"{type(msg).__name__} is not received (no RX direction), nothing to wait for")
         start = history.mark() if after is None else after
-        return history.wait_for(predicate, start, timeout)
+        started = time.monotonic()
+        rec = history.wait_for(predicate, start, timeout)
+        self._action("wait_for", msg, timeout=timeout, found=rec is not None, elapsed=time.monotonic() - started)
+        return rec
 
     def wait_sent(self, msg: BaseMessageStructure, timeout: float = 1.0, interval: float = 0.005) -> int:
         """Waits for a successful send of msg since its last has_sent(); returns the count (cleared) or 0."""
-        return _wait(msg.has_sent, timeout, interval)
+        started = time.monotonic()
+        count = _wait(msg.has_sent, timeout, interval)
+        self._action("wait_sent", msg, timeout=timeout, found=bool(count), elapsed=time.monotonic() - started)
+        return count
 
     def receive(self, channel: Channel) -> list[RxFrame]:
         """Reads a channel of a manual adapter once (UTS: one GET) and handles the packets; returns the frames.

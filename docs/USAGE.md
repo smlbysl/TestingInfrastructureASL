@@ -61,6 +61,47 @@ with SimBench() as bench:          # open(): adaptör + Comm
 Testler (`CommTestCase`, pytest `comm` fixture'ı) `tests/settings.make_bench()`'in verdiği bench'i koşu başına bir kez
 açar, her testten önce `reset()` çağırır. Kendi Comm'u gereken test `self.own_comm(adapter)` kullanır.
 
+### pytest ile koşu: istasyon, `@spec`, rapor
+
+```ini
+# pytest.ini
+[pytest]
+addopts = -p asl_testing.pytest_plugin --bench=sim
+asl_benches = benches.sim benches.lab1
+asl_results = results
+```
+
+```
+pytest                     # pytest.ini'deki bench (sim)
+pytest --bench=lab1        # gerçek UTS istasyonu; testler aynı
+pytest -k SRS-123          # bu gereksinimi doğrulayan testler
+pytest -m requirement      # @spec'li testler
+```
+unittest'te istasyon `ASL_BENCH=lab1` ile seçilir (varsayılan `tests/settings.BENCH`).
+
+```python
+from asl_testing import spec, step
+
+@spec(id="TC-12", title="Motor mod komutu",
+      description="Mod 2 komutu gönderildiğinde cihaz 100 ms içinde mode=2 bildirir.",
+      verifies=["SRS-123", "SRS-124"])
+def test_motor_mode(comm):                         # comm: pytest verir (açık, temizlenmiş)
+    with step("Motor mod 2'ye alınır"):            # isteğe bağlı başlık
+        comm.send(cmd)
+    assert comm.wait_for(status, lambda s: s.mode == 2, timeout=0.1)
+```
+
+Testte ek kod olmadan kaydedilenler: gönderimler (değerleriyle), periyodik başlat / durdur, beklemeler (bulundu /
+zaman aşımı, süre), `expect_*` kontrolleri, LinkError / RxTimeout / geçersiz paket. Çıktı:
+
+```
+results/2026-12-07_013000/
+    report.json                          # koşu özeti, test başına sonuç + spec + trace, gereksinim tablosu
+    test_motor__test_motor_mode/
+        log.txt                          # o testin logu
+        trace.json                       # o testin kayıtları
+```
+
 ---
 
 ## 2. Mesajı göndermek

@@ -9,11 +9,19 @@ __author__ = "İsmail Baysal"
 import logging
 import queue
 import threading
+import time
 from collections import defaultdict
 from typing import Any, Callable, Optional
 
 Handler = Callable[[Any], None]
 _STOP = object()
+
+
+class _Flush:
+    """Put in a queue by EventBus.flush(): set when the subscriber reaches it (events before it are handled)."""
+
+    def __init__(self):
+        self.done = threading.Event()
 
 
 class Subscriber(threading.Thread):
@@ -33,6 +41,9 @@ class Subscriber(threading.Thread):
             event = self.queue.get()
             if event is _STOP:
                 break
+            if isinstance(event, _Flush):
+                event.done.set()
+                continue
             try:
                 self.handler(event)
             except Exception:
@@ -76,6 +87,17 @@ class EventBus:
         for sub in subs:
             if sub.accepts(event):
                 sub.queue.put(event)
+
+    def flush(self, timeout: float = 1.0) -> bool:
+        """Waits until every subscriber has handled the events published before the call (e.g. at the end of a
+        test, before its records are written). False if one did not finish within timeout."""
+        marks = []
+        for sub in self.subscribers():
+            mark = _Flush()
+            sub.queue.put(mark)
+            marks.append(mark)
+        deadline = time.monotonic() + timeout
+        return all(m.done.wait(max(0.0, deadline - time.monotonic())) for m in marks)
 
     def close(self) -> None:
         """Stops all subscribers after their queued events."""
