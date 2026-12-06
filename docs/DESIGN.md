@@ -1161,3 +1161,226 @@ Test kodu `with step` yazmak zorunda değildir. Altyapının çağrıları zaman
 - Eski altyapıda test başına ne yapılıyordu (rapor, adım logu, güç kontrolü)?
 - Test attribute bloklarının alanları.
 - Mimari, kod değişikliğinden önce modellerle desteklenmiş bir HTML belge olarak çıkarılacak.
+
+## Tasarım 9: Bilinen hata, DUT yaşam döngüsü, kural katmanı, `@spec` alanları (tasarım, uygulanmadı)
+
+Branch `v2.2-adapter-bench-dev`. Kaynak: Tasarım 8 ve kullanıcının standart taslağına yazdığı inceleme notları (ön
+koşul yerine DUT durum makinesi, `phase` marker, altyapı doğrulamaları ve bunların açılıp kapatılması, `@spec`'te
+test yöntemi, suite, sürüm ve değişiklik geçmişi).
+
+### 9.1 Bilinen hata: `bench.reset()` CommLogger'ı düşürüyor
+
+**Durum:** `reset()` bench'in kendi abonelikleri dışındaki bütün aboneleri siler. Koşu başında (session fixture'ı,
+`setUpClass`, conftest) kurulan `CommLogger`, `ErrorLog` ya da Monitor ilk testten sonra sessizce durur.
+
+**Kök neden:** `reset()` "testin aboneleri" ile "testten önce kurulmuş servisleri" ayıramıyor; tek ayrım
+`_own` kümesi.
+
+**Plan:**
+1. `reset()` silmeyi "son reset'ten sonra eklenenler" ile sınırlar: reset sonunda o anki aboneler taban
+   (`_baseline`) olur; bir sonraki reset sadece tabanda olmayanları siler. Test başlamadan kurulan her şey
+   (session / class fixture'ı, `setUpClass`) kalır; test içinde açılan abonelik test sonunda gider.
+   Sıra pytest'te doğal olarak doğru: daha geniş scope'lu fixture'lar `comm` fixture'ının reset'inden önce kurulur.
+2. Açık kayıt da olsun: `bench.keep(sub)` (var) ve `bench.service(CommLogger(...))`: servisin aboneliğini
+   tutar, `close()`'da kapatır. Test içinde koşu boyu sürecek servis kurmak isteyen bunu kullanır.
+3. Eklentiye koşu boyu trafik kaydı: `results/<koşu>/traffic.csv` (bench seviyesinde tek `CommLogger`,
+   `--no-asl-traffic` ile kapatılır). Test başına CSV ayrımı sonra: test başı ve sonunda `bus.flush()` ile
+   dosyayı değiştirmek.
+4. Test: session fixture'ında kurulan logger'ın 3 test boyunca satır yazdığını, test içinde açılan aboneliğin
+   sonraki testte olmadığını doğrulayan iki test.
+
+Davranış değişikliği yok: bugün testin kendi aboneleri zaten siliniyor; değişen sadece testten önce kurulmuş
+olanların kalması.
+
+### 9.2 DUT yaşam döngüsü
+
+**Fikir:** Ön koşul her testte ayrı ayrı kurulmaz. Cihazın güncel durumu tek bir nesnede, `Dut`'ta tutulur.
+Testler ve fixture'lar ondan ister: `dut.ensure(State.OPERATIONAL)`. DUT kendi mesajlarını dinleyerek durumunu
+günceller. Testin içinde ayrıca bir bekleme döngüsü yazılmaz.
+
+```
+           power_on            ilk heartbeat         PBIT bitti (pass)
+   OFF ──────────────▶ BOOTING ─────────────▶ PBIT ─────────────────▶ OPERATIONAL ◀──┐
+    ▲                     │ boot_timeout          │ PBIT fail                  │  IBIT  │
+    │ power_off           ▼                       ▼                            ▼        │
+    └──────────────── NO_RESPONSE            FAULT ◀── CBIT fail ──────── IBIT_RUNNING ─┘
+                     heartbeat kesildi (her durumdan) ──▶ LOST
+```
+
+**Katmanlar**
+- `asl_testing/dut.py` (pytest'i bilmez): `Dut` taban sınıfı, `State` enum'u, durum makinesi, `BootRecord`,
+  `BitResult`, olay `DutStateChanged` (olay yolunda; trace ve kurallar görür).
+- Projede `projects/<proje>/dut.py`: hangi mesajın heartbeat, hangisinin durum / BIT mesajı olduğu, durumun
+  mesajdan nasıl okunduğu, güç nasıl verildiği (bench'teki PSU ya da komut).
+- Bench: `dut()` ile DUT'u kurar (cihazlarla aynı yer). Abonelikleri bench'in kendi aboneliği, reset silmez.
+
+```python
+class EosDut(Dut):
+    heartbeat = Heartbeat(eos_heartbeat, period=0.1, lost_after=3)     # 3 periyot gelmezse LOST
+    boot_timeout = 5.0
+
+    def read_state(self, status) -> State:            # durum mesajından State
+        return {0: State.BOOTING, 1: State.PBIT, 2: State.OPERATIONAL, 7: State.FAULT}[status.mode]
+
+    def read_bit(self, status) -> dict:               # {"pbit": BitResult(...), "cbit": ..., "ibit": ...}
+        return {"pbit": BitResult(done=status.pbit_done, passed=not status.pbit_fail, code=status.pbit_code)}
+
+    def power(self, on: bool) -> None:                # bench'teki PSU, yoksa komut
+        self.bench.psu.output(on)
+
+    def request_ibit(self) -> None:
+        self.comm.send(ibit_cmd(...))
+```
+
+**Arayüz**
+
+| Üye | Ne yapar |
+|---|---|
+| `dut.state`, `dut.mode` | Son okunan durum (her paketle güncellenir) |
+| `dut.alive` | Heartbeat süresi içinde geliyor mu |
+| `dut.bit["pbit"]` | `BitResult(done, passed, code, time)` |
+| `dut.boot` | `BootRecord`: power on zamanı, ilk heartbeat, PBIT bitişi, OPERATIONAL'a geçiş (süreler raporda) |
+| `dut.history` | Durum geçişleri (zaman, eski, yeni, sebep) |
+| `dut.power_on()` / `power_off()` / `power_cycle()` | Güç; `power_on` `BootRecord`'u başlatır |
+| `dut.wait_state(state, timeout)` | O duruma geçişi bekler; gelmezse geçiş geçmişiyle birlikte hata |
+| `dut.ensure(state)` | Hangi durumdaysa oradan istenen duruma getirir (OFF → power_on + bekle; FAULT / LOST → power_cycle) |
+| `dut.request_ibit()`, `dut.wait_bit("ibit")` | IBIT iste / sonucunu bekle |
+
+**pytest'te fazlar**
+
+```python
+@pytest.mark.phase("powerup")          # DUT kapalı başlar, testin kendisi açar ve açılışı doğrular
+def test_pbit_completes(dut): ...
+
+@pytest.mark.phase("operational")      # fixture dut.ensure(OPERATIONAL) yapar
+def test_mode_command(comm, dut): ...
+
+@pytest.mark.phase("malfunction")      # hata enjeksiyonu; sonrasında DUT power_cycle ile toparlanır
+def test_link_loss(comm, dut): ...
+```
+- Sıra `pytest.ini`'deki `asl_phases = powerup operational malfunction` ile; eklenti testleri faz sırasına dizer
+  (faz içinde dosya sırası korunur). `--phase=powerup` sadece o fazı koşar.
+- Faz başında `dut` fixture'ı fazın giriş durumunu kurar: powerup → `power_off`, operational → `ensure(OPERATIONAL)`,
+  malfunction → `ensure(OPERATIONAL)` ve test sonunda `power_cycle`.
+- Kapı (gate): powerup fazında bir test FAIL olursa operational testleri "DUT açılmadı" sebebiyle ERROR olur,
+  boşuna zaman aşımı beklenmez.
+- `ensure` başarısız olursa test FAIL değil ERROR: sorun test edilen davranışta değil, ön koşulda.
+- unittest: `self.dut` ve sınıf özelliği `phase = "operational"` aynı işi yapar.
+
+**Uygulama sırası:** `Dut` + durum makinesi + `wait_state` / `ensure` (sim'de sahte DUT düğümüyle), sonra
+`phase` sıralama ve kapı, sonra PSU (`Instrument`) gelince `power()`.
+
+### 9.3 Kural (rule) kontrol katmanı
+
+**Fikir:** Test bir şey yaparken arka planda sürekli geçerli olması gereken koşullar. CANoe'daki
+constraint / condition'a karşılık gelir: heartbeat periyodu tutuyor mu, sayaç birer artıyor mu, CRC / length
+hatası var mı, bilinmeyen paket var mı, değer aralıkta mı. Test gövdesinde bunlar için kod yazılmaz.
+İhlal olursa test o an kesilmez; ihlaller test sonunda toplanıp sonuca yansır.
+
+**Yapı**
+- `asl_testing/rules.py` (pytest'i bilmez): `Rule` taban sınıfı, `RuleEngine`, hazır kurallar, `Violation`.
+- `RuleEngine` bench'in tek bir abonesi olarak olay yolunu dinler ve olayları etkin kurallara dağıtır.
+  Kendi thread'inde çalıştığı için testi yavaşlatmaz. İhlalleri trace'e `violation` kaydı olarak yazar.
+- Test sonunda: `bus.flush()`, her kuralın `finish()`'i (ör. süre boyunca hiç paket gelmediyse), sonra sonuç.
+
+```python
+class Rule:
+    name: str
+    severity = "fail"                 # fail: test FAIL | error: test ERROR (ortam) | warn: sadece raporda
+    events = (MessageReceived,)       # dinlediği olaylar
+    def on_event(self, event) -> Optional[str]: ...   # ihlal varsa sebep
+    def finish(self) -> list[str]: ...                 # test sonu değerlendirmesi
+```
+
+**Hazır kurallar**
+
+| Kural | Kontrol |
+|---|---|
+| `Periodic(msg, period, tolerance)` | Paketler arası süre periyot ± tolerans; `Periodic.from_definitions(proje)` mesaj tanımındaki RX `Timing`'lerinden hepsini kurar |
+| `Received(msg, within)` / `NotReceived(msg, during)` | Belirli sürede geldi / gelmedi |
+| `Sent(msg)` / `NotSent(msg)` | Gönderildi / gönderilmedi |
+| `Counter(msg, field, step=1, wrap=...)` | Sayaç atlamadan artıyor |
+| `Range(msg, field, lo, hi)` | Değer aralıkta (float için tolerans) |
+| `InList(msg, field, values)` / `NotInList(...)` | Değer izinli listede / yasak listede değil |
+| `Integrity(channel=None)` | CRC, length, boy hatası yok (`InvalidReceived`) |
+| `NoUnknown(channel=None)` | Tanımsız paket yok |
+| `LinkOk()` | `LinkError` / `RxOverflow` yok (severity `error`: ortam sorunu) |
+| `Forbid(msg, condition)` / `Invariant(msg, condition)` | Bu koşul hiç olmasın / her pakette sağlansın |
+| `Custom(name, fn)` | Proje kuralı |
+| `when(cond_msg, condition).then(rule)` | Koşullu kural: sadece koşul doğruyken etkin (ör. OPERATIONAL'dayken periyot) |
+
+**Kuralların nereden geldiği (esneklik)**
+1. Bench varsayılanları: `Bench.rules()` → ör. `[Integrity(), NoUnknown(), LinkOk()]`. Her testte etkin.
+2. Proje / modül: `rules.py` içindeki listeler; `pytestmark = pytest.mark.rules(HEARTBEAT_RULES)`.
+3. Test: `@pytest.mark.rules(Counter(status, "counter"))` ya da gövdede `rules.add(...)` (fixture).
+4. DUT durumuna bağlı: `when(dut.state == OPERATIONAL)`. Durum değişimi de bir olay olduğu için kurallar görür.
+
+**Kapatma ve izin (hata enjeksiyonu testleri için)**
+```python
+@pytest.mark.allow("integrity")                     # bu test CRC'yi bilerek bozuyor: kural uyarıya düşer
+def test_bad_crc_is_dropped(comm, rules):
+    with rules.suspended("counter"):                # sadece bu blokta kapalı
+        ...
+    rules.expect_violation("integrity", count=1)    # beklenen ihlal: olmazsa FAIL
+```
+`allow` kuralı kaldırmaz, `warn`'a düşürür; ihlal yine raporda görünür. Hangi testte hangi kuralın kapatıldığı
+raporda listelenir (gözden geçirme için).
+
+**Sonuç ve rapor**
+- `severity="fail"` ihlal: test FAIL (test gövdesi geçse bile). Eklenti bunu `pytest_runtest_call` sonunda yapar,
+  bu yüzden ERROR değil FAIL sayılır.
+- `severity="error"`: test ERROR (ortam: link koptu).
+- `report.json` test başına `rules`: etkin kurallar, kapatılanlar, ihlaller (zaman, kural, sebep, mesaj).
+- unittest: `self.rules` aynı motor; `tearDown`'dan önce değerlendirilir.
+
+**Uygulama sırası:** motor + `Integrity` / `NoUnknown` / `LinkOk` (bench varsayılanı), sonra `Periodic` /
+`Counter` / `Range`, sonra `when`, `allow`, `expect_violation`.
+
+### 9.4 `@spec` alanları (standart taslağındaki Tablo 7-2 ve inceleme notlarına göre)
+
+```python
+@spec(
+    id="TC-EOS-104",
+    title="NFOV komutu sonrası görüş alanı",
+    description="This test case verifies that; NFOV komutu alındığında EOS 200 ms içinde "
+                "görüş alanını NARROW olarak bildirir.",
+    requirements=["EOS-101", "EOS-104"],
+    level=Level.HSI,                                   # LLR / SWI / HSI / SYS
+    technique=[Technique.EP, Technique.TIMING],        # EP, BVA, DOMAIN, DECISION_TABLE, STATE_TRANSITION,
+                                                       # SCENARIO, COMBINATORIAL, FUNCTIONAL, FAULT_INJECTION,
+                                                       # TIMING, ERROR_GUESSING, METAMORPHIC, RANDOM
+    kinds=[Kind.NORMAL],                               # NORMAL (6.4.2.1) / ROBUSTNESS (6.4.2.2)
+    preconditions=["EOS is OPERATIONAL", "PBIT passed"],
+    postconditions=["EOS is OPERATIONAL"],
+    priority=Priority.HIGH,
+    suite="EOS.FieldOfView",                           # rapor ve dokümantasyonda gruplama
+    version="1.2",
+    history=[
+        Change("1.0", "2026-10-02", "İlk sürüm"),
+        Change("1.1", "2026-11-15", "Süre 300 → 200 ms", requirement="EOS-104 rev B"),
+        Change("1.2", "2026-12-01", "WFOV dönüşü eklendi", requirement="EOS-101 rev C"),
+    ],
+)
+def test_nfov_command(comm, dut): ...
+```
+
+- `description` spec'in içinde (inceleme notu 7.1). Kontroller (biçim, en az 8 kelime, gereksinim kimliği
+  kalıbı, boş olmayan ön koşul) kütüphanede değil projede: `spec` doğrulayıcı alır (`spec.validators`),
+  her proje kendi kurallarını koyar.
+- `phase` spec'te değil marker'da (9.2): bir testin hangi fazda koştuğu koşum sırası, test tanımı değil.
+- `preconditions` metin olarak rapora gider; uygulanması `dut.ensure` / fixture'larda.
+- **Sürüm ve etki analizi:** `history`'deki `requirement="EOS-104 rev B"` testin hangi gereksinim revizyonuna
+  göre yazıldığını tutar. Eklenti isteğe bağlı bir gereksinim dışa aktarımı (`--asl-requirements export.csv`:
+  kimlik, revizyon) alırsa, revizyonu değişmiş gereksinimlere bağlı testleri raporda "etki analizi gerekli"
+  diye listeler.
+- `report.json`'da gereksinim tablosu `level`, `kinds` ve `technique` ile genişler: gereksinim başına normal /
+  sağlamlık kapsamı görünür.
+- Bugünkü `Spec`'ten farkı: `verifies` → `requirements`, yeni alanlar `level`, `technique`, `kinds`,
+  `postconditions`, `priority`, `suite`, `version`, `history`. `extra` kalır.
+
+### 9.5 Önerilen uygulama sırası
+
+1. 9.1 hata düzeltmesi (küçük, bağımsız).
+2. 9.4 `@spec` alanları (rapor ve izlenebilirlik hemen fayda verir).
+3. 9.3 kural motoru ve bench varsayılan kuralları.
+4. 9.2 `Dut` ve fazlar (sahte DUT düğümüyle sim'de; PSU gelince güç).
