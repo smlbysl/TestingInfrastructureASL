@@ -2,7 +2,7 @@
 
 __author__ = "İsmail Baysal"
 
-from ctypes import c_int16, c_uint16, c_uint32
+from ctypes import c_int16, c_uint8, c_uint16, c_uint32
 
 from asl_testing import Direction
 from projects.example_project.header import Family1, Family2, Serial2
@@ -73,3 +73,26 @@ class ser_report(Serial2):
 
     def body_size(self) -> int:
         return ser_report.values.offset + self.count * 2
+
+
+class dut_status(Family1):
+    """Heartbeat and state of the device, sent periodically (asl_testing.dut: projects/example_project/dut.py).
+
+    mode: 0 booting, 1 PBIT, 2 operational, 3 IBIT running, 7 fault; pbit / ibit: 0 not done, 1 passed, 2 failed.
+    """
+    _fields_ = [
+        ("mode",        c_uint8),
+        ("pbit",        c_uint8),
+        ("ibit",        c_uint8),
+        ("bitCode",     c_uint16),
+        ("checksum",    CRC16),
+    ]
+
+
+class dut_cmd(Family1):
+    """Command to the device: 1 = run IBIT."""
+    _fields_ = [
+        ("command",     c_uint8),
+        ("checksum",    CRC16),
+    ]
+    _direction = Direction.TX

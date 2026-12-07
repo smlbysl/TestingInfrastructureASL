@@ -11,6 +11,8 @@ plugin's) and closed at the end. Each test:
 - gets self.bench, self.comm (opened) and self.adapter; own_comm() gives a test its own Comm (special adapter,
   or a test that closes Comm), replace() changes an attribute until the end of the test
 - stops its periodic messages at the end, even if it fails
+- self.dut: the DUT of the bench; class attribute phase = "operational" makes its start state (like the pytest
+  phase marker: powerup -> off, operational -> ensure(OPERATIONAL), malfunction -> same + power cycle after)
 - self.rules: the rules of the test (asl_testing/rules.py; the bench's default_rules() always): at the end a
   "fail" violation fails the test, an "error" one (LinkOk: LinkError, RxOverflow) makes it an error
 
@@ -77,6 +79,7 @@ def open_comm(adapter) -> Comm:
 
 class CommTestCase(unittest.TestCase):
     timeout = TIMEOUT
+    phase: Optional[str] = None             # powerup / operational / malfunction: start state of self.dut
 
     def setUp(self):
         self.bench = shared_bench()
@@ -84,7 +87,13 @@ class CommTestCase(unittest.TestCase):
         self.comm = self.bench.comm
         self.adapter = self.bench.adapter
         self.rules = self.bench.rules
+        self.dut = self.bench.dut
         self.addCleanup(self._end)
+        if self.phase is not None:
+            if self.dut is None:
+                self.skipTest(f"bench {self.bench.name} has no DUT")
+            self.dut.enter_phase(self.phase)
+            self.addCleanup(self.dut.leave_phase, self.phase)
 
     def _end(self) -> None:
         self.comm.stop_all()

@@ -1199,7 +1199,7 @@ Böylece iki test arasında kurulan module / class fixture'ı da kalır. `end_te
 (`CommLogger` ve `ErrorLog`'a `subscriptions` eklendi). Eklenti: `results/<koşu>/traffic.csv`
 (`--no-asl-traffic`). Testler: `tests/test_bench.py` (3 yeni), `tests/test_bench_session_service.py`.
 
-### 9.2 DUT yaşam döngüsü
+### 9.2 DUT yaşam döngüsü (uygulandı)
 
 **Fikir:** Ön koşul her testte ayrı ayrı kurulmaz. Cihazın güncel durumu tek bir nesnede, `Dut`'ta tutulur.
 Testler ve fixture'lar ondan ister: `dut.ensure(State.OPERATIONAL)`. DUT kendi mesajlarını dinleyerek durumunu
@@ -1276,6 +1276,34 @@ def test_link_loss(comm, dut): ...
 
 **Uygulama sırası:** `Dut` + durum makinesi + `wait_state` / `ensure` (sim'de sahte DUT düğümüyle), sonra
 `phase` sıralama ve kapı, sonra PSU (`Instrument`) gelince `power()`.
+
+**Uygulandı (kararlar):**
+- `asl_testing/dut.py`: `State`, `Dut`, `BitResult`, `BootRecord`, `Transition`, `Phase` / `PHASES`,
+  `DutNotReady`. Olay `DutStateChanged(old, new, reason, host_time, boot)` `events/types.py`'de; durumlar ad
+  olarak (olay katmanı `dut`'u bilmez). Trace bunu `state` kaydı olarak yazar (OPERATIONAL'da açılış süreleri).
+- Proje yazar: `messages()` (ad → RX mesajı; registry her reset'te temizlendiği için reset sonrası yeniden
+  kurulur, durum kalır), `read_state(name, values)`, `read_bit(name, values)`, `request_ibit()`; sınıf
+  özellikleri `heartbeat` (mesaj adı, boşsa her DUT mesajı), `heartbeat_period`, `lost_after`, `boot_timeout`.
+  `read_state` `None` dönerse durum heartbeat ve BIT sonuçlarından türetilir.
+- Paketler sınıf + kanal + imza ile eşlenir (nesne kimliğiyle değil): test aynı mesajı kendisi kursa da DUT
+  görmeye devam eder.
+- Heartbeat kontrolü DUT'un tek thread'i (`Dut-heartbeat`): BOOTING'de `boot_timeout` boyunca heartbeat yoksa
+  NO_RESPONSE, heartbeat `lost_after * heartbeat_period` kesilirse LOST.
+- `ensure(state)`: OFF → `power_on`; FAULT / LOST / NO_RESPONSE → `power_cycle`; açılıyorsa bekler. Olmazsa
+  `DutNotReady` (son geçişlerle). `run_ibit()` = `request_ibit` + `wait_bit("ibit")`.
+- Güç: `Dut.power(on)` → `bench.power(on)`; `Bench.power` varsayılanı `NotImplementedError` (PSU gelince
+  bench onu çağırır). `Bench.create_dut()` (varsayılan `None`), `bench.dut`; açılışta `attach()`, `reset()`'te
+  `on_reset()`, `close()`'da durur.
+- Fazlar: `enter_phase` / `leave_phase` `dut.py`'de (pytest'i bilmez). Eklenti: `phase` marker'ı ya da unittest
+  sınıfının `phase` özelliği, `asl_phases` sırası (fazsız testler önce, faz içinde dosya sırası), `--phase`,
+  `dut` fixture'ı (DUT yoksa SKIP), kapı: powerup testi FAIL olursa sonraki fazların `dut` testleri hemen ERROR.
+  `CommTestCase.phase` aynı işi yapar (kapı yok).
+- Örnek proje: `dut_status` / `dut_cmd` mesajları, `projects/example_project/dut.py` (`ExampleDut`),
+  `sim_device.py` (`SimDevice`: açılış, PBIT, IBIT, `fail_pbit`, `silent`; varsayılan kapalı, DUT'suz testlerde
+  trafik yok). `SimBench` bunları bağlar.
+- Testler: `tests/test_dut.py`, `tests/test_pytest_phases.py`.
+- Bilinen sınır: IBIT sonucu sayaçsız; önceki IBIT'in sonucunu taşıyan bir paket yeni istekten hemen sonra
+  gelirse eski sonuç okunabilir. Gerçek cihazda IBIT sayacı / kimliği varsa `read_bit` onu kullanmalı.
 
 ### 9.3 Kural (rule) kontrol katmanı (uygulandı)
 

@@ -7,6 +7,7 @@ Tests and project definitions import everything from here:
 Sub-packages (each uses only the ones below it):
     comm.py      Comm, the entry point
     bench.py     Bench: a test station (projects, adapters), opened once, reset between tests
+    dut.py       device under test: state machine (OFF .. OPERATIONAL), heartbeat, BIT, ensure, phases
     rules.py     rules checked in the background of a test (RuleEngine, Counter, Periodic ...)
     trace.py     what a test did (sends, waits, checks, errors), optional step(); spec.py: @spec
     report.py    report.json of a run; pytest_plugin.py: the only module that knows pytest

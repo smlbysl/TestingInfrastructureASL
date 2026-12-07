@@ -22,9 +22,10 @@ from contextlib import contextmanager
 from datetime import datetime
 from typing import Optional
 
-from asl_testing.events.types import InvalidReceived, LinkError, RxOverflow, RxRestored, RxTimeout
+from asl_testing.events.types import (DutStateChanged, InvalidReceived, LinkError, RxOverflow, RxRestored,
+                                      RxTimeout)
 
-EVENTS = (LinkError, RxOverflow, RxTimeout, RxRestored, InvalidReceived)   # events the trace records
+EVENTS = (LinkError, RxOverflow, RxTimeout, RxRestored, InvalidReceived, DutStateChanged)   # events it records
 
 
 class Trace:
@@ -133,8 +134,14 @@ def on_action(kind: str, msg, info: dict) -> None:
 
 
 def on_event(event) -> None:
-    """Event bus subscriber: link problems, RX timeouts and invalid packets."""
+    """Event bus subscriber: link problems, RX timeouts, invalid packets, DUT state changes."""
     if _current is None:
+        return
+    if isinstance(event, DutStateChanged):
+        fields = {"old": event.old, "new": event.new, "reason": event.reason}
+        if event.boot:
+            fields["boot"] = event.boot
+        _add("state", **fields)
         return
     fields = {"event": type(event).__name__}
     msg = getattr(event, "message", None)

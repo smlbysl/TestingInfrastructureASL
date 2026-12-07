@@ -107,3 +107,15 @@ class WireSent:
     message: BaseMessageStructure
     wire: bytes
     host_time: float
+
+
+# ---------------------------------------------------------------- device under test
+
+@dataclass(frozen=True)
+class DutStateChanged:
+    """The DUT changed state (asl_testing/dut.py); states by name: "OFF", "OPERATIONAL" ..."""
+    old: str
+    new: str
+    reason: str
+    host_time: float
+    boot: Optional[dict] = None         # durations of the power up, when it reached OPERATIONAL

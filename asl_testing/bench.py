@@ -30,7 +30,7 @@ starts a service for the whole run registers it: bench.service(CommLogger(comm, 
 
 Benches are registered by name when their module is imported (Bench.find("sim")); load(modules) imports
 them. One adapter per bench for now; several adapters come with the routing of channels to adapters
-(DESIGN.md design 7 step 3). Instruments and DUT: design 8, later.
+(DESIGN.md design 7 step 3). DUT: create_dut() and power() (asl_testing/dut.py); instruments later.
 
 The bench connects Comm to the trace (asl_testing/trace.py) once at open: actions and link problems of a
 test are recorded without code in the test. It also holds the rule engine (bench.rules, asl_testing/rules.py):
@@ -53,6 +53,7 @@ import threading
 from typing import Iterable, Optional, Sequence
 
 from asl_testing import trace
+from asl_testing.dut import Dut
 from asl_testing.rules import Integrity, LinkOk, NoUnknown, Rule, RuleEngine
 from asl_testing.adapter.base import Adapter
 from asl_testing.comm import Comm
@@ -96,6 +97,7 @@ class Bench:
         self._services: list = []                           # closed by close() (bench.service)
         self.threads: set = set()                           # threads started by open() (reading, watchdog)
         self.rules: Optional[RuleEngine] = None             # rules of the tests (asl_testing/rules.py)
+        self.dut: Optional[Dut] = None                      # device under test (asl_testing/dut.py)
 
     # ---------------------------------------------------------------- to be written by a bench
 
@@ -106,6 +108,14 @@ class Bench:
     def default_rules(self) -> list[Rule]:
         """Rules of every test on this bench (default: no invalid / unknown packet, link OK)."""
         return [Integrity(), NoUnknown(), LinkOk()]
+
+    def create_dut(self) -> Optional[Dut]:
+        """The DUT of the station (e.g. EosDut(self)), or None (default: no DUT)."""
+        return None
+
+    def power(self, on: bool) -> None:
+        """Power of the DUT (a PSU, a relay, the simulated device); Dut.power() calls it."""
+        raise NotImplementedError(f"bench {self.name or type(self).__name__} has no power control")
 
     def on_reset(self) -> None:
         """Called by reset() after the common clean up; a bench adds its own (default: nothing)."""
@@ -137,6 +147,9 @@ class Bench:
         self.rules = RuleEngine(comm.bus, self.default_rules())
         self.rules.on_violation.append(trace.on_violation)
         self._own.add(comm.subscribe(object, self.rules.on_event))
+        self.dut = self.create_dut()
+        if self.dut is not None:
+            self.dut.attach()
         self.log.info("bench %s opened: %s", self.name or type(self).__name__, ", ".join(self.adapters_by_name))
         return self
 
@@ -144,6 +157,8 @@ class Bench:
         """Stops the periodic sends and closes Comm (and the adapter)."""
         if self.comm is None:
             return
+        if self.dut is not None:
+            self.dut.close()
         self.comm.stop_all()
         self.comm.close()
         self.comm = None
@@ -167,6 +182,8 @@ class Bench:
         comm.stop_all()
         for project in self.projects:
             project.clear_registry()
+        if self.dut is not None:
+            self.dut.on_reset()                             # its messages again; its state stays
         comm.dispatcher.unknown.clear()
         comm.rx.reset()
         self.on_reset()

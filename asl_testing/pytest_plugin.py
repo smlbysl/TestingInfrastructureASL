@@ -21,10 +21,15 @@ Fixtures:
                problems warned
     adapter    adapter of the bench
     rules      rule engine of the test (asl_testing/rules.py): add, allow, suspended, expect_violation
+    dut        DUT of the bench (asl_testing/dut.py) in the start state of the test's phase
 
 Markers:
     @pytest.mark.rules(Counter(status, "counter"))     # rules of a test (pytestmark: of a module)
     @pytest.mark.allow("integrity")                    # the rule only warns in this test
+    @pytest.mark.phase("operational")                  # phase: order of the run and start state of dut
+
+Phases (ini asl_phases = powerup operational malfunction): tests without a phase first, then phase by phase;
+pytest --phase=powerup runs one phase. A failed powerup test makes the dut tests of later phases ERRORs.
 
 Rules: the bench's default_rules() in every test that uses comm. After the body a "fail" violation FAILs the
 test, an "error" violation (LinkOk) makes it an ERROR; report.json lists the rules of every test.
@@ -47,6 +52,7 @@ import pytest
 
 from asl_testing import trace
 from asl_testing.bench import close_shared_bench, opened_bench, shared_bench, use_bench
+from asl_testing.dut import DutNotReady
 from asl_testing.report import RunReport, read_revisions
 from asl_testing.services.comm_logger import CommLogger
 from asl_testing.spec import spec_of
@@ -55,6 +61,7 @@ HARDWARE = os.environ.get("ASL_HARDWARE") == "1"
 _REPORT = pytest.StashKey[RunReport]()
 _RESULT = pytest.StashKey[dict]()
 _RULE_ERRORS = pytest.StashKey[list]()
+_GATE = pytest.StashKey[str]()                  # first failed powerup test
 LOG_FORMAT = "%(asctime)s.%(msecs)03d %(levelname)-7s %(name)s: %(message)s"
 
 
@@ -68,6 +75,9 @@ def pytest_addoption(parser):
     group.addoption("--no-asl-traffic", action="store_true", help="no traffic.csv of the run")
     parser.addini("asl_benches", type="args", default=[], help="modules of the benches, e.g. benches.sim")
     parser.addini("asl_results", default="results", help="folder of the reports")
+    parser.addini("asl_phases", type="args", default=["powerup", "operational", "malfunction"],
+                  help="order of the phases (pytest.mark.phase)")
+    group.addoption("--phase", default=None, help="run only the tests of this phase")
 
 
 def pytest_configure(config):
@@ -75,6 +85,8 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "requirement(*ids): requirements the test verifies (set by @spec)")
     config.addinivalue_line("markers", "rules(*rules): rules checked during the test (asl_testing.rules)")
     config.addinivalue_line("markers", "allow(*names): these rules only warn in the test")
+    config.addinivalue_line("markers", "phase(name): phase of the test (powerup, operational, malfunction); "
+                                       "the dut fixture makes its start state, the tests run in phase order")
     name = config.getoption("--bench") or os.environ.get("ASL_BENCH", "")
     if name:
         use_bench(name, config.getini("asl_benches"))
@@ -88,6 +100,7 @@ def pytest_configure(config):
 
 
 def pytest_collection_modifyitems(config, items):
+    _order_by_phase(config, items)
     skip = pytest.mark.skip(reason="hardware tests: set ASL_HARDWARE=1")
     for item in items:
         info = spec_of(getattr(item, "obj", None))
@@ -96,6 +109,30 @@ def pytest_collection_modifyitems(config, items):
             item.extra_keyword_matches.update({info.id, *info.requirements})
         if not HARDWARE and "hardware" in item.keywords:
             item.add_marker(skip)
+
+
+def _phase_of(item):
+    """Phase of a test: pytest.mark.phase, or the phase attribute of a unittest class; None if none."""
+    mark = item.get_closest_marker("phase")
+    if mark is not None:
+        return mark.args[0]
+    return getattr(getattr(item, "cls", None), "phase", None)
+
+
+def _order_by_phase(config, items) -> None:
+    """Tests without a phase first, then phase by phase (asl_phases); the order inside a phase stays.
+    --phase keeps only that phase."""
+    phases = config.getini("asl_phases")
+    only = config.getoption("--phase")
+    for item in items:
+        name = _phase_of(item)
+        if name is not None and name not in phases:
+            raise pytest.UsageError(f"{item.nodeid}: unknown phase {name!r}; asl_phases: {phases}")
+    if only:
+        keep = [i for i in items if _phase_of(i) == only]
+        config.hook.pytest_deselected(items=[i for i in items if _phase_of(i) != only])
+        items[:] = keep
+    items.sort(key=lambda i: -1 if _phase_of(i) is None else phases.index(_phase_of(i)))
 
 
 # ---------------------------------------------------------------- fixtures
@@ -137,6 +174,27 @@ def comm(bench, request):
 def rules(bench, comm):
     """Rule engine of the test: rules.add(...), rules.suspended("counter"), rules.expect_violation(...)."""
     return bench.rules
+
+
+@pytest.fixture
+def dut(bench, comm, request):
+    """DUT of the bench (skipped if it has none), in the start state of the test's phase.
+
+    powerup: powered off (the test powers it); operational: ensure(OPERATIONAL); malfunction: the same, and
+    power cycled after the test. If a powerup test failed, the later phases are ERRORs at once (gate).
+    ensure() failing is an ERROR too: the precondition failed, not the tested behaviour.
+    """
+    if bench.dut is None:
+        pytest.skip(f"bench {bench.name} has no DUT")
+    phase = _phase_of(request.node)
+    if phase is not None:
+        failed = request.config.stash.get(_GATE, None)
+        if failed and phase != "powerup":
+            raise DutNotReady(f"DUT did not power up: {failed} failed")
+        bench.dut.enter_phase(phase)
+    yield bench.dut
+    if phase is not None:
+        bench.dut.leave_phase(phase)
 
 
 @pytest.fixture
@@ -200,6 +258,8 @@ def pytest_runtest_makereport(item, call):
     result["duration"] += rep.duration
     if rep.when == "setup":
         result["started"] = time.time()
+    if rep.failed and rep.when == "call" and _phase_of(item) == "powerup":
+        item.config.stash.setdefault(_GATE, item.nodeid)
     if rep.failed:
         if rep.when == "call":
             result.setdefault("outcome", "failed")
