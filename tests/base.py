@@ -10,8 +10,9 @@ plugin's) and closed at the end. Each test:
   earlier tests removed, unknown frames dropped, the fake UTS emptied
 - gets self.bench, self.comm (opened) and self.adapter; own_comm() gives a test its own Comm (special adapter,
   or a test that closes Comm), replace() changes an attribute until the end of the test
-- stops its periodic messages at the end, even if it fails; a LinkError or RxOverflow during the test gives a
-  warning (bench.problems())
+- stops its periodic messages at the end, even if it fails
+- self.rules: the rules of the test (asl_testing/rules.py; the bench's default_rules() always): at the end a
+  "fail" violation fails the test, an "error" one (LinkOk: LinkError, RxOverflow) makes it an error
 
 Helpers (on self):
     send, start, device_sends                      send once / periodically / (simulation) as the device
@@ -82,12 +83,17 @@ class CommTestCase(unittest.TestCase):
         self.bench.reset()
         self.comm = self.bench.comm
         self.adapter = self.bench.adapter
+        self.rules = self.bench.rules
         self.addCleanup(self._end)
 
     def _end(self) -> None:
         self.comm.stop_all()
         self.bench.end_test()
-        self.bench.warn_problems(self.id())
+        result = self.rules.finish()
+        if result is not None and result.errors:
+            raise RuntimeError("environment: " + "; ".join(result.errors))
+        if result is not None and result.failures:
+            self.fail("\n".join(result.failures))
 
     # ---------------------------------------------------------------- helpers
 

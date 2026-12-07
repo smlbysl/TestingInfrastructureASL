@@ -20,6 +20,14 @@ Fixtures:
     comm       Comm of the bench, clean state (bench.reset()); periodic sends stopped after the test, link
                problems warned
     adapter    adapter of the bench
+    rules      rule engine of the test (asl_testing/rules.py): add, allow, suspended, expect_violation
+
+Markers:
+    @pytest.mark.rules(Counter(status, "counter"))     # rules of a test (pytestmark: of a module)
+    @pytest.mark.allow("integrity")                    # the rule only warns in this test
+
+Rules: the bench's default_rules() in every test that uses comm. After the body a "fail" violation FAILs the
+test, an "error" violation (LinkOk) makes it an ERROR; report.json lists the rules of every test.
 
 Every test (also unittest classes) gets a trace (asl_testing/trace.py) and a folder in
 results/<run>/<test>/ (log.txt, trace.json); results/<run>/report.json collects them with the @spec of
@@ -32,6 +40,7 @@ __author__ = "İsmail Baysal"
 
 import logging
 import os
+import sys
 import time
 
 import pytest
@@ -45,6 +54,7 @@ from asl_testing.spec import spec_of
 HARDWARE = os.environ.get("ASL_HARDWARE") == "1"
 _REPORT = pytest.StashKey[RunReport]()
 _RESULT = pytest.StashKey[dict]()
+_RULE_ERRORS = pytest.StashKey[list]()
 LOG_FORMAT = "%(asctime)s.%(msecs)03d %(levelname)-7s %(name)s: %(message)s"
 
 
@@ -63,6 +73,8 @@ def pytest_addoption(parser):
 def pytest_configure(config):
     config.addinivalue_line("markers", "hardware: runs against the real target (skipped unless ASL_HARDWARE=1)")
     config.addinivalue_line("markers", "requirement(*ids): requirements the test verifies (set by @spec)")
+    config.addinivalue_line("markers", "rules(*rules): rules checked during the test (asl_testing.rules)")
+    config.addinivalue_line("markers", "allow(*names): these rules only warn in the test")
     name = config.getoption("--bench") or os.environ.get("ASL_BENCH", "")
     if name:
         use_bench(name, config.getini("asl_benches"))
@@ -103,12 +115,28 @@ def bench(request):
 
 @pytest.fixture
 def comm(bench, request):
-    """Opened Comm of the bench, clean state; periodic sends stopped and link problems warned after the test."""
+    """Opened Comm of the bench, clean state; periodic sends stopped after the test.
+
+    Rules of the test: bench.default_rules(), then the rules / allow markers (module or test).
+    A rule violation of severity "error" makes the test an ERROR here (its teardown).
+    """
     bench.reset()
+    for mark in request.node.iter_markers("rules"):
+        bench.rules.add(*mark.args)
+    for mark in request.node.iter_markers("allow"):
+        bench.rules.allow(*mark.args)
     yield bench.comm
     bench.comm.stop_all()
     bench.end_test()                            # subscribers of the test go; the ones from before stay
-    bench.warn_problems(request.node.nodeid)
+    errors = request.node.stash.get(_RULE_ERRORS, [])
+    if errors:
+        pytest.fail("environment: " + "; ".join(errors), pytrace=False)
+
+
+@pytest.fixture
+def rules(bench, comm):
+    """Rule engine of the test: rules.add(...), rules.suspended("counter"), rules.expect_violation(...)."""
+    return bench.rules
 
 
 @pytest.fixture
@@ -138,6 +166,27 @@ def _asl_record(request):
         if handler is not None:
             logging.getLogger().removeHandler(handler)
             handler.close()
+
+
+# ---------------------------------------------------------------- rules
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_call(item):
+    """After the test body: the verdict of the rules. A "fail" violation FAILs the test even if the body passed;
+    an "error" violation is raised in the teardown of comm (ERROR)."""
+    try:
+        return (yield)
+    finally:
+        bench = opened_bench()
+        engine = bench.rules if bench is not None else None
+        result = engine.finish() if engine is not None else None   # None: not begun, or finished by the test
+        if engine is not None and engine.last is not None:
+            item.stash.setdefault(_RESULT, {})["rules"] = engine.last.as_dict()
+            engine.last = None                                     # not given to the next test
+        if result is not None:
+            item.stash[_RULE_ERRORS] = result.errors
+            if result.failures and sys.exc_info()[0] is None:
+                pytest.fail("\n".join(result.failures), pytrace=False)
 
 
 # ---------------------------------------------------------------- report
@@ -172,7 +221,7 @@ def _finish(item) -> None:
     info = spec_of(getattr(item, "obj", None))
     report.add_test(id=item.nodeid, outcome=result.get("outcome", "passed"), duration_s=result["duration"],
                     spec=info.as_dict() if info else None, message=result.get("message", ""),
-                    trace=result.get("trace", []), folder=result.get("folder"))
+                    trace=result.get("trace", []), folder=result.get("folder"), rules=result.get("rules"))
     report.write()                              # also after every test: a broken run keeps what was done
 
 

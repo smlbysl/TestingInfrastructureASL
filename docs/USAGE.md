@@ -55,7 +55,7 @@ class SimBench(Bench):
 with SimBench() as bench:          # open(): adaptör + Comm
     bench.reset()                  # test başına temiz durum (aynı açık Comm)
     bench.comm.send(...)
-    bench.problems()               # son reset'ten beri LinkError / RxOverflow
+    bench.rules.violations()       # son reset'ten beri kural ihlalleri (LinkError, geçersiz paket ...)
 ```
 
 Testler (`CommTestCase`, pytest `comm` fixture'ı) `tests/settings.make_bench()`'in verdiği bench'i koşu başına bir kez

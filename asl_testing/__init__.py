@@ -7,6 +7,7 @@ Tests and project definitions import everything from here:
 Sub-packages (each uses only the ones below it):
     comm.py      Comm, the entry point
     bench.py     Bench: a test station (projects, adapters), opened once, reset between tests
+    rules.py     rules checked in the background of a test (RuleEngine, Counter, Periodic ...)
     trace.py     what a test did (sends, waits, checks, errors), optional step(); spec.py: @spec
     report.py    report.json of a run; pytest_plugin.py: the only module that knows pytest
     services/    CSV log, error log, monitor
@@ -24,7 +25,7 @@ __version__ = "2.1.dev3"
 from asl_testing.comm import Comm
 
 from asl_testing.bench import Bench
-from asl_testing import trace
+from asl_testing import rules, trace
 from asl_testing.trace import step
 from asl_testing.spec import Change, Kind, Level, Priority, Spec, Technique, spec
 
@@ -59,7 +60,7 @@ from asl_testing.services.comm_logger import CommLogger
 from asl_testing.services.monitor import MonitorService
 
 __all__ = [
-    "Comm", "Bench", "trace", "step", "spec", "Spec", "Change", "Kind", "Level", "Priority", "Technique", "BaseMessageStructure", "Signature", "Timing", "Direction",
+    "Comm", "Bench", "rules", "trace", "step", "spec", "Spec", "Change", "Kind", "Level", "Priority", "Technique", "BaseMessageStructure", "Signature", "Timing", "Direction",
     "FieldType", "LengthType", "CounterType", "ChecksumType", "AsciiType", "MessageHistory", "Record",
     "Channel", "ChannelSet", "EthernetChannel", "Rs422Channel", "Mil1553Channel",
     "Framing", "Envelope", "Splitter", "Protocol", "Received", "EthernetProtocol", "Rs422Protocol", "Mil1553Protocol",

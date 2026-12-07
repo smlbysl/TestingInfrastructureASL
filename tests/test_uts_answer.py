@@ -65,6 +65,7 @@ class ThroughCommTests(CommTestCase):
         self.assertAlmostEqual(sent[0].timestamp, before, delta=1.0)  # the fake answers with its clock
 
     def test_overflow_is_reported_and_packets_still_arrive(self):
+        self.rules.allow("linkok")                             # fault on purpose: the rule only warns
         overflows = []
         self.comm.subscribe(RxOverflow, overflows.append)
         rx = comut(DEST, SRC, 0x20)
@@ -76,6 +77,7 @@ class ThroughCommTests(CommTestCase):
         self.assertEqual([e.channel for e in overflows], [MyChannels.CONTROL])
 
     def test_error_answer_on_get_is_a_link_error(self):
+        self.rules.allow("linkok")                             # fault on purpose: the rule only warns
         errors = []
         self.comm.subscribe(LinkError, errors.append)
 

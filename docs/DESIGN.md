@@ -1277,7 +1277,7 @@ def test_link_loss(comm, dut): ...
 **Uygulama sırası:** `Dut` + durum makinesi + `wait_state` / `ensure` (sim'de sahte DUT düğümüyle), sonra
 `phase` sıralama ve kapı, sonra PSU (`Instrument`) gelince `power()`.
 
-### 9.3 Kural (rule) kontrol katmanı
+### 9.3 Kural (rule) kontrol katmanı (uygulandı)
 
 **Fikir:** Test bir şey yaparken arka planda sürekli geçerli olması gereken koşullar. CANoe'daki
 constraint / condition'a karşılık gelir: heartbeat periyodu tutuyor mu, sayaç birer artıyor mu, CRC / length
@@ -1342,6 +1342,29 @@ raporda listelenir (gözden geçirme için).
 
 **Uygulama sırası:** motor + `Integrity` / `NoUnknown` / `LinkOk` (bench varsayılanı), sonra `Periodic` /
 `Counter` / `Range`, sonra `when`, `allow`, `expect_violation`.
+
+**Uygulandı (kararlar):**
+- `asl_testing/rules.py`: `Rule` (`name`, `severity`, `events`, `start()`, `on_event()`, `finish()`),
+  `MessageRule` (mesaj nesnesi ya da sınıfı), `Violation`, `RuleResult` (`failures`, `errors`, `as_dict()`),
+  `RuleEngine` (`begin`, `add`, `allow`, `suspended`, `expect_violation`, `violations`, `finish`, `on_event`,
+  `on_violation` dinleyicileri, `last`). Hazır kurallar tablodaki gibi; `NotReceived(msg, during=None)`.
+- Kural adı varsayılan sınıf adı küçük harf (`counter`); `name=` ile değişir. `Periodic.from_definitions` adları
+  `periodic.<mesaj>`. Bilinmeyen ad `KeyError` (yazım hatası kaybolmasın).
+- `when(lambda: ...).then(rule)`: koşul çağrılabilir (olay anında değerlendirilir); koşul her açıldığında kural
+  baştan başlar. Mesaj değerine bağlı koşul `lambda: status.mode == 2` (mesaj nesnesi son değeri tutar).
+- `suspended` girişte ve çıkışta `bus.flush()` yapar; çıkışta kural `start()` ile baştan başlar (sayaç, periyot).
+  Adaptörün okuyup henüz yayınlamadığı paket bloktan sonra işlenebilir (asenkron).
+- `allow` / `expect_violation` ihlalden sonra da çağrılabilir: önem derecesi `finish()`'te yeniden hesaplanır.
+  Beklenen ihlalin önemi `expected`.
+- Bench: `default_rules()` (varsayılan `Integrity`, `NoUnknown`, `LinkOk`), `bench.rules` motoru açılışta kurulur,
+  olay yolunda bench'in tek abonesi; `reset()` → `rules.begin()`. `LinkOk` geldiği için `problems()` ve
+  `warn_problems()` kaldırıldı (link sorunu artık uyarı değil ERROR).
+- pytest: `rules` fixture'ı, `@pytest.mark.rules(...)`, `@pytest.mark.allow(...)` (`comm` fixture'ı reset'ten
+  sonra uygular). `pytest_runtest_call` sarmalayıcısı `finish()` yapar: `fail` ihlali → FAIL (gövde geçse bile),
+  `error` ihlali → `comm` teardown'unda ERROR. `report.json` test başına `rules`; trace'te `violation` kaydı.
+- unittest: `self.rules`; `CommTestCase` test sonunda `finish()`: `fail` → `self.fail`, `error` → hata.
+- Bilerek hata üreten 8 mevcut teste `self.rules.allow(...)` eklendi.
+- Testler: `tests/test_rules.py`, `tests/test_pytest_rules.py`.
 
 ### 9.4 `@spec` alanları (standart taslağındaki Tablo 7-2 ve inceleme notlarına göre) (uygulandı)
 

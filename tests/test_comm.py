@@ -19,6 +19,7 @@ class CommTests(CommTestCase):
         self.assertEqual(self.comm.wait_new(status, timeout=0.5), 1)
 
     def test_bad_checksum_is_reported_as_invalid(self):
+        self.rules.allow("integrity")                             # fault on purpose: the rule only warns
         invalid = []
         self.comm.subscribe(InvalidReceived, invalid.append)
         wire = comut(DEST, SRC, 0x20, direction=Direction.TX).pack()
@@ -32,6 +33,7 @@ class CommTests(CommTestCase):
         self.assertEqual(len(invalid), 1)
 
     def test_too_small_length_does_not_stop_the_receiver(self):          # K1
+        self.rules.allow("integrity")                             # fault on purpose: the rule only warns
         invalid = []
         self.comm.subscribe(InvalidReceived, invalid.append)
         rx = diag_log(DEST, SRC, 0x40)

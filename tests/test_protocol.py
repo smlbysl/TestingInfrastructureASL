@@ -116,6 +116,7 @@ class EthernetThroughCommTests(CommTestCase):
         self.assertTrue(comut(SRC, DEST, 0x21).validate(bytes(body["message"])))  # the packet, as a list of bytes
 
     def test_packet_rejected_by_the_envelope_is_unknown_on_its_channel(self):
+        self.rules.allow("nounknown")                             # fault on purpose: the rule only warns
         events = []
         self.comm.subscribe(UnknownReceived, events.append)
         # no RX message on DIAG here: the adapter reads it all the same (it is in channels=)
@@ -133,6 +134,7 @@ class EthernetThroughCommTests(CommTestCase):
         self.assertEqual(list(rx.comut), [7, 8])
 
     def test_post_without_an_answer_is_a_failed_send(self):
+        self.rules.allow("linkok")                             # fault on purpose: the rule only warns
         errors = []
         self.comm.subscribe(LinkError, errors.append)
 
@@ -149,6 +151,7 @@ class EthernetThroughCommTests(CommTestCase):
         self.assertEqual(str(errors[0].error), "no answer within 3.0 s")
 
     def test_failed_post_is_a_failed_send(self):
+        self.rules.allow("linkok")                             # fault on purpose: the rule only warns
         errors = []
         self.comm.subscribe(LinkError, errors.append)
 

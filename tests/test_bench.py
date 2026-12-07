@@ -83,14 +83,13 @@ class BenchTests(unittest.TestCase):
         time.sleep(0.02)
         self.assertEqual(got, [])                                # the old subscriber is gone
 
-    def test_problems_since_reset(self):
+    def test_link_problems_are_violations_of_linkok_until_reset(self):
         self.bench.comm.bus.publish(LinkError(MyChannels.CONTROL, "send", OSError("down"), time.time()))
-        self.assertTrue(self.wait_until(lambda: self.bench.problems()))
-        self.assertEqual(self.bench.problems()[0].channel, MyChannels.CONTROL)
+        self.assertEqual([v.severity for v in self.bench.rules.violations("linkok")], ["error"])
         self.bench.reset()
-        self.assertEqual(self.bench.problems(), [])
+        self.assertEqual(self.bench.rules.violations(), [])
         self.bench.comm.bus.publish(LinkError(MyChannels.CONTROL, "send", OSError("down"), time.time()))
-        self.assertTrue(self.wait_until(lambda: self.bench.problems()))   # the bench keeps its own subscribers
+        self.assertEqual(len(self.bench.rules.violations("linkok")), 1)    # the engine is a subscriber of the bench
 
     def test_subscribers_from_before_the_test_stay(self):
         got = []

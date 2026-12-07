@@ -59,6 +59,7 @@ class TraceTests(CommTestCase):
         self.assertIn("no packet met the condition", checks[1]["detail"])
 
     def test_link_problems_are_errors(self):
+        self.rules.allow("linkok")                             # fault on purpose: the rule only warns
         self.comm.bus.publish(LinkError(MyChannels.CONTROL, "send", OSError("down"), time.time()))
         errors = [r for r in self.records() if r["kind"] == "error"]
         self.assertEqual(errors[0]["event"], "LinkError")

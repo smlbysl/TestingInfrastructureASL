@@ -8,7 +8,7 @@
 report.json:
     run           bench, start, duration, summary (passed / failed / skipped / error)
     tests         one entry per test: id, outcome, duration_s, spec, message (why it failed / skipped),
-                  trace (records of asl_testing/trace.py), folder
+                  trace (records of asl_testing/trace.py), rules (active, allowed, suspended, violations), folder
     requirements  requirement id -> the tests that verify it: outcome, level, kinds, technique
     coverage      requirement id -> number of NORMAL / ROBUSTNESS test cases
     suites        suite of @spec -> test ids
@@ -55,7 +55,8 @@ class RunReport:
         return folder
 
     def add_test(self, id: str, outcome: str, duration_s: float, spec: Optional[dict] = None,
-                 message: str = "", trace: Optional[list] = None, folder: Optional[Path] = None) -> dict:
+                 message: str = "", trace: Optional[list] = None, folder: Optional[Path] = None,
+                 rules: Optional[dict] = None) -> dict:
         if outcome not in OUTCOMES:
             raise ValueError(f"outcome {outcome!r}: one of {OUTCOMES}")
         entry = {"id": id, "outcome": outcome, "duration_s": round(duration_s, 4)}
@@ -63,6 +64,8 @@ class RunReport:
             entry["spec"] = spec
         if message:
             entry["message"] = message
+        if rules:
+            entry["rules"] = rules
         entry["trace"] = trace or []
         if folder is not None:
             entry["folder"] = str(folder)

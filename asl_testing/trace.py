@@ -1,7 +1,7 @@
 """Trace: what a test did, recorded without code in the test.
 
 The bench connects Comm to the trace once (Bench.open): sends, periodic start / stop and waits come from
-comm.action_listeners, link problems and RX timeouts from the event bus. Checks come from the expect_*
+comm.action_listeners, link problems and RX timeouts from the event bus, rule violations from the rule engine. Checks come from the expect_*
 helpers (check()). A test may add a heading with step(); the records under it belong to that step.
 
     trace.begin("tests/test_motor.py::test_mode")     # the runner (pytest plugin) per test
@@ -150,6 +150,14 @@ def on_event(event) -> None:
     elif isinstance(event, InvalidReceived):
         fields["raw"] = event.raw.hex()
     _add("info" if isinstance(event, RxRestored) else "error", **fields)
+
+
+def on_violation(violation) -> None:
+    """RuleEngine.on_violation entry: a rule was violated (asl_testing/rules.py)."""
+    fields = {"rule": violation.rule, "severity": violation.severity, "reason": violation.reason}
+    if violation.message:
+        fields["message"] = violation.message
+    _add("violation", **fields)
 
 
 # ---------------------------------------------------------------- helpers

@@ -13,7 +13,7 @@ another bench (simulation, a lab with the real UTS) without a change. A bench do
     bench.open()                                    # adapter + Comm (the adapter starts reading)
     bench.reset()                                   # before each test: clean state
     bench.comm.send(...)
-    problems = bench.problems()                     # after a test: LinkError / RxOverflow during it
+    result = bench.rules.finish()                   # after a test: rule violations (LinkError, invalid ...)
     bench.close()
 
 Opened once for a test run (session); reset() gives every test a clean state on the same opened Comm:
@@ -33,7 +33,9 @@ them. One adapter per bench for now; several adapters come with the routing of c
 (DESIGN.md design 7 step 3). Instruments and DUT: design 8, later.
 
 The bench connects Comm to the trace (asl_testing/trace.py) once at open: actions and link problems of a
-test are recorded without code in the test.
+test are recorded without code in the test. It also holds the rule engine (bench.rules, asl_testing/rules.py):
+default_rules() are checked in every test, reset() begins the rules of a test, the runner calls
+bench.rules.finish() after the test body.
 
 Shared bench of a test run (pytest plugin and the unittest base use the same one):
     use_bench("lab1", ["benches.sim", "benches.lab1"])   # pytest: from --bench and asl_benches
@@ -48,13 +50,12 @@ import importlib
 import logging
 import os
 import threading
-import warnings
 from typing import Iterable, Optional, Sequence
 
 from asl_testing import trace
+from asl_testing.rules import Integrity, LinkOk, NoUnknown, Rule, RuleEngine
 from asl_testing.adapter.base import Adapter
 from asl_testing.comm import Comm
-from asl_testing.events.types import LinkError, RxOverflow
 from asl_testing.message.base import BaseMessageStructure
 
 
@@ -90,18 +91,21 @@ class Bench:
         self.logger = logger
         self.comm: Optional[Comm] = None
         self.adapters_by_name: dict[str, Adapter] = {}
-        self._problems: list = []
-        self._lock = threading.Lock()
         self._own: set = set()                              # subscribers kept by reset (bench, keep, service)
         self._before_test: Optional[set] = None             # subscribers at reset(); None: no test running
         self._services: list = []                           # closed by close() (bench.service)
         self.threads: set = set()                           # threads started by open() (reading, watchdog)
+        self.rules: Optional[RuleEngine] = None             # rules of the tests (asl_testing/rules.py)
 
     # ---------------------------------------------------------------- to be written by a bench
 
     def adapters(self) -> dict[str, Adapter]:
         """Adapters of the station by name, created here (settings in their constructors)."""
         raise NotImplementedError(f"{type(self).__name__}.adapters()")
+
+    def default_rules(self) -> list[Rule]:
+        """Rules of every test on this bench (default: no invalid / unknown packet, link OK)."""
+        return [Integrity(), NoUnknown(), LinkOk()]
 
     def on_reset(self) -> None:
         """Called by reset() after the common clean up; a bench adds its own (default: nothing)."""
@@ -128,9 +132,11 @@ class Bench:
         comm.open()
         self.threads = set(threading.enumerate()) - before
         self.comm = comm
-        self._own = {comm.subscribe(LinkError, self._problem), comm.subscribe(RxOverflow, self._problem)}
-        self._own |= {comm.subscribe(kind, trace.on_event) for kind in trace.EVENTS}
+        self._own = {comm.subscribe(kind, trace.on_event) for kind in trace.EVENTS}
         comm.action_listeners.append(trace.on_action)
+        self.rules = RuleEngine(comm.bus, self.default_rules())
+        self.rules.on_violation.append(trace.on_violation)
+        self._own.add(comm.subscribe(object, self.rules.on_event))
         self.log.info("bench %s opened: %s", self.name or type(self).__name__, ", ".join(self.adapters_by_name))
         return self
 
@@ -164,8 +170,7 @@ class Bench:
         comm.dispatcher.unknown.clear()
         comm.rx.reset()
         self.on_reset()
-        with self._lock:
-            self._problems.clear()
+        self.rules.begin()
         self._before_test = set(comm.bus.subscribers())
 
     def end_test(self) -> None:
@@ -194,22 +199,6 @@ class Bench:
     def flush(self, timeout: float = 1.0) -> bool:
         """Waits until the subscribers have handled the events so far (before the records of a test are read)."""
         return self.comm.bus.flush(timeout) if self.comm is not None else True
-
-    def warn_problems(self, test_name: str) -> None:
-        """A warning for the LinkError / RxOverflow events since reset() (they do not fail the test)."""
-        problems = self.problems()
-        if problems:
-            names = ", ".join(f"{type(ev).__name__} {getattr(ev, 'channel', '')}" for ev in problems[:5])
-            warnings.warn(f"{test_name}: {len(problems)} link problems during the test: {names}", stacklevel=2)
-
-    def problems(self) -> list:
-        """LinkError and RxOverflow events since the last reset(), oldest first."""
-        with self._lock:
-            return list(self._problems)
-
-    def _problem(self, event) -> None:
-        with self._lock:
-            self._problems.append(event)
 
 
 # ---------------------------------------------------------------- shared bench of a test run
