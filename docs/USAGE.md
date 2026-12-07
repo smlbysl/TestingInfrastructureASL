@@ -430,6 +430,20 @@ class NodeSimulator:
 
 ## 6. UTS yapılandırması ve filtreler
 
+Kanalın UTS ayarı kanal tanımında verilir; adaptör `open()` sırasında yazar. Her protokolün kendi
+config sınıfı var (`EthernetConfig`, `Rs422Config`, `Mil1553Config`); verilmeyen alan varsayılanı alır.
+`overwriteEnabled` varsayılan `False`: `True` olursa dolu buffer eski paketlerin üzerine yazar ve overflow
+bildirilmez (sessiz kayıp).
+
+```python
+class MyChannels(ChannelSet):
+    DIAG    = EthernetChannel(1, config=EthernetConfig(buffersize=2000))
+    CONTROL = Rs422Channel(0, config=Rs422Config(baudRate=460800))
+
+comm.adapter.set_config(MyChannels.DIAG, EthernetConfig(timeoutAsMs=20))   # test sırasında
+EthernetConfig.from_body(comm.adapter.get_config(MyChannels.DIAG))         # tipli okuma
+```
+
 `comm.adapter` UTS'in ayarlarına ve filtrelerine doğrudan erişir:
 
 ```python

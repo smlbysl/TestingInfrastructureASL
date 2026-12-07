@@ -4,18 +4,20 @@
         CONTROL = Rs422Channel(0)
         DIAG    = EthernetChannel(1, Framing(envelope=EthHeader()))
         BUS_A   = Mil1553Channel(1, byte_order="big")
+        DATA    = EthernetChannel(2, config=EthernetConfig(buffersize=2000))
 
 A channel names its protocol; how that protocol is written to UTS is defined in the UTS client.
+config (optional) is the UTS config of the interface, an instance of the protocol's config class
+(EthernetConfig, Rs422Config, Mil1553Config); the adapter writes it when it opens. None: UTS keeps its own.
 
 Messages get their channel as a class default (_channel). Equality is identity: each channel is
-defined once in the project, and an interface has one channel. Physical settings (IP, port, baud rate)
-are not part of a channel.
+defined once in the project, and an interface has one channel.
 """
 
 __author__ = "İsmail Baysal"
 
 from dataclasses import dataclass, field
-from typing import ClassVar, Iterable, Iterator
+from typing import Any, ClassVar, Iterable, Iterator, Optional
 
 from asl_testing.channel.framing import Framing
 
@@ -25,6 +27,7 @@ class Channel:
     interface: int
     framing: Framing = field(default_factory=Framing)
     name: str = ""                              # set by ChannelSet
+    config: Optional[Any] = None                # UTS config of the interface, written on open
 
     protocol: ClassVar[str]                     # protocol name; the UTS client has its definition
 

@@ -30,7 +30,8 @@ answered yet. Different interfaces do not wait for each other. GET takes no lock
 manual=True). Config and filter calls are synchronous, independent of the RX / TX threads, logged as INFO.
 
 Reading: the adapter reads the channels defined in UTS itself (channels=, a ChannelSet or a list).
-comm.open() calls open(sink): it checks the channels, empties their receive buffers in UTS and, unless
+comm.open() calls open(sink): it checks the channels, writes the config of every channel that has one
+(channel.config, see protocols.py), empties their receive buffers in UTS and, unless
 manual=True, starts one thread per channel (UtsRead-<channel>) that makes a GET every poll_interval seconds
 and gives the packets to the sink (the frame handles them in that thread). comm.close() calls close().
 
@@ -133,6 +134,9 @@ class UtsAdapter(Adapter):
         check_channels(self.channels)
         for channel in self.channels:
             self.protocol(channel)                          # ValueError for a protocol UTS does not have
+        for channel in self.channels:
+            if channel.config is not None:
+                self.set_config(channel, channel.config)
         self.flush()
         self._stop.clear()
         self._open = True
@@ -190,13 +194,23 @@ class UtsAdapter(Adapter):
     # ---------------------------------------------------------------- config
 
     def get_config(self, target: Target) -> dict[str, Any]:
+        """Config of the target's interface as UTS returns it (typed: EthernetConfig.from_body(...))."""
         path, interface = self._interface(target)
         return self.read_config(path, interface)
 
-    def set_config(self, target: Target, **settings) -> None:
+    def set_config(self, target: Target, config=None, **settings) -> None:
+        """Writes a config object of the protocol (EthernetConfig, ...) and/or single keys to the interface."""
+        channel = _channel(target)
+        body = {}
+        if config is not None:
+            expected = self.protocol(channel).config_type
+            if not isinstance(config, expected):
+                raise TypeError(f"{channel}: config must be {expected.__name__}, not {type(config).__name__}")
+            body.update(config.to_body())
+        body.update(settings)
         path, interface = self._interface(target)
-        self.write_config(path, interface, settings)
-        self.log.info("%s: config %s", _channel(target), settings)
+        self.write_config(path, interface, body)
+        self.log.info("%s: config %s", channel, body)
 
     # ---------------------------------------------------------------- filters
 

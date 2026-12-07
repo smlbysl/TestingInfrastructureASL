@@ -81,7 +81,7 @@ class Adapter(ABC):
     def get_config(self, target) -> dict[str, Any]:
         raise AdapterError(f"{type(self).__name__}: config not supported")
 
-    def set_config(self, target, **settings) -> None:
+    def set_config(self, target, config=None, **settings) -> None:
         raise AdapterError(f"{type(self).__name__}: config not supported")
 
     def get_filter(self, target) -> tuple[str, FilterGroups]:

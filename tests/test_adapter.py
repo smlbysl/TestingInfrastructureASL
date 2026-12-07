@@ -4,7 +4,8 @@ __author__ = "İsmail Baysal"
 
 import unittest
 
-from asl_testing import Adapter, AdapterError, FakeUtsAdapter, Polled, UtsAdapter
+from asl_testing import (Adapter, AdapterError, ChannelSet, EthernetChannel, EthernetConfig, FakeUtsAdapter,
+                         Mil1553Channel, Mil1553Config, Polled, Rs422Channel, Rs422Config, UtsAdapter)
 from projects.example_project.channels import MyChannels
 from projects.example_project.messages import bambaşka, comut
 from tests.base import CommTestCase
@@ -46,6 +47,44 @@ class ConfigAndFilterTests(CommTestCase):
     def test_set_filter_writes_the_whole_filter(self):
         self.comm.adapter.set_filter(MyChannels.CONTROL, [[(4, 2)]])
         self.assertEqual(self.comm.adapter.get_filter(MyChannels.CONTROL), ("INCLUSIVE", [[(4, 2)]]))
+
+
+class ConfiguredChannels(ChannelSet):
+    DIAG = EthernetChannel(1, config=EthernetConfig(buffersize=2000))
+    CONTROL = Rs422Channel(0, config=Rs422Config(baudRate=460800))
+    BUS = Mil1553Channel(1, config=Mil1553Config(mode="RT"))
+    PLAIN = EthernetChannel(2)                                                 # no config: UTS keeps its own
+
+
+class ChannelConfigTests(unittest.TestCase):
+    def setUp(self):
+        self.uts = FakeUtsAdapter(channels=ConfiguredChannels, manual=True)
+
+    def test_open_writes_the_config_of_each_channel(self):
+        self.uts.open(sink=None)
+        self.addCleanup(self.uts.close)
+        self.assertEqual(self.uts.configs[("ethernet", 1)],
+                         {"buffersize": 2000, "overwriteEnabled": False, "timeoutAsMs": 10,
+                          "interfaceType": "UDP", "maxMessageSize": 1024})
+        self.assertEqual(self.uts.configs[("serials", 0)]["baudRate"], 460800)
+        self.assertEqual(self.uts.configs[("mil1553", 1)]["mode"], "RT")
+        self.assertNotIn(("ethernet", 2), self.uts.configs)
+
+    def test_overwrite_is_off_by_default(self):
+        self.assertFalse(EthernetConfig().overwriteEnabled)
+        self.assertFalse(Rs422Config().overwriteEnabled)
+
+    def test_set_config_object_and_keys_and_read_back_typed(self):
+        self.uts.set_config(ConfiguredChannels.PLAIN, EthernetConfig(timeoutAsMs=20), buffersize=500)
+        read = EthernetConfig.from_body(self.uts.get_config(ConfiguredChannels.PLAIN))
+        self.assertEqual((read.timeoutAsMs, read.buffersize), (20, 500))
+
+    def test_from_body_ignores_unknown_keys(self):
+        self.assertEqual(EthernetConfig.from_body({"buffersize": 5, "other": 1}).buffersize, 5)
+
+    def test_config_of_another_protocol_is_refused(self):
+        with self.assertRaises(TypeError):
+            self.uts.set_config(ConfiguredChannels.DIAG, Rs422Config())
 
 
 class AdapterWithoutRequestsTests(unittest.TestCase):

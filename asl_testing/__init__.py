@@ -40,7 +40,8 @@ from asl_testing.channel.channel import Channel, ChannelSet, EthernetChannel, Mi
 from asl_testing.channel.framing import Envelope, Framing, Splitter
 
 # protocol definitions of UTS (one class per protocol name)
-from asl_testing.adapter.uts.protocols import EthernetProtocol, Mil1553Protocol, Protocol, Rs422Protocol
+from asl_testing.adapter.uts.protocols import (EthernetConfig, EthernetProtocol, InterfaceConfig, Mil1553Config,
+                                               Mil1553Protocol, Protocol, Rs422Config, Rs422Protocol)
 
 # events
 from asl_testing.events.bus import EventBus, Subscriber
@@ -62,6 +63,7 @@ __all__ = [
     "FieldType", "LengthType", "CounterType", "ChecksumType", "AsciiType", "MessageHistory", "Record",
     "Channel", "ChannelSet", "EthernetChannel", "Rs422Channel", "Mil1553Channel",
     "Framing", "Envelope", "Splitter", "Protocol", "Received", "EthernetProtocol", "Rs422Protocol", "Mil1553Protocol",
+    "InterfaceConfig", "EthernetConfig", "Rs422Config", "Mil1553Config",
     "EventBus", "Subscriber", "MessageEvent", "MessageReceived", "MessageSent", "InvalidReceived",
     "UnknownReceived", "RxTimeout", "RxRestored", "RxOverflow", "LinkError", "WireReceived", "WireSent",
     "Adapter", "AdapterError", "Polled", "UtsAdapter", "FakeUtsAdapter",

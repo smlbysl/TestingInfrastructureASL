@@ -41,18 +41,71 @@ timeout is how long an answer of UTS is waited for: the TX timeout of UTS for th
 
 A protocol sees only the bytes on the line; envelope, splitter, signature and timing stay in the core.
 To check with the real UTS: that Ethernet and 1553 answer like serial, and that t is in microseconds.
+
+Interface config: each protocol has its own config class (fields = UTS keys, values = defaults). A channel
+may carry one; UtsAdapter.open() writes it to UTS before the receive buffer is emptied:
+
+    class MyChannels(ChannelSet):
+        DIAG    = EthernetChannel(1, config=EthernetConfig(buffersize=2000))
+        CONTROL = Rs422Channel(0, config=Rs422Config(baudRate=460800))
+
+    comm.adapter.set_config(MyChannels.DIAG, EthernetConfig(timeoutAsMs=20))   # during a test
+    EthernetConfig.from_body(comm.adapter.get_config(MyChannels.DIAG))         # read back, typed
+
+overwriteEnabled is False by default: with True, a full buffer silently overwrites old packets and UTS
+does not report an overflow. Ethernet keys are from the UTS config; RS422 and 1553 keys are placeholders
+until the UTS API is known.
 """
 
 __author__ = "İsmail Baysal"
 
+from dataclasses import asdict, dataclass, fields
 from typing import Optional
 
 from asl_testing.adapter.base import Received
 
 
+@dataclass
+class InterfaceConfig:
+    """Config of one UTS interface; field names are the UTS keys of the config body."""
+    buffersize: int = 1000              # packets kept in the receive buffer of UTS
+    overwriteEnabled: bool = False      # True: full buffer overwrites old packets, no overflow reported
+    timeoutAsMs: int = 10
+
+    def to_body(self) -> dict:
+        """Config -> body of the UTS config request."""
+        return asdict(self)
+
+    @classmethod
+    def from_body(cls, body: dict):
+        """Answer of a UTS config read -> config (keys the class does not know are ignored)."""
+        names = {f.name for f in fields(cls)}
+        return cls(**{key: value for key, value in body.items() if key in names})
+
+
+@dataclass
+class EthernetConfig(InterfaceConfig):
+    interfaceType: str = "UDP"
+    maxMessageSize: int = 1024
+
+
+@dataclass
+class Rs422Config(InterfaceConfig):     # placeholder keys: to be matched to the UTS serial config
+    baudRate: int = 115200
+    dataBits: int = 8
+    parity: str = "NONE"
+    stopBits: int = 1
+
+
+@dataclass
+class Mil1553Config(InterfaceConfig):   # placeholder keys: to be matched to the UTS 1553 config
+    mode: str = "BC"                    # BC, RT or BM
+
+
 class Protocol:
     path: str = ""                      # bus name in the UTS URL: /{path}/{interface}/messages
     timeout: float = 2.0                # seconds to wait for an answer of UTS
+    config_type: type = InterfaceConfig # config class of the protocol's interfaces
 
     def __init__(self, time_unit: float = 1e-6):
         self.time_unit = time_unit
@@ -100,15 +153,18 @@ class Protocol:
 
 class EthernetProtocol(Protocol):
     path = "ethernet"
+    config_type = EthernetConfig
 
 
 class Rs422Protocol(Protocol):
     path = "serials"                    # UTS calls it serial (RS422 or RS232 on the same endpoint)
     timeout = 3.0
+    config_type = Rs422Config
 
 
 class Mil1553Protocol(Protocol):
     path = "mil1553"
+    config_type = Mil1553Config
 
     def to_list(self, channel, data: bytes) -> list[int]:
         return [int.from_bytes(data[i:i + 2], channel.byte_order) for i in range(0, len(data), 2)]
