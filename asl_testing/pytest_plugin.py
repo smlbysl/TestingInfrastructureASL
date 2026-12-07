@@ -12,6 +12,7 @@ The only module that knows pytest. Turned on in pytest.ini:
     pytest -m requirement           # only tests with @spec
     pytest -k SRS-123               # tests that verify SRS-123
     pytest --no-asl-report          # no results folder
+    pytest --no-asl-traffic         # no results/<run>/traffic.csv
 
 Fixtures:
     bench      the opened bench of the run (session; closed at the end)
@@ -37,6 +38,7 @@ import pytest
 from asl_testing import trace
 from asl_testing.bench import close_shared_bench, opened_bench, shared_bench, use_bench
 from asl_testing.report import RunReport
+from asl_testing.services.comm_logger import CommLogger
 from asl_testing.spec import spec_of
 
 HARDWARE = os.environ.get("ASL_HARDWARE") == "1"
@@ -50,6 +52,7 @@ def pytest_addoption(parser):
     group.addoption("--bench", default=None, help="bench (station) of the run, by name: sim, lab1 ...")
     group.addoption("--asl-results", default=None, help="folder of the reports (default: ini asl_results)")
     group.addoption("--no-asl-report", action="store_true", help="no report.json and no folders per test")
+    group.addoption("--no-asl-traffic", action="store_true", help="no traffic.csv of the run")
     parser.addini("asl_benches", type="args", default=[], help="modules of the benches, e.g. benches.sim")
     parser.addini("asl_results", default="results", help="folder of the reports")
 
@@ -82,9 +85,16 @@ def pytest_collection_modifyitems(config, items):
 # ---------------------------------------------------------------- fixtures
 
 @pytest.fixture(scope="session")
-def bench():
-    """The opened bench of the run (selected with --bench); closed at the end of the session."""
-    return shared_bench()
+def bench(request):
+    """The opened bench of the run (selected with --bench); closed at the end of the session.
+
+    With a report: every packet of the run in results/<run>/traffic.csv (--no-asl-traffic: not written).
+    """
+    opened = shared_bench()
+    report = request.config.stash.get(_REPORT, None)
+    if report is not None and not request.config.getoption("--no-asl-traffic"):
+        opened.service(CommLogger(opened.comm, str(report.folder / "traffic.csv")))
+    return opened
 
 
 @pytest.fixture
@@ -93,6 +103,7 @@ def comm(bench, request):
     bench.reset()
     yield bench.comm
     bench.comm.stop_all()
+    bench.end_test()                            # subscribers of the test go; the ones from before stay
     bench.warn_problems(request.node.nodeid)
 
 

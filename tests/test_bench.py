@@ -92,6 +92,41 @@ class BenchTests(unittest.TestCase):
         self.bench.comm.bus.publish(LinkError(MyChannels.CONTROL, "send", OSError("down"), time.time()))
         self.assertTrue(self.wait_until(lambda: self.bench.problems()))   # the bench keeps its own subscribers
 
+    def test_subscribers_from_before_the_test_stay(self):
+        got = []
+        self.bench.end_test()                                    # between tests: e.g. a session fixture
+        before = self.bench.comm.subscribe(MessageReceived, got.append)
+        self.bench.reset()                                       # test 1
+        during = self.bench.comm.subscribe(MessageReceived, got.append)
+        self.bench.end_test()
+        subs = self.bench.comm.bus.subscribers()
+        self.assertIn(before, subs)
+        self.assertNotIn(during, subs)
+        self.bench.reset()                                       # test 2: still there
+        self.assertIn(before, self.bench.comm.bus.subscribers())
+
+    def test_reset_without_end_test_removes_the_previous_test_subscribers(self):
+        during = self.bench.comm.subscribe(MessageReceived, lambda ev: None)
+        self.bench.reset()
+        self.assertNotIn(during, self.bench.comm.bus.subscribers())
+
+    def test_service_is_kept_and_closed_with_the_bench(self):
+        class Svc:
+            closed = False
+            def __init__(self, comm):
+                self._sub = comm.subscribe(MessageReceived, lambda ev: None)
+            @property
+            def subscriptions(self):
+                return (self._sub,)
+            def close(self):
+                self.closed = True
+        svc = self.bench.service(Svc(self.bench.comm))           # started inside a test
+        self.bench.end_test()
+        self.bench.reset()
+        self.assertIn(svc._sub, self.bench.comm.bus.subscribers())
+        self.bench.close()
+        self.assertTrue(svc.closed)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -26,6 +26,11 @@ class ErrorLog:
         logging.getLogger(BUS_LOG).addHandler(self._handler)
         self._sub = comm.subscribe(object, self._on_event)
 
+    @property
+    def subscriptions(self) -> tuple:
+        """Its subscriptions on the event bus (Bench.service keeps them)."""
+        return (self._sub,)
+
     def _on_event(self, event) -> None:
         if isinstance(event, LinkError):
             log.error("UTS %s failed on %s: %r", event.operation, event.channel, event.error)

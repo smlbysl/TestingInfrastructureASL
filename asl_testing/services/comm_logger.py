@@ -31,6 +31,11 @@ class CommLogger:
         self._writer.writerow(HEADER)
         self._sub = comm.subscribe(object, self._on_event)
 
+    @property
+    def subscriptions(self) -> tuple:
+        """Its subscriptions on the event bus (Bench.service keeps them)."""
+        return (self._sub,)
+
     def _on_event(self, event) -> None:
         direction = DIRECTIONS.get(type(event))
         if direction is None:

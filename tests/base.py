@@ -86,6 +86,7 @@ class CommTestCase(unittest.TestCase):
 
     def _end(self) -> None:
         self.comm.stop_all()
+        self.bench.end_test()
         self.bench.warn_problems(self.id())
 
     # ---------------------------------------------------------------- helpers

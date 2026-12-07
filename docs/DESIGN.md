@@ -1168,7 +1168,7 @@ Branch `v2.2-adapter-bench-dev`. Kaynak: Tasarım 8 ve kullanıcının standart 
 koşul yerine DUT durum makinesi, `phase` marker, altyapı doğrulamaları ve bunların açılıp kapatılması, `@spec`'te
 test yöntemi, suite, sürüm ve değişiklik geçmişi).
 
-### 9.1 Bilinen hata: `bench.reset()` CommLogger'ı düşürüyor
+### 9.1 Bilinen hata: `bench.reset()` CommLogger'ı düşürüyor (düzeltildi)
 
 **Durum:** `reset()` bench'in kendi abonelikleri dışındaki bütün aboneleri siler. Koşu başında (session fixture'ı,
 `setUpClass`, conftest) kurulan `CommLogger`, `ErrorLog` ya da Monitor ilk testten sonra sessizce durur.
@@ -1191,6 +1191,13 @@ test yöntemi, suite, sürüm ve değişiklik geçmişi).
 
 Davranış değişikliği yok: bugün testin kendi aboneleri zaten siliniyor; değişen sadece testten önce kurulmuş
 olanların kalması.
+
+**Uygulandı (planla farkı):** taban "son reset" değil, testin penceresi: `reset()` o anki aboneleri kaydeder,
+`bench.end_test()` (pytest `comm` fixture'ı ve `CommTestCase` test sonunda çağırır) bu arada eklenenleri siler.
+Böylece iki test arasında kurulan module / class fixture'ı da kalır. `end_test` çağrılmadıysa bir sonraki
+`reset()` önce onu yapar. `bench.service(svc)`: `svc.subscriptions`'ı tutar, `close()`'da Comm'dan sonra kapatır
+(`CommLogger` ve `ErrorLog`'a `subscriptions` eklendi). Eklenti: `results/<koşu>/traffic.csv`
+(`--no-asl-traffic`). Testler: `tests/test_bench.py` (3 yeni), `tests/test_bench_session_service.py`.
 
 ### 9.2 DUT yaşam döngüsü
 

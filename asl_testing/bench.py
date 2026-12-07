@@ -17,8 +17,16 @@ another bench (simulation, a lab with the real UTS) without a change. A bench do
     bench.close()
 
 Opened once for a test run (session); reset() gives every test a clean state on the same opened Comm:
-periodic sends stopped, registry of the projects cleared, subscribers of the test removed, unknown frames
-and RX timeout marks dropped, on_reset() of the bench (e.g. the fake UTS forgets what it holds).
+periodic sends stopped, registry of the projects cleared, subscribers of the previous test removed, unknown
+frames and RX timeout marks dropped, on_reset() of the bench (e.g. the fake UTS forgets what it holds).
+
+Which subscribers belong to a test: the ones added between reset() and end_test(). Everything set up outside
+a test (a session fixture, setUpClass, conftest: CommLogger, ErrorLog, Monitor) stays for the run. A test that
+starts a service for the whole run registers it: bench.service(CommLogger(comm, path)) (closed by close()).
+
+    bench.reset()                                   # test starts: subscribers from now on belong to it
+    ...                                             # test
+    bench.end_test()                                # test ends: its subscribers are removed
 
 Benches are registered by name when their module is imported (Bench.find("sim")); load(modules) imports
 them. One adapter per bench for now; several adapters come with the routing of channels to adapters
@@ -84,7 +92,9 @@ class Bench:
         self.adapters_by_name: dict[str, Adapter] = {}
         self._problems: list = []
         self._lock = threading.Lock()
-        self._own: set = set()                              # subscribers of the bench (kept by reset)
+        self._own: set = set()                              # subscribers kept by reset (bench, keep, service)
+        self._before_test: Optional[set] = None             # subscribers at reset(); None: no test running
+        self._services: list = []                           # closed by close() (bench.service)
         self.threads: set = set()                           # threads started by open() (reading, watchdog)
 
     # ---------------------------------------------------------------- to be written by a bench
@@ -131,6 +141,9 @@ class Bench:
         self.comm.stop_all()
         self.comm.close()
         self.comm = None
+        for svc in reversed(self._services):                # after comm.close(): queued events are written
+            svc.close()
+        self._services.clear()
         self.log.info("bench %s closed", self.name or type(self).__name__)
 
     def __enter__(self) -> "Bench":
@@ -144,21 +157,39 @@ class Bench:
     def reset(self) -> None:
         """Clean state for the next test on the same opened Comm (see the module docstring)."""
         comm = self.comm
+        self.end_test()                                     # the previous test did not call it: do it now
         comm.stop_all()
         for project in self.projects:
             project.clear_registry()
-        for sub in comm.bus.subscribers():
-            if sub not in self._own:
-                comm.bus.unsubscribe(sub)
         comm.dispatcher.unknown.clear()
         comm.rx.reset()
         self.on_reset()
         with self._lock:
             self._problems.clear()
+        self._before_test = set(comm.bus.subscribers())
+
+    def end_test(self) -> None:
+        """Removes the subscribers added since reset() (the test's own); the ones from before stay.
+        No test running (no reset since the last end_test): nothing."""
+        if self._before_test is None or self.comm is None:
+            return
+        bus = self.comm.bus
+        for sub in bus.subscribers():
+            if sub not in self._before_test and sub not in self._own:
+                bus.unsubscribe(sub)
+        self._before_test = None
 
     def keep(self, subscriber) -> None:
-        """A subscriber that reset() does not remove (e.g. a CSV log of the whole run)."""
+        """A subscriber that end_test() does not remove, even if a test added it."""
         self._own.add(subscriber)
+
+    def service(self, svc):
+        """A service for the whole run (CommLogger, ErrorLog ...): its subscriptions are kept, close() closes it
+        after Comm. Returns svc: log = bench.service(CommLogger(bench.comm, "traffic.csv"))."""
+        for sub in getattr(svc, "subscriptions", ()):
+            self.keep(sub)
+        self._services.append(svc)
+        return svc
 
     def flush(self, timeout: float = 1.0) -> bool:
         """Waits until the subscribers have handled the events so far (before the records of a test are read)."""
