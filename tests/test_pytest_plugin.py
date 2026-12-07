@@ -29,13 +29,13 @@ from asl_testing import Direction, spec, step
 from projects.example_project.messages import comut, request
 
 
-@spec(id="TC-1", title="Request is sent", description="d", verifies=["SRS-1", "SRS-2"])
+@spec(id="TC-1", title="Request is sent", description="d", requirements=["SRS-1", "SRS-2"])
 def test_send(comm):
     with step("Komut gönderilir"):
         assert comm.send(request(1, 2, 0x10, direction=Direction.TX))
 
 
-@spec(id="TC-2", verifies="SRS-1")
+@spec(id="TC-2", requirements="SRS-1")
 def test_no_answer(comm):
     status = comut(2, 1, 0x20)
     assert comm.wait_for(status, lambda s: True, timeout=0.02) is not None, "no comut"

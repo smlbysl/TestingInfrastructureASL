@@ -11,6 +11,7 @@ The only module that knows pytest. Turned on in pytest.ini:
     pytest --bench=lab1             # another station; the tests do not change
     pytest -m requirement           # only tests with @spec
     pytest -k SRS-123               # tests that verify SRS-123
+    pytest --asl-requirements=export.csv   # report.json "impact": tests of requirements whose revision changed
     pytest --no-asl-report          # no results folder
     pytest --no-asl-traffic         # no results/<run>/traffic.csv
 
@@ -37,7 +38,7 @@ import pytest
 
 from asl_testing import trace
 from asl_testing.bench import close_shared_bench, opened_bench, shared_bench, use_bench
-from asl_testing.report import RunReport
+from asl_testing.report import RunReport, read_revisions
 from asl_testing.services.comm_logger import CommLogger
 from asl_testing.spec import spec_of
 
@@ -52,6 +53,8 @@ def pytest_addoption(parser):
     group.addoption("--bench", default=None, help="bench (station) of the run, by name: sim, lab1 ...")
     group.addoption("--asl-results", default=None, help="folder of the reports (default: ini asl_results)")
     group.addoption("--no-asl-report", action="store_true", help="no report.json and no folders per test")
+    group.addoption("--asl-requirements", default=None,
+                    help="requirement export (CSV: id, revision): report.json lists tests of changed requirements")
     group.addoption("--no-asl-traffic", action="store_true", help="no traffic.csv of the run")
     parser.addini("asl_benches", type="args", default=[], help="modules of the benches, e.g. benches.sim")
     parser.addini("asl_results", default="results", help="folder of the reports")
@@ -65,7 +68,8 @@ def pytest_configure(config):
         use_bench(name, config.getini("asl_benches"))
     if not config.getoption("--no-asl-report"):
         root = config.getoption("--asl-results") or config.getini("asl_results")
-        config.stash[_REPORT] = RunReport(root, bench=name)
+        export = config.getoption("--asl-requirements")
+        config.stash[_REPORT] = RunReport(root, bench=name, revisions=read_revisions(export) if export else None)
     logger = logging.getLogger("asl_testing")
     if logger.level == logging.NOTSET:
         logger.setLevel(logging.INFO)
@@ -76,8 +80,8 @@ def pytest_collection_modifyitems(config, items):
     for item in items:
         info = spec_of(getattr(item, "obj", None))
         if info is not None:
-            item.add_marker(pytest.mark.requirement(*info.verifies))
-            item.extra_keyword_matches.update({info.id, *info.verifies})
+            item.add_marker(pytest.mark.requirement(*info.requirements))
+            item.extra_keyword_matches.update({info.id, *info.requirements})
         if not HARDWARE and "hardware" in item.keywords:
             item.add_marker(skip)
 

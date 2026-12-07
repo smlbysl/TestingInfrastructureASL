@@ -80,11 +80,14 @@ pytest -m requirement      # @spec'li testler
 unittest'te istasyon `ASL_BENCH=lab1` ile seçilir (varsayılan `tests/settings.BENCH`).
 
 ```python
-from asl_testing import spec, step
+from asl_testing import Change, Kind, Level, Technique, spec, step
 
 @spec(id="TC-12", title="Motor mod komutu",
       description="Mod 2 komutu gönderildiğinde cihaz 100 ms içinde mode=2 bildirir.",
-      verifies=["SRS-123", "SRS-124"])
+      requirements=["SRS-123", "SRS-124"],
+      level=Level.HSI, technique=[Technique.EP], kinds=[Kind.NORMAL], suite="Motor", version="1.1",
+      history=[Change("1.0", "2026-10-02", "İlk sürüm"),
+               Change("1.1", "2026-11-15", "Süre 100 ms", requirement="SRS-123 rev B")])
 def test_motor_mode(comm):                         # comm: pytest verir (açık, temizlenmiş)
     with step("Motor mod 2'ye alınır"):            # isteğe bağlı başlık
         comm.send(cmd)
@@ -96,7 +99,9 @@ zaman aşımı, süre), `expect_*` kontrolleri, LinkError / RxTimeout / geçersi
 
 ```
 results/2026-12-07_013000/
-    report.json                          # koşu özeti, test başına sonuç + spec + trace, gereksinim tablosu
+    report.json                          # koşu özeti, test başına sonuç + spec + trace, gereksinim tablosu,
+                                         # normal / sağlamlık kapsamı, suite'ler, (--asl-requirements) etki analizi
+    traffic.csv                          # koşunun bütün paketleri (--no-asl-traffic ile yazılmaz)
     test_motor__test_motor_mode/
         log.txt                          # o testin logu
         trace.json                       # o testin kayıtları

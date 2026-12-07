@@ -6,10 +6,11 @@ import json
 import tempfile
 import time
 import unittest
+from pathlib import Path
 
 from asl_testing import Direction, LinkError, Timing, trace
-from asl_testing.report import RunReport
-from asl_testing.spec import Spec, spec, spec_of
+from asl_testing.report import RunReport, read_revisions
+from asl_testing.spec import Change, Kind, Level, Priority, Spec, Technique, spec, spec_of
 from projects.example_project.channels import MyChannels
 from projects.example_project.messages import comut, motor_cmd, request
 from tests.base import CommTestCase
@@ -87,8 +88,8 @@ class SpecTests(unittest.TestCase):
         def test_x():
             pass
         info = spec_of(test_x)
-        self.assertEqual(info.verifies, ("SRS-1",))             # default: its own id
-        self.assertEqual(info.as_dict()["verifies"], ["SRS-1"])
+        self.assertEqual(info.requirements, ("SRS-1",))         # default: its own id
+        self.assertEqual(info.as_dict()["requirements"], ["SRS-1"])
         self.assertNotIn("extra", info.as_dict())
 
     def test_unknown_field_and_missing_id(self):
@@ -99,11 +100,41 @@ class SpecTests(unittest.TestCase):
 
     def test_on_a_unittest_method(self):
         class T(unittest.TestCase):
-            @spec(id="TC-7", verifies=["SRS-2", "SRS-3"], extra={"level": "system"})
+            @spec(id="TC-7", requirements=["SRS-2", "SRS-3"], extra={"rig": "A"})
             def test_y(self):
                 pass
-        self.assertEqual(spec_of(T("test_y").test_y), Spec(id="TC-7", verifies=("SRS-2", "SRS-3"),
-                                                            extra={"level": "system"}))
+        self.assertEqual(spec_of(T("test_y").test_y), Spec(id="TC-7", requirements=("SRS-2", "SRS-3"),
+                                                            extra={"rig": "A"}))
+
+    def test_fields_of_the_attribute_block(self):
+        @spec(id="TC-EOS-104", title="NFOV", description="d", requirements=["EOS-101", "EOS-104"],
+              level="HSI", technique=[Technique.EP, "TIMING"], kinds=[Kind.NORMAL],
+              preconditions="EOS is OPERATIONAL", priority=Priority.HIGH, suite="EOS.FieldOfView", version="1.1",
+              history=[Change("1.0", "2026-10-02", "İlk sürüm"),
+                       Change("1.1", "2026-11-15", "300 -> 200 ms", requirement="EOS-104 rev B")])
+        def test_x():
+            pass
+        info = spec_of(test_x)
+        self.assertIs(info.level, Level.HSI)
+        self.assertEqual(info.technique, (Technique.EP, Technique.TIMING))
+        self.assertEqual(info.preconditions, ("EOS is OPERATIONAL",))
+        self.assertEqual(info.revisions(), {"EOS-104": "B"})
+        d = info.as_dict()
+        self.assertEqual((d["level"], d["kinds"], d["priority"]), ("HSI", ["NORMAL"], "HIGH"))
+        self.assertEqual(d["history"][1], {"version": "1.1", "date": "2026-11-15", "text": "300 -> 200 ms",
+                                           "requirement": "EOS-104 rev B"})
+        self.assertNotIn("postconditions", d)                   # empty fields are left out
+        with self.assertRaises(ValueError):
+            spec(id="TC-1", level="XYZ")
+
+    def test_validators_of_the_project(self):
+        check = lambda s: None if len(s.description.split()) >= 8 else "description: at least 8 words"
+        spec.validators.append(check)
+        self.addCleanup(spec.validators.remove, check)
+        with self.assertRaises(ValueError) as ctx:
+            spec(id="TC-1", description="too short")
+        self.assertIn("8 words", str(ctx.exception))
+        spec(id="TC-2", description="this description is long enough to pass the check")
 
 
 class ReportTests(unittest.TestCase):
@@ -111,16 +142,34 @@ class ReportTests(unittest.TestCase):
         report = RunReport(tempfile.mkdtemp(), bench="sim", run_name="run")
         folder = report.test_folder("tests/test_a.py::Cls::test_b[1]")
         self.assertEqual(folder.name, "test_a__Cls__test_b_1_")
-        report.add_test("tests/test_a.py::Cls::test_b[1]", "passed", 0.5, spec={"id": "TC-1", "verifies": ["SRS-1"]},
+        report.add_test("tests/test_a.py::Cls::test_b[1]", "passed", 0.5, spec={"id": "TC-1", "requirements": ["SRS-1"],
+                        "kinds": ["NORMAL"], "suite": "S", "history": [{"requirement": "SRS-1 rev A"}]},
                         trace=[{"kind": "send"}], folder=folder)
-        report.add_test("tests/test_a.py::test_c", "failed", 0.1, spec={"id": "TC-2", "verifies": ["SRS-1"]},
+        report.add_test("tests/test_a.py::test_c", "failed", 0.1, spec={"id": "TC-2", "requirements": ["SRS-1"],
+                        "kinds": ["ROBUSTNESS"], "suite": "S", "history": [{"requirement": "SRS-1 rev B"}]},
                         message="AssertionError: x")
         data = json.loads(report.write().read_text(encoding="utf-8"))
         self.assertEqual(data["run"]["summary"], {"passed": 1, "failed": 1, "skipped": 0, "error": 0})
         self.assertEqual([t["outcome"] for t in data["requirements"]["SRS-1"]], ["passed", "failed"])
+        self.assertEqual(data["coverage"]["SRS-1"], {"NORMAL": 1, "ROBUSTNESS": 1})
+        self.assertEqual(data["suites"]["S"], ["tests/test_a.py::Cls::test_b[1]", "tests/test_a.py::test_c"])
+        self.assertNotIn("impact", data)                        # no requirement export
         self.assertEqual(json.loads((folder / "trace.json").read_text(encoding="utf-8")), [{"kind": "send"}])
         with self.assertRaises(ValueError):
             report.add_test("x", "broken", 0)
+
+
+    def test_impact_with_a_requirement_export(self):
+        folder = Path(tempfile.mkdtemp())
+        export = folder / "export.csv"
+        export.write_text("id,revision\nSRS-1,B\nSRS-2,A\n", encoding="utf-8")
+        report = RunReport(str(folder), run_name="run", revisions=read_revisions(str(export)))
+        report.add_test("t1", "passed", 0, spec={"id": "TC-1", "requirements": ["SRS-1"],
+                                                 "history": [{"requirement": "SRS-1 rev A"}]})
+        report.add_test("t2", "passed", 0, spec={"id": "TC-2", "requirements": ["SRS-1"],
+                                                 "history": [{"requirement": "SRS-1 rev B"}]})
+        self.assertEqual(report.as_dict()["impact"], [{"test": "t1", "requirement": "SRS-1", "test_revision": "A",
+                                                       "current_revision": "B"}])
 
 
 if __name__ == "__main__":

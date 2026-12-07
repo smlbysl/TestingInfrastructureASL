@@ -9,13 +9,18 @@ report.json:
     run           bench, start, duration, summary (passed / failed / skipped / error)
     tests         one entry per test: id, outcome, duration_s, spec, message (why it failed / skipped),
                   trace (records of asl_testing/trace.py), folder
-    requirements  requirement id -> the tests that verify it, with their outcome
+    requirements  requirement id -> the tests that verify it: outcome, level, kinds, technique
+    coverage      requirement id -> number of NORMAL / ROBUSTNESS test cases
+    suites        suite of @spec -> test ids
+    impact        tests written for an older revision of a requirement (only with a requirement export:
+                  RunReport(..., revisions=read_revisions("export.csv")))
 
 This module does not know pytest.
 """
 
 __author__ = "İsmail Baysal"
 
+import csv
 import json
 import re
 import time
@@ -23,16 +28,20 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
+from asl_testing.spec import parse_revision
+
 OUTCOMES = ("passed", "failed", "skipped", "error")
 
 
 class RunReport:
-    def __init__(self, root: str, bench: str = "", run_name: Optional[str] = None):
+    def __init__(self, root: str, bench: str = "", run_name: Optional[str] = None,
+                 revisions: Optional[dict[str, str]] = None):
         self.started = time.time()
         stamp = run_name or datetime.fromtimestamp(self.started).strftime("%Y-%m-%d_%H%M%S")
         self.folder = (Path(root) / stamp).resolve()
         self.folder.mkdir(parents=True, exist_ok=True)
         self.bench = bench
+        self.revisions = revisions or {}                    # requirement id -> current revision (export)
         self.tests: list[dict] = []
 
     @property
@@ -65,11 +74,27 @@ class RunReport:
     def as_dict(self) -> dict:
         summary = {o: 0 for o in OUTCOMES}
         requirements: dict[str, list[dict]] = {}
+        coverage: dict[str, dict[str, int]] = {}
+        suites: dict[str, list[str]] = {}
+        impact: list[dict] = []
         for test in self.tests:
             summary[test["outcome"]] += 1
-            for req in (test.get("spec") or {}).get("verifies", []):
-                requirements.setdefault(req, []).append({"test": test["id"], "outcome": test["outcome"]})
-        return {
+            info = test.get("spec") or {}
+            for req in info.get("requirements", []):
+                entry = {"test": test["id"], "outcome": test["outcome"]}
+                entry.update({k: info[k] for k in ("level", "kinds", "technique") if k in info})
+                requirements.setdefault(req, []).append(entry)
+                counts = coverage.setdefault(req, {"NORMAL": 0, "ROBUSTNESS": 0})
+                for kind in info.get("kinds", []):
+                    counts[kind] += 1
+            if info.get("suite"):
+                suites.setdefault(info["suite"], []).append(test["id"])
+            for req, rev in _followed_revisions(info).items():
+                current = self.revisions.get(req)
+                if current is not None and current != rev:
+                    impact.append({"test": test["id"], "requirement": req, "test_revision": rev,
+                                   "current_revision": current})
+        out = {
             "run": {
                 "bench": self.bench,
                 "started": datetime.fromtimestamp(self.started).astimezone().isoformat(timespec="seconds"),
@@ -78,11 +103,32 @@ class RunReport:
             },
             "tests": self.tests,
             "requirements": requirements,
+            "coverage": coverage,
+            "suites": suites,
         }
+        if self.revisions:
+            out["impact"] = impact
+        return out
 
     def write(self) -> Path:
         self.path.write_text(json.dumps(self.as_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
         return self.path
+
+
+def read_revisions(path: str) -> dict[str, str]:
+    """Requirement export (CSV with the columns id, revision) -> {id: revision}."""
+    with open(path, newline="", encoding="utf-8-sig") as f:
+        return {row["id"].strip(): row["revision"].strip() for row in csv.DictReader(f) if row.get("id")}
+
+
+def _followed_revisions(info: dict) -> dict[str, str]:
+    """Requirement id -> revision the test follows, from the history of its spec dict (latest wins)."""
+    out = {}
+    for change in info.get("history", []):
+        rev = parse_revision(change.get("requirement", ""))
+        if rev:
+            out[rev[0]] = rev[1]
+    return out
 
 
 def _safe(test_id: str, limit: int = 120) -> str:

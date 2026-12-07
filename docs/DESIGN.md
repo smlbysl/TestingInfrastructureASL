@@ -1343,7 +1343,7 @@ raporda listelenir (gözden geçirme için).
 **Uygulama sırası:** motor + `Integrity` / `NoUnknown` / `LinkOk` (bench varsayılanı), sonra `Periodic` /
 `Counter` / `Range`, sonra `when`, `allow`, `expect_violation`.
 
-### 9.4 `@spec` alanları (standart taslağındaki Tablo 7-2 ve inceleme notlarına göre)
+### 9.4 `@spec` alanları (standart taslağındaki Tablo 7-2 ve inceleme notlarına göre) (uygulandı)
 
 ```python
 @spec(
@@ -1384,6 +1384,14 @@ def test_nfov_command(comm, dut): ...
   sağlamlık kapsamı görünür.
 - Bugünkü `Spec`'ten farkı: `verifies` → `requirements`, yeni alanlar `level`, `technique`, `kinds`,
   `postconditions`, `priority`, `suite`, `version`, `history`. `extra` kalır.
+
+**Uygulandı:** `asl_testing/spec.py`: `Level`, `Technique`, `Kind`, `Priority` (str enum; metin de kabul:
+`level="HSI"`), `Change(version, date, text, requirement)`, `parse_revision("EOS-104 rev B")`,
+`Spec.revisions()`. `preconditions` / `postconditions` metin listesi. Boş alanlar `as_dict()`'te yazılmaz.
+`spec.validators`: projenin kontrolleri (`Spec -> hata metni | None`), hatalar tek `ValueError`'da. `verifies`
+kaldırıldı (geriye uyum yok, tek kullanım testlerdeydi). `report.json`: `requirements` girdilerinde `level`,
+`kinds`, `technique`; yeni `coverage` (gereksinim → NORMAL / ROBUSTNESS sayısı), `suites`, `--asl-requirements
+export.csv` (sütunlar `id, revision`, `report.read_revisions`) verilirse `impact`.
 
 ### 9.5 Önerilen uygulama sırası
 

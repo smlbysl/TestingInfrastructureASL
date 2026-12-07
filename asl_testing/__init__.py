@@ -26,7 +26,7 @@ from asl_testing.comm import Comm
 from asl_testing.bench import Bench
 from asl_testing import trace
 from asl_testing.trace import step
-from asl_testing.spec import Spec, spec
+from asl_testing.spec import Change, Kind, Level, Priority, Spec, Technique, spec
 
 # message model
 from asl_testing.message.base import BaseMessageStructure
@@ -59,7 +59,7 @@ from asl_testing.services.comm_logger import CommLogger
 from asl_testing.services.monitor import MonitorService
 
 __all__ = [
-    "Comm", "Bench", "trace", "step", "spec", "Spec", "BaseMessageStructure", "Signature", "Timing", "Direction",
+    "Comm", "Bench", "trace", "step", "spec", "Spec", "Change", "Kind", "Level", "Priority", "Technique", "BaseMessageStructure", "Signature", "Timing", "Direction",
     "FieldType", "LengthType", "CounterType", "ChecksumType", "AsciiType", "MessageHistory", "Record",
     "Channel", "ChannelSet", "EthernetChannel", "Rs422Channel", "Mil1553Channel",
     "Framing", "Envelope", "Splitter", "Protocol", "Received", "EthernetProtocol", "Rs422Protocol", "Mil1553Protocol",
