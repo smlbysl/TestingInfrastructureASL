@@ -10,15 +10,21 @@ Field names are the UTS keys (see asl_testing/adapter/uts/protocols.py). Etherne
 config; Rs422Config and Mil1553Config keys are placeholders until the UTS API is known. Values below are
 examples.
 
-Later, the UTS INI file can be generated from this file (one source for both).
+UTS itself sits next to asl_testing in the repo and keeps its INI in its own folders (UTS_INI). Later the
+INI can be generated from this file into that path (one source for both); until then UTS_INI only says
+where it is.
 """
 
 __author__ = "İsmail Baysal"
 
 from dataclasses import replace
+from pathlib import Path
 
 from asl_testing import EthernetConfig, Rs422Config
 from projects.example_project.channels import MyChannels
+
+ROOT = Path(__file__).resolve().parent
+UTS_INI = ROOT / "UTS" / "config" / "uts.ini"     # placeholder: the INI inside the UTS folders
 
 # ---------------------------------------------------------------- project: same on every station
 
