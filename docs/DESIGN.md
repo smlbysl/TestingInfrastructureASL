@@ -13,6 +13,14 @@ Kod içindeki yorumlar İngilizce.
 asl_testing/                 ÇERÇEVE (projeden bağımsız)
   __init__.py                kısa erişim: from asl_testing import Comm, EthernetChannel, Timing ...
   comm.py                    Comm: test tarafının tek giriş noktası
+  bench.py                   Bench: istasyon (projeler, adaptörler, DUT, varsayılan kurallar); open / reset /
+                             end_test / close; service(); paylaşılan bench (shared_bench)
+  dut.py                     Dut: durum makinesi (OFF..OPERATIONAL), heartbeat, BIT, ensure, fazlar (PHASES)
+  rules.py                   RuleEngine + hazır kurallar (Integrity, Periodic, Counter ...), Violation
+  trace.py                   testin zaman çizelgesi (eylem, kontrol, hata, ihlal, durum), step()
+  spec.py                    @spec: test tanımı (Level, Technique, Kind, Priority, Change)
+  report.py                  RunReport: report.json (gereksinim, kapsam, suite, etki), test klasörleri
+  pytest_plugin.py           pytest'i bilen tek modül: fixture'lar, marker'lar, faz sırası, kapı, kural kararı
   message/                   1. Mesaj modeli: ne gönderilir
     base.py                  BaseMessageStructure: init, validate/decode, pack, callout, varsayılanlar
     fields.py                FieldType hook'ları, Length/Counter/Checksum/Ascii
@@ -53,16 +61,26 @@ projects/
     settings.py              ENDIAN (projenin bayt sırası)
     channels.py              MyChannels
     framing.py               örnek EthHeader
-    messages.py              mesaj sınıfları
+    messages.py              mesaj sınıfları (dut_status / dut_cmd: örnek DUT)
+    dut.py                   ExampleDut: mesajların DUT için anlamı
+    sim_device.py            SimDevice: sim bench'in sahte cihazı (açılış, PBIT, IBIT)
+benches/                     istasyonlar: sim.py (FakeUtsAdapter + SimDevice), lab1.py
 examples/                    python -m examples.example (depo kökünden)
 docs/DESIGN.md
 ```
 
-Bağımlılık yukarıdan aşağıya: `comm.py` → `services` / `runtime` → `events`, `adapter` → `message`, `channel`.
-`projects/` sadece `message` ve `channel`'ı kullanır.
+Bağımlılık yukarıdan aşağıya: `pytest_plugin` → `bench` → `dut`, `rules`, `trace`, `comm.py` → `services` /
+`runtime` → `events`, `adapter` → `message`, `channel`. `rules` ve `dut` yalnızca `events`'i bilir (Comm'u
+bench üzerinden kullanır); `spec` ve `report` hiçbir katmanı bilmez. `projects/` `message`, `channel` ve
+kendi DUT'u için `dut`'u kullanır.
 
 ## Katmanlar
 ```
+pytest eklentisi fixture'lar (bench, comm, dut, rules), marker'lar (phase, rules, allow), faz sırası, rapor
+Bench            istasyon: Comm'u kurar, reset / end_test; DUT'u ve kural motorunu barındırır (Comm'un yanında)
+  Dut            cihazın durumu (olay yolunu dinler), güç bench.power ile
+  RuleEngine     arka plan kuralları (olay yolunun bench'e ait tek abonesi), test sonunda karar
+  Trace/Report   testin kaydı ve report.json
 Test kodu        mesaj nesneleri + Comm (send, start/stop, on_receive, unknown)
 Comm             katmanları kurar, open/close
 TxScheduler      ne zaman gönderilir        RxSink     adaptörün okuduğunu işler; RxWatchdog: zaman aşımı
