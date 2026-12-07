@@ -30,12 +30,13 @@ answered yet. Different interfaces do not wait for each other. GET takes no lock
 manual=True). Config and filter calls are synchronous, independent of the RX / TX threads, logged as INFO.
 
 Reading: the adapter reads the channels defined in UTS itself (channels=, a ChannelSet or a list).
-comm.open() calls open(sink): it checks the channels, writes the config of every channel that has one
-(channel.config, see protocols.py), empties their receive buffers in UTS and, unless
+comm.open() calls open(sink): it checks the channels, writes the config of every channel in configs
+(channel -> EthernetConfig / Rs422Config / Mil1553Config, see protocols.py), empties their receive buffers in UTS and, unless
 manual=True, starts one thread per channel (UtsRead-<channel>) that makes a GET every poll_interval seconds
 and gives the packets to the sink (the frame handles them in that thread). comm.close() calls close().
 
     uts = MyUts(channels=MyChannels)                    # manual=False: periodic read
+    uts = MyUts(channels=MyChannels, configs={MyChannels.DIAG: EthernetConfig(buffersize=2000)})
     comm = Comm(uts, [ProjectBase])
     comm.open()                                         # opens the adapter too
 
@@ -67,7 +68,8 @@ Target = Union[Channel, BaseMessageStructure]
 
 class UtsAdapter(Adapter):
     def __init__(self, time_unit: float = 1e-6, timeout: Optional[float] = None, log=None, *,
-                 channels: Iterable[Channel] = (), manual: bool = False, poll_interval: float = 0.005):
+                 channels: Iterable[Channel] = (), configs: Optional[dict[Channel, Any]] = None,
+                 manual: bool = False, poll_interval: float = 0.005):
         # protocol name (Channel.protocol) -> definition; time_unit: seconds per UTS time unit
         self.protocols: dict[str, Protocol] = {
             "ethernet": EthernetProtocol(time_unit),
@@ -80,6 +82,7 @@ class UtsAdapter(Adapter):
         self._guard = threading.Lock()                                   # creating a lock in _post_locks
         # reading: see open()
         self.channels: list[Channel] = _channel_list(channels)          # channels defined in UTS
+        self.configs: dict[Channel, Any] = dict(configs or {})          # channel -> config written on open
         self.manual = manual                    # True: no periodic read, receive() makes a GET
         self.poll_interval = poll_interval      # seconds between two GETs of the periodic read
         self._readers: list[threading.Thread] = []
@@ -134,9 +137,10 @@ class UtsAdapter(Adapter):
         check_channels(self.channels)
         for channel in self.channels:
             self.protocol(channel)                          # ValueError for a protocol UTS does not have
-        for channel in self.channels:
-            if channel.config is not None:
-                self.set_config(channel, channel.config)
+        for channel, config in self.configs.items():
+            if channel not in self.channels:
+                raise ValueError(f"config given for {channel}, which is not in channels")
+            self.set_config(channel, config)
         self.flush()
         self._stop.clear()
         self._open = True

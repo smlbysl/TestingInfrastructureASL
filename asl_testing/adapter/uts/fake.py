@@ -27,13 +27,13 @@ class FakeUtsAdapter(UtsAdapter):
     """
 
     def __init__(self, time_unit: float = 1e-6, timeout: Optional[float] = None, log=None, **reading):
-        super().__init__(time_unit, timeout, log, **reading)      # reading: channels, manual, poll_interval
+        super().__init__(time_unit, timeout, log, **reading)      # channels, configs, manual, poll_interval
         self.time_unit = time_unit
         self.posted: list[tuple[str, int, dict]] = []                  # (path, interface, body)
         self._items: dict[tuple[str, int], list[dict]] = defaultdict(list)
         self._overflowed: set[tuple[str, int]] = set()
         self._items_lock = threading.Lock()   # inject (test thread) vs get (reading thread)
-        self.configs: dict[tuple[str, int], dict] = defaultdict(dict)
+        self.written: dict[tuple[str, int], dict] = defaultdict(dict)    # configs written to UTS
         self.filters: dict[tuple[str, int], tuple[str, FilterGroups]] = {}
 
     def post(self, path: str, interface: int, body: dict, timeout: float = 0.0) -> dict:
@@ -53,7 +53,7 @@ class FakeUtsAdapter(UtsAdapter):
             self._items.clear()
             self._overflowed.clear()
         self.posted.clear()
-        self.configs.clear()
+        self.written.clear()
         self.filters.clear()
 
     def overflow(self, channel: Channel) -> None:
@@ -72,10 +72,10 @@ class FakeUtsAdapter(UtsAdapter):
     # ---------------------------------------------------------------- config and filter requests
 
     def read_config(self, path: str, interface: int) -> dict:
-        return dict(self.configs[(path, interface)])
+        return dict(self.written[(path, interface)])
 
     def write_config(self, path: str, interface: int, settings: dict) -> None:
-        self.configs[(path, interface)].update(settings)
+        self.written[(path, interface)].update(settings)
 
     def read_filter(self, path: str, interface: int) -> tuple[str, FilterGroups]:
         kind, groups = self.filters.get((path, interface), ("NONE", []))

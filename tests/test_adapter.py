@@ -17,7 +17,7 @@ class ConfigAndFilterTests(CommTestCase):
         status = comut(DEST, SRC, 0x20)
         self.comm.adapter.set_config(status, baudRate=115200)
         self.assertEqual(self.comm.adapter.get_config(MyChannels.CONTROL), {"baudRate": 115200})
-        self.assertEqual(self.adapter.configs[("serials", 0)], {"baudRate": 115200})     # the UTS path
+        self.assertEqual(self.adapter.written[("serials", 0)], {"baudRate": 115200})     # the UTS path
 
     def test_add_filter_once_and_after_the_envelope(self):
         status = comut(DEST, SRC, 0x20)
@@ -50,25 +50,35 @@ class ConfigAndFilterTests(CommTestCase):
 
 
 class ConfiguredChannels(ChannelSet):
-    DIAG = EthernetChannel(1, config=EthernetConfig(buffersize=2000))
-    CONTROL = Rs422Channel(0, config=Rs422Config(baudRate=460800))
-    BUS = Mil1553Channel(1, config=Mil1553Config(mode="RT"))
+    DIAG = EthernetChannel(1)
+    CONTROL = Rs422Channel(0)
+    BUS = Mil1553Channel(1)
     PLAIN = EthernetChannel(2)                                                 # no config: UTS keeps its own
+
+
+CONFIGS = {ConfiguredChannels.DIAG: EthernetConfig(buffersize=2000),
+           ConfiguredChannels.CONTROL: Rs422Config(baudRate=460800),
+           ConfiguredChannels.BUS: Mil1553Config(mode="RT")}
 
 
 class ChannelConfigTests(unittest.TestCase):
     def setUp(self):
-        self.uts = FakeUtsAdapter(channels=ConfiguredChannels, manual=True)
+        self.uts = FakeUtsAdapter(channels=ConfiguredChannels, configs=CONFIGS, manual=True)
 
     def test_open_writes_the_config_of_each_channel(self):
         self.uts.open(sink=None)
         self.addCleanup(self.uts.close)
-        self.assertEqual(self.uts.configs[("ethernet", 1)],
+        self.assertEqual(self.uts.written[("ethernet", 1)],
                          {"buffersize": 2000, "overwriteEnabled": False, "timeoutAsMs": 10,
                           "interfaceType": "UDP", "maxMessageSize": 1024})
-        self.assertEqual(self.uts.configs[("serials", 0)]["baudRate"], 460800)
-        self.assertEqual(self.uts.configs[("mil1553", 1)]["mode"], "RT")
-        self.assertNotIn(("ethernet", 2), self.uts.configs)
+        self.assertEqual(self.uts.written[("serials", 0)]["baudRate"], 460800)
+        self.assertEqual(self.uts.written[("mil1553", 1)]["mode"], "RT")
+        self.assertNotIn(("ethernet", 2), self.uts.written)
+
+    def test_config_of_a_channel_that_is_not_read_is_refused(self):
+        uts = FakeUtsAdapter(channels=[ConfiguredChannels.DIAG], configs=CONFIGS, manual=True)
+        with self.assertRaises(ValueError):
+            uts.open(sink=None)
 
     def test_overwrite_is_off_by_default(self):
         self.assertFalse(EthernetConfig().overwriteEnabled)

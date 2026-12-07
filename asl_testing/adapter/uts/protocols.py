@@ -42,12 +42,12 @@ timeout is how long an answer of UTS is waited for: the TX timeout of UTS for th
 A protocol sees only the bytes on the line; envelope, splitter, signature and timing stay in the core.
 To check with the real UTS: that Ethernet and 1553 answer like serial, and that t is in microseconds.
 
-Interface config: each protocol has its own config class (fields = UTS keys, values = defaults). A channel
-may carry one; UtsAdapter.open() writes it to UTS before the receive buffer is emptied:
+Interface config: each protocol has its own config class (fields = UTS keys, values = defaults). The UTS
+adapter gets one per channel (configs=); open() writes them to UTS before the receive buffer is emptied:
 
-    class MyChannels(ChannelSet):
-        DIAG    = EthernetChannel(1, config=EthernetConfig(buffersize=2000))
-        CONTROL = Rs422Channel(0, config=Rs422Config(baudRate=460800))
+    uts = MyUts(channels=MyChannels, configs={
+        MyChannels.DIAG: EthernetConfig(buffersize=2000),
+        MyChannels.CONTROL: Rs422Config(baudRate=460800)})
 
     comm.adapter.set_config(MyChannels.DIAG, EthernetConfig(timeoutAsMs=20))   # during a test
     EthernetConfig.from_body(comm.adapter.get_config(MyChannels.DIAG))         # read back, typed
