@@ -97,6 +97,18 @@ class ChannelConfigTests(unittest.TestCase):
             self.uts.set_config(ConfiguredChannels.DIAG, Rs422Config())
 
 
+class ProjectConfigFileTests(unittest.TestCase):
+    def test_station_changes_are_applied_and_types_match_the_protocols(self):
+        import uts_config
+        configs = uts_config.configs("lab1")
+        self.assertEqual(configs[MyChannels.DIAG].maxMessageSize, 1500)
+        self.assertEqual(uts_config.CONFIGS[MyChannels.DIAG].maxMessageSize, 1024)      # project value kept
+        uts = FakeUtsAdapter(channels=MyChannels, configs=configs, manual=True)
+        uts.open(sink=None)
+        self.addCleanup(uts.close)
+        self.assertEqual(uts.written[("ethernet", 1)]["buffersize"], 2000)
+
+
 class AdapterWithoutRequestsTests(unittest.TestCase):
     def test_adapter_without_config_and_filters(self):
         class BytesOnly(Adapter):
