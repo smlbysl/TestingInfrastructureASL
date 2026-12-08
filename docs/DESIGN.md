@@ -1487,284 +1487,93 @@ export.csv` (sütunlar `id, revision`, `report.read_revisions`) verilirse `impac
 3. 9.3 kural motoru ve bench varsayılan kuralları.
 4. 9.2 `Dut` ve fazlar (sahte DUT düğümüyle sim'de; PSU gelince güç).
 
-## Tasarım 10: Olay izleme (`comm.events`), simülasyon düğümü (`Node`), test ve simülasyon sınıfları (tasarım, uygulanmadı)
+## Tasarım 10: Sade yön: kurallar, reset kapsamı, güç (tasarım, uygulanmadı)
 
-Kural: **karar test thread'inde, tepki arka planda.** Testin assert'i her zaman test thread'inde olur
-(`comm.events`); simülasyonun tepkisi abone thread'inde olur (`Node`); test boyunca geçerli koşullar kuraldır
-(`rules`). EventBus aboneliğinin içinde assert yazılmaz (abone thread'indeki assert testi düşürmez).
+Kullanıcı kararı (2026-12-08): olabildiğince sade. İlkeler:
+- **Comm değişmez.** Tasarım 9 ve 10 `comm.py`'ye dokunmaz; yeni her şey yanında (bench, rules, dut, power).
+  Comm'daki tek eklenti tasarım 8'deki `action_listeners` kancası (trace için).
+- **Eski testler bench olmadan da koşar:** `Comm(adapter, projects)` + `open()` bugünkü gibi çalışır; bench,
+  kurallar, DUT isteğe bağlıdır.
+- Kural tanımlayabilmek birinci öncelik. Güç kaynağı varsa onunla, yoksa elle (manual step popup'ı).
 
-### 10.1 `comm.events(...)`: test thread'inde olay izleme
+### 10.1 Kural tanımlama ve bağlama (pytest ve unittest aynı)
 
-Blok boyunca bir abonelik açar; olaylar bir kuyruğa düşer, bekleme ve karar test thread'inde yapılır. Yeni
-modül `asl_testing/watch.py` (`EventWatch`); `comm.events` yalnızca kurar (Comm'a tek yardımcı).
-
+Tanımlama: hazır kural (`Range(comut, "speed", 0, 100)`), kural fonksiyonu (`@rule`), `Rule` alt sınıfı.
 ```python
-with comm.events(MessageReceived, where=status) as ev:       # where: mesaj nesnesi (isteğe bağlı)
-    comm.send(cmd)
-    e = ev.wait(lambda e: e.snapshot().mode == 2, timeout=0.5)     # tek olay: olay ya da None
-    ev.expect(lambda e: e.snapshot().mode == 2, timeout=0.5)       # aynı, bulamazsa FAIL (gelenleri listeler)
-    ev.expect_none(lambda e: e.snapshot().fault, during=2.0)       # süre boyunca hiç olmasın
-    ev.expect_count(lambda e: True, at_least=19, during=2.0)       # süre boyunca en az N (at_most de var)
-    ev.seen                                                        # blokta gelen bütün olaylar
+@rule(comut)                                     # comut'un her RX paketinde
+def mode_is_valid(values):
+    if values.mode not in (1, 2):
+        return f"mode {values.mode}"             # ihlal sebebi; None: sorun yok
 ```
-- Her `wait` / `expect` kendi imlecinden sonraki olaylara bakar; bulunan olay imleci ilerletir (sıra kontrolü:
-  art arda iki `expect`).
-- Birden fazla tür: `comm.events(MessageReceived, DutStateChanged)`.
-- Her `expect_*` trace'e kontrol olarak yazılır (`expect_value` gibi).
-
-**"Şu olunca şunu yap" (testte):** `ev.on(koşul, eylem)`. Eylem **test thread'inde** çalışır: test bir
-bekleme içindeyken (`ev.wait`, `ev.expect`, ya da `ev.run(during=...)`) kuyruktan sırayla işlenir. Böylece eylemin
-içindeki assert ve `comm.send` güvenli.
+Bağlama: `@use_rules(...)` (sınıf ya da test), `@allow(ad)`, blokta `rules.suspended(ad)`, koşu boyunca
+`Bench.default_rules()`. Sınıf / koşu seviyesinde mesaj **sınıfıyla** verilir (nesneler her testte yeniden
+kurulur). `@pytest.mark.rules` / `allow` uyumluluk için kalır.
 ```python
-with comm.events(MessageReceived) as ev:
-    ev.on(lambda e: e.message is status and e.snapshot().mode == 3, lambda e: comm.send(ack))
-    ev.on(lambda e: e.message is alarm, lambda e: pytest.fail(f"alarm {e.snapshot().code}"))
-    comm.send(start)
-    ev.run(during=5.0)                                        # 5 s boyunca olayları işle
-```
-Sınır: eylem test bekleme içindeyken çalışır (ms mertebesinde gecikme). Hemen cevap gereken (cihaz gibi davranan)
-tepki testte değil `Node`'da yazılır.
-
-### 10.2 `Node`: bench'e takılı simülasyon düğümü
-
-subscribe + send ile bugün de yazılıyor (`examples/simulation.py`, `SimDevice`). `Node`'un getirdiği yalnızca
-**yaşam döngüsü ve görünürlük**:
-
-| Getirdiği | Bugün elle |
-|---|---|
-| Bench açılınca başlar, kapanınca durur | elle start / stop |
-| `bench.reset()` sonrası mesajları yeniden kurulur, periyodikleri yeniden başlar, abonelikleri kalır | reset periyodikleri durdurur, registry'yi temizler: düğüm sessizce ölür |
-| `@on(Olay, "mesaj_adı")` ile bildirimsel handler | `comm.subscribe(...)` elle |
-| Handler'daki istisna test sonucuna yansır (kural `node`, severity `error`) | sadece log |
-| Testten kontrol: `bench.node("motor").stop()` / `start()`; `@pytest.mark.nodes(off="motor")` | yok |
-
-Getirmedikleri: ayrı süreç, deterministik zamanlama (CAPL gibi), yeni taşıma. Handler'lar abone thread'inde
-çalışır; assert yazılmaz, cihazı taklit eder.
-
-```python
-class MotorNode(Node):
-    name = "motor"
-
-    def messages(self):                                  # her reset'ten sonra yeniden kurulur
-        self.status = comut(SIM, DUT, 0x20, direction=Direction.TX, tx=Timing(0.05))
-        self.request = request(DUT, SIM, 0x10)
-        return {"status": self.status, "request": self.request}
-
-    def on_start(self):
-        self.periodic(self.status)                       # reset sonrası da yeniden başlar
-
-    @on(MessageReceived, "request")
-    def on_request(self, values):
-        self.status.comut[0] = values.request[1]
-        self.send(self.status)                           # hemen cevap
-
-    @on(RxTimeout, "request")
-    def safe_mode(self, event):
-        self.status.comut[0] = SAFE_MODE
-
-class SimBench(Bench):
-    def nodes(self):
-        return [MotorNode(self)]
-```
-`Dut` bir `Node` değil (gözlemler, simüle etmez) ama aynı bench yaşam döngüsünü kullanır; `SimDevice` bir
-`Node` olur.
-
-### 10.3 Kapsam: test sınıfı ve simülasyon sınıfı
-
-| | Bugün var | Eklenecek |
-|---|---|---|
-| Test sınıfı | `CommTestCase` (`expect_*`, `self.dut`, `self.rules`, `phase`); pytest sınıfı + fixture'lar | `self.comm.events` / `ev.on` |
-| Simülasyon | elle abone + periyodik (`examples/simulation.py`) | `Node`, `Bench.nodes()`, `@on`, `nodes` marker'ı |
-| Arka plan koşulu | `rules` | `node` kuralı (handler hatası) |
-
-```python
-class TestMotor(CommTestCase):                  # tests/test_motor.py
-    phase = "operational"
-
-    def test_mode(self):
-        cmd, status = motor_cmd(SRC, DEST, 0x30, direction=Direction.TX), comut(DEST, SRC, 0x20)
-        with self.comm.events(MessageReceived, where=status) as ev:
-            self.send(cmd)
-            ev.expect(lambda e: e.snapshot().mode == 2, timeout=0.2)
-            ev.expect_none(lambda e: e.snapshot().fault, during=1.0)
-```
-
-**Kararlar:** (2) düğüm için ikisi de (kullanıcı, 2026-12-08): bench'in düğümleri (`Bench.nodes()`, koşu boyunca
-açık) ve testin kendi düğümleri (`bench.add_node(MotorNode(...))` ya da `@pytest.mark.nodes(MotorNode)`, test
-sonunda durur; `@pytest.mark.nodes(off="motor")` bench düğümünü o test için kapatır).
-**Karar bekleyenler:** (1) `ev.on` eylemlerinin test bekleme içindeyken çalışması yeterli mi; (3) düğümün
-gönderimleri trace'e yazılsın mı (gürültü).
-
-### 10.4 RX doğrulamaları (counter, length, CRC) ve kuralların yönetimi
-
-**Bugün:** length / CRC / boy hatası mesaj katmanında yakalanır (`InvalidReceived`); bench varsayılan kuralı
-`Integrity` bunu test sonunda FAIL yapar. Sayaç atlaması mesaj katmanında kontrol edilmez; `Counter` kuralı elle
-eklenir.
-
-**Öneri**
-1. **Varsayılan doğrulama her RX mesajında:** `Counter.from_definitions(proje)` (yeni): `CounterType` alanı olan
-   her RX mesajı için sayaç kuralı, `wrap` alan boyundan. Bench varsayılanı `[Integrity(), Counters(), NoUnknown(),
-   LinkOk()]` olur. Test kod yazmadan counter / length / CRC hatasında düşer.
-2. **Ne zaman FAIL:** kuralın `when` ayarı:
-   - `"end"` (varsayılan): ihlaller toplanır, test sonunda FAIL (bütün ihlaller tek mesajda; test sonuna kadar
-     koşar, rapor tam olur).
-   - `"now"`: ihlal anında bir bayrak konur; testin **bir sonraki bekleme ya da kontrol noktasında**
-     (`wait_*`, `expect_*`, `ev.expect`, `dut.wait_state`) `AssertionError("rule counter: 4 -> 6")` atılır. Başka
-     bir thread pytest testini o satırda kesemez; en geç bir sonraki bekleme kesilir, zaman aşımı beklenmez.
-   ```python
-   Integrity(when="now")                       # kural bazında
-   @pytest.mark.fail_fast                      # testin bütün fail kuralları "now"
-   ```
-3. **Testte açık kontrol de olsun:** `comm.events` aynı olayları görür; adım bazında açıkça yazmak isteyen:
-   ```python
-   with comm.events(InvalidReceived, where=status) as ev:
-       comm.send(cmd)
-       ev.expect_none(lambda e: True, during=1.0)      # bu adımda hiç bozuk paket yok
-   ```
-   Kural "test boyunca", `ev` "bu adımda" demektir; ikisi aynı olayları kullanır, çakışmaz.
-4. **Kurallar düğüm değil:** düğüm hatta paket gönderir (cihaz taklidi), kural sadece izler ve hüküm verir. İkisi
-   aynı yönetim kalıbını paylaşır:
-
-   | | Bench boyunca | Test başına | Kapatma |
-   |---|---|---|---|
-   | Kural | `Bench.default_rules()` | `@pytest.mark.rules(...)`, `rules.add(...)` | `@pytest.mark.allow(ad)` (uyarıya düşer), `rules.suspended(ad)` (blokta kapalı), `rules.expect_violation(ad)` |
-   | Düğüm | `Bench.nodes()` | `@pytest.mark.nodes(...)`, `bench.add_node(...)` | `@pytest.mark.nodes(off=ad)`, `bench.node(ad).stop()` |
-
-   Hata enjeksiyonu testi örneği:
-   ```python
-   @pytest.mark.allow("integrity")                  # CRC'yi bilerek bozuyorum
-   def test_bad_crc_is_dropped(comm, rules):
-       rules.expect_violation("integrity", count=1)
-       ...
-   ```
-5. **Olay olarak ihlal:** her ihlal olay yoluna `RuleViolated(rule, severity, reason)` olarak da yayınlanır
-   (bugün yalnızca trace'e gidiyor); `comm.events(RuleViolated)` ile adım içinde beklenebilir, Monitor görebilir.
-
-**Uygulama sırası (10 ile birlikte):** `EventWatch` → `Counter.from_definitions` + bench varsayılanı →
-`when="now"` / `fail_fast` (bekleme noktalarında kontrol) → `RuleViolated` olayı → `Node`.
-
-**Uygulama sırası:** `EventWatch` (wait / expect / expect_none / expect_count / on / run) → `Node` + bench
-yaşam döngüsü → `SimDevice`'ı `Node`'a çevirme → `nodes` marker'ı ve `node` kuralı.
-
-### 10.5 Düğüm başına trace, alan bazında RX kontrolü, kural kapsamları, unittest desteği
-
-**Trace tek (kullanıcı kararı, 2026-12-08).** Düğüm başına ayrı trace ya da dosya yok. Tek zaman çizelgesi; her
-kayıt yalnızca kaynağını taşır: `source` = `test`, `node:motor`, `dut`, `rules`. Düğüm kayıtları kendiliğinden
-(handler çalıştı, gönderdi, hata) ve `self.trace(...)` ile yazılır. Raporda filtre `source` alanıyla yapılır.
-
-**`ev.on` "test thread'inde çalışır" ne demek.**
-```
-zaman   test thread'i                         abone thread'i (EventBus)
-0 ms    comm.send(start); ev.run(during=5)    
-12 ms   ↳ kuyruktan alır, eylemi çalıştırır  ← status mode=3 gelir, kuyruğa koyar
-        (comm.send(ack); assert burada geçerli)
-...     test time.sleep(1) yapıyorsa olay     ← olay gelir, kuyrukta bekler
-        bekler; eylem sleep bitince, bir
-        sonraki ev.wait/expect/run'da çalışır
-```
-`Node` handler'ı ise abone thread'inde, olay gelir gelmez çalışır; test ne yaparsa yapsın gecikmez, ama oradaki
-assert testi düşürmez. Bu yüzden: cihaz gibi anında tepki → `Node`; testin kararı → `ev.on` / `ev.expect`.
-
-**Alan bazında RX kontrolü (counter): ERTELENDİ (kullanıcı, 2026-12-08), şimdilik değişiklik yok.** Aşağıdaki
-öneri not olarak kalır; sayaç kontrolü bugünkü gibi `Counter` kuralıyla elle eklenir. Kontrol alanın tipinde tanımlanır (ICD "bu alan sayaçtır" der), hükmü
-kural verir (paket düşürülmez, ihlal yazılır):
-```python
-class Counter8(CounterType, endian=ENDIAN):          # projects/<proje>/types.py
-    _fields_ = [("value", c_uint16)]
-    step, wrap = 1, 256
-    check_rx = True                                  # RX'te atlama kontrol edilsin (varsayılan True)
-```
-- (ertelendi) Bench varsayılanı `Counters()` (10.4) her RX mesajının `check_rx=True` sayaç alanları için `Counter` kurar;
-  kural adı `counter.<mesaj>.<alan>` (ör. `counter.status.messageCounter`), tek tek kapatılabilir.
-- Mesaj bazında istisna: mesaj sınıfında `_rx_checks = {"messageCounter": False}` (ör. sayacı her pakette
-  sıfırlanan bir mesaj).
-- Length / CRC aynı kalıp: `LengthType` / `ChecksumType` zaten RX'te doğrular; sonucu `Integrity` kuralı FAIL'e
-  çevirir. Alanda ayrı ayar gerekmez.
-
-**Kural kapsamları ve dekoratörler (pytest ve unittest aynı).** pytest marker'ı yerine `asl_testing`'in kendi
-dekoratörleri (`@spec` gibi): fonksiyona, metoda ve sınıfa takılır; pytest eklentisi ve `CommTestCase` ikisi de
-okur.
-
-| Kapsam | Tanım | pytest | unittest |
-|---|---|---|---|
-| Koşu boyunca | `Bench.default_rules()` | aynı | aynı |
-| Düğüm | `Node.rules()`: düğüm açıkken etkin (düğümün DUT'tan beklediği) | aynı | aynı |
-| Test sınıfı / modül | `@use_rules(...)` sınıfa | `@use_rules` sınıfa | `@use_rules` `CommTestCase` alt sınıfına |
-| Test | `@use_rules(...)`, `@allow(...)`, `@fail_fast` metoda / fonksiyona | aynı | aynı |
-| Blok | `rules.add`, `rules.suspended(...)`, `rules.expect_violation(...)` | `rules` fixture'ı | `self.rules` |
-
-```python
-from asl_testing import use_rules, allow, fail_fast
-from asl_testing.rules import Range
-
-@use_rules(Range(comut, "speed", 0, 100))        # sınıftaki her test (mesaj sınıfıyla)
-class TestMotor(CommTestCase):                   # unittest; pytest sınıfında da aynı
-    @allow("integrity")                          # bu test CRC'yi bilerek bozuyor
-    @fail_fast                                   # ihlalde bir sonraki beklemede hemen düş
+@use_rules(mode_is_valid)
+class TestMotor(CommTestCase):                   # pytest sınıfında da aynı
+    @allow("integrity")
     def test_bad_crc(self):
         self.rules.expect_violation("integrity", count=1)
-        ...
-
-class MotorNode(Node):
-    def rules(self):                             # düğüm açıkken
-        return [Periodic.of("request", 0.1)]     # DUT bu düğüme 100 ms'de bir request göndermeli
 ```
-Mesaja bağlı kural sınıf seviyesinde mesaj nesnesi bilmez (registry her testte temizlenir): kural mesaj
-**sınıfı** ile ya da düğümde mesaj **adıyla** (`Periodic.of("request", ...)`) verilir; nesneye test anında
-bağlanır.
+Hüküm test sonunda (bugünkü gibi). Kural kapsamı testtir; sınıf kapsamında reset (10.2) olsa da her test kendi
+kural sonucunu alır.
 
-`@pytest.mark.rules` / `allow` / `nodes` / `phase` marker'ları uyumluluk için kalır; ikisi aynı şeyi yapar.
-`phase` için unittest karşılığı bugün de var (sınıf özelliği `phase`).
+### 10.2 Reset kapsamı: test (varsayılan) ya da sınıf
 
-### 10.6 Kural nasıl tanımlanır, nasıl bağlanır
-
-İki ayrı iş: **tanımlamak** (kural ne kontrol ediyor) ve **bağlamak** (hangi kapsamda etkin). Bağlayan dekoratörün
-adı `@use_rules` (`rules` değil: pytest'te `rules` fixture'ı ile aynı ad olurdu).
-
-**Tanımlama: üç yol**
-1. **Hazır kural** (parametreyle): `Range(comut, "speed", 0, 100)`, `Periodic(status_cls, 0.1)`,
-   `Counter(...)`, `Integrity()`, `InList`, `Forbid`, `Invariant` ...
-2. **Kural fonksiyonu** (durumsuz, en kısa yol): `@rule` dekoratörü fonksiyonu kurala çevirir. Fonksiyon paketin
-   değerlerini alır, ihlal varsa sebebini döndürür:
-   ```python
-   from asl_testing.rules import rule
-
-   @rule(comut, severity="fail")                 # comut'un her RX paketi için
-   def mode_is_valid(values):
-       if values.mode not in (1, 2):
-           return f"mode {values.mode}"
-   ```
-   Kural adı fonksiyon adıdır (`mode_is_valid`): `@allow("mode_is_valid")`, `rules.suspended("mode_is_valid")`.
-3. **`Rule` alt sınıfı** (durum tutan, test sonu değerlendirmesi olan): `start()`, `on_event()`, `finish()`
-   (`Counter`, `Periodic` böyle yazılı).
-
-Proje kurallarını bir modülde toplar, listeler halinde yeniden kullanır:
+Reset zaten setUp'ta yapılıyor (`CommTestCase.setUp`, pytest `comm` fixture'ının kurulumu). Değişen: kapsam
+seçilebilir.
+- Varsayılan `reset = "test"`: her test temiz başlar (bugünkü).
+- `reset = "class"`: sınıfın ilk testinden önce bir kez (unittest `setUpClass`, pytest sınıf kapsamı). Sınıftaki
+  testler aynı mesaj nesnelerini ve history'yi paylaşır. Açılışı bir kez yapıp birkaç testle incelemek için:
 ```python
-# projects/<proje>/rules.py
-MOTOR_RULES = [mode_is_valid, Range(comut, "speed", 0, 100)]
-```
+class TestPowerUp(CommTestCase):
+    reset = "class"
 
-**Bağlama: kapsamlar** (pytest ve unittest aynı)
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.status = dut_status(DEVICE, HOST, 0x50, history=500)
+        cls.start = cls.status.rx_history.mark()
+        power_on()                                       # 10.3
+        cls.op = cls.comm.wait_for(cls.status, lambda s: s.mode == OPERATIONAL, timeout=10, after=cls.start)
+
+    def test_reaches_operational_in_time(self):
+        first = self.status.rx_history.since(self.start)[0]
+        self.assertLess(self.op.timestamp - first.timestamp, 2.0)
+
+    def test_heartbeat_during_boot(self):
+        recs = [r for r in self.status.rx_history.since(self.start) if r.seq <= self.op.seq]
+        self.assertTrue(all(b.timestamp - a.timestamp <= 0.12 for a, b in zip(recs, recs[1:])))
+```
+Küçük ek: `rx_history.between(start, end)` (yukarıdaki liste filtresinin kısası).
+
+### 10.3 Güç: PSU varsa PSU, yoksa elle (popup)
+
+Tek arayüz, iki gerçekleme; bench hangisini kullanacağını verir:
 ```python
-class SimBench(Bench):                           # koşu boyunca
-    def default_rules(self):
-        return super().default_rules() + [mode_is_valid]
+class Power:                                     # asl_testing/power.py
+    def on(self): ...
+    def off(self): ...
 
-class MotorNode(Node):                           # düğüm açıkken
-    def rules(self):
-        return [Periodic.of("request", 0.1)]
-
-@use_rules(*MOTOR_RULES)                         # sınıftaki her test
-class TestMotor(CommTestCase):                   # unittest; pytest sınıfında (class TestMotor:) da aynı
-    @use_rules(Forbid(comut, lambda v: v.fault)) # yalnız bu test
-    @allow("integrity")
-    def test_mode(self):
-        with self.rules.suspended("mode_is_valid"):   # yalnız bu blok
-            ...
-
-@use_rules(mode_is_valid)                        # pytest fonksiyonu
-def test_mode(comm, rules):
-    ...
+class PsuPower(Power):                           # güç kaynağı gelince: psu.output(True/False)
+class ManualPower(Power):                        # bugünkü manual step popup'ı: "Gücü ver, Tamam'a bas"
+    def __init__(self, ask): self.ask = ask      # ask(text): mevcut popup fonksiyonu (dışarıdan verilir)
 ```
-`@use_rules` ve `@allow` testin üzerine bir öznitelik koyar (`@spec` gibi); pytest eklentisi ve `CommTestCase`
-test başında okuyup motora ekler. Sınıftaki ve metottaki listeler birleşir.
+- Bench: `power()` → bir `Power` döndürür; varsayılan `ManualPower(ask)`, PSU tanımlı bench'te `PsuPower`.
+- Testte: `bench.power.on()` / `off()` (ya da fixture `power`). Test aynı kalır; PSU gelince yalnız bench değişir.
+- Mevcut popup kodu repoda yok (eski altyapıda); `ask` olarak verilir, import edilmez.
+
+### 10.4 DUT: isteğe bağlı
+
+`Dut` (tasarım 9.2, kodda var) kullanmak zorunlu değil. Yaptığı: DUT'un durum mesajını dinleyip
+`dut.state`'i (OFF / BOOTING / OPERATIONAL / FAULT / LOST) güncel tutmak, `dut.ensure(OPERATIONAL)` ile
+gerekirse güç verip beklemek. Güç `bench.power` (10.3) üzerinden. Kullanmayan test hiçbir şey görmez.
+
+### Ertelendi / çıkarıldı
+- `comm.events` (olay kuyruğu, `ev.on`): ertelendi; doğrulama için `wait_for` + history yeterli.
+- `Node` (simülasyon düğümü tabanı): ertelendi; bugünkü abone + periyodik gönderim yeterli.
+- Alan bazında sayaç kontrolü (`check_rx`): ertelendi; `Counter` kuralı elle eklenir.
+- `when="now"` / `fail_fast`, `RuleViolated` olayı: ertelendi.
+- Faz başına tek giriş / çıkış, Dut mesajlarının faz boyunca korunması, faz kuralları: çıkarıldı; yerine
+  sınıf kapsamlı reset (10.2).
+- Düğüm başına trace: çıkarıldı; trace tek, kayıtta kaynak (`source`) alanı.
