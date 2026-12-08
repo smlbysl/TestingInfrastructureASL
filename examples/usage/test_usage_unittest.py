@@ -202,5 +202,24 @@ class PowerUpExamples(CommTestCase):
         self.assertLess(self.dut.wait_state(State.OPERATIONAL, timeout=2.0), 2.0)
 
 
+class PowerUpOnceExamples(CommTestCase):
+    reset = "class"                                                 # bench sınıftan önce bir kez temizlenir
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()                                        # cls.bench, cls.comm, cls.dut hazır
+        cls.status = cls.dut.msgs["status"]
+        cls.start = cls.status.rx_history.mark()
+        cls.dut.power_cycle()
+        cls.op = cls.comm.wait_for(cls.status, lambda s: s.mode == 2, timeout=2.0, after=cls.start)
+
+    def test_reaches_operational(self):
+        self.assertIsNotNone(self.op)
+
+    def test_boot_messages_in_history(self):
+        boot = self.status.rx_history.between(self.start, self.op.seq)    # açılıştaki paketler (testler paylaşır)
+        self.assertEqual(boot[-1].snapshot().mode, 2)
+
+
 if __name__ == "__main__":
     unittest.main()

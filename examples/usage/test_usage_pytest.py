@@ -12,6 +12,7 @@ Bölümler:
     7 Ön koşul              @precondition
     8 DUT                   ensure, wait_state, IBIT, fazlar
     9 Rapor                 @spec, step
+    10 Sınıf kapsamlı reset reset = "class"
 
 Fixture'lar (asl_testing eklentisi): bench, comm (her test temiz başlar), adapter, rules, dut.
 """
@@ -361,3 +362,26 @@ def test_with_spec_and_steps(comm, adapter, bench):
     with step("Motor aynı hızla cevaplar"):
         assert comm.wait_sent(motor.answer, timeout=1.0)
         assert motor.answer.speed == 80
+
+
+# ====================================================================== 10 Sınıf kapsamlı reset
+
+class TestPowerUpOnce:
+    """reset = "class": bench sınıftan önce bir kez temizlenir; testler mesajları ve geçmişi paylaşır.
+    Açılışı bir kez yapıp birkaç testte incelemek için."""
+    reset = "class"
+
+    @pytest.fixture(scope="class", autouse=True)
+    @classmethod
+    def boot(cls, bench):
+        cls.status = bench.dut.msgs["status"]
+        cls.start = cls.status.rx_history.mark()
+        bench.dut.power_cycle()                                     # bir kez kapat / aç
+        cls.op = bench.comm.wait_for(cls.status, lambda s: s.mode == 2, timeout=2.0, after=cls.start)
+
+    def test_reaches_operational(self, comm):
+        assert self.op is not None
+
+    def test_boot_messages_in_history(self, comm):
+        boot = self.status.rx_history.between(self.start, self.op.seq)   # açılış boyunca gelenler
+        assert [r.snapshot().mode for r in boot][-1] == 2

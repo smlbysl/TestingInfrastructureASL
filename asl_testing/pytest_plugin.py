@@ -17,7 +17,8 @@ The only module that knows pytest. Turned on in pytest.ini:
 
 Fixtures:
     bench      the opened bench of the run (session; closed at the end)
-    comm       Comm of the bench, clean state (bench.reset()); periodic sends stopped after the test, link
+    comm       Comm of the bench, clean state (bench.reset(); a class with reset = "class": reset once for the
+               class, each test bench.begin_test()); periodic sends stopped after the test, link
                problems warned
     adapter    adapter of the bench
     rules      rule engine of the test (asl_testing/rules.py): add, allow, suspended, expect_violation
@@ -163,7 +164,10 @@ def comm(bench, request):
     Rules of the test: bench.default_rules(), then the rules / allow markers (module or test).
     A rule violation of severity "error" makes the test an ERROR here (its teardown).
     """
-    bench.reset()
+    if getattr(request.cls, "reset", "test") == "class":
+        bench.begin_test()                      # the class was reset once (_asl_class_reset)
+    else:
+        bench.reset()
     for mark in request.node.iter_markers("rules"):
         bench.rules.add(*mark.args)
     for mark in request.node.iter_markers("allow"):
@@ -201,6 +205,15 @@ def dut(bench, comm, request):
     yield bench.dut
     if phase is not None:
         bench.dut.leave_phase(phase)
+
+
+@pytest.fixture(scope="class", autouse=True)
+def _asl_class_reset(request):
+    """A pytest class with reset = "class": one bench reset before its first test (and its class fixtures);
+    its tests share messages and history. unittest classes do it in setUpClass."""
+    cls = request.cls
+    if cls is not None and getattr(cls, "reset", "test") == "class" and not issubclass(cls, unittest.TestCase):
+        request.getfixturevalue("bench").reset()
 
 
 @pytest.fixture(autouse=True)

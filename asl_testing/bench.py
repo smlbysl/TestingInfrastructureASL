@@ -31,7 +31,11 @@ Parts of a bench (each one made by a create_* / hook the bench writes; all optio
     bench.node(n)   simulated units (nodes(): asl_testing/node.py)
     bench.dut       device under test (create_dut(): asl_testing/dut.py), None if there is none
 
-Which subscribers belong to a test: the ones added between reset() and end_test(). Everything set up outside
+Reset scope: a test class may set reset = "class": the bench is reset once before the class (setUpClass, a
+pytest class), every test of it only begins with begin_test(): its rules begin, and end_test() takes back only
+what that test started. The tests of the class share messages, history and what setUpClass started.
+
+Which subscribers belong to a test: the ones added between reset() / begin_test() and end_test(). Everything set up outside
 a test (a session fixture, setUpClass, conftest: CommLogger, ErrorLog, Monitor) stays for the run. A test that
 starts a service for the whole run registers it: bench.service(CommLogger(comm, path)) (closed by close()).
 
@@ -108,6 +112,7 @@ class Bench:
         self.adapters_by_name: dict[str, Adapter] = {}
         self._own: set = set()                              # subscribers kept by reset (bench, keep, service)
         self._before_test: Optional[set] = None             # subscribers at reset(); None: no test running
+        self._sends_before: set = set()                     # periodic sends running at begin_test()
         self._services: list = []                           # closed by close() (bench.service)
         self.threads: set = set()                           # threads started by open() (reading, watchdog)
         self.rules: Optional[RuleEngine] = None             # rules of the tests (asl_testing/rules.py)
@@ -240,15 +245,23 @@ class Bench:
         comm.dispatcher.unknown.clear()
         comm.rx.reset()
         self.on_reset()
+        self.begin_test()
+
+    def begin_test(self) -> None:
+        """A test starts without a reset (reset = "class": the class was reset once): its rules begin, and what it
+        starts from now on (subscribers, periodic sends) is taken back by end_test(); what is there stays."""
         self.rules.begin()
-        self._before_test = set(comm.bus.subscribers())
+        self._before_test = set(self.comm.bus.subscribers())
+        self._sends_before = {id(m) for m in self.comm.tx.running()}
 
     def end_test(self) -> None:
-        """Removes the subscribers added since reset() (the test's own); the ones from before stay.
-        No test running (no reset since the last end_test): nothing."""
+        """Takes back what the test started since reset() / begin_test(): its periodic sends, its subscribers;
+        nodes go back to their defaults. The ones from before stay. No test running: nothing."""
         if self._before_test is None or self.comm is None:
             return
-        self._stop_test_sends()
+        for msg in self.comm.tx.running():
+            if id(msg) not in self._kept and id(msg) not in self._sends_before:
+                self.comm.tx.stop(msg)
         for node in self._nodes.values():
             node.reset()
         bus = self.comm.bus

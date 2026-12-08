@@ -17,6 +17,8 @@ plugin's) and closed at the end. Each test:
   "fail" violation fails the test, an "error" one (LinkOk: LinkError, RxOverflow) makes it an error
 - decorators (asl_testing/marks.py, the same as under pytest): @use_rules(...) on the class or the test,
   @allow("integrity"), @precondition(fn): fn(bench) before the body; not met -> the test is an error
+- reset = "class" (class attribute): the bench is reset once in setUpClass (cls.bench, cls.comm, cls.adapter,
+  cls.dut ready there); every test only begins its rules (bench.begin_test) and gets back what it started
 - self.power (on / off / cycle), self.manual (step / verify), self.node("motor"): parts of the bench
 
 Helpers (on self):
@@ -83,10 +85,22 @@ def open_comm(adapter) -> Comm:
 class CommTestCase(unittest.TestCase):
     timeout = TIMEOUT
     phase: Optional[str] = None             # powerup / operational / malfunction: start state of self.dut
+    reset: str = "test"                     # "class": one bench reset before the class (setUpClass)
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        if cls.reset == "class":
+            cls.bench = shared_bench()
+            cls.bench.reset()
+            cls.comm, cls.adapter, cls.dut = cls.bench.comm, cls.bench.adapter, cls.bench.dut
 
     def setUp(self):
         self.bench = shared_bench()
-        self.bench.reset()
+        if self.reset == "class":
+            self.bench.begin_test()
+        else:
+            self.bench.reset()
         self.comm = self.bench.comm
         self.adapter = self.bench.adapter
         self.rules = self.bench.rules
