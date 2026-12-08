@@ -73,6 +73,11 @@ class MessageHistory:
         with self._cond:
             return [r for r in self._records if r.seq > mark]
 
+    def between(self, start: int, end: int) -> list[Record]:
+        """Records after mark start up to mark end (both from mark()), oldest first."""
+        with self._cond:
+            return [r for r in self._records if start < r.seq <= end]
+
     def last(self) -> Optional[Record]:
         with self._cond:
             return self._records[-1] if self._records else None

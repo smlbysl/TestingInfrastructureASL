@@ -359,6 +359,43 @@ class Custom(Rule):
         return self.fn(event)
 
 
+class FunctionRule(MessageRule):
+    """A rule written as a function (see rule()): fn(values) of every packet of msg -> reason or None."""
+
+    def __init__(self, fn: Callable, msg=None, events: Sequence[type] = (MessageReceived,), **kw):
+        super().__init__(msg, name=kw.pop("name", None) or fn.__name__, **kw)
+        self.fn, self.events = fn, tuple(events)
+        self.__doc__ = fn.__doc__
+
+    def on_event(self, event):
+        if self.msg is not None and not self.matches(event):
+            return None
+        reason = self.fn(event.snapshot() if self.msg is not None else event)
+        if reason is False:
+            return f"{self.fn.__name__}: condition does not hold"
+        return reason or None
+
+
+def rule(msg=None, *, events: Sequence[type] = (MessageReceived,), name: Optional[str] = None,
+         severity: Optional[str] = None):
+    """Defines a rule with a function; the function returns the reason of a violation (or None / True: fine).
+
+        @rule(comut)                                # every valid packet of comut (class: every object of it)
+        def speed_in_range(values):
+            if not 0 <= values.speed <= 100:
+                return f"speed {values.speed}"
+
+        @rule(events=[InvalidReceived], severity="warn")   # no message: fn gets the event
+        def no_bad_packet(event):
+            return f"invalid on {event.channel}"
+
+    The result is a Rule (its name is the function's name): rules.add(speed_in_range), @use_rules(speed_in_range).
+    """
+    def make(fn: Callable) -> FunctionRule:
+        return FunctionRule(fn, msg, events, name=name, severity=severity)
+    return make
+
+
 class _When(Rule):
     """The rule is active only while condition() is true; it starts again each time the condition turns on."""
 

@@ -15,6 +15,9 @@ plugin's) and closed at the end. Each test:
   phase marker: powerup -> off, operational -> ensure(OPERATIONAL), malfunction -> same + power cycle after)
 - self.rules: the rules of the test (asl_testing/rules.py; the bench's default_rules() always): at the end a
   "fail" violation fails the test, an "error" one (LinkOk: LinkError, RxOverflow) makes it an error
+- decorators (asl_testing/marks.py, the same as under pytest): @use_rules(...) on the class or the test,
+  @allow("integrity"), @precondition(fn): fn(bench) before the body; not met -> the test is an error
+- self.power (on / off / cycle), self.manual (step / verify), self.node("motor"): parts of the bench
 
 Helpers (on self):
     send, start, device_sends                      send once / periodically / (simulation) as the device
@@ -43,7 +46,7 @@ import unittest
 from unittest import mock
 from typing import Callable, Optional
 
-from asl_testing import Comm, trace
+from asl_testing import Comm, marks, trace
 from asl_testing import bench as bench_module
 from asl_testing.bench import opened_bench, use_bench
 from tests.settings import BENCH, BENCH_MODULES, PROJECTS, make_adapter
@@ -88,7 +91,11 @@ class CommTestCase(unittest.TestCase):
         self.adapter = self.bench.adapter
         self.rules = self.bench.rules
         self.dut = self.bench.dut
+        self.power = self.bench.power
+        self.manual = self.bench.manual
+        self.node = self.bench.node
         self.addCleanup(self._end)
+        marks.apply(self.bench, getattr(self, self._testMethodName), type(self))
         if self.phase is not None:
             if self.dut is None:
                 self.skipTest(f"bench {self.bench.name} has no DUT")
@@ -96,7 +103,8 @@ class CommTestCase(unittest.TestCase):
             self.addCleanup(self.dut.leave_phase, self.phase)
 
     def _end(self) -> None:
-        self.comm.stop_all()
+        if self.comm is not self.bench.comm:
+            self.comm.stop_all()                        # own_comm(); the bench stops what the test started
         self.bench.end_test()
         result = self.rules.finish()
         if result is not None and result.errors:

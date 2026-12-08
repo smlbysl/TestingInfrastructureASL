@@ -16,7 +16,7 @@ from tests.test_pytest_plugin import INI, ROOT
 TESTS = '''
 import time
 import pytest
-from asl_testing import Direction, LinkError
+from asl_testing import Direction, LinkError, precondition, rule, use_rules
 from asl_testing.rules import Counter
 from projects.example_project.messages import comut
 
@@ -56,6 +56,25 @@ def test_expected(comm, adapter, rules):
 
 def test_link_down(comm):
     comm.bus.publish(LinkError(None, "send", OSError("down"), time.time()))
+
+
+@rule(comut)
+def small(values):
+    return f"big {values.comut[0]}" if values.comut[0] > 10 else None
+
+
+@use_rules(small)
+def test_function_rule_without_comm(adapter):
+    rx = comut(2, 1, 0x20)
+    tx = comut(2, 1, 0x20, direction=Direction.TX)
+    tx.comut[0] = 20
+    adapter.inject(tx.channel, tx.pack())
+    time.sleep(0.05)
+
+
+@precondition(lambda bench: False)
+def test_precondition_not_met():
+    pass
 '''
 
 
@@ -68,7 +87,7 @@ class PytestRulesTests(unittest.TestCase):
         env.pop("ASL_BENCH", None)
         result = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"], cwd=folder,
                                 env=env, capture_output=True, text=True, timeout=60)
-        self.assertIn("1 failed, 3 passed, 1 error", result.stdout, result.stdout)
+        self.assertIn("2 failed, 3 passed, 2 errors", result.stdout, result.stdout)
         data = json.loads(next((folder / "results").glob("*/report.json")).read_text(encoding="utf-8"))
         tests = {t["id"].split("::")[-1]: t for t in data["tests"]}
         self.assertEqual(tests["test_counter_jump"]["outcome"], "failed")
@@ -78,6 +97,8 @@ class PytestRulesTests(unittest.TestCase):
         self.assertEqual(tests["test_expected"]["outcome"], "passed")
         self.assertEqual(tests["test_link_down"]["outcome"], "error")
         self.assertIn("violation", [r["kind"] for r in tests["test_counter_jump"]["trace"]])
+        self.assertIn("big 20", tests["test_function_rule_without_comm"]["message"])
+        self.assertIn("precondition <lambda> not met", tests["test_precondition_not_met"]["message"])
         self.assertTrue(any((folder / "results").glob("*/traffic.csv")))
 
 

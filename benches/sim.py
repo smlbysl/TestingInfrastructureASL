@@ -1,8 +1,13 @@
-"""Simulation bench: the example project on FakeUtsAdapter (no hardware), with a simulated device as DUT."""
+"""Simulation bench: the example project on FakeUtsAdapter (no hardware), with a simulated device as DUT.
+
+Power: the simulated device (SwitchPower); operator: answers Yes at once (Manual.auto) so runs are unattended.
+"""
 
 __author__ = "İsmail Baysal"
 
 from asl_testing import Bench, FakeUtsAdapter
+from asl_testing.manual import Manual
+from asl_testing.power import SwitchPower
 from projects.example_project.channels import MyChannels
 from projects.example_project.dut import ExampleDut
 from projects.example_project.header import ProjectBase
@@ -16,13 +21,18 @@ class SimBench(Bench):
     def adapters(self):
         return {"uts": FakeUtsAdapter(channels=MyChannels)}
 
-    def create_dut(self):
+    def on_open(self):
         self.device = SimDevice(self.adapter)
         self.keep(self.device.attach(self.comm))
-        return ExampleDut(self)
 
-    def power(self, on: bool) -> None:
-        self.device.power(on)
+    def create_manual(self):
+        return Manual.auto()
+
+    def create_power(self):
+        return SwitchPower(self.device.power)
+
+    def create_dut(self):
+        return ExampleDut(self)
 
     def close(self) -> None:
         super().close()

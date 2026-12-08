@@ -1,0 +1,206 @@
+"""Kullanım örnekleri (unittest). pytest dosyasıyla aynı arayüzler; CommTestCase yardımcılarıyla.
+
+    python -m unittest examples.usage.test_usage_unittest -v
+    pytest examples/usage/test_usage_unittest.py            # pytest de aynı sınıfları koşar
+
+CommTestCase (tests/base.py) her testte: bench.reset() (temiz başlangıç), self.comm, self.adapter, self.bench,
+self.rules, self.dut, self.power, self.manual, self.node(ad). Dekoratörler pytest ile aynı:
+@use_rules, @allow, @precondition (asl_testing).
+"""
+
+import time
+import unittest
+
+from asl_testing import Direction, MessageSent, Timing, allow, precondition, rule, step, use_rules
+from asl_testing.bench import use_bench
+from asl_testing.dut import State
+from asl_testing.rules import Counter, Periodic, Range
+from examples.usage.helpers import CMD_ID, DEVICE, EXTRA_ID, HOST, MOTOR, STATUS_ID
+from projects.example_project.channels import MyChannels
+from projects.example_project.messages import comut, dut_cmd, dut_status, motor_cmd, request
+from tests.base import CommTestCase
+
+use_bench("demo", ["benches.sim", "benches.demo"], default=True)   # ASL_BENCH / --bench verilmediyse demo
+
+
+# ====================================================================== 1 Mesaj arayüzü ve Comm
+
+class MessageAndCommExamples(CommTestCase):
+    def setUp(self):
+        super().setUp()                                             # reset önce: mesajlar ondan sonra kurulur
+        self.status = comut(DEVICE, HOST, STATUS_ID, history=100)
+        self.tx = comut(DEVICE, HOST, STATUS_ID, direction=Direction.TX)
+
+    def device(self, value):
+        self.tx.comut[0] = value
+        self.device_sends(self.tx)                                  # simülasyon: cihaz gönderdi
+
+    def test_expect_new(self):
+        self.status.has_new()
+        self.device(1)
+        self.expect_new(self.status)                                # gelmezse FAIL, sebebi mesajda
+        self.assertEqual(self.status.comut[0], 1)
+
+    def test_expect_value_with_mark(self):
+        mark = self.mark(self.status)                               # bundan sonrasına bak
+        self.device(5)
+        values = self.expect_value(self.status, lambda s: s.comut[0] == 5, after=mark, show=lambda s: s.comut[0])
+        self.assertEqual(values.comut[0], 5)
+
+    def test_wait_value_does_not_fail(self):
+        values = self.wait_value(self.status, lambda s: s.comut[0] == 99, timeout=0.1)
+        self.assertIsNone(values)                                   # wait_*: None / 0 döner, test düşmez
+
+    def test_history_helpers(self):
+        for v in (1, 2, 3):
+            self.device(v)
+        self.expect_value(self.status, lambda s: s.comut[0] == 3, after=0)
+        self.assertEqual(self.values(self.status, lambda s: s.comut[0]), [1, 2, 3])   # geçmişteki tüm değerler
+        self.assertEqual(self.find_value(self.status, lambda s: s.comut[0] > 1).comut[0], 2)
+        self.expect_in_history(self.status, lambda s: s.comut[0] == 1)
+
+    def test_expect_silence(self):
+        self.expect_silence(self.status, duration=0.1)              # 0.1 s hiç paket gelmez
+
+    def test_send_and_start(self):
+        req = request(HOST, DEVICE, 0x10, direction=Direction.TX)
+        self.send(req)                                              # gönderilemezse FAIL
+        cmd = motor_cmd(HOST, DEVICE, CMD_ID, direction=Direction.TX, tx=Timing(0.02))
+        self.start(cmd)                                             # test bitince durur
+        self.expect_sent(cmd)
+        self.comm.stop(cmd)
+        self.expect_not_sent(cmd, duration=0.1)
+
+    def test_subscribe(self):
+        sent = []
+        self.comm.subscribe(MessageSent, sent.append)               # test bitince abonelik kalkar
+        self.send(request(HOST, DEVICE, 0x10, direction=Direction.TX))
+        self.comm.bus.flush()
+        self.assertEqual(len(sent), 1)
+
+    def test_with_steps(self):
+        with step("Cihaz durum gönderir"):                          # trace'te başlık
+            self.device(7)
+        with step("Değer kontrolü"):
+            self.expect_value(self.status, lambda s: s.comut[0] == 7, after=0)
+
+
+# ====================================================================== 2 Request / response (DUT IBIT)
+
+class RequestResponseExamples(CommTestCase):
+    def test_send_and_expect(self):
+        self.dut.ensure(State.OPERATIONAL)
+        status = self.dut.msgs["status"]
+        cmd = dut_cmd(HOST, DEVICE, 0x51, direction=Direction.TX, command=1)     # IBIT iste
+        values = self.send_and_expect(cmd, status, lambda s: s.ibit == 1, timeout=2.0, retries=1)
+        self.assertEqual(values.mode, 2)
+
+
+# ====================================================================== 3 Kurallar
+
+@rule(dut_status)
+def mode_is_known(values):
+    if values.mode not in (0, 1, 2, 3, 7):
+        return f"unknown mode {values.mode}"
+
+
+@use_rules(mode_is_known)                                           # sınıftaki her test
+class RuleExamples(CommTestCase):
+    def setUp(self):
+        super().setUp()
+        self.status = dut_status(DEVICE, HOST, EXTRA_ID)
+        self.tx = dut_status(DEVICE, HOST, EXTRA_ID, direction=Direction.TX)
+
+    def test_class_rule_holds(self):
+        self.tx.mode = 2
+        self.device_sends(self.tx)
+        self.expect_new(self.status)
+
+    def test_rules_added_in_the_test(self):
+        self.rules.add(Range(self.status, "mode", 0, 7), Counter(self.status, "messageCounter", wrap=256))
+        for mode in (0, 1, 2):
+            self.tx.mode = mode
+            self.device_sends(self.tx)
+        self.expect_value(self.status, lambda s: s.mode == 2, after=0)
+
+    @allow("integrity")                                             # bilerek bozuk paket
+    def test_allow(self):
+        bad = bytearray(self.tx.pack())
+        bad[-1] ^= 0xFF
+        self.adapter.inject(MyChannels.CONTROL, bytes(bad))
+        time.sleep(0.05)
+
+    def test_expect_violation(self):
+        self.rules.expect_violation("mode_is_known", count=1)       # bu ihlal olmalı
+        self.tx.mode = 5
+        self.device_sends(self.tx)
+        self.expect_new(self.status)
+
+    def test_periodic_rule_with_dut(self):
+        self.dut.ensure(State.OPERATIONAL)
+        self.rules.add(Periodic(self.dut.msgs["status"], 0.02, tolerance=2.0))   # 20 ms ± tolerans
+        time.sleep(0.2)
+
+
+# ====================================================================== 4 Düğüm
+
+class NodeExamples(CommTestCase):
+    def setUp(self):
+        super().setUp()
+        self.motor = self.node("motor")
+
+    def dut_commands(self, speed):
+        self.motor.answer.has_sent()
+        self.device_sends(motor_cmd(DEVICE, MOTOR, CMD_ID, direction=Direction.TX, speed=speed))
+
+    def test_answer(self):
+        self.dut_commands(30)
+        self.expect_sent(self.motor.answer)
+        self.assertEqual(self.motor.answer.speed, 30)
+
+    def test_wrong_speed_scenario(self):
+        self.motor.scenario = "wrong_speed"                         # sadece bu testte
+        self.dut_commands(30)
+        self.expect_sent(self.motor.answer)
+        self.assertEqual(self.motor.answer.speed, 31)
+
+    def test_no_answer_scenario(self):
+        self.motor.scenario = "no_answer"
+        self.dut_commands(30)
+        self.expect_not_sent(self.motor.answer, duration=0.2)
+
+    def test_heartbeat_between_tests(self):
+        self.motor.heartbeat.has_sent()
+        self.expect_sent(self.motor.heartbeat)                      # bench reset'i düğümün periyodiğini durdurmaz
+
+
+# ====================================================================== 5 Güç, elle adım, ön koşul, DUT
+
+def dut_operational(bench):
+    bench.dut.ensure(State.OPERATIONAL)
+
+
+class PowerAndDutExamples(CommTestCase):
+    def test_power(self):
+        self.power.cycle(off_time=0.1)                              # PSU / popup / simülasyon: bench verir
+        self.assertTrue(self.power.is_on)
+
+    def test_manual(self):
+        self.manual.step("Test kablosunu bağlayın")
+        self.assertTrue(self.manual.verify("Ekranda açılış logosu görünüyor mu?"))
+
+    @precondition(dut_operational)                                  # olmazsa test ERROR
+    def test_ibit(self):
+        self.assertTrue(self.dut.run_ibit().passed)
+
+
+class PowerUpExamples(CommTestCase):
+    phase = "powerup"                                               # DUT kapalı başlar
+
+    def test_boot(self):
+        self.dut.power_on()
+        self.assertLess(self.dut.wait_state(State.OPERATIONAL, timeout=2.0), 2.0)
+
+
+if __name__ == "__main__":
+    unittest.main()

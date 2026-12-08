@@ -96,3 +96,12 @@ class dut_cmd(Family1):
         ("checksum",    CRC16),
     ]
     _direction = Direction.TX
+
+
+class motor_status(Family1):
+    """Answer of the motor unit to motor_cmd, and its heartbeat (projects/example_project/nodes.py)."""
+    _fields_ = [
+        ("speed",       c_int16),
+        ("state",       c_uint8),
+        ("checksum",    CRC16),
+    ]

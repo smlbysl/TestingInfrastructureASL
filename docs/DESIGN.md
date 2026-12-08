@@ -15,6 +15,10 @@ asl_testing/                 ÇERÇEVE (projeden bağımsız)
   comm.py                    Comm: test tarafının tek giriş noktası
   bench.py                   Bench: istasyon (projeler, adaptörler, DUT, varsayılan kurallar); open / reset /
                              end_test / close; service(); paylaşılan bench (shared_bench)
+  power.py                   Power: on / off / cycle; PsuPower, ManualPower (operatör), SwitchPower (röle, sim)
+  manual.py                  Manual: step (popup / konsol), verify (Evet / Hayır, trace'e kontrol)
+  node.py                    Node + @on: bench'in simüle ettiği birimler; senaryo test sonunda varsayılana döner
+  marks.py                   @use_rules, @allow, @precondition (pytest ve unittest aynı)
   dut.py                     Dut: durum makinesi (OFF..OPERATIONAL), heartbeat, BIT, ensure, fazlar (PHASES)
   rules.py                   RuleEngine + hazır kurallar (Integrity, Periodic, Counter ...), Violation
   trace.py                   testin zaman çizelgesi (eylem, kontrol, hata, ihlal, durum), step()
@@ -64,8 +68,10 @@ projects/
     messages.py              mesaj sınıfları (dut_status / dut_cmd: örnek DUT)
     dut.py                   ExampleDut: mesajların DUT için anlamı
     sim_device.py            SimDevice: sim bench'in sahte cihazı (açılış, PBIT, IBIT)
-benches/                     istasyonlar: sim.py (FakeUtsAdapter + SimDevice), lab1.py
+    nodes.py                 MotorNode: örnek düğüm (motor_cmd'ye motor_status cevabı, heartbeat)
+benches/                     istasyonlar: sim.py (FakeUtsAdapter + SimDevice), demo.py (sim + MotorNode), lab1.py
 examples/                    python -m examples.example (depo kökünden)
+  usage/                     kullanım örnekleri: test_usage_pytest.py, test_usage_unittest.py (demo bench)
 docs/DESIGN.md
 ```
 
@@ -77,7 +83,9 @@ kendi DUT'u için `dut`'u kullanır.
 ## Katmanlar
 ```
 pytest eklentisi fixture'lar (bench, comm, dut, rules), marker'lar (phase, rules, allow), faz sırası, rapor
-Bench            istasyon: Comm'u kurar, reset / end_test; DUT'u ve kural motorunu barındırır (Comm'un yanında)
+Bench            istasyon: Comm'u kurar, reset / end_test; parçaları Comm'un yanında:
+  Power/Manual   bench.power (PSU / operatör / sim), bench.manual (popup adımları ve sorular)
+  Node           bench.node(ad): simüle birimler (olay yolu abonesi + kendi mesajları, koşu boyunca)
   Dut            cihazın durumu (olay yolunu dinler), güç bench.power ile
   RuleEngine     arka plan kuralları (olay yolunun bench'e ait tek abonesi), test sonunda karar
   Trace/Report   testin kaydı ve report.json
@@ -1487,7 +1495,17 @@ export.csv` (sütunlar `id, revision`, `report.read_revisions`) verilirse `impac
 3. 9.3 kural motoru ve bench varsayılan kuralları.
 4. 9.2 `Dut` ve fazlar (sahte DUT düğümüyle sim'de; PSU gelince güç).
 
-## Tasarım 10: Sade yön: kurallar, reset kapsamı, güç (tasarım, uygulanmadı)
+## Tasarım 10: Sade yön: kurallar, reset kapsamı, güç (10.2 dışında uygulandı)
+
+Uygulandı (2026-12-08, bench-dev): 10.1 `rule()` (rules.py `FunctionRule`), `marks.py` (`use_rules`, `allow`,
+`precondition`; pytest `comm` fixture'ı ve `CommTestCase.setUp` uygular; comm istemeyen pytest testi dekoratör
+varsa comm'u alır), 10.3 / 10.6 `power.py`, `manual.py` (`Bench.create_power`, `create_manual`; eski
+`Bench.power(on)` metodu kalktı, `bench.power` nesne; sim: `SwitchPower(device.power)`, `Manual.auto()`),
+10.5 `bench.keep_message` / `keep_sending` / `stop_sending` (reset sadece testin mesaj ve periyodiklerini
+kaldırır; testin `stop_all`'u bench'inkini durdurursa reset yeniden başlatır), 10.7 `@precondition`
+(başarısız: `PreconditionFailed`, ERROR; trace'e kontrol), 10.8 `node.py` (`Node`, `@on`, `bench.node(ad)`,
+`Bench.nodes()`, `on_open()` kancası), `rx_history.between(start, end)`. Örnekler `examples/usage/`, demo bench
+`benches/demo.py`. Uygulanmadı: 10.2 `reset = "class"`. Comm değişmedi.
 
 Kullanıcı kararı (2026-12-08): olabildiğince sade. İlkeler:
 - **Comm değişmez.** Tasarım 9 ve 10 `comm.py`'ye dokunmaz; yeni her şey yanında (bench, rules, dut, power).

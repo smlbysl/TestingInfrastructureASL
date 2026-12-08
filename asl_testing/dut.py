@@ -30,7 +30,8 @@ A project writes what its messages mean (projects/<project>/dut.py):
         def request_ibit(self):
             self.comm.send(eos_cmd(SRC, DEST, 0x51, direction=Direction.TX, command=1))
 
-Power: power(on) calls bench.power(on) (a PSU, or the simulated device); a project may override it.
+Power: power(on) calls bench.power.on() / off() (asl_testing/power.py: a PSU, the operator, the simulated
+device); a project may override it.
 
 The bench creates the DUT (Bench.create_dut) and connects it (attach); its subscription belongs to the bench,
 so reset() does not remove it, and its state lasts over tests. Every state change is published on the event
@@ -148,7 +149,10 @@ class Dut:
 
     def power(self, on: bool) -> None:
         """Turns the DUT on / off (default: the bench's power)."""
-        self.bench.power(on)
+        if on:
+            self.bench.power.on()
+        else:
+            self.bench.power.off()
 
     def request_ibit(self) -> None:
         """Sends the IBIT command of the project."""

@@ -23,6 +23,11 @@ Fixtures:
     rules      rule engine of the test (asl_testing/rules.py): add, allow, suspended, expect_violation
     dut        DUT of the bench (asl_testing/dut.py) in the start state of the test's phase
 
+Decorators (asl_testing/marks.py, the same in unittest classes):
+    @use_rules(speed_in_range)                         # rules of a test or a class
+    @allow("integrity")                                # the rule only warns in this test
+    @precondition(dut_operational)                     # fn(bench) before the body; not met -> ERROR
+
 Markers:
     @pytest.mark.rules(Counter(status, "counter"))     # rules of a test (pytestmark: of a module)
     @pytest.mark.allow("integrity")                    # the rule only warns in this test
@@ -47,10 +52,11 @@ import logging
 import os
 import sys
 import time
+import unittest
 
 import pytest
 
-from asl_testing import trace
+from asl_testing import marks, trace
 from asl_testing.bench import close_shared_bench, opened_bench, shared_bench, use_bench
 from asl_testing.dut import DutNotReady
 from asl_testing.report import RunReport, read_revisions
@@ -162,9 +168,9 @@ def comm(bench, request):
         bench.rules.add(*mark.args)
     for mark in request.node.iter_markers("allow"):
         bench.rules.allow(*mark.args)
+    marks.apply(bench, request.function, request.cls)   # @use_rules, @allow, @precondition
     yield bench.comm
-    bench.comm.stop_all()
-    bench.end_test()                            # subscribers of the test go; the ones from before stay
+    bench.end_test()                            # its periodic sends and subscribers go; the bench's stay
     errors = request.node.stash.get(_RULE_ERRORS, [])
     if errors:
         pytest.fail("environment: " + "; ".join(errors), pytrace=False)
@@ -195,6 +201,16 @@ def dut(bench, comm, request):
     yield bench.dut
     if phase is not None:
         bench.dut.leave_phase(phase)
+
+
+@pytest.fixture(autouse=True)
+def _asl_marks(request, _asl_record):
+    """A test with @use_rules / @allow / @precondition gets comm (where they are applied) even if it does not
+    ask for it. unittest classes apply them themselves (tests/base.py)."""
+    if isinstance(request.instance, unittest.TestCase) or "comm" in request.fixturenames:
+        return
+    if any(marks.of(request.function, request.cls)):
+        request.getfixturevalue("comm")
 
 
 @pytest.fixture

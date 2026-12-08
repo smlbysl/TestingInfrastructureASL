@@ -16,9 +16,20 @@ another bench (simulation, a lab with the real UTS) without a change. A bench do
     result = bench.rules.finish()                   # after a test: rule violations (LinkError, invalid ...)
     bench.close()
 
-Opened once for a test run (session); reset() gives every test a clean state on the same opened Comm:
-periodic sends stopped, registry of the projects cleared, subscribers of the previous test removed, unknown
-frames and RX timeout marks dropped, on_reset() of the bench (e.g. the fake UTS forgets what it holds).
+Opened once for a test run (session); reset() gives every test a clean state on the same opened Comm. It
+takes back only what a test made: its periodic sends stopped, its messages dropped from the registry, its
+subscribers removed, unknown frames and RX timeout marks dropped, nodes back to their default behaviour,
+on_reset() of the bench (e.g. the fake UTS forgets what it holds). What the bench made at open stays: its
+services, the messages and periodic sends of its nodes (keep_message, keep_sending), so they go on between tests.
+
+Parts of a bench (each one made by a create_* / hook the bench writes; all optional but adapters()):
+    bench.comm      Comm on the adapter (adapters())
+    bench.rules     rule engine (default_rules(): every test)
+    bench.manual    operator steps and questions (create_manual(): popups of the lab; default: console)
+    bench.power     power of the DUT: on / off / cycle (create_power(): PsuPower, SwitchPower;
+                    default: ManualPower(bench.manual), the operator switches it)
+    bench.node(n)   simulated units (nodes(): asl_testing/node.py)
+    bench.dut       device under test (create_dut(): asl_testing/dut.py), None if there is none
 
 Which subscribers belong to a test: the ones added between reset() and end_test(). Everything set up outside
 a test (a session fixture, setUpClass, conftest: CommLogger, ErrorLog, Monitor) stays for the run. A test that
@@ -30,7 +41,7 @@ starts a service for the whole run registers it: bench.service(CommLogger(comm, 
 
 Benches are registered by name when their module is imported (Bench.find("sim")); load(modules) imports
 them. One adapter per bench for now; several adapters come with the routing of channels to adapters
-(DESIGN.md design 7 step 3). DUT: create_dut() and power() (asl_testing/dut.py); instruments later.
+(DESIGN.md design 7 step 3). DUT: create_dut() (asl_testing/dut.py), its power: create_power().
 
 The bench connects Comm to the trace (asl_testing/trace.py) once at open: actions and link problems of a
 test are recorded without code in the test. It also holds the rule engine (bench.rules, asl_testing/rules.py):
@@ -54,6 +65,9 @@ from typing import Iterable, Optional, Sequence
 
 from asl_testing import trace
 from asl_testing.dut import Dut
+from asl_testing.manual import Manual
+from asl_testing.node import Node
+from asl_testing.power import ManualPower, Power
 from asl_testing.rules import Integrity, LinkOk, NoUnknown, Rule, RuleEngine
 from asl_testing.adapter.base import Adapter
 from asl_testing.comm import Comm
@@ -98,6 +112,11 @@ class Bench:
         self.threads: set = set()                           # threads started by open() (reading, watchdog)
         self.rules: Optional[RuleEngine] = None             # rules of the tests (asl_testing/rules.py)
         self.dut: Optional[Dut] = None                      # device under test (asl_testing/dut.py)
+        self.manual: Optional[Manual] = None                # operator steps (asl_testing/manual.py)
+        self.power: Optional[Power] = None                  # power of the DUT (asl_testing/power.py)
+        self._nodes: dict[str, Node] = {}                   # simulated units by name (asl_testing/node.py)
+        self._kept: dict[int, object] = {}                  # messages kept between tests (keep_message)
+        self._sending: dict[int, object] = {}               # periodic sends of the whole run (keep_sending)
 
     # ---------------------------------------------------------------- to be written by a bench
 
@@ -113,9 +132,21 @@ class Bench:
         """The DUT of the station (e.g. EosDut(self)), or None (default: no DUT)."""
         return None
 
-    def power(self, on: bool) -> None:
-        """Power of the DUT (a PSU, a relay, the simulated device); Dut.power() calls it."""
-        raise NotImplementedError(f"bench {self.name or type(self).__name__} has no power control")
+    def create_manual(self) -> Manual:
+        """Operator steps and questions: Manual(ask=popup_ok, confirm=popup_yes_no) (default: the console)."""
+        return Manual()
+
+    def create_power(self) -> Power:
+        """Power of the DUT: PsuPower(psu), SwitchPower(fn) (default: the operator, ManualPower(self.manual))."""
+        return ManualPower(self.manual)
+
+    def nodes(self) -> list[Node]:
+        """Simulated units of the station, e.g. [MotorNode(self)] (default: none)."""
+        return []
+
+    def on_open(self) -> None:
+        """After Comm is opened, before power, nodes and DUT: e.g. a simulated device, a periodic send of the
+        whole run (self.keep_sending(msg)). Default: nothing."""
 
     def on_reset(self) -> None:
         """Called by reset() after the common clean up; a bench adds its own (default: nothing)."""
@@ -147,6 +178,12 @@ class Bench:
         self.rules = RuleEngine(comm.bus, self.default_rules())
         self.rules.on_violation.append(trace.on_violation)
         self._own.add(comm.subscribe(object, self.rules.on_event))
+        self.manual = self.create_manual()
+        self.on_open()
+        self.power = self.create_power()
+        for node in self.nodes():
+            self._nodes[node.name or type(node).__name__] = node
+            node.attach()
         self.dut = self.create_dut()
         if self.dut is not None:
             self.dut.attach()
@@ -159,6 +196,11 @@ class Bench:
             return
         if self.dut is not None:
             self.dut.close()
+        for node in self._nodes.values():
+            node.close()
+        self._nodes.clear()
+        self._kept.clear()
+        self._sending.clear()
         self.comm.stop_all()
         self.comm.close()
         self.comm = None
@@ -179,9 +221,20 @@ class Bench:
         """Clean state for the next test on the same opened Comm (see the module docstring)."""
         comm = self.comm
         self.end_test()                                     # the previous test did not call it: do it now
-        comm.stop_all()
-        for project in self.projects:
-            project.clear_registry()
+        self._stop_test_sends()
+        for project in self.projects:                       # messages of the test go, the kept ones stay
+            for reg in project.families():
+                for msg in list(reg.all):
+                    if id(msg) not in self._kept:
+                        reg.remove(msg)
+        for msg in self._kept.values():                     # a test may have replaced one: back
+            if not msg._registered:
+                msg._registry.add(msg)
+        for msg in self._sending.values():                  # a test may have stopped one (stop_all): again
+            if not comm.tx.is_running(msg):
+                comm.tx.start(msg)
+        for node in self._nodes.values():
+            node.reset()
         if self.dut is not None:
             self.dut.on_reset()                             # its messages again; its state stays
         comm.dispatcher.unknown.clear()
@@ -195,11 +248,43 @@ class Bench:
         No test running (no reset since the last end_test): nothing."""
         if self._before_test is None or self.comm is None:
             return
+        self._stop_test_sends()
+        for node in self._nodes.values():
+            node.reset()
         bus = self.comm.bus
         for sub in bus.subscribers():
             if sub not in self._before_test and sub not in self._own:
                 bus.unsubscribe(sub)
         self._before_test = None
+
+    def node(self, name: str) -> Node:
+        """A node of the bench by name: bench.node("motor").scenario = "no_answer"."""
+        try:
+            return self._nodes[name]
+        except KeyError:
+            raise KeyError(f"bench {self.name or type(self).__name__} has no node {name!r}; "
+                           f"nodes: {', '.join(self._nodes) or 'none'}") from None
+
+    def keep_message(self, msg) -> None:
+        """A message of the bench (a node, on_open): reset() does not drop it and does not stop its periodic send."""
+        self._kept[id(msg)] = msg
+
+    def keep_sending(self, msg) -> None:
+        """Starts a periodic send of the bench (a node, on_open) that goes on for the whole run, between tests too;
+        reset() starts it again if a test stopped it."""
+        self.keep_message(msg)
+        self._sending[id(msg)] = msg
+        self.comm.start(msg)
+
+    def stop_sending(self, msg) -> None:
+        """Stops a periodic send of the bench (keep_sending); reset() does not start it again."""
+        self._sending.pop(id(msg), None)
+        self.comm.stop(msg)
+
+    def _stop_test_sends(self) -> None:
+        for msg in self.comm.tx.running():
+            if id(msg) not in self._kept:
+                self.comm.tx.stop(msg)
 
     def keep(self, subscriber) -> None:
         """A subscriber that end_test() does not remove, even if a test added it."""
