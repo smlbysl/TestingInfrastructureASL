@@ -1,8 +1,8 @@
-"""End-to-end example with a fake UTS.
+"""End-to-end example with a fake HttpCom.
 
 Shows: periodic and one-shot TX, RX dispatch, listeners, unknown / invalid packets,
 channels sharing an interface (envelope), line-level events, RX timeout and recovery,
-a re-created message replacing the old one, UTS errors and the logs.
+a re-created message replacing the old one, HttpCom errors and the logs.
 
 Run from the repository root:  python -m examples.example
 """
@@ -13,7 +13,7 @@ import ctypes
 import logging
 import time
 
-from asl_testing import Comm, FakeUtsAdapter, WireReceived, WireSent, Direction, Timing, CommLogger, ErrorLog
+from asl_testing import Comm, FakeHttpComAdapter, WireReceived, WireSent, Direction, Timing, CommLogger, ErrorLog
 from projects.example_project.channels import MyChannels
 from projects.example_project.messages import bambaşka, comut, diag_log, motor_cmd, request, ser_cmd, ser_report
 from projects.example_project.header import ProjectBase
@@ -21,8 +21,8 @@ from projects.example_project.header import ProjectBase
 SRC, DEST = 0x0001, 0x0002
 
 
-def device_sends(adapter: FakeUtsAdapter, msg) -> None:
-    """Plays the device: the packet, with the channel's envelope, appears in the UTS receive buffer."""
+def device_sends(adapter: FakeHttpComAdapter, msg) -> None:
+    """Plays the device: the packet, with the channel's envelope, appears in the HttpCom receive buffer."""
     ch = msg.channel
     adapter.inject(ch, ch.framing.envelope.on_send(msg.pack()))
 
@@ -31,7 +31,7 @@ def main() -> None:
     # General log: every layer (and the test code) in one file; set once by the test side
     logging.basicConfig(filename="comm.log", filemode="w", level=logging.DEBUG,
                         format="%(asctime)s %(levelname)-7s %(name)-28s %(message)s")
-    adapter = FakeUtsAdapter(channels=MyChannels)
+    adapter = FakeHttpComAdapter(channels=MyChannels)
     comm = Comm(adapter, [ProjectBase], poll_interval=0.01)
     history = CommLogger(comm, "comm_history.csv")
     errors = ErrorLog(comm, "comm_errors.log")
@@ -78,7 +78,7 @@ def main() -> None:
     adapter.inject(MyChannels.DIAG, b"\x01\x02\x03")                          # no header: DIAG rejects it
     time.sleep(0.05)
 
-    print(f"  status.comut[0] = 0x{status.comut[0]:X}, uts time = {status.rx_state.timestamp:.3f}")
+    print(f"  status.comut[0] = 0x{status.comut[0]:X}, httpcom time = {status.rx_state.timestamp:.3f}")
     print(f"  listener saw: {seen}")
     print(f"  diag.request[0] = 0x{diag.request[0]:X}  (DIAG: header removed)")
     print(f"  status valid={status.rx_state.count} invalid={status.rx_state.errors}, "
@@ -150,8 +150,8 @@ def main() -> None:
     bits = [body["message"][offset] & 1 for _, _, body in adapter.posted[first:]]
     print(f"  startReq in sent packets: {bits}, now: {motor.cmd.startReq}, mode kept: {motor.cmd.mode}")
 
-    # --- UTS control: configuration and filters (direct calls) ------------------
-    print("\nUTS control")
+    # --- HttpCom control: configuration and filters (direct calls) ------------------
+    print("\nHttpCom control")
     comm.adapter.set_config(status, baudRate=115200)                      # message or channel
     comm.adapter.add_filter(status)                                      # CONTROL, no envelope
     comm.adapter.add_filter(diag)                                        # DIAG, after the 8-byte header
@@ -164,12 +164,12 @@ def main() -> None:
     comm.adapter.clear_filter(MyChannels.CONTROL)
     print(f"  after remove / clear: {comm.adapter.get_filter(diag)[0]}, {comm.adapter.get_filter(status)[0]}")
 
-    # --- UTS error ----------------------------------------------------------------
+    # --- HttpCom error ----------------------------------------------------------------
     def unreachable(*args):
-        raise ConnectionError("UTS unreachable")
+        raise ConnectionError("HttpCom unreachable")
 
     adapter.post = unreachable
-    print(f"\nUTS error: send returned {comm.send(sw_req2)}")
+    print(f"\nHttpCom error: send returned {comm.send(sw_req2)}")
     motor.cmd.startReq = 1
     comm.send(motor)
     print(f"  startReq after a failed send (kept for the next send): {motor.cmd.startReq}")

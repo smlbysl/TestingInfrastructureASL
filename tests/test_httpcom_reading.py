@@ -1,4 +1,4 @@
-"""UtsAdapter reading: open / close, periodic read (manual=False), manual read, channels defined in UTS; with Comm."""
+"""HttpComAdapter reading: open / close, periodic read (manual=False), manual read, channels defined in HttpCom; with Comm."""
 
 __author__ = "İsmail Baysal"
 
@@ -6,7 +6,7 @@ import threading
 import time
 import unittest
 
-from asl_testing import AdapterError, Comm, Direction, FakeUtsAdapter, RxTimeout, Timing
+from asl_testing import AdapterError, Comm, Direction, FakeHttpComAdapter, RxTimeout, Timing
 from projects.example_project.channels import MyChannels
 from projects.example_project.messages import bambaşka
 from tests.base import running_threads
@@ -15,7 +15,7 @@ from tests.settings import PROJECTS, SRC
 CONTROL, DIAG = MyChannels.CONTROL, MyChannels.DIAG
 
 
-class CountingUtsAdapter(FakeUtsAdapter):
+class CountingHttpComAdapter(FakeHttpComAdapter):
     """Counts the GETs; GET and DELETE raise `error` while it is set."""
 
     def __init__(self, **reading):
@@ -46,7 +46,7 @@ def wait_until(condition, timeout=1.0) -> bool:
 
 
 def readers() -> list[str]:
-    return running_threads("UtsRead-")
+    return running_threads("HttpComRead-")
 
 
 class RecordingSink:
@@ -73,8 +73,8 @@ class RecordingSink:
 
 
 class ReadingTests(unittest.TestCase):
-    def make(self, **reading) -> CountingUtsAdapter:
-        adapter = CountingUtsAdapter(**{"channels": MyChannels, "poll_interval": 0.002, **reading})
+    def make(self, **reading) -> CountingHttpComAdapter:
+        adapter = CountingHttpComAdapter(**{"channels": MyChannels, "poll_interval": 0.002, **reading})
         self.addCleanup(adapter.close)
         return adapter
 
@@ -93,10 +93,10 @@ class ReadingTests(unittest.TestCase):
         adapter, sink = self.make(), RecordingSink()
         adapter.inject(DIAG, b"old")
         adapter.open(sink)
-        self.assertEqual(readers(), sorted(f"UtsRead-{ch}" for ch in MyChannels.all()))
+        self.assertEqual(readers(), sorted(f"HttpComRead-{ch}" for ch in MyChannels.all()))
         adapter.inject(DIAG, b"new")
         self.assertTrue(wait_until(lambda: sink.data(DIAG) == [b"new"]))
-        self.assertEqual(sink.threads, {"UtsRead-DIAG"})
+        self.assertEqual(sink.threads, {"HttpComRead-DIAG"})
 
     def test_periodic_read_keeps_the_order(self):
         adapter, sink = self.make(), RecordingSink()
@@ -114,7 +114,7 @@ class ReadingTests(unittest.TestCase):
         time.sleep(0.02)
         self.assertEqual((adapter.gets, sink.delivered), (gets, []))
 
-    def test_uts_overflow_is_delivered(self):
+    def test_httpcom_overflow_is_delivered(self):
         adapter, sink = self.make(), RecordingSink()
         adapter.open(sink)
         adapter.overflow(DIAG)
@@ -123,15 +123,15 @@ class ReadingTests(unittest.TestCase):
     def test_error_of_the_periodic_read_goes_to_the_sink_and_reading_goes_on(self):
         adapter, sink = self.make(), RecordingSink()
         adapter.open(sink)
-        adapter.error = AdapterError("UTS not reachable")
+        adapter.error = AdapterError("HttpCom not reachable")
         self.assertTrue(wait_until(lambda: len(sink.failed) >= len(adapter.channels)))
         adapter.error = None
         adapter.inject(DIAG, b"\x09")
         self.assertTrue(wait_until(lambda: sink.data(DIAG) == [b"\x09"]))
 
-    def test_open_fails_when_uts_is_not_reachable(self):
+    def test_open_fails_when_httpcom_is_not_reachable(self):
         adapter = self.make()
-        adapter.error = AdapterError("UTS not reachable")
+        adapter.error = AdapterError("HttpCom not reachable")
         with self.assertRaises(AdapterError):
             adapter.open(RecordingSink())
         self.assertEqual(readers(), [])
@@ -171,14 +171,14 @@ class CommReadingTests(unittest.TestCase):
         return bambaşka(0x07, SRC, 0x40, direction=Direction.TX, request=(1, 2, 3, 4))
 
     def test_comm_opens_and_closes_the_adapter(self):
-        adapter = FakeUtsAdapter(channels=MyChannels, poll_interval=0.002)
+        adapter = FakeHttpComAdapter(channels=MyChannels, poll_interval=0.002)
         comm = self.comm(adapter)
-        self.assertEqual(readers(), sorted(f"UtsRead-{ch}" for ch in MyChannels.all()))
+        self.assertEqual(readers(), sorted(f"HttpComRead-{ch}" for ch in MyChannels.all()))
         comm.close()
         self.assertEqual(readers(), [])
 
     def test_message_defined_after_open_arrives_without_an_rx_thread_of_the_frame(self):
-        adapter = FakeUtsAdapter(channels=MyChannels, poll_interval=0.002)
+        adapter = FakeHttpComAdapter(channels=MyChannels, poll_interval=0.002)
         comm = self.comm(adapter)
         diag = bambaşka(0x07, SRC, 0x40)
         self.device_sends(adapter, self.reply())
@@ -186,7 +186,7 @@ class CommReadingTests(unittest.TestCase):
         self.assertEqual(rx_threads(), [])
 
     def test_packets_are_handled_in_the_reading_thread(self):
-        adapter = FakeUtsAdapter(channels=MyChannels, poll_interval=0.002)
+        adapter = FakeHttpComAdapter(channels=MyChannels, poll_interval=0.002)
         comm = self.comm(adapter)
         diag = bambaşka(0x07, SRC, 0x40)
         threads = []
@@ -195,10 +195,10 @@ class CommReadingTests(unittest.TestCase):
         comm.dispatcher.dispatch = lambda frame: (threads.append(threading.current_thread().name), original(frame))[1]
         self.device_sends(adapter, self.reply())
         self.assertEqual(comm.wait_new(diag, timeout=1.0), 1)
-        self.assertEqual(threads, ["UtsRead-DIAG"])
+        self.assertEqual(threads, ["HttpComRead-DIAG"])
 
     def test_get_does_not_wait_for_the_frame(self):
-        adapter = CountingUtsAdapter(channels=MyChannels, poll_interval=0.002)
+        adapter = CountingHttpComAdapter(channels=MyChannels, poll_interval=0.002)
         bambaşka(0x07, SRC, 0x40)
         self.comm(adapter)
         gets = adapter.gets
@@ -206,7 +206,7 @@ class CommReadingTests(unittest.TestCase):
         self.assertGreater(adapter.gets - gets, 10)
 
     def test_failing_dispatch_does_not_stop_the_reading(self):
-        adapter = FakeUtsAdapter(channels=MyChannels, poll_interval=0.002)
+        adapter = FakeHttpComAdapter(channels=MyChannels, poll_interval=0.002)
         comm = self.comm(adapter)
         diag = bambaşka(0x07, SRC, 0x40)
         original = comm.dispatcher.dispatch
@@ -219,7 +219,7 @@ class CommReadingTests(unittest.TestCase):
         self.assertEqual(comm.wait_new(diag, timeout=1.0), 1)
 
     def test_channel_not_defined_is_not_read_and_logged_once(self):
-        adapter = FakeUtsAdapter(channels=[DIAG], poll_interval=0.002)
+        adapter = FakeHttpComAdapter(channels=[DIAG], poll_interval=0.002)
         with self.assertLogs("asl_testing.runtime.rx", "ERROR") as logs:
             self.comm(adapter)
             from projects.example_project.messages import comut
@@ -227,10 +227,10 @@ class CommReadingTests(unittest.TestCase):
             time.sleep(0.05)
         self.assertEqual(sum("CONTROL has RX messages" in line for line in logs.output), 1)
         self.assertEqual(rx_threads(), [])
-        self.assertEqual(readers(), ["UtsRead-DIAG"])
+        self.assertEqual(readers(), ["HttpComRead-DIAG"])
 
     def test_manual_adapter_is_read_only_by_comm_receive(self):
-        adapter = CountingUtsAdapter(channels=MyChannels, manual=True)
+        adapter = CountingHttpComAdapter(channels=MyChannels, manual=True)
         comm = self.comm(adapter)
         diag = bambaşka(0x07, SRC, 0x40)
         self.device_sends(adapter, self.reply())
@@ -244,7 +244,7 @@ class CommReadingTests(unittest.TestCase):
         self.assertEqual(diag.has_new(), 1)
 
     def test_manual_adapter_has_no_rx_timeout(self):
-        adapter = FakeUtsAdapter(channels=MyChannels, manual=True)
+        adapter = FakeHttpComAdapter(channels=MyChannels, manual=True)
         comm = self.comm(adapter)
         timeouts = []
         comm.subscribe(RxTimeout, timeouts.append)
@@ -253,10 +253,10 @@ class CommReadingTests(unittest.TestCase):
         self.assertEqual(timeouts, [])
 
     def test_receive_is_refused_when_read_automatically(self):
-        comm = self.comm(FakeUtsAdapter(channels=MyChannels, poll_interval=0.002))
+        comm = self.comm(FakeHttpComAdapter(channels=MyChannels, poll_interval=0.002))
         with self.assertRaises(AdapterError):
             comm.receive(DIAG)
-        manual = self.comm(FakeUtsAdapter(channels=[CONTROL], manual=True))
+        manual = self.comm(FakeHttpComAdapter(channels=[CONTROL], manual=True))
         with self.assertRaises(AdapterError):
             manual.receive(DIAG)                            # not in channels
 

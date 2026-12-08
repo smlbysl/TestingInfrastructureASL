@@ -33,12 +33,12 @@ class MessageEvent:
 
 @dataclass(frozen=True)
 class MessageReceived(MessageEvent):
-    timestamp: Optional[float] = None   # UTS time in seconds
+    timestamp: Optional[float] = None   # HttpCom time in seconds
 
 
 @dataclass(frozen=True)
 class MessageSent(MessageEvent):
-    timestamp: Optional[float] = None   # adapter (UTS) time of the send in seconds, if it reports one
+    timestamp: Optional[float] = None   # adapter (HttpCom) time of the send in seconds, if it reports one
 
 
 @dataclass(frozen=True)
@@ -80,7 +80,7 @@ class RxOverflow:
 
 @dataclass(frozen=True)
 class LinkError:
-    """A UTS request failed."""
+    """A HttpCom request failed."""
     channel: Optional[Channel]
     operation: str                      # "send" or "poll"
     error: Exception
@@ -96,7 +96,7 @@ class WireReceived:
     """A packet from the line, before it is matched to a message."""
     channel: Channel
     wire: bytes
-    timestamp: Optional[float]          # UTS time in seconds
+    timestamp: Optional[float]          # HttpCom time in seconds
     host_time: float
 
 

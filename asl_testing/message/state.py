@@ -17,7 +17,7 @@ from asl_testing.message.timing import Timing
 @dataclass
 class RxState:
     timing: Timing
-    timestamp: Optional[float] = None    # UTS time of the last valid packet (seconds)
+    timestamp: Optional[float] = None    # HttpCom time of the last valid packet (seconds)
     last_time: Optional[float] = None    # host time of the last valid packet (time.monotonic)
     host_time: Optional[float] = None    # host time of the last valid packet (time.time)
     count: int = 0                       # valid packets

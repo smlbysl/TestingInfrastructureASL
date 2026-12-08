@@ -1,4 +1,4 @@
-"""One reading thread per channel (UtsRead-<channel>, in the adapter): a channel whose request hangs does not
+"""One reading thread per channel (HttpComRead-<channel>, in the adapter): a channel whose request hangs does not
 hold up the others or the timeout check of the watchdog."""
 
 __author__ = "İsmail Baysal"
@@ -6,7 +6,7 @@ __author__ = "İsmail Baysal"
 import threading
 import time
 
-from asl_testing import Direction, FakeUtsAdapter, RxTimeout, Timing
+from asl_testing import Direction, FakeHttpComAdapter, RxTimeout, Timing
 from projects.example_project.channels import MyChannels
 from projects.example_project.messages import bambaşka, comut
 from tests.base import CommTestCase, open_comm, running_threads
@@ -15,7 +15,7 @@ from tests.settings import DEST, SRC
 CONTROL, DIAG = MyChannels.CONTROL, MyChannels.DIAG
 
 
-class HangingUtsAdapter(FakeUtsAdapter):
+class HangingHttpComAdapter(FakeHttpComAdapter):
     """GET on the channels in `hanging` does not return until release() is called."""
 
     def __init__(self):
@@ -34,13 +34,13 @@ class HangingUtsAdapter(FakeUtsAdapter):
 
 class RxThreadTests(CommTestCase):
     def setUp(self):
-        self.adapter = HangingUtsAdapter()
+        self.adapter = HangingHttpComAdapter()
         self.comm = open_comm(self.adapter)
         self.addCleanup(self.comm.close)
         self.addCleanup(self.adapter.release)                  # runs first, so close() can join the threads
 
     def readers(self) -> list[str]:
-        return running_threads("UtsRead-")
+        return running_threads("HttpComRead-")
 
     def wait_until(self, condition) -> bool:
         deadline = time.monotonic() + self.timeout
@@ -74,7 +74,7 @@ class RxThreadTests(CommTestCase):
         self.assertFalse(any(m is diag for m in late))
 
     def test_every_channel_of_the_adapter_has_its_reading_thread_and_the_frame_has_none(self):
-        self.assertEqual(self.readers(), sorted(f"UtsRead-{ch}" for ch in MyChannels.all()))
+        self.assertEqual(self.readers(), sorted(f"HttpComRead-{ch}" for ch in MyChannels.all()))
         comut(DEST, SRC, 0x20)
         time.sleep(0.05)
         self.assertEqual(running_threads("Rx-"), [])
@@ -82,7 +82,7 @@ class RxThreadTests(CommTestCase):
     def test_close_ends_every_reading_thread(self):
         comut(DEST, SRC, 0x20)
         self.comm.close()
-        alive = running_threads(("UtsRead-", "RxWatchdog"))
+        alive = running_threads(("HttpComRead-", "RxWatchdog"))
         self.assertEqual(alive, [])
 
     def test_packets_of_one_channel_keep_their_order(self):

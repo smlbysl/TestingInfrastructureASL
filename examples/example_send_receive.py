@@ -1,7 +1,7 @@
-"""Minimal send / receive over the fake UTS.
+"""Minimal send / receive over the fake HttpCom.
 
 The test sends a request. A fake device answers with a status message (request value + 1).
-The answer is read from the fake UTS by the adapter, dispatched to the status object and the listener runs.
+The answer is read from the fake HttpCom by the adapter, dispatched to the status object and the listener runs.
 
 Run from the repository root:  python -m examples.example_send_receive
 """
@@ -10,14 +10,14 @@ __author__ = "İsmail Baysal"
 
 import time
 
-from asl_testing import Comm, FakeUtsAdapter, MessageReceived, MessageSent, Direction
+from asl_testing import Comm, FakeHttpComAdapter, MessageReceived, MessageSent, Direction
 from projects.example_project.messages import comut, request
 from projects.example_project.channels import MyChannels
 from projects.example_project.header import ProjectBase
 
 SRC, DEST = 0x01, 0x02
 
-adapter = FakeUtsAdapter(channels=MyChannels)
+adapter = FakeHttpComAdapter(channels=MyChannels)
 comm = Comm(adapter, [ProjectBase], poll_interval=0.01)
 
 # --- Message objects -------------------------------------------------------------
@@ -32,7 +32,7 @@ device_answer = comut(DEST, SRC, 0x20, direction=Direction.TX)   # the device's 
 def device(event: MessageSent) -> None:
     device_answer.comut[0] = event.snapshot().request[0] + 1
     ch = device_answer.channel
-    adapter.inject(ch, device_answer.pack())   # appears in the UTS receive buffer
+    adapter.inject(ch, device_answer.pack())   # appears in the HttpCom receive buffer
 
 
 comm.subscribe(MessageSent, device, where=req)
@@ -56,6 +56,6 @@ with comm:                                        # open(): RX poller + TX sched
     comm.send(req)
     time.sleep(0.1)                               # give the poller time to fetch the answer
 
-print(f"\nsent to UTS     : {len(adapter.posted)} request(s), first on {adapter.posted[0][0]}:{adapter.posted[0][1]}")
+print(f"\nsent to HttpCom     : {len(adapter.posted)} request(s), first on {adapter.posted[0][0]}:{adapter.posted[0][1]}")
 print(f"status.comut[0] : {status.comut[0]}")
-print(f"status rx_state : count={status.rx_state.count}, uts time={status.rx_state.timestamp:.3f}")
+print(f"status rx_state : count={status.rx_state.count}, httpcom time={status.rx_state.timestamp:.3f}")

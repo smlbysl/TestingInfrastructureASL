@@ -92,7 +92,7 @@ Durum: **Açık**, **Karar bekliyor**, **Doğrulandı** (ölçümle ya da testle
 | B4 | Canlı nesneden çok alanlı okuma tutarsız | Tasarım | Çözüldü (kural) | `s = msg.snapshot()` eklendi; `USAGE.md` ve `DESIGN.md`'ye kural olarak yazıldı. `wait_for` koşulu da tek paketin kopyasında çalışır. |
 | B5 | `RxState` güncellemesi veriyle atomik değil | Düşük | Kural | Değer + zaman birlikte gerekiyorsa history kaydı (`rec.snapshot()`, `rec.timestamp`) kullanılır. |
 | B6 | `has_new()` paylaşılan tek imleç | Orta | Çözüldü | Her okuyan kendi `rx_history.mark()`'ını tutar, okuma veriyi tüketmez. `has_new` / `peek_new` aynen kalır. |
-| B7 | Batch içindeki paketler aynı zaman damgasını taşıyor | Orta | Kısmen | Kayıtlarda global, monoton `seq` var. Açık: UTS listesinin kronolojik olduğu doğrulanmalı. |
+| B7 | Batch içindeki paketler aynı zaman damgasını taşıyor | Orta | Kısmen | Kayıtlarda global, monoton `seq` var. Açık: HttpCom listesinin kronolojik olduğu doğrulanmalı. |
 | B8 | `msg.on_receive` callout'u canlı nesneyi değiştirebilir | Düşük | Çözüldü | `MessageReceived.image` ve history kaydı decode'un yazdığı baytları taşır; callout'un sonradan yaptığı değişiklik onlara yansımaz. Callout'un kalıp kalmayacağı ayrı bir karar. |
 | B9 | `pack()`: yeni değer + eski CRC gidebiliyordu | Yüksek | Çözüldü | Ölçüldü: 1 sn'de 5.730 paketin 2.259'u CRC hatalı. Artık özel alanlar tek bir kopyada hesaplanıyor, baytlar o kopyadan alınıyor; sadece hook'un değiştirdiği özel alanlar nesneye geri yazılıyor (eşzamanlı yazılan değerler korunuyor). Test: `tests/test_threading.py`. |
 | B10 | Değişken boyda `count` / uzunluk / CRC / gövde tutarsızlığı | Yüksek | Çözüldü | Ölçüldü: 4.246 paketin 2.258'i geçersiz. B9 ile aynı düzeltme; `body_size()` de kopyadan okunuyor. |
@@ -108,7 +108,7 @@ Durum: **Açık**, **Karar bekliyor**, **Doğrulandı** (ölçümle ya da testle
 - **Önem:** Orta — **Durum:** Çözüldü: `with msg.locked_update():`. Düz yazmada (`msg.cmd.startReq = 1`) aşağıdaki risk sürer.
 - **Çözüm (uygulandı):** gönderim (pack, istek, `after_send`) mesajın kilidi altında; `locked_update()` aynı kilidi
   döndürür. Blok ya gönderimden önce biter (bit bu pakete girer) ya `after_send`'ten sonra başlar (sonraki pakete kalır).
-- **Nerede:** `TxScheduler.send` → `msg._pack()` … UTS gönderimi … `msg._sent()` → `FieldType.after_send`;
+- **Nerede:** `TxScheduler.send` → `msg._pack()` … HttpCom gönderimi … `msg._sent()` → `FieldType.after_send`;
   örnek: `CmdByte.after_send` `startReq` bitini sıfırlıyor.
 - **Ne oluyor:** Periyodik bir mesaj TX thread'inde paketlenmiş ve gönderilmek üzereyken test thread'i
   `msg.cmd.startReq = 1` yazarsa bu değer o pakette yoktur (kopya önce alındı). Gönderim bitince `after_send`
@@ -133,12 +133,12 @@ Durum: **Açık**, **Karar bekliyor**, **Doğrulandı** (ölçümle ya da testle
 
 | Konu | Önem | Durum | Not |
 |---|---|---|---|
-| ~~Gerçek UTS adaptörü yok~~ | Yüksek | Çözüldü | Kullanıcı projesinde `UtsAdapter` alt sınıfı olarak HTTP adaptörü yazıldı (`post` / `get` mevcut script nesnesine bağlı). Not: `post` / `get` TX ve RX thread'lerinden aynı anda çağrılır. |
-| Hata enjeksiyonu yok | Özellik | Tasarlandı | `msg.fault` + `Fault.corrupt / resize / flip / raw`; gönderim sırası `pack()` → fault → envelope → UTS. |
+| ~~Gerçek HttpCom adaptörü yok~~ | Yüksek | Çözüldü | Kullanıcı projesinde `HttpComAdapter` alt sınıfı olarak HTTP adaptörü yazıldı (`post` / `get` mevcut script nesnesine bağlı). Not: `post` / `get` TX ve RX thread'lerinden aynı anda çağrılır. |
+| Hata enjeksiyonu yok | Özellik | Tasarlandı | `msg.fault` + `Fault.corrupt / resize / flip / raw`; gönderim sırası `pack()` → fault → envelope → HttpCom. |
 | `comm.unsubscribe` kısayolu yok | Düşük | Açık | Şimdilik `comm.bus.unsubscribe(sub)`. |
 | Monitor kayıtları bellekte sınırsız | Orta | Açık | Uzun koşularda üst sınır gerekir. |
-| Monitor zaman ekseni host saati | Düşük | Açık | UTS zamanı değil. |
-| ~~Aynı adreste birden fazla envelope'lu kanalın sırası~~ | Orta | Geçersiz | Her kanal tek bir UTS interface'i (karar); her kanalın kendi RX thread'i var. Aynı interface'e iki kanal tanımlanmıyor. |
-| UTS alım tamponu taşması (yüksek hızlı RX) | Orta | Açık | Varsayılan 10 paket; 200 Hz'de ~50 ms pay. `poll_interval` küçültülür ya da tampon büyütülür; kalıcı çözüm Tasarım 7 (yoklama adaptörde). |
+| Monitor zaman ekseni host saati | Düşük | Açık | HttpCom zamanı değil. |
+| ~~Aynı adreste birden fazla envelope'lu kanalın sırası~~ | Orta | Geçersiz | Her kanal tek bir HttpCom interface'i (karar); her kanalın kendi RX thread'i var. Aynı interface'e iki kanal tanımlanmıyor. |
+| HttpCom alım tamponu taşması (yüksek hızlı RX) | Orta | Açık | Varsayılan 10 paket; 200 Hz'de ~50 ms pay. `poll_interval` küçültülür ya da tampon büyütülür; kalıcı çözüm Tasarım 7 (yoklama adaptörde). |
 | Pure-Python CRC yavaş | Düşük | Açık | 46 bayt ~33 µs; `binascii.crc_hqx` ~0,18 µs. |
 | `tests/conftest.py` pytest ile koşulmadı | Düşük | Açık | Ortamda pytest kurulamıyor; ilk pytest koşusunda doğrulanmalı. |

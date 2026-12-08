@@ -117,7 +117,7 @@
   <a href="#mil1553">&nbsp;&nbsp;MIL-STD-1553</a>
   <a href="#cerceve">Çerçeveleme (Envelope, Splitter)</a>
   <a href="#olaylar">Olaylar</a>
-  <a href="#uts">Adaptör: UTS (bağlantı, simülasyon, yönetim)</a>
+  <a href="#httpcom">Adaptör: HttpCom (bağlantı, simülasyon, yönetim)</a>
   <a href="#servisler">Servisler</a>
   <a href="#loglama">Loglama</a>
   <h4>Bölüm</h4>
@@ -149,15 +149,15 @@ Bu kılavuz bir test yazan kişinin ihtiyaç duyacağı her nesneyi, metodu ve h
 
 <h2 id="import">Import</h2>
 <p>Test kodu ve proje tanımları her şeyi tek satırdan alır. İç modül yolları bilmek gerekmez:</p>
-<pre><code>from asl_testing import Comm, FakeUtsAdapter, Timing, Direction, MessageReceived
+<pre><code>from asl_testing import Comm, FakeHttpComAdapter, Timing, Direction, MessageReceived
 from asl_testing import BaseMessageStructure, Signature, FieldType  # proje tipleri (CRC16 vb.) projede tanımlanır</code></pre>
 <p>Tam liste için sayfanın sonundaki <a href="#ref">Import tablosuna</a> bakın.</p>
 
 <h2 id="kurulum">Kurulum</h2>
-<pre><code>from asl_testing import Comm, FakeUtsAdapter
+<pre><code>from asl_testing import Comm, FakeHttpComAdapter
 from projects.example_project.header import ProjectBase
 
-adapter = FakeUtsAdapter()                 # gerçek hat için kendi UtsAdapter alt sınıfınız
+adapter = FakeHttpComAdapter()                 # gerçek hat için kendi HttpComAdapter alt sınıfınız
 comm = Comm(adapter, [ProjectBase])
 comm.open()                           # RX ve TX thread'leri başlar (kanal başına)
 try:
@@ -182,14 +182,14 @@ kanallar projelerden otomatik toplanır. Bu nedenle mesaj tanımı yapılmış o
 
 <h3>Gönderim</h3>
 <div class="sig">comm.send(msg) <span class="ret">-&gt; bool</span></div>
-<p>Mesajı bir kez gönderir. UTS hatası olursa <code>False</code> döner ve <code>LinkError</code> yayınlanır.</p>
+<p>Mesajı bir kez gönderir. HttpCom hatası olursa <code>False</code> döner ve <code>LinkError</code> yayınlanır.</p>
 
 <div class="sig">comm.start(msg) <span class="ret">-&gt; None</span></div>
 <p>Periyodik göndermeyi başlatır. Mesajın <code>tx</code> zamanlaması periyodik olmalıdır; aksi halde <code>ValueError</code>.</p>
 <p>Gönderim zamanları sabit bir takvimdir: bir sonraki zaman <code>önceki planlanan zaman + periyot</code>. Saniyedeki gönderim sayısı periyotla
 birebir tutar; bir gönderim geç kalırsa sonraki tur telafi eder. Zaman <code>time.perf_counter()</code> ile ölçülür (Windows'ta
 <code>time.monotonic()</code> Python 3.12 ve öncesinde 15,6 ms adımlıdır). Bir kanalın gönderim hızının tavanı, bir POST'un gidiş-dönüş süresidir
-(UTS ile ~4,5 ms, yani ~220/s).</p>
+(HttpCom ile ~4,5 ms, yani ~220/s).</p>
 
 <div class="sig">comm.stop(msg) <span class="ret">-&gt; None</span></div>
 <p>Periyodik göndermeyi durdurur.</p>
@@ -211,7 +211,7 @@ Döner değer aboneliktir; <code>comm.bus.unsubscribe(sub)</code> ile iptal edil
 Dönüş değeri yeni paket sayısıdır (sayaç temizlenir). Zaman aşımında <code>0</code>.</p>
 
 <div class="sig">comm.wait_for(msg, predicate, timeout=1.0, after=None) <span class="ret">-&gt; Record | None</span></div>
-<p>Değerleri <code>predicate</code>'i sağlayan bir paket gelene kadar bekler. Her paket kontrol edilir, tek UTS yoklamasında
+<p>Değerleri <code>predicate</code>'i sağlayan bir paket gelene kadar bekler. Her paket kontrol edilir, tek HttpCom yoklamasında
 gelip hemen üzerine yazılan paketler de. <code>after</code> verilmezse sadece bundan sonra gelenler sayılır;
 genelde istekten önce <code>mark = msg.rx_history.mark()</code> alınıp verilir. Zaman aşımında <code>None</code>.</p>
 <pre><code>mark = status.rx_history.mark()
@@ -220,7 +220,7 @@ rec = comm.wait_for(status, lambda s: s.speed == 10, timeout=1.0, after=mark)
 assert rec is not None</code></pre>
 
 <div class="sig">comm.wait_sent(msg, timeout=1.0, interval=0.005) <span class="ret">-&gt; int</span></div>
-<p>Aynısı gönderim için. Periyodik mesajda bir sonraki karenin gittiğini bekler. Başarısız UTS gönderimleri sayılmaz.</p>
+<p>Aynısı gönderim için. Periyodik mesajda bir sonraki karenin gittiğini bekler. Başarısız HttpCom gönderimleri sayılmaz.</p>
 
 <p>RX mesajı olmayan bir kanalın paketleri de görünür: adaptör <code>channels=</code> listesindeki her kanalı okur.</p>
 
@@ -255,7 +255,7 @@ Koşul parametreye bakmalı: <code>lambda s: s.speed == 10</code>, <code>status.
 <p>Herhangi bir olay tipine abone olur. <code>where</code> verilirse yalnızca o mesajın olayları gelir.</p>
 
 <div class="sig">comm.adapter <span class="ret">-&gt; Adapter</span></div>
-<p><code>Comm</code>'a verilen adaptör. UTS yapılandırması ve filtreleri de onun üzerinden: <code>comm.adapter.add_filter(msg)</code>. Bkz. <a href="#uts">Adaptör</a>.</p>
+<p><code>Comm</code>'a verilen adaptör. HttpCom yapılandırması ve filtreleri de onun üzerinden: <code>comm.adapter.add_filter(msg)</code>. Bkz. <a href="#httpcom">Adaptör</a>.</p>
 
 <div class="sig">comm.bus <span class="ret">-&gt; EventBus</span></div>
 <p>Olay yolu. Şimdilik abonelik iptali için <code>comm.bus.unsubscribe(sub)</code> kullanılır.</p>
@@ -316,7 +316,7 @@ values = [r.snapshot().speed for r in status.rx_history.since(mark)]</code></pre
 <p>Canlı nesnenin tek kopyayla alınmış hali. Birden fazla alanı aynı paketten okumak için:
 <code>s = status.snapshot(); s.speed, s.mode</code>. Kopyada sadece alan değerleri vardır (kanal, durum, geçmiş yok).</p>
 <div class="sig">msg.rx_timestamp <span class="ret">-&gt; float | None</span></div>
-<p>UTS'in verdiği, son geçerli paketin zamanı.</p>
+<p>HttpCom'un verdiği, son geçerli paketin zamanı.</p>
 <div class="sig">msg.rx_host_time <span class="ret">-&gt; float | None</span></div>
 <p>Bu makinenin saatine göre son geçerli paketin zamanı.</p>
 <div class="sig">msg.rx_age <span class="ret">-&gt; float | None</span></div>
@@ -377,7 +377,7 @@ def update_speed(m):
 
 comm.start(motor)                   # her gönderimde önce update_speed</code></pre>
 <p>Sıra: <code>on_send</code> kancaları → özel alanların <code>on_send</code> hook'ları (uzunluk, sayaç, en son CRC) → baytlar →
-envelope → protokol → UTS → başarılıysa <code>after_send</code> hook'ları.</p>
+envelope → protokol → HttpCom → başarılıysa <code>after_send</code> hook'ları.</p>
 <div class="sig">msg.on_receive(fn) <span class="ret">-&gt; fn</span></div>
 <p><code>fn(msg)</code> her geçerli alımdan sonra, RX thread'inde çalışır. Ayrı thread gerekiyorsa <code>comm.on_receive</code> kullanın.</p>
 
@@ -397,7 +397,7 @@ Sıralama <code>_order</code> ile belirlenir (küçük önce). Checksum her zama
     <p>Gelen paket doğrulanırken çağrılır. <code>True</code> kabul, <code>False</code> ret. Sıradaki hook'lara geçmeden ilk <code>False</code> ile durur.
     <code>raw</code> gelen paketin tamamıdır; alan değerini <code>self.from_raw(msg, raw).val</code> ile okuyun.</p></div>
   <div class="hook"><b>after_send(msg)</b> <span class="tag">başarılı gönderimden sonra</span>
-    <p>Yalnızca UTS gönderimi başarılı olursa çağrılır. Tek seferlik bayrakları temizlemek için kullanılır.</p></div>
+    <p>Yalnızca HttpCom gönderimi başarılı olursa çağrılır. Tek seferlik bayrakları temizlemek için kullanılır.</p></div>
 </div>
 
 <h4>Değer erişimi</h4>
@@ -491,7 +491,7 @@ Bir alanın değeri gönderim veya alımla birlikte kendiliğinden değişiyorsa
 Yalnızca bir sabit değer değişiyorsa <code>_defaults</code> yeterlidir.</div>
 
 <h2 id="kanal">Kanal (Channel, ChannelSet)</h2>
-<p>Kanal, UTS'teki bir interface'tir: interface numarası, protokolünün adı ve çerçeveleme ayarları.
+<p>Kanal, HttpCom'daki bir interface'tir: interface numarası, protokolünün adı ve çerçeveleme ayarları.
 Bir interface'in tek kanalı vardır. Kanallar bir <code>ChannelSet</code> içinde, proje düzeyinde tanımlanır.</p>
 <pre><code>from asl_testing import ChannelSet, EthernetChannel, Rs422Channel, Mil1553Channel, Framing
 
@@ -501,21 +501,21 @@ class MyChannels(ChannelSet):
     SER2    = Rs422Channel(2)
     BUS_A   = Mil1553Channel(1)</code></pre>
 
-<h3 id="protokol">Protokol: UTS'e ne gider</h3>
-<p>Kanal sadece protokolünün adını taşır. O protokolün UTS'teki tanımı <code>UtsAdapter</code>'dadır: hattaki baytları UTS isteğine, UTS'ten geleni baytlara çevirir.
+<h3 id="protokol">Protokol: HttpCom'a ne gider</h3>
+<p>Kanal sadece protokolünün adını taşır. O protokolün HttpCom'daki tanımı <code>HttpComAdapter</code>'dadır: hattaki baytları HttpCom isteğine, HttpCom'dan geleni baytlara çevirir.
 Test kodu bunu görmez; <code>send</code>, <code>start</code>, <code>wait_for</code> her protokolde aynıdır.</p>
 <table>
-  <tr><th>Kanal</th><th>Protokol tanımı (<code>UtsAdapter</code>)</th><th>UTS'e giden / gelen</th></tr>
+  <tr><th>Kanal</th><th>Protokol tanımı (<code>HttpComAdapter</code>)</th><th>HttpCom'a giden / gelen</th></tr>
   <tr><td><code>EthernetChannel</code></td><td><code>EthernetProtocol</code></td><td><code>{"message": [b0, b1, ...], "timestamp": t}</code></td></tr>
   <tr><td><code>Rs422Channel</code></td><td><code>Rs422Protocol</code> (<code>/serials</code>)</td><td><code>{"message": [b0, b1, ...], "timestamp": t}</code></td></tr>
   <tr><td><code>Mil1553Channel</code></td><td><code>Mil1553Protocol</code></td><td><code>{"message": [rt, subnet, word_count, word, ...], "timestamp": t}</code></td></tr>
 </table>
-<p>1553 kelime sırası mesaj yapısına bağlıdır, kanalda verilir. UTS zaman birimi UTS'e bağlıdır, adaptörde verilir.
-Gönderim, alım ve sahte UTS aynı tanımı adaptörden, kelime sırasını kanaldan alır.</p>
+<p>1553 kelime sırası mesaj yapısına bağlıdır, kanalda verilir. HttpCom zaman birimi HttpCom'a bağlıdır, adaptörde verilir.
+Gönderim, alım ve sahte HttpCom aynı tanımı adaptörden, kelime sırasını kanaldan alır.</p>
 <pre><code>class MyChannels(ChannelSet):
     BUS_A = Mil1553Channel(1, byte_order="big")    # proje endian="big"
 
-adapter = FakeUtsAdapter(time_unit=1e-3)            # UTS zamanı milisaniye olsaydı (varsayılan 1e-6)</code></pre>
+adapter = FakeHttpComAdapter(time_unit=1e-3)            # HttpCom zamanı milisaniye olsaydı (varsayılan 1e-6)</code></pre>
 
 <h3 id="endian">Bayt sırası (endian)</h3>
 <p>Projenin bayt sırası tek yerde, <code>settings.py</code> içinde tutulur (<code>ENDIAN = "big"</code>); proje sınıfı ve projenin özel alan tipleri
@@ -547,9 +547,9 @@ class rt30_status(Bus1553):
 <table>
   <tr><th>Üye</th><th>Anlamı</th></tr>
   <tr><td><code>ch.name</code></td><td>Tanımdaki isim (<code>DIAG</code> gibi).</td></tr>
-  <tr><td><code>ch.protocol</code></td><td>Protokol adı: <code>"ethernet"</code>, <code>"rs422"</code>, <code>"mil1553"</code>. Tanımı <code>UtsAdapter</code>'dadır. <code>Mil1553Channel</code> ayrıca <code>byte_order</code> taşır.</td></tr>
+  <tr><td><code>ch.protocol</code></td><td>Protokol adı: <code>"ethernet"</code>, <code>"rs422"</code>, <code>"mil1553"</code>. Tanımı <code>HttpComAdapter</code>'dadır. <code>Mil1553Channel</code> ayrıca <code>byte_order</code> taşır.</td></tr>
   <tr><td><code>ch.interface</code></td><td>Hattın numarası.</td></tr>
-  <tr><td><code>ch.key</code></td><td><code>(protocol, interface)</code>, ör. <code>("rs422", 0)</code>: UTS'teki interface.</td></tr>
+  <tr><td><code>ch.key</code></td><td><code>(protocol, interface)</code>, ör. <code>("rs422", 0)</code>: HttpCom'daki interface.</td></tr>
   <tr><td><code>ch.framing</code></td><td><code>Framing(splitter, envelope)</code>.</td></tr>
   <tr><td><code>ChannelSet.all()</code></td><td>Setin bütün kanalları.</td></tr>
 </table>
@@ -572,7 +572,7 @@ farklı interface'tir.</div>
   <tr><th>Üye</th><th>Ne yapar</th></tr>
   <tr><td><code>on_send(data) -&gt; bytes</code></td><td>Mesaj baytlarını tel baytlarına çevirir. Başlık buraya eklenir.</td></tr>
   <tr><td><code>on_receive(wire) -&gt; bytes | None</code></td><td>Paket bu kanala aitse mesaj baytlarını döner. Değilse <code>None</code>: sıradaki kanal denenir.</td></tr>
-  <tr><td><code>offset</code></td><td>Başlık boyu. UTS filtresi bayt konumlarını bununla hesaplar.</td></tr>
+  <tr><td><code>offset</code></td><td>Başlık boyu. HttpCom filtresi bayt konumlarını bununla hesaplar.</td></tr>
 </table>
 <pre><code>class EthHeader(Envelope):
     MAGIC = b"\x55\xAA"
@@ -593,7 +593,7 @@ farklı interface'tir.</div>
 o kanalda bilinmeyen paket olarak görünür.</div>
 
 <h3>Splitter: akıştan çerçeve çıkarma</h3>
-<p>RS-422 gibi akış protokollerinde UTS bir okumada birden fazla paket ya da yarım paket döndürebilir. Splitter bunları ayırır.</p>
+<p>RS-422 gibi akış protokollerinde HttpCom bir okumada birden fazla paket ya da yarım paket döndürebilir. Splitter bunları ayırır.</p>
 <table>
   <tr><th>Üye</th><th>Ne yapar</th></tr>
   <tr><td><code>split(data) -&gt; list[bytes]</code></td><td>Gelen veriyi tam paketlere böler. Varsayılan: veri tek paket.</td></tr>
@@ -623,16 +623,16 @@ ya da mesaja özel <code>comm.on_receive(msg, handler)</code> kullanılır.</p>
 <h3>Olay tipleri</h3>
 <table>
   <tr><th>Olay</th><th>Ne zaman</th><th>Ek alanlar</th></tr>
-  <tr><td><code>MessageReceived</code></td><td>Geçerli paket alındı.</td><td>Ortak alanlar, <code>timestamp</code> (UTS zamanı).</td></tr>
-  <tr><td><code>MessageSent</code></td><td>Mesaj başarıyla gönderildi.</td><td>Ortak alanlar, <code>timestamp</code> (UTS'in POST cevabındaki gönderim zamanı).</td></tr>
+  <tr><td><code>MessageReceived</code></td><td>Geçerli paket alındı.</td><td>Ortak alanlar, <code>timestamp</code> (HttpCom zamanı).</td></tr>
+  <tr><td><code>MessageSent</code></td><td>Mesaj başarıyla gönderildi.</td><td>Ortak alanlar, <code>timestamp</code> (HttpCom'un POST cevabındaki gönderim zamanı).</td></tr>
   <tr><td><code>InvalidReceived</code></td><td>Paket geldi ama doğrulanamadı.</td><td>Ortak alanlar, <code>timestamp</code>. <code>image</code> boştur.</td></tr>
   <tr><td><code>UnknownReceived</code></td><td>Hiçbir mesajla eşleşmedi.</td><td><code>channel</code> (eşleşen kanal, yoksa <code>None</code>), <code>raw</code>, <code>host_time</code>, <code>timestamp</code>.</td></tr>
   <tr><td><code>WireReceived</code></td><td>Tel üzerinde bir paket alındı.</td><td><code>channel</code>, <code>protocol</code>, <code>interface</code>, <code>wire</code>, <code>timestamp</code>, <code>host_time</code>.</td></tr>
   <tr><td><code>WireSent</code></td><td>Tel üzerine bir paket gönderildi.</td><td><code>channel</code>, <code>message</code>, <code>wire</code>, <code>host_time</code>.</td></tr>
   <tr><td><code>RxTimeout</code></td><td>Periyodik RX mesajı zaman aşımına uğradı.</td><td><code>message</code>, <code>age</code>, <code>host_time</code>.</td></tr>
   <tr><td><code>RxRestored</code></td><td>Periyodik RX mesajı yeniden geldi.</td><td><code>message</code>, <code>host_time</code>.</td></tr>
-  <tr><td><code>RxOverflow</code></td><td>UTS'in alım tamponu taştı; önceki paketler kayboldu.</td><td><code>channel</code>, <code>host_time</code>.</td></tr>
-  <tr><td><code>LinkError</code></td><td>UTS hatası (gönderim veya yoklama).</td><td><code>channel</code>, <code>operation</code> (<code>"send"</code> veya <code>"poll"</code>), <code>error</code> (hata cevabında <code>status</code>, <code>code</code>), <code>host_time</code>.</td></tr>
+  <tr><td><code>RxOverflow</code></td><td>HttpCom'un alım tamponu taştı; önceki paketler kayboldu.</td><td><code>channel</code>, <code>host_time</code>.</td></tr>
+  <tr><td><code>LinkError</code></td><td>HttpCom hatası (gönderim veya yoklama).</td><td><code>channel</code>, <code>operation</code> (<code>"send"</code> veya <code>"poll"</code>), <code>error</code> (hata cevabında <code>status</code>, <code>code</code>), <code>host_time</code>.</td></tr>
 </table>
 <p class="muted">Alan adları ve sırası <code>asl_testing/events/types.py</code> ile aynıdır. Her paket önce <code>WireReceived</code>, sonra alım sonucu olayını üretir.</p>
 
@@ -640,17 +640,17 @@ ya da mesaja özel <code>comm.on_receive(msg, handler)</code> kullanılır.</p>
 sub = comm.on_receive(status, lambda ev: samples.append(ev.snapshot()))
 comm.bus.unsubscribe(sub)</code></pre>
 
-<h2 id="uts">Adaptör: UTS (bağlantı, simülasyon, yönetim)</h2>
-<p>Çekirdek baytları bir adaptöre verir ve ondan alır (<code>Adapter.send</code>, <code>Adapter.receive</code>). UTS'e ait her şey tek sınıftadır:
-<code>UtsAdapter</code> (<code>asl_testing/adapter/uts/</code>): mesaj akışı, config ve filtre, UTS istekleri. UTS yerine başka bir sistem gelirse yeni bir adaptör yazılır.</p>
+<h2 id="httpcom">Adaptör: HttpCom (bağlantı, simülasyon, yönetim)</h2>
+<p>Çekirdek baytları bir adaptöre verir ve ondan alır (<code>Adapter.send</code>, <code>Adapter.receive</code>). HttpCom'a ait her şey tek sınıftadır:
+<code>HttpComAdapter</code> (<code>asl_testing/adapter/httpcom/</code>): mesaj akışı, config ve filtre, HttpCom istekleri. HttpCom yerine başka bir sistem gelirse yeni bir adaptör yazılır.</p>
 
-<h3>UtsAdapter: gerçek hat</h3>
-<p>Gerçek cihaz için <code>UtsAdapter</code>'ın alt sınıfı yazılır (<code>super().__init__()</code> çağrılır). Zorunlu iki metot:</p>
+<h3>HttpComAdapter: gerçek hat</h3>
+<p>Gerçek cihaz için <code>HttpComAdapter</code>'ın alt sınıfı yazılır (<code>super().__init__()</code> çağrılır). Zorunlu iki metot:</p>
 <div class="sig">post(path, interface, body, timeout) <span class="ret">-&gt; dict</span></div>
-<p>Protokolün hazırladığı gövdeyi gönderir (<code>POST /{path}/{interface}/messages</code>) ve UTS'in cevap gövdesini döndürür. Hata olursa ya da <code>timeout</code> saniye içinde cevap gelmezse <code>AdapterError</code> fırlatır.</p>
+<p>Protokolün hazırladığı gövdeyi gönderir (<code>POST /{path}/{interface}/messages</code>) ve HttpCom'un cevap gövdesini döndürür. Hata olursa ya da <code>timeout</code> saniye içinde cevap gelmezse <code>AdapterError</code> fırlatır.</p>
 <div class="sig">get(path, interface, timeout) <span class="ret">-&gt; dict</span></div>
-<p>UTS'in cevap gövdesini döndürür (<code>messages</code>, <code>isBufferOverflow</code>); öğeleri protokol tanımı çözer.</p>
-<pre><code>class HttpUtsAdapter(UtsAdapter):
+<p>HttpCom'un cevap gövdesini döndürür (<code>messages</code>, <code>isBufferOverflow</code>); öğeleri protokol tanımı çözer.</p>
+<pre><code>class MyHttpComAdapter(HttpComAdapter):
     def post(self, path, interface, body, timeout):
         status, answer = ...                      # eldeki modül / HTTP çağrısı
         return self.answer(status, answer)        # 200 değilse AdapterError
@@ -660,40 +660,40 @@ comm.bus.unsubscribe(sub)</code></pre>
         return self.answer(status, answer)</code></pre>
 <p><code>post</code> ve <code>get</code> farklı thread'lerden aynı anda çağrılır (TX ve RX). Kullanılan bağlantı ya da modül cevabı nesnenin bir
 özniteliğinde tutuyorsa thread'ler birbirinin cevabını okuyabilir; thread başına bağlantı ya da her istekte yeni çağrı kullanın.</p>
-<p>Transport bu ikisini doğrudan değil <code>adapter.send(kanal, bayt)</code> ve <code>adapter.receive(kanal)</code> ile kullanır: adaptör kanalın protokol adına göre tanımı seçer, gövdeyi hazırlar ya da çözer. Gerçek UTS için yalnızca <code>post</code> ve <code>get</code> yazılır.</p>
-<p>Bekleme süresi protokol tanımından gelir: Ethernet ve 1553'te 2 sn, RS422'de 3 sn. <code>FakeUtsAdapter(timeout=5.0)</code> (gerçek adaptörde de aynı) hepsi için tek değer verir. İstek tekrar denenmez.</p>
+<p>Transport bu ikisini doğrudan değil <code>adapter.send(kanal, bayt)</code> ve <code>adapter.receive(kanal)</code> ile kullanır: adaptör kanalın protokol adına göre tanımı seçer, gövdeyi hazırlar ya da çözer. Gerçek HttpCom için yalnızca <code>post</code> ve <code>get</code> yazılır.</p>
+<p>Bekleme süresi protokol tanımından gelir: Ethernet ve 1553'te 2 sn, RS422'de 3 sn. <code>FakeHttpComAdapter(timeout=5.0)</code> (gerçek adaptörde de aynı) hepsi için tek değer verir. İstek tekrar denenmez.</p>
 <h4>Protokol tanımları</h4>
-<p>Her protokolün baytlarının UTS'e nasıl yazıldığını ve UTS'ten nasıl okunduğunu adaptördeki bir tanım belirler (<code>adapter.protocols</code>):
+<p>Her protokolün baytlarının HttpCom'a nasıl yazıldığını ve HttpCom'dan nasıl okunduğunu adaptördeki bir tanım belirler (<code>adapter.protocols</code>):
 <code>EthernetProtocol</code>, <code>Rs422Protocol</code>, <code>Mil1553Protocol</code> (kanal: <code>Mil1553Channel</code>). Ethernet ve RS422'nin biçimi bugün aynı:
 <code>{"message": [b0, b1, ...]}</code>. 1553'te paket <code>[rt, subnet, word_count, word, ...]</code> listesidir;
 <code>rt</code>, <code>subnet</code> ve <code>word_count</code> mesajın ilk üç alanıdır (<code>c_uint16</code>), tanıma
 <code>Signature("rt", "subnet")</code> ile yapılır. <code>Mil1553Channel(..., byte_order=...)</code> mesaj yapısının endian'ıyla aynı olmalıdır;
 her alan 16 bitlik sınırda başlamalı ve çift bayt olmalıdır. Zaman birimi adaptörde verilir (varsayılan mikrosaniye: <code>time_unit=1e-6</code>).</p>
-<p>UTS cevapları: POST <code>{"statusInfo": {...}, "timestamp": t}</code>, GET <code>{"statusInfo": {...}, "messages": [{"message": [...], "timestamp": t}], "isBufferOverflow": false}</code>.
-<code>post</code> / <code>get</code> cevap gövdesini döndürür; 200 olmayan cevabı <code>UtsAdapter.answer(status, body)</code> <code>AdapterError</code> yapar.
+<p>HttpCom cevapları: POST <code>{"statusInfo": {...}, "timestamp": t}</code>, GET <code>{"statusInfo": {...}, "messages": [{"message": [...], "timestamp": t}], "isBufferOverflow": false}</code>.
+<code>post</code> / <code>get</code> cevap gövdesini döndürür; 200 olmayan cevabı <code>HttpComAdapter.answer(status, body)</code> <code>AdapterError</code> yapar.
 POST zamanı <code>MessageSent.timestamp</code> olur. Taşmada uyarı loglanır ve <code>RxOverflow</code> yayınlanır; paketler yine işlenir.
-Simülasyonda <code>FakeUtsAdapter.overflow(channel)</code> bir sonraki GET'te taşma bildirir.</p>
+Simülasyonda <code>FakeHttpComAdapter.overflow(channel)</code> bir sonraki GET'te taşma bildirir.</p>
 <p>Config ve filtre istekleri (<code>read_config</code>, <code>write_config</code>, <code>read_filter</code>, <code>write_filter</code>) gerektiğinde yazılır;
 yazılmamışsa <code>NotImplementedError</code> fırlatır, mesaj akışı yine de çalışır.</p>
 <div class="note"><strong>Alım tamponu ve yoklama aralığı</strong>
-UTS'in alım tamponu (varsayılan 10 paket) iki GET arasında dolarsa en eski paketler silinir; okuma thread'i
+HttpCom'un alım tamponu (varsayılan 10 paket) iki GET arasında dolarsa en eski paketler silinir; okuma thread'i
 <code>receive buffer of ... overflowed</code> uyarısı loglar ve <code>RxOverflow</code> yayınlar. Yüksek hızlı RX'te (ör. 200 Hz'de tampon
-sadece ~50 ms pay verir) adaptörün <code>poll_interval</code>'ini küçültün ya da UTS tampon boyutunu büyütün.
-Windows'ta 1 ms zamanlayıcı açık olduğu için <code>poll_interval=0.001</code> gerçekten 1 ms'dir; UTS'e saniyede yüzlerce GET gider.</div>
+sadece ~50 ms pay verir) adaptörün <code>poll_interval</code>'ini küçültün ya da HttpCom tampon boyutunu büyütün.
+Windows'ta 1 ms zamanlayıcı açık olduğu için <code>poll_interval=0.001</code> gerçekten 1 ms'dir; HttpCom'a saniyede yüzlerce GET gider.</div>
 <h3>Adaptörün okuması (channels, manual)</h3>
-<div class="sig">MyUts(channels=MyChannels, manual=False, poll_interval=0.005)</div>
+<div class="sig">MyHttpCom(channels=MyChannels, manual=False, poll_interval=0.005)</div>
 <p>Kanallar verilince adaptör onları kendisi okur: <code>comm.open()</code> adaptörü de açar (her kanalda bir GET ile eski
-paketler atılır, kanal başına <code>UtsRead-&lt;kanal&gt;</code> thread'i başlar), <code>comm.close()</code> kapatır. Okuma thread'i
+paketler atılır, kanal başına <code>HttpComRead-&lt;kanal&gt;</code> thread'i başlar), <code>comm.close()</code> kapatır. Okuma thread'i
 <code>poll_interval</code>'de GET yapar ve gelen paketi aynı thread'de mesaja işler; frame kendisi okuma yapmaz.
 <code>channels</code> içinde olmayan kanal okunmaz; o kanalda RX mesajı varsa bir kez hata loglanır. Kanallar verilmezse hiçbir şey okunmaz.</p>
 <div class="sig">comm.receive(channel) <span class="ret">-&gt; list[RxFrame]</span></div>
 <p><code>manual=True</code> adaptörde okuma sadece testin isteğiyle olur: tek GET, gelen paketler işlenir. <code>wait_*</code> sadece
 bekler. Bu adaptörün mesajları zaman aşımı denetimine girmez. Periyodik okunan kanalda <code>AdapterError</code>.</p>
 
-<h3>FakeUtsAdapter: simülasyon</h3>
+<h3>FakeHttpComAdapter: simülasyon</h3>
 <p>Gerçek cihazın yerine geçer. Test ettiğiniz kodu bir hata olmadan çalıştırmak için kullanılır.</p>
 <div class="sig">adapter.inject(channel, data, timestamp=None) <span class="ret">-&gt; None</span></div>
-<p>Verilen baytları, cihazdan gelmiş gibi kanalın alım kuyruğuna koyar; kanalın protokol tanımıyla UTS biçimine çevrilir.
+<p>Verilen baytları, cihazdan gelmiş gibi kanalın alım kuyruğuna koyar; kanalın protokol tanımıyla HttpCom biçimine çevrilir.
 Gönderim değildir: kanalın RX thread'i bir sonraki yoklamada alır.</p>
 <pre><code>ch = status.channel
 wire = ch.framing.envelope.on_send(status.pack())     # başlık varsa eklenir
@@ -730,7 +730,7 @@ Tam örnek: <code>examples/simulation.py</code> (<code>python -m examples.simula
       O mesaja bakmak için <code>sim.command.rx_history</code> kullanın.</li>
 </ul>
 
-<h3>comm.adapter: UTS yönetimi</h3>
+<h3>comm.adapter: HttpCom yönetimi</h3>
 <p>Hedef olarak bir kanal veya bir mesaj verilebilir. Config ve filtresi olmayan bir adaptörde bu metotlar <code>AdapterError</code> verir.</p>
 <table>
   <tr><th>Metot</th><th>Dönüş</th><th>Ne yapar</th></tr>
@@ -761,7 +761,7 @@ except AdapterError:
 history.close()</code></pre>
 
 <h3>ErrorLog: hata dosyası</h3>
-<pre><code>errors = ErrorLog(comm, "errors.log")    # UTS hataları, zaman aşımları, bozuk paketler
+<pre><code>errors = ErrorLog(comm, "errors.log")    # HttpCom hataları, zaman aşımları, bozuk paketler
 ...
 errors.close()</code></pre>
 
@@ -785,7 +785,7 @@ monitor.stop()</code></pre>
 <p>Her katman standart <code>logging</code> ile kendi logger'ına yazar: <code>asl_testing.comm</code>, <code>asl_testing.runtime.rx</code> ...</p>
 <table>
   <tr><th>Seviye</th><th>Ne zaman</th></tr>
-  <tr><td>ERROR (traceback ile)</td><td>UTS gönderim veya yoklama hatası.</td></tr>
+  <tr><td>ERROR (traceback ile)</td><td>HttpCom gönderim veya yoklama hatası.</td></tr>
   <tr><td>WARNING</td><td>Periyodik zaman aşımı, bozuk paket, bilinmeyen paket.</td></tr>
   <tr><td>INFO</td><td>Açılış, kapanış, periyodik başlama ve durma, RX'in geri gelmesi.</td></tr>
   <tr><td>DEBUG</td><td>Her geçerli paket.</td></tr>
@@ -844,7 +844,7 @@ Değişken boyda mesajın <code>LengthType</code> alanı olmalıdır; RX boyu or
   <tr><td>Kanal</td><td><code>Channel</code>, <code>ChannelSet</code>, <code>EthernetChannel</code>, <code>Rs422Channel</code>, <code>Mil1553Channel</code></td></tr>
   <tr><td>Çerçeveleme</td><td><code>Framing</code>, <code>Envelope</code>, <code>Splitter</code></td></tr>
   <tr><td>Olaylar</td><td><code>MessageEvent</code>, <code>MessageReceived</code>, <code>MessageSent</code>, <code>InvalidReceived</code>, <code>UnknownReceived</code>, <code>RxTimeout</code>, <code>RxRestored</code>, <code>RxOverflow</code>, <code>LinkError</code>, <code>WireReceived</code>, <code>WireSent</code>, <code>EventBus</code>, <code>Subscriber</code></td></tr>
-  <tr><td>Adaptör</td><td><code>Adapter</code>, <code>AdapterError</code>, <code>Received</code>, <code>UtsAdapter</code>, <code>FakeUtsAdapter</code>, <code>Protocol</code>, <code>EthernetProtocol</code>, <code>Rs422Protocol</code>, <code>Mil1553Protocol</code></td></tr>
+  <tr><td>Adaptör</td><td><code>Adapter</code>, <code>AdapterError</code>, <code>Received</code>, <code>HttpComAdapter</code>, <code>FakeHttpComAdapter</code>, <code>Protocol</code>, <code>EthernetProtocol</code>, <code>Rs422Protocol</code>, <code>Mil1553Protocol</code></td></tr>
   <tr><td>Servisler</td><td><code>CommLogger</code>, <code>ErrorLog</code>, <code>MonitorService</code></td></tr>
 </table>
 <p class="muted">Ayrıntılı arayüz referansı ve açık tasarım soruları için <code>docs/TEST_API.md</code>'ye bakın.</p>

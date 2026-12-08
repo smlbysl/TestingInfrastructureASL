@@ -1,6 +1,6 @@
 """Message history: the last N received packets of a message, in order.
 
-The object shows only the last packet; packets that arrive together in one UTS poll are all kept here.
+The object shows only the last packet; packets that arrive together in one HttpCom poll are all kept here.
 Reading does not remove records, so every reader keeps its own mark.
 
     mark = status.rx_history.mark()
@@ -30,7 +30,7 @@ def next_seq() -> int:
 class Record:
     """One received packet."""
     seq: int                            # arrival order over all messages
-    timestamp: Optional[float]          # UTS time in seconds
+    timestamp: Optional[float]          # HttpCom time in seconds
     host_time: float                    # host time (time.time)
     image: bytes                        # ctypes layout of the message
     cls: type                           # message class

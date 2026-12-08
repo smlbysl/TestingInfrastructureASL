@@ -1,6 +1,6 @@
-"""RealUtsAdapter on a stand-in ApiWrapper: names of the wrapper's methods, protocol selection, answers, errors.
+"""RealHttpComAdapter on a stand-in HttpClient: names of the wrapper's methods, protocol selection, answers, errors.
 
-The stand-in keeps buffers per (protocol, interface) like UTS: the same interface number of Ethernet and
+The stand-in keeps buffers per (protocol, interface) like HttpCom: the same interface number of Ethernet and
 serial is a different buffer.
 """
 
@@ -12,20 +12,20 @@ from collections import defaultdict
 
 from asl_testing import EthernetChannel, Rs422Channel
 from asl_testing.adapter.base import AdapterError
-from asl_testing.adapter.uts.protocols import EthernetProtocol, Rs422Protocol
-from asl_testing.adapter.uts.real import RealUtsAdapter
+from asl_testing.adapter.httpcom.protocols import EthernetProtocol, Rs422Protocol
+from asl_testing.adapter.httpcom.real import RealHttpComAdapter
 
 ETH, SER = EthernetChannel(1), Rs422Channel(1)          # same number, different buffers
 OK = {"status": "OK", "code": 200, "message": "OK"}
 
 
 class StandInWrapper:
-    """Has the methods of ApiWrapper; returns (status, header, json)."""
+    """Has the methods of HttpClient; returns (status, header, json)."""
 
     def __init__(self):
         self.protocol = None
         self.calls: list[tuple] = []
-        self.buffers = defaultdict(list)                    # (protocol, interface) -> UTS items
+        self.buffers = defaultdict(list)                    # (protocol, interface) -> HttpCom items
         self.configs = defaultdict(dict)
         self.filters = {}
         self.fail = None                                    # exception raised by the next call
@@ -36,7 +36,7 @@ class StandInWrapper:
         if self.fail is not None:
             raise self.fail
         if self.status != 200:
-            return self.status, {}, {"statusInfo": {"status": "eINIT", "code": self.status, "message": "init"}}
+            return self.status, {}, {"statusInfo": {"status": "init mode", "code": self.status, "message": "init"}}
         return 200, {}, {"statusInfo": dict(OK), **(body or {})}
 
     def set_protocol_type(self, path):
@@ -73,7 +73,7 @@ class StandInWrapper:
 class RealAdapterTests(unittest.TestCase):
     def setUp(self):
         self.wrapper = StandInWrapper()
-        self.adapter = RealUtsAdapter(self.wrapper, channels=[ETH, SER], manual=True)
+        self.adapter = RealHttpComAdapter(self.wrapper, channels=[ETH, SER], manual=True)
 
     def test_send_and_receive_on_the_protocol_of_the_channel(self):
         self.assertEqual(self.adapter.send(ETH, b"\x01\x02"), 5.0)            # timestamp in microseconds

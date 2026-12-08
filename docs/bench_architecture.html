@@ -75,7 +75,7 @@ testler yalnızca fixture kullanır, adımlar altyapının çağrılarından <b>
 <rect x="20" y="290" width="440" height="120" rx="10" fill="var(--c-core)" stroke="var(--c-core-l)"/>
 <text x="40" y="316" class="b">Çekirdek (bugünkü, değişmez)</text>
 <text x="40" y="338" class="s">Comm: send, start, wait_*, olaylar</text>
-<text x="40" y="358" class="s">Adapter: UtsAdapter (okuma thread'leri), Fake</text>
+<text x="40" y="358" class="s">Adapter: HttpComAdapter (okuma thread'leri), Fake</text>
 <text x="40" y="378" class="s">mesaj, kanal, registry, history</text>
 <rect x="480" y="290" width="215" height="120" rx="10" fill="var(--c-new)" stroke="var(--c-new-l)" stroke-dasharray="5 4"/>
 <text x="496" y="316" class="b">Instrument (yeni)</text>
@@ -94,8 +94,8 @@ testler yalnızca fixture kullanır, adımlar altyapının çağrılarından <b>
 <tr><td><code>asl_testing/</code> (çekirdek)</td><td>Mesaj, kanal, adaptör, Comm, olaylar</td><td>pytest, istasyon</td></tr>
 <tr><td><code>asl_testing/bench.py</code></td><td>İstasyonun tarifi ve kurulumu: projeler, adaptörler, cihazlar, DUT, açılış / kapanış</td><td>pytest, test adımları</td></tr>
 <tr><td><code>asl_testing/trace.py</code></td><td>Testin zaman çizelgesi: eylem, kontrol, bekleme, hata, adım</td><td>pytest, rapor formatı</td></tr>
-<tr><td><code>asl_testing/pytest_plugin.py</code></td><td>Fixture, scope, <code>--bench</code>, marker, JUnit, test başına klasör</td><td>UTS, mesaj yapısı</td></tr>
-<tr><td><code>benches/</code></td><td>İstasyonlar: <code>sim.py</code> (FakeUtsAdapter), <code>lab1.py</code> (gerçek UTS + PSU)</td><td>testler</td></tr>
+<tr><td><code>asl_testing/pytest_plugin.py</code></td><td>Fixture, scope, <code>--bench</code>, marker, JUnit, test başına klasör</td><td>HttpCom, mesaj yapısı</td></tr>
+<tr><td><code>benches/</code></td><td>İstasyonlar: <code>sim.py</code> (FakeHttpComAdapter), <code>lab1.py</code> (gerçek HttpCom + PSU)</td><td>testler</td></tr>
 <tr><td><code>tests/</code></td><td>Test adımları ve kontroller</td><td>hangi istasyonda koştuğu</td></tr>
 </tbody></table>
 
@@ -104,12 +104,12 @@ testler yalnızca fixture kullanır, adımlar altyapının çağrılarından <b>
     name = "sim"
     projects = [ProjectBase]
     def adapters(self):
-        return {"uts": FakeUtsAdapter(channels=MyChannels)}
+        return {"httpcom": FakeHttpComAdapter(channels=MyChannels)}
 
 class Lab1Bench(SimBench):                     # benches/lab1.py
     name = "lab1"
     def adapters(self):
-        return {"uts": MyUts(channels=MyChannels, poll_interval=0.005)}
+        return {"httpcom": MyHttpCom(channels=MyChannels, poll_interval=0.005)}
     def instruments(self):
         return {"psu": ScpiPsu("192.168.1.50")}   # ileride</code></pre>
 <table class="stack"><thead><tr><th>Bench'te</th><th>Bugün nerede</th></tr></thead><tbody>
@@ -119,7 +119,7 @@ class Lab1Bench(SimBench):                     # benches/lab1.py
 <tr><td>Registry temizliği</td><td><code>open_comm()</code></td></tr>
 <tr><td>Ortak servisler, cihazlar, DUT</td><td>testte elle / yok</td></tr>
 </tbody></table>
-<p>Bench'te olmayanlar: gönderme, alma, bekleme (Comm); UTS istekleri ve okuma (adaptör); adımlar ve kontroller (test).</p>
+<p>Bench'te olmayanlar: gönderme, alma, bekleme (Comm); HttpCom istekleri ve okuma (adaptör); adımlar ve kontroller (test).</p>
 
 <h2 id="secim">Bench seçimi</h2>
 <pre><code>pytest                               # --bench=sim (varsayılan)
@@ -131,7 +131,7 @@ pytest --bench=lab1 --junitxml=results/junit.xml</code></pre>
 <figure class="dia"><svg viewBox="0 0 960 250" role="img" aria-label="Session, module ve function scope'larının zaman çizelgesi">
 <text x="20" y="34" class="b">session</text>
 <rect x="120" y="18" width="820" height="26" rx="6" fill="var(--c-bench)" stroke="var(--c-bench-l)"/>
-<text x="132" y="36" class="s">bench.open(): adaptörler (flush, UtsRead-*), cihazlar  ·····························  bench.close()</text>
+<text x="132" y="36" class="s">bench.open(): adaptörler (flush, HttpComRead-*), cihazlar  ·····························  bench.close()</text>
 <text x="20" y="94" class="b">module</text>
 <rect x="150" y="78" width="370" height="26" rx="6" fill="var(--c-new)" stroke="var(--c-new-l)"/>
 <text x="162" y="96" class="s">dut_powered: enerji, ilk heartbeat'i bekle</text>
@@ -171,7 +171,7 @@ def test_mode_change(comm, psu):
 <tr><td>Eylem</td><td><code>comm.send / start / stop / start_all / stop_all / receive</code>, cihaz metotları</td><td><code>send request (CONTROL) mode=3</code></td></tr>
 <tr><td>Kontrol</td><td><code>expect_*</code>, <code>send_and_expect</code></td><td><code>FAIL status.mode == 3 (1.0 s): gelen 1, 1, 2</code></td></tr>
 <tr><td>Bekleme</td><td><code>wait_*</code></td><td><code>wait_value status: 0.042 s</code></td></tr>
-<tr><td>Hata</td><td>olay yolu: <code>LinkError</code>, <code>RxOverflow</code>, <code>RxTimeout</code></td><td><code>LinkError CONTROL send: UTS 503</code></td></tr>
+<tr><td>Hata</td><td>olay yolu: <code>LinkError</code>, <code>RxOverflow</code>, <code>RxTimeout</code></td><td><code>LinkError CONTROL send: HttpCom 503</code></td></tr>
 <tr><td>Adım</td><td><code>with step(...)</code> (isteğe bağlı)</td><td>başlık; altındakileri gruplar</td></tr>
 </tbody></table>
 

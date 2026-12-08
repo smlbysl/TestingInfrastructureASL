@@ -1,6 +1,6 @@
 """ErrorLog: writes communication problems to a separate file.
 
-Written: failed UTS requests (LinkError), receive buffer overflows, RX timeouts and recoveries, exceptions in subscribers.
+Written: failed HttpCom requests (LinkError), receive buffer overflows, RX timeouts and recoveries, exceptions in subscribers.
 Built on events, so it also works with a custom Comm logger (subscriber exceptions then go to that
 logger). Its records do not go to the general log, which has the same problems already.
 """
@@ -33,7 +33,7 @@ class ErrorLog:
 
     def _on_event(self, event) -> None:
         if isinstance(event, LinkError):
-            log.error("UTS %s failed on %s: %r", event.operation, event.channel, event.error)
+            log.error("HttpCom %s failed on %s: %r", event.operation, event.channel, event.error)
         elif isinstance(event, RxTimeout):
             log.warning("%s on %s not received for %.3f s (period %s s)", type(event.message).__name__,
                         event.message._channel, event.age, event.message._rx.timing.period)

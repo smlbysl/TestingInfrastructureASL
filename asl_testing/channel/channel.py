@@ -5,11 +5,11 @@
         DIAG    = EthernetChannel(1, Framing(envelope=EthHeader()))
         BUS_A   = Mil1553Channel(1, byte_order="big")
 
-A channel names its protocol; how that protocol is written to UTS is defined in the UTS client.
+A channel names its protocol; how that protocol is written to HttpCom is defined in the HttpCom client.
 
 Messages get their channel as a class default (_channel). Equality is identity: each channel is
 defined once in the project, and an interface has one channel. Physical settings (IP, port, baud rate,
-buffer) are not part of a channel; the UTS config of an interface is given to the UTS adapter (configs=).
+buffer) are not part of a channel; the HttpCom config of an interface is given to the HttpCom adapter (configs=).
 """
 
 __author__ = "İsmail Baysal"
@@ -26,7 +26,7 @@ class Channel:
     framing: Framing = field(default_factory=Framing)
     name: str = ""                              # set by ChannelSet
 
-    protocol: ClassVar[str]                     # protocol name; the UTS client has its definition
+    protocol: ClassVar[str]                     # protocol name; the HttpCom client has its definition
 
     @property
     def key(self) -> tuple[str, int]:
@@ -73,7 +73,7 @@ class ChannelSet:
 
 
 def check_channels(channels: Iterable[Channel]) -> None:
-    """One channel per UTS interface."""
+    """One channel per HttpCom interface."""
     seen: dict[tuple[str, int], Channel] = {}
     for ch in channels:
         if ch.key in seen:

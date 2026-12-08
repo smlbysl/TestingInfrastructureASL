@@ -8,7 +8,7 @@ The adapter reads the channels given with channels=; a channel not in it is not 
 
 __author__ = "İsmail Baysal"
 
-from asl_testing import FakeUtsAdapter
+from asl_testing import FakeHttpComAdapter
 from benches.sim import SimBench
 from projects.example_project.channels import MyChannels
 
@@ -20,4 +20,4 @@ SRC, DEST = 0x0001, 0x0002
 
 
 def make_adapter():
-    return FakeUtsAdapter(channels=MyChannels)
+    return FakeHttpComAdapter(channels=MyChannels)

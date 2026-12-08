@@ -4,7 +4,7 @@ Hooks, called by BaseMessageStructure in _order:
     on_init(msg)            object created
     on_send(msg)            inside pack(), after the user callouts
     on_receive(msg, raw)    while a packet is validated; False rejects the packet
-    after_send(msg)         after a successful send (not after a UTS error)
+    after_send(msg)         after a successful send (not after a HttpCom error)
 
 Projects derive their own types from these (e.g. Length16, CRC16).
 """

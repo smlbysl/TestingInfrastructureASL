@@ -4,8 +4,8 @@ Yazar: İsmail Baysal
 
 Python ctypes ile Ethernet, RS422 ve MIL-STD-1553 üzerinden haberleşen projeler için test altyapısı.
 Şemalı mimari: `docs/architecture.html` (`python tools/build_architecture.py` ile üretilir).
-ICD'ye bağlı mesaj nesneleri oluşturulur; haberleşme UTS (HTTP servisi) üzerinden yapılır.
-Ayrıntılı tasarım ve yol haritası: "UTS Haberleşme Katmanı – Tasarım ve Yol Haritası" belgesi.
+ICD'ye bağlı mesaj nesneleri oluşturulur; haberleşme HttpCom (HTTP servisi) üzerinden yapılır.
+Ayrıntılı tasarım ve yol haritası: "HttpCom Haberleşme Katmanı – Tasarım ve Yol Haritası" belgesi.
 Kod içindeki yorumlar İngilizce.
 
 ## Dosya yapısı
@@ -32,31 +32,31 @@ asl_testing/                 ÇERÇEVE (projeden bağımsız)
     signature.py             Signature: alan listesinden offset+mask, tek ID
     registry.py              Registry: aile başına kayıtlar, lookup, yer değiştirme kuralı
     timing.py                Timing(period, tolerance), Direction
-    state.py                 RxState (UTS zamanı, yeni paket), TxState
+    state.py                 RxState (HttpCom zamanı, yeni paket), TxState
   channel/                   2. Kanal: nereden gider
     channel.py               Channel (interface + protokol adı + framing), kanal tipleri, ChannelSet
     framing.py               Splitter, Envelope, Framing
   adapter/                   3. Adapter: baytlar cihaza nasıl taşınır
     base.py                  Adapter (send, receive; config / filtre isteğe bağlı), AdapterError, Received
-  adapter/uts/               UTS'e ait her şey
-    adapter.py               UtsAdapter: mesaj akışı (send, receive), config ve filtre (kanal ya da mesajla),
-                             UTS istekleri (post, get, read_config, write_config, read_filter, write_filter)
+  adapter/httpcom/               HttpCom'a ait her şey
+    adapter.py               HttpComAdapter: mesaj akışı (send, receive), config ve filtre (kanal ya da mesajla),
+                             HttpCom istekleri (post, get, read_config, write_config, read_filter, write_filter)
     protocols.py             Protocol (path, timeout, encode, decode, simulate); Ethernet / RS422 / 1553 tanımları
     filters.py               filtre hesapları (mesaj -> hattaki byte konumu, değer)
-    fake.py                  FakeUtsAdapter: UTS yerine bellekte (posted, inject)
+    fake.py                  FakeHttpComAdapter: HttpCom yerine bellekte (posted, inject)
   runtime/                   4. Çalışma zamanı: ne zaman ve nasıl taşınır
     transport.py             TX: envelope → adaptör; RX: `frames_of` (splitter, envelope)
     sink.py                  RxSink: adaptörün okuduğu paket → WireReceived → dispatch (adaptörün thread'inde)
     rx.py                    RxWatchdog: zaman aşımı, adaptörün okumadığı kanal uyarısı
     tx.py                    TxScheduler: send (kilit), periyodik gönderim, WireSent
     dispatcher.py            lookup + decode + olay, unknown listesi
-    clock.py                 UtsClock: tahmini UTS "şimdi"si
+    clock.py                 HttpComClock: tahmini HttpCom "şimdi"si
   events/                    5. Olaylar
     types.py                 mesaj ve hat seviyesi olaylar
     bus.py                   EventBus: abone başına kuyruk + thread
   services/                  6. Olay aboneleri
     comm_logger.py           CommLogger: gönderilen ve alınan paketlerin CSV kaydı
-    errors.py                ErrorLog: UTS hataları, RX zaman aşımı, abone hataları (ayrı dosya)
+    errors.py                ErrorLog: HttpCom hataları, RX zaman aşımı, abone hataları (ayrı dosya)
     monitor/                 MonitorService: mesaj değerlerini zamanla izleme sayfası (canlı / CSV)
 projects/
   example_project/           PROJEYE ÖZEL (ICD)
@@ -69,7 +69,7 @@ projects/
     dut.py                   ExampleDut: mesajların DUT için anlamı
     sim_device.py            SimDevice: sim bench'in sahte cihazı (açılış, PBIT, IBIT)
     nodes.py                 MotorNode: örnek düğüm (motor_cmd'ye motor_status cevabı, heartbeat)
-benches/                     istasyonlar: sim.py (FakeUtsAdapter + SimDevice), demo.py (sim + MotorNode), lab1.py
+benches/                     istasyonlar: sim.py (FakeHttpComAdapter + SimDevice), demo.py (sim + MotorNode), lab1.py
 examples/                    python -m examples.example (depo kökünden)
   usage/                     kullanım örnekleri: test_usage_pytest.py, test_usage_unittest.py (demo bench)
 docs/DESIGN.md
@@ -96,49 +96,49 @@ TxScheduler      ne zaman gönderilir        RxSink     adaptörün okuduğunu i
 EventBus         olayları abonelere dağıtır (CommLogger, ErrorLog, test dinleyicileri, ileride simülasyon/UI)
 Transport        kanal başına: envelope, splitter; baytları adaptöre verir / alır
 Adapter          çekirdeğin gördüğü sözleşme: send / receive, reads / open(sink) / close (config, filtre isteğe bağlı)
-  UtsAdapter     UTS'e ait her şey: protokol tanımını seçer, config ve filtre, UTS istekleri (post / get, read_ / write_)
-    Protocol     protokol tanımı: baytlar <-> UTS isteği / öğesi (encode, decode), URL yolu
+  HttpComAdapter     HttpCom'a ait her şey: protokol tanımını seçer, config ve filtre, HttpCom istekleri (post / get, read_ / write_)
+    Protocol     protokol tanımı: baytlar <-> HttpCom isteği / öğesi (encode, decode), URL yolu
 ```
 
 ## Adaptör
 - Çekirdek ile cihaza giden sistem arasındaki sınır `Adapter` (`adapter/base.py`): `send(kanal, bayt)`,
-  `receive(kanal)`. Config ve filtre isteğe bağlı; olmayan adaptörde `AdapterError`. UTS yerine başka bir sistem
+  `receive(kanal)`. Config ve filtre isteğe bağlı; olmayan adaptörde `AdapterError`. HttpCom yerine başka bir sistem
   gelirse yeni bir adaptör yazılır; mesaj, kanal, framing, RX/TX ve testler değişmez.
-- UTS'e ait her şey tek sınıfta: `UtsAdapter` (`adapter/uts/adapter.py`). Üç bölüm: mesaj akışı (`send`, `receive`;
+- HttpCom'a ait her şey tek sınıfta: `HttpComAdapter` (`adapter/httpcom/adapter.py`). Üç bölüm: mesaj akışı (`send`, `receive`;
   Transport kullanır), config ve filtre (`get_config`, `set_config`, `get_filter`, `set_filter`, `clear_filter`,
-  `add_filter(msg)`, `remove_filter(msg)`; test `comm.adapter` üzerinden kullanır), UTS istekleri (`post`, `get`,
+  `add_filter(msg)`, `remove_filter(msg)`; test `comm.adapter` üzerinden kullanır), HttpCom istekleri (`post`, `get`,
   `read_config`, `write_config`, `read_filter`, `write_filter`; gerçek adaptörde yazılır). `get_` / `set_` kanal ya da
-  mesaj alır; `read_` / `write_` UTS'e giden ham istektir (yol, interface).
-- Gerçek UTS için `UtsAdapter`'ın alt sınıfı yazılır: `super().__init__()`, `post`, `get` (eldeki `ApiWrapper` ile),
-  gerektiğinde `read_` / `write_`. `FakeUtsAdapter` aynı sınıftan türer, istekleri bellekte yapar.
-- Önceki adlar: `UtsClient` + `UtsControl` + `FakeUtsClient` -> `UtsAdapter` + `FakeUtsAdapter`; `comm.control` ->
-  `comm.adapter`; `UtsError` -> `AdapterError`; `uts/` -> `adapter/uts/`. `UtsClock` aynı (UTS saatini anlatıyor).
+  mesaj alır; `read_` / `write_` HttpCom'a giden ham istektir (yol, interface).
+- Gerçek HttpCom için `HttpComAdapter`'ın alt sınıfı yazılır: `super().__init__()`, `post`, `get` (eldeki `HttpClient` ile),
+  gerektiğinde `read_` / `write_`. `FakeHttpComAdapter` aynı sınıftan türer, istekleri bellekte yapar.
+- Önceki adlar: `HttpComClient` + `HttpComControl` + `FakeHttpComClient` -> `HttpComAdapter` + `FakeHttpComAdapter`; `comm.control` ->
+  `comm.adapter`; `HttpComError` -> `AdapterError`; `httpcom/` -> `adapter/httpcom/`. `HttpComClock` aynı (HttpCom saatini anlatıyor).
 
-## Protokol tanımları (`UtsAdapter`)
-- Kanal sadece protokolünün adını taşır (`Channel.protocol`: "ethernet", "rs422", "mil1553"; UTS yolları
-  `ethernet`, `serials`, `mil1553`); UTS'e ait hiçbir şeyi
-  import etmez. Tanımlar `UtsAdapter`'dadır (`adapter/uts/protocols.py`, `UtsAdapter.protocols`): yol, `encode`, `decode`,
+## Protokol tanımları (`HttpComAdapter`)
+- Kanal sadece protokolünün adını taşır (`Channel.protocol`: "ethernet", "rs422", "mil1553"; HttpCom yolları
+  `ethernet`, `serials`, `mil1553`); HttpCom'a ait hiçbir şeyi
+  import etmez. Tanımlar `HttpComAdapter`'dadır (`adapter/httpcom/protocols.py`, `HttpComAdapter.protocols`): yol, `encode`, `decode`,
   `simulate`. Ortak kod `Protocol` temel sınıfında bir kez; 1553 sadece 16 bitlik çeviriyi (`to_list`, `to_bytes`) ekler.
-- `UtsAdapter.send(kanal, bayt)`: tanımı seçer, `encode`, `post(yol, interface, gövde)`, cevaptan gönderim zamanı
+- `HttpComAdapter.send(kanal, bayt)`: tanımı seçer, `encode`, `post(yol, interface, gövde)`, cevaptan gönderim zamanı
   (`sent_time`). `receive(kanal)`: `get`, cevabın `messages` öğelerine `decode`, `isBufferOverflow` → `Polled(received,
-  overflow)`. Gerçek UTS için sadece `post` ve `get` yazılır, ikisi cevap gövdesini döndürür; `FakeUtsAdapter` aynı
+  overflow)`. Gerçek HttpCom için sadece `post` ve `get` yazılır, ikisi cevap gövdesini döndürür; `FakeHttpComAdapter` aynı
   tanımları ve aynı cevap biçimini kullanır.
-- UTS cevabı: `{"statusInfo": {status, code, message}, ...}`. POST'ta `timestamp` (µs), GET'te `messages` ve
-  `isBufferOverflow`. 200 olmayan cevabı `UtsAdapter.answer(status, gövde)` `AdapterError(status, code)` yapar;
+- HttpCom cevabı: `{"statusInfo": {status, code, message}, ...}`. POST'ta `timestamp` (µs), GET'te `messages` ve
+  `isBufferOverflow`. 200 olmayan cevabı `HttpComAdapter.answer(status, gövde)` `AdapterError(status, code)` yapar;
   mevcut modül JSON'u nasıl verirse versin gerçek adaptör `post` / `get` içinde bunu çağırır.
-- Taşma: UTS tamponu ring olarak tutar, GET boşaltır, taşınca sadece bayrak verir (silme isteği yok). RX thread'i uyarı
+- Taşma: HttpCom tamponu ring olarak tutar, GET boşaltır, taşınca sadece bayrak verir (silme isteği yok). RX thread'i uyarı
   loglar, `RxOverflow(kanal)` yayınlar (ErrorLog yazar), paketleri işlemeye devam eder.
-- Gönderim zamanı: `Transport.send` → `(tel, zaman)`, `MessageSent.timestamp` (CSV log'da `uts_time`).
-- Ayarın yeri: 1553 kelime sırası mesaj yapısına bağlı, kanalda (`Mil1553Channel(byte_order=...)`); UTS zaman birimi
-  UTS'e bağlı, adaptörde (`UtsAdapter(time_unit=...)`, varsayılan 1e-6: mikrosaniye).
+- Gönderim zamanı: `Transport.send` → `(tel, zaman)`, `MessageSent.timestamp` (CSV log'da `httpcom_time`).
+- Ayarın yeri: 1553 kelime sırası mesaj yapısına bağlı, kanalda (`Mil1553Channel(byte_order=...)`); HttpCom zaman birimi
+  HttpCom'a bağlı, adaptörde (`HttpComAdapter(time_unit=...)`, varsayılan 1e-6: mikrosaniye).
 - Protokol mesajı, signature'ı, envelope'u, splitter'ı ve zamanlamayı bilmez. Envelope TX'te `encode`'dan önce
   eklenir; splitter ve envelope RX'te `decode`'dan sonra çalışır (bugünkü gibi).
-- İstek timeout'u: protokol tanımında (Ethernet ve 1553: 2 sn, RS422: 3 sn; UTS'in TX timeout'u + pay), ya da
-  `UtsAdapter(timeout=...)` ile hepsi için tek değer. `send` / `receive` süreyi `post` / `get`'e verir; gerçek adaptör
+- İstek timeout'u: protokol tanımında (Ethernet ve 1553: 2 sn, RS422: 3 sn; HttpCom'un TX timeout'u + pay), ya da
+  `HttpComAdapter(timeout=...)` ile hepsi için tek değer. `send` / `receive` süreyi `post` / `get`'e verir; gerçek adaptör
   süre içinde cevap yoksa `AdapterError` fırlatır. İstek tekrar denenmez. RS422 süresi baud'dan hesaplanmıyor (sabit).
-- Ethernet ve RS422'nin UTS biçimi bugün aynı (`{"message": [baytlar]}`) ama ayrı sınıflar:
+- Ethernet ve RS422'nin HttpCom biçimi bugün aynı (`{"message": [baytlar]}`) ama ayrı sınıflar:
   biri değişirse diğeri etkilenmez.
-- MIL-STD-1553 (`Mil1553Protocol`, `Mil1553Channel`): UTS paketi `[rt, subnet, word_count, word, word, ...]` listesi
+- MIL-STD-1553 (`Mil1553Protocol`, `Mil1553Channel`): HttpCom paketi `[rt, subnet, word_count, word, word, ...]` listesi
   olarak taşır, ör. `[30, 1, 3, 0x0001, 0x3344, 0x1122]`. `rt`, `subnet`, `word_count` mesajın ilk alanlarıdır
   (projede `c_uint16`); protokol sadece mesaj baytlarını 16 bitlik değer listesine çevirir ve geri. Değerler
   kontrol edilmez. Tanıma bugünkü signature ile: `Signature("rt", "subnet")`.
@@ -152,7 +152,7 @@ Adapter          çekirdeğin gördüğü sözleşme: send / receive, reads / op
   (alt sınıflar: `EthernetChannel`, `Rs422Channel`, `Mil1553Channel`; protokol adını belirler, 1553 `byte_order` ekler).
   IP, port, baud gibi fiziksel ayarlar kanalda yok. Eşitlik kimliğe göre: her kanal bir kez tanımlanır.
 - `Framing(splitter, envelope)`, ikisi de isteğe bağlı; varsayılanları bir şey yapmaz.
-  - Splitter: akış seviyesi; UTS'ten geleni paketlere böler.
+  - Splitter: akış seviyesi; HttpCom'dan geleni paketlere böler.
   - Envelope: paket seviyesi; `on_send` ekler, `on_receive` çıkarır, kabul etmezse `None` (paket bilinmeyen olur).
 - Proje kanallarını `ChannelSet` ile tanımlar (`project/channels.py`): isimleri verir, sınıf tanımlanırken bir
   interface'in iki kez kullanılmadığını kontrol eder. `Comm`'a verilmez.
@@ -163,7 +163,7 @@ Adapter          çekirdeğin gördüğü sözleşme: send / receive, reads / op
   kanal adaptörün kendi okuma thread'inde. Kanal içi paket sırası korunur; farklı kanalların olayları arasında sıra yok.
 ```
 TX:  msg.pack() -> envelope.on_send -> adapter.send(kanal) [protocol.encode -> post(path, interface, timeout) -> sent_time]
-RX:  UtsRead-<kanal>: adapter.receive(kanal) [get(path, interface, timeout) -> items -> protocol.decode, overflow] -> RxSink: splitter -> envelope.on_receive -> Dispatcher
+RX:  HttpComRead-<kanal>: adapter.receive(kanal) [get(path, interface, timeout) -> items -> protocol.decode, overflow] -> RxSink: splitter -> envelope.on_receive -> Dispatcher
 ```
 
 ## Monitor (services/monitor)
@@ -180,20 +180,20 @@ RX:  UtsRead-<kanal>: adapter.receive(kanal) [get(path, interface, timeout) -> i
   yakınlaştırma, sürükleyerek kaydırma, grafikte sağ tık ile kaldırma.
 - Maliyet: canlı modda iki abonelik (olay başına ~2–3 µs); çözme sadece sayfa açıkken ve seçili sinyaller için.
 - Açık: kayıtlar bellekte sınırsız birikir (uzun koşularda sınır gerekebilir); zaman ekseni bu bilgisayarın saati
-  (UTS zamanı değil); değişken boylu mesajlarda CSV'den çözülen görüntüde kullanılmayan kısım sıfırdır.
+  (HttpCom zamanı değil); değişken boylu mesajlarda CSV'den çözülen görüntüde kullanılmayan kısım sıfırdır.
 
-## UTS yönetimi (comm.adapter)
-- Mesaj akışından ayrı, dikine bir yol: test -> `comm.adapter` (`UtsAdapter`: `get_config`, `add_filter`, ...) ->
-  UTS istekleri (`read_config`, `write_filter`, ...). RX/TX thread'leri ve
+## HttpCom yönetimi (comm.adapter)
+- Mesaj akışından ayrı, dikine bir yol: test -> `comm.adapter` (`HttpComAdapter`: `get_config`, `add_filter`, ...) ->
+  HttpCom istekleri (`read_config`, `write_filter`, ...). RX/TX thread'leri ve
   olaylar kullanılmaz; çağrı senkron, sonucu döner ya da istisna fırlatır (`AdapterError`). Her çağrı INFO loglanır.
 - Hedef bir mesaj nesnesi ya da kanal; mesaj kendi kanalını verir. Kanalın protokol tanımının yolu (adaptörden) +
-  interface'i UTS arayüzünü seçer.
+  interface'i HttpCom arayüzünü seçer.
 - `get_config` / `set_config(**ayarlar)`, `get_filter -> (kind, groups)`, `set_filter(groups, kind)`, `clear_filter`.
 - `add_filter(msg)` / `remove_filter(msg)`: filtreyi okur, mesajın signature byte'larını ekler/çıkarır, geri yazar.
   Konumlar hattaki konumlardır: kanal envelope'unun `offset`'i (mesajın önündeki byte sayısı) eklenir
   (`Envelope.offset`, varsayılan 0; örnek `EthHeader.offset = 8`).
-- UTS'in config ve filtre istekleri (`read_config`, `write_config`, `read_filter`, `write_filter`) soyut değil
-  (varsayılan `NotImplementedError`); mesaj akışı sadece `post` / `get` ile çalışır. FakeUtsAdapter bunları saklar,
+- HttpCom'un config ve filtre istekleri (`read_config`, `write_config`, `read_filter`, `write_filter`) soyut değil
+  (varsayılan `NotImplementedError`); mesaj akışı sadece `post` / `get` ile çalışır. FakeHttpComAdapter bunları saklar,
   gelen paketlere uygulamaz.
 - Dikkat: ilk `add_filter` arayüzü "her şey geçer"den "sadece filtre geçer"e çevirir; aynı arayüzdeki
   filtreye eklenmemiş mesajlar artık gelmez.
@@ -225,11 +225,11 @@ RX:  UtsRead-<kanal>: adapter.receive(kanal) [get(path, interface, timeout) -> i
 - Kapasite: sınıfta `_history` (varsayılan 64), nesnede `history=`. Dolunca en eski düşer, `dropped` artar, ilk
   taşmada bir kez WARNING. Geçmiş `RxState` içinde olduğu için nesne yeniden oluşturulunca boşalır.
 - `seq` bütün mesajlar için tek sayaçtır (`itertools.count`, GIL altında atomik); aynı zaman damgalı paketlerin
-  sırası buradan anlaşılır. UTS listesinin kronolojik olduğu varsayılıyor, doğrulanmalı.
+  sırası buradan anlaşılır. HttpCom listesinin kronolojik olduğu varsayılıyor, doğrulanmalı.
 - TX geçmişi yok (yüksek frekanslı periyodik gönderim kapasiteyi doldurur); gerekirse aynı yapıyla eklenir.
 
 ## Son paketin zamanı (mesaj üzerinden)
-- `msg.rx_timestamp`: UTS'nin bildirdiği geliş zamanı (saniye).
+- `msg.rx_timestamp`: HttpCom'un bildirdiği geliş zamanı (saniye).
 - `msg.rx_host_time`: paketin bu bilgisayarda alındığı tarih-saat (`time.time`).
 - `msg.rx_age`: son paketten bu yana geçen saniye (bu bilgisayarın saati).
 - Paket gelmediyse ya da mesaj TX-only ise `None`. `rx_` öneki, ICD'deki `timestamp` gibi alanların
@@ -246,7 +246,7 @@ RX:  UtsRead-<kanal>: adapter.receive(kanal) [get(path, interface, timeout) -> i
 - Genel log: her modül standart `logging` ile kendi logger'ına yazar (`logging.getLogger(__name__)`,
   ör. `asl_testing.runtime.rx`). Altyapı handler eklemez; kayıtların nereye gideceğini test tarafı bir kez
   ayarlar (ör. `logging.basicConfig(filename=...)`). Ayar yoksa WARNING ve üstü konsola düşer.
-- Altyapının yazdıkları: UTS send/poll hatası ERROR (traceback ile), abone exception'ı ERROR,
+- Altyapının yazdıkları: HttpCom send/poll hatası ERROR (traceback ile), abone exception'ı ERROR,
   RX zaman aşımı / invalid / unknown paket WARNING, open/close, listen, periyodik başlat/durdur,
   RX geri geldi INFO, her gönderilen/alınan mesaj DEBUG.
 - `Comm(..., logger=x)`: tüm parçalar (bus, RX, TX, dispatcher) `x`'e yazar. `x`'in `debug`, `info`, `warning`,
@@ -258,18 +258,18 @@ RX:  UtsRead-<kanal>: adapter.receive(kanal) [get(path, interface, timeout) -> i
   (o durumda abone hataları o logger'a gider, bu dosyaya değil).
 
 ## Thread modeli
-- RX: adaptörün kanal başına 1 okuma thread'i (`UtsRead-<kanal>`: GET, `RxSink` ile `WireReceived` ve dispatch,
+- RX: adaptörün kanal başına 1 okuma thread'i (`HttpComRead-<kanal>`: GET, `RxSink` ile `WireReceived` ve dispatch,
   adaptörün `poll_interval`'i kadar bekle; `manual=True` ise yok) ve frame'de 1 denetçi (`RxWatchdog`: RX zaman
   aşımları, adaptörün okumadığı kanal için bir kez hata). Frame'in kendi RX thread'i yok (tasarım 7, adım 5).
-  Cevap vermeyen bir kanal diğerlerini ve zaman aşımı kontrolünü bekletmez. `UtsClock` bütün okuma thread'lerinden
+  Cevap vermeyen bir kanal diğerlerini ve zaman aşımı kontrolünü bekletmez. `HttpComClock` bütün okuma thread'lerinden
   güncellenir, kendi kilidi var. `comm.close()` cevap bekleyen bir GET'i en fazla timeout kadar bekler.
 - TX: periyodik mesajı olan kanal başına 1 thread (`Tx-<kanal>`), kanalın ilk `comm.start(msg)`'inde açılır; her
   kanalın kendi tablosu ve uyandırma olayı var. POST'u takılan bir kanal diğerlerinin periyodik gönderimini durdurmaz.
   Kanal kaydını (tablo, thread) küçük bir iç kilit korur: aynı kanal için iki thread açılmaz; gönderimde alınmaz.
   `comm.close()` cevap bekleyen bir POST'u en fazla timeout kadar bekler. Abone başına 1 thread. Mesaj başına thread yok.
-- Gönderim mesajın kilidi (`RLock`) altında: kancalar, counter, checksum, byte, UTS isteği, `after_send`. Aynı mesajın
+- Gönderim mesajın kilidi (`RLock`) altında: kancalar, counter, checksum, byte, HttpCom isteği, `after_send`. Aynı mesajın
   iki gönderimi (test ve periyodik) birbirini bekler; farklı mesajlar beklemez.
-- `UtsAdapter` aynı interface'e bir anda tek POST gönderir (`(yol, interface)` başına kilit, sadece POST çevresinde);
+- `HttpComAdapter` aynı interface'e bir anda tek POST gönderir (`(yol, interface)` başına kilit, sadece POST çevresinde);
   farklı interface'ler birbirini beklemez. GET kilit almaz. Kilit sırası: mesaj -> interface.
 - `decode` yeni durumu ayrı tamponda hazırlayıp nesneye tek kopyayla yazar: tek alan okuması eski ya da yeni
   paketi görür, yarım değer görmez (B1). Birden fazla alan için `msg.snapshot()`.
@@ -277,13 +277,13 @@ RX:  UtsRead-<kanal>: adapter.receive(kanal) [get(path, interface, timeout) -> i
   nesneye sadece hook'un değiştirdiği özel alanlar geri yazılır (B9–B11).
 - Bu koruma GIL'e dayanır (B13); free-threaded Python'da geçerli değildir.
 - Periyodik gönderimde bir sonraki zaman `due + period`: periyot birebir tutar, geç kalınan gönderim telafi edilir.
-  (Bir süre `gönderimin başladığı an + period` denendi; asıl sorun Windows saati ve UTS alım tamponuydu, geri alındı.)
+  (Bir süre `gönderimin başladığı an + period` denendi; asıl sorun Windows saati ve HttpCom alım tamponuydu, geri alındı.)
 - Windows'ta zaman: `time.monotonic()` 3.12 ve öncesinde 15,6 ms adımlı (GetTickCount64), uyuma da varsayılan olarak
   15,6 ms'ye yuvarlanır. TX `time.perf_counter()` kullanır; `Comm.open` `runtime/timer.py` ile `timeBeginPeriod(1)`
   çağırır, `close` geri verir (birden fazla Comm sayılır). 15,6 ms adımlı saatle `due + period` her uyanışta 3
   gönderimi peş peşe yapıyordu; yüksek çözünürlüklü saatle bu kalktı.
-- UTS alım tamponu: iki GET arasında gelen paketler tampona sığmazsa UTS `isBufferOverflow` verir (`RxOverflow`).
-  Yüksek hızlı RX'te `Comm(poll_interval=...)` küçültülür ya da UTS tampon boyutu büyütülür.
+- HttpCom alım tamponu: iki GET arasında gelen paketler tampona sığmazsa HttpCom `isBufferOverflow` verir (`RxOverflow`).
+  Yüksek hızlı RX'te `Comm(poll_interval=...)` küçültülür ya da HttpCom tampon boyutu büyütülür.
 - ctypes nesneleri hash'lenemez: scheduler tablosu ve zaman aşımı kümesi `id(msg)` ile tutulur.
 
 ## Mesaj katmanı (özet)
@@ -300,10 +300,10 @@ RX:  UtsRead-<kanal>: adapter.receive(kanal) [get(path, interface, timeout) -> i
   bit grubu tek tiple yazılır.
 - İsimlendirme: `_x_` sadece ctypes; sınıf ayarları `_x`; nesne bilgisi alt çizgili, dışarıya property.
   Çerçeve kodu her zaman alt çizgili bilgiyi kullanır (ICD alan adlarıyla çakışmaz).
-- `decode(raw, timestamp)`: UTS zamanı `rx_state.timestamp`'e yazılır (ctypes alanı değil).
+- `decode(raw, timestamp)`: HttpCom zamanı `rx_state.timestamp`'e yazılır (ctypes alanı değil).
 - `_defaults` + `initialize()`; alan tipi hook'ları; `msg.on_send` (pack içinde, checksum'dan önce).
 - Alan tipi hook'ları: `on_init`, `on_send` (pack içinde), `on_receive` (doğrulama), `after_send`
-  (TX katmanı, UTS isteği başarılı olunca, gönderim kilidi altında; UTS hatasında çağrılmaz).
+  (TX katmanı, HttpCom isteği başarılı olunca, gönderim kilidi altında; HttpCom hatasında çağrılmaz).
   Olaylar gönderilen değeri taşır (sıfırlamadan önce).
 - Aynı byte'ı paylaşan bitler tek bir özel tipte toplanır (örnek `CmdByte`): ilk değerler `on_init`'te,
   bir kez gidecek istek biti `after_send`'de sıfırlanır. Erişim `msg.cmd.startReq`; bu tipte `.val` yok,
@@ -329,14 +329,14 @@ RX:  UtsRead-<kanal>: adapter.receive(kanal) [get(path, interface, timeout) -> i
 - Farklı sınıf aynı channel + signature ile RX'e girerse `ValueError`.
 
 ## Açık konular (esnek bırakıldı)
-- UTS GET JSON biçimi, data kodlaması, timestamp birimi -> sadece `adapter/uts/` değişir.
-- UTS toplu/periyodik gönderim desteği -> sadece TX katmanı değişir.
+- HttpCom GET JSON biçimi, data kodlaması, timestamp birimi -> sadece `adapter/httpcom/` değişir.
+- HttpCom toplu/periyodik gönderim desteği -> sadece TX katmanı değişir.
 - `msg.on_receive` kalacak mı.
 - Aynı channel'ı paylaşan ailelerde bir paket iki ailenin signature'ıyla eşleşebilir (ilk aile kazanır).
 - `Counter8` 16 bitlik alanda tutuluyor; ICD ile kontrol edilmeli.
 - Unknown paket WARNING olarak loglanıyor; `listen` edilen kanalda beklenen paketler için seviye düşürülebilir.
 - Her mesajın genel loga DEBUG yazılması (CSV ile tekrar) kalacak mı.
-- UTS filtresi: arayüz (kanal) başına; kısmi bit maskeli signature byte'ını UTS'nin
+- HttpCom filtresi: arayüz (kanal) başına; kısmi bit maskeli signature byte'ını HttpCom'un
   destekleyip desteklemediği; config alan adları/tipleri (doğrulama yok); gerçek HTTP gövdeleri; seri akışta filtre
   konumunun anlamı; okuma-ekleme-yazma tek işlem değil (aynı anda iki thread add_filter çağırırsa biri kaybolabilir);
   alım tamponunu boşaltma (clear) RX thread'iyle yarış yüzünden eklenmedi.
@@ -362,7 +362,7 @@ Zorunlu değil; ihtiyaç olursa ele alınacak fikirler.
   - `startReq=1` gitti, kimse dokunmadı → 0'lanır; `startReq=0` gitti, test arada 1 yazdı → 1 kalır, sonraki
     pakette gider; aynı bayttaki başka bitler (`mode`) korunur.
   - Maliyet: `_sent()` içinde ~15 satır + test; yeni API yok, proje tipleri değişmez.
-  - Kısıtlar: pencere tamamen kapanmaz (okuma ile yazma arasında birkaç Python işlemi kalır; bugün tüm UTS isteği
+  - Kısıtlar: pencere tamamen kapanmaz (okuma ile yazma arasında birkaç Python işlemi kalır; bugün tüm HttpCom isteği
     süresince açık); aynı değerin yeniden yazılması (1 → 1) ayırt edilemez, iki istek tek pakette birleşir;
     hook'un nesneye eklediği Python özellikleri (`msg.foo`) korunmaz, sadece alan değerleri geri yazılır.
   - Alternatif: "bir sonraki gönderimde bir kez" yardımcısı (`msg.once(...)`); istek TX thread'inde uygulanıp geri
@@ -383,7 +383,7 @@ Zorunlu değil; ihtiyaç olursa ele alınacak fikirler.
 
 | İşlem | Kilidi ne kadar tutar |
 |---|---|
-| TX gönderim döngüsü: kancalar → kopya → hesap → POST → `after_send` | Bir gönderim süresi (bir UTS isteği) |
+| TX gönderim döngüsü: kancalar → kopya → hesap → POST → `after_send` | Bir gönderim süresi (bir HttpCom isteği) |
 | `msg.update(...)` | Sadece alanları yazarken |
 
 ```python
@@ -405,7 +405,7 @@ motor.update({"cmd.startReq": 1, "cmd.mode": 2})    # iç içe alan: nokta ile, 
 **Kapsam dışı.**
 - Düz yazma (`motor.speed = 5`) kilitsiz kalır: CRC tutarlılığını `pack()`'teki kopya sağlar; alanlar arası tutarlılık
   ve B12 koruması yoktur. Kural: birbirine bağlı alanlar ve istek bitleri `update` ile yazılır.
-- RX `decode` kilit almaz (tek kopyayla yazıyor). Alsaydı iki yönlü (`BOTH`) mesajda RX thread'i TX'in UTS isteğini beklerdi.
+- RX `decode` kilit almaz (tek kopyayla yazıyor). Alsaydı iki yönlü (`BOTH`) mesajda RX thread'i TX'in HttpCom isteğini beklerdi.
 - Kanca içinde başka bir mesajı `comm.send` ile göndermemek.
 
 **Tahmini maliyet.** `message/base.py` ~20 satır (`RLock`, `update`), `runtime/tx.py` ~3 satır (gönderim döngüsü
@@ -432,13 +432,13 @@ bir `update`'inin ortası. Bu sadece aynı TX mesajını iki ayrı thread kullan
 - `Record.snapshot()` (geçmiş) ve `event.snapshot()` değişmeyen baytlardan kopyalar; kilit gerekmez.
 - Free-threaded Python'da (GIL yok, B13) tek kopyanın atomikliği garanti değildir; o durumda kilit şart olur.
 
-## Tasarım 2: UTS sürücü katmanı (kısmen geçersiz)
+## Tasarım 2: HttpCom sürücü katmanı (kısmen geçersiz)
 
-> **Durum:** sürücü katmanının yerini `Adapter` / `UtsAdapter` yapısı aldı (interface kilidi, UTS cevap biçimi,
+> **Durum:** sürücü katmanının yerini `Adapter` / `HttpComAdapter` yapısı aldı (interface kilidi, HttpCom cevap biçimi,
 > `AdapterError`). Kalan fikirler ertelendi: istek süresi ölçümü ve performans istatistikleri (`comm.stats()`),
 > `TxLate` gecikme uyarısı, eşzamanlı istek sınırı. Aşağıdaki metin tasarım anındaki halidir.
 
-**Bugün UTS'e kim istek atıyor.**
+**Bugün HttpCom'a kim istek atıyor.**
 
 | Kim | Thread | İstek | Sıra |
 |---|---|---|---|
@@ -448,25 +448,25 @@ bir `update`'inin ortası. Bu sadece aynı TX mesajını iki ayrı thread kullan
 | Alım yoklaması | RX | GET, kanal başına, sırayla | Kendi içinde sıralı; TX ile aynı anda gidebilir |
 | `comm.control` (config, filtre) | Test | GET / POST | Sırasız; TX ve RX ile aynı anda gidebilir |
 
-TX gönderimleri kendi aralarında sıralı; RX yoklaması ve kontrol çağrıları bu sıranın dışında. UTS'e aynı anda en fazla
-bir POST, bir RX GET'i ve bir kontrol isteği gidebiliyor; UTS'in eşzamanlı istekleri nasıl karşıladığı bilinmiyor.
+TX gönderimleri kendi aralarında sıralı; RX yoklaması ve kontrol çağrıları bu sıranın dışında. HttpCom'a aynı anda en fazla
+bir POST, bir RX GET'i ve bir kontrol isteği gidebiliyor; HttpCom'un eşzamanlı istekleri nasıl karşıladığı bilinmiyor.
 RX döngüsü `poll_interval`'i turu bitirdikten sonra bekliyor: tur = aralık + (kanal sayısı × GET süresi)
-(3 kanal, 2 ms → 16 ms, ~190 GET/s). UTS yavaşladıkça yoklama aralığı da uzar.
+(3 kanal, 2 ms → 16 ms, ~190 GET/s). HttpCom yavaşladıkça yoklama aralığı da uzar.
 
-**Tek thread TX kapasitesi (ölçüm, sahte UTS 2 / 5 ms gecikmeyle).** Kapasite ~1 / istek süresi. Aşılınca periyotlar
+**Tek thread TX kapasitesi (ölçüm, sahte HttpCom 2 / 5 ms gecikmeyle).** Kapasite ~1 / istek süresi. Aşılınca periyotlar
 uyarısız uzuyor (2 ms'de 3 mesaj × 5 ms: 200 yerine 152 paket/s; 5 mesaj × 5 ms: 91). Geride kalınca
 `sonraki = önceki + periyot` kuralı kaçanları peş peşe göndermeye çalışıyor.
 
-**Tasarım.** `UtsDriver`, `UtsClient` ile aynı arayüzü sunar ve gerçek istemciyi sarar; Transport ve UtsControl değişmez,
+**Tasarım.** `HttpComDriver`, `HttpComClient` ile aynı arayüzü sunar ve gerçek istemciyi sarar; Transport ve HttpComControl değişmez,
 `Comm` istemciyi sürücüyle sarar. Sorumlulukları:
 1. Eşzamanlılık kuralı tek yerde: sınırsız (bugünkü) / tek istek (giden istek bitmeden diğeri gitmez) / en fazla N
-   (semafor). UTS ölçülene kadar ayarlanabilir; varsayılan bugünkü davranış.
-2. UTS düzeyinde bildirimler: istek hatası (`LinkError` tek kaynaktan), UTS yavaşladı / düzeldi, bağlantı koptu /
+   (semafor). HttpCom ölçülene kadar ayarlanabilir; varsayılan bugünkü davranış.
+2. HttpCom düzeyinde bildirimler: istek hatası (`LinkError` tek kaynaktan), HttpCom yavaşladı / düzeldi, bağlantı koptu /
    geldi, TX gecikmesi (`TxLate`). Her istek için olay yok; sayaçlar ve süre istatistikleri `driver.stats`'ta.
-3. UTS'in cevabı: `post` cevabı döndürür, sürücü protokolden bağımsız `UtsAck(ok, uts_time, ham_cevap)`'a çevirir;
+3. HttpCom'un cevabı: `post` cevabı döndürür, sürücü protokolden bağımsız `HttpComAck(ok, httpcom_time, ham_cevap)`'a çevirir;
    `MessageSent` bunu taşır, başarısız onay gönderilmedi sayılır. Protokole özel kısım (ör. 1553 durum kelimesi)
    gerekirse protokolün isteğe bağlı bir metoduyla okunur.
-4. İleride: bağlantıyı açık tutma, yeniden bağlanma, yeniden deneme, UTS destekliyorsa tek GET'te çok interface.
+4. İleride: bağlantıyı açık tutma, yeniden bağlanma, yeniden deneme, HttpCom destekliyorsa tek GET'te çok interface.
 
 **Tek istek kuralının bedeli.** RX yoklamaları aynı sıraya girer ve TX kapasitesinden yer (yukarıdaki ~190 GET/s).
 Seçilirse ya öncelik gerekir (TX, RX yoklamasının önüne geçer; kilit yerine öncelikli sıra) ya da daha seyrek / toplu
@@ -476,26 +476,26 @@ yoklama.
 kilitlenme olmaz). Sürücü sıraya koyarsa TX bir RX isteğini bekleyebilir; mesaj kilidi ve `update` beklemesi o kadar
 uzar (birkaç ms).
 
-**Tahmini maliyet.** `uts/driver.py` ~80 satır, yeni olaylar ~15, `comm.py` ~5, testler ~120. API gelince `UtsAck` ~30;
+**Tahmini maliyet.** `httpcom/driver.py` ~80 satır, yeni olaylar ~15, `comm.py` ~5, testler ~120. API gelince `HttpComAck` ~30;
 gerekirse öncelikli sıra ~40.
 
 **Sıra.** (1) Sürücüyü sarmalayıcı olarak eklemek: ayarlanabilir eşzamanlılık (varsayılan sınırsız), süre ölçümü,
-sorun bildirimleri; davranış değişmez, UTS ölçülebilir hale gelir. (2) Ölçümden sonra tek istek / öncelik kararı ve
+sorun bildirimleri; davranış değişmez, HttpCom ölçülebilir hale gelir. (2) Ölçümden sonra tek istek / öncelik kararı ve
 cevap biçimi.
 
 **TX zamanlaması için ayrıca.** (a) Gecikme algılama: gönderim periyodun belli oranından fazla geç kalırsa uyarı ve
 `TxLate` (~10 satır). (b) Geride kalınca kaçan periyotları peş peşe göndermek yerine takvimi şimdiye kaydırmak: denendi, geri alındı
 (periyot tam tutmuyordu; asıl sorun saat ve RX tamponuydu).
 
-**Açık sorular (UTS).** Eşzamanlı istekleri kabul ediyor mu / sıraya mı koyuyor / hata mı veriyor? Bir GET ile birden
-fazla interface okunabiliyor mu? POST cevabında durum, UTS zamanı, istek numarası var mı?
+**Açık sorular (HttpCom).** Eşzamanlı istekleri kabul ediyor mu / sıraya mı koyuyor / hata mı veriyor? Bir GET ile birden
+fazla interface okunabiliyor mu? POST cevabında durum, HttpCom zamanı, istek numarası var mı?
 
 **Tasarım 1'e eklenen kararlar.** Blok biçimi aynı isimle: `msg.update(a=1)` alanları yazar; `with msg.update(): ...`
 blok boyunca kilitler. Blok kuralları: kısa tutulur; içinden `comm.send` çağrılabilmesi için `tx.py`'de kilit sırası
 önce mesaj kilidi sonra `_send_lock` olur.
 
 **Karar: blok kısa tutulur ve TX bütün haberleşmeyi bekletmez.**
-- Kural: blok mümkün olduğunca kısa; içinde `sleep`, `wait_new`, `wait_for`, UTS'e giden çağrı olmaz.
+- Kural: blok mümkün olduğunca kısa; içinde `sleep`, `wait_new`, `wait_for`, HttpCom'a giden çağrı olmaz.
 - Erteleme: TX thread'i periyodik bir mesajın kilidini beklemeden dener (`acquire(blocking=False)`). Doluysa o mesajın
   zamanını kısa bir adım ileri alır (ör. 1 ms, periyottan uzun olmamak üzere), `_send_lock`'u hiç almadan diğer
   mesajlarla devam eder. Böylece uzun bir blok sadece kendi mesajını geciktirir; diğer periyodik mesajlar ve RX etkilenmez.
@@ -510,7 +510,7 @@ blok boyunca kilitler. Blok kuralları: kısa tutulur; içinden `comm.send` ça�
 - Blok biçimi: `with msg.update(): msg.cmd.mode = 2`. En hızlısı; ama düz atama olduğu için yanlış alan adı hata vermez
   (nesneye yeni bir Python özelliği eklenir), bugünkü düz yazmayla aynı.
 - Ölçüm (`speed` + `cmd.mode` birlikte, yazma başına): düz atama kilitsiz 0,17 µs; blok 0,32 µs; noktalı sözlük yol
-  önbellekli 0,81 µs; iç içe sözlük `{"cmd": {"mode": 2}}` 1,02 µs; noktalı sözlük önbelleksiz 1,11 µs. Hepsi bir UTS
+  önbellekli 0,81 µs; iç içe sözlük `{"cmd": {"mode": 2}}` 1,02 µs; noktalı sözlük önbelleksiz 1,11 µs. Hepsi bir HttpCom
   isteğinin (ms) binde birinden az; seçim kullanım ve güvenlik için. `snapshot()` sadece TX yönü olan mesajda kilit alır; RX'te `decode`
 tek kopyayla yazdığı için gerekmez. `pack()`'teki kopya ve seçerek geri yazma kalır: düz yazmalar kilitsiz olduğu için
 CRC tutarlılığını onlar sağlar.
@@ -540,8 +540,8 @@ Yoklama sabit aralıkla (`poll_interval`); denetçi de aynı aralıkla döner.
 | Kilit | Sahibi | Kapsadığı iş |
 |---|---|---|
 | Mesaj kilidi (`RLock`) | Her mesaj nesnesi | Paketleme (kancalar, sayaç, CRC) → envelope → istek → `after_send` |
-| Interface kilidi | `UtsClient` (`(yol, interface)` başına) | Yalnızca POST (UTS'nin ezme kuralı) |
-| Yaprak kilitler | `UtsClock`, `FakeUtsClient` tamponu, geçmiş, olay yolu | Tek bir veri yapısı; içinde başka kilit alınmaz |
+| Interface kilidi | `HttpComClient` (`(yol, interface)` başına) | Yalnızca POST (HttpCom'un ezme kuralı) |
+| Yaprak kilitler | `HttpComClock`, `FakeHttpComClient` tamponu, geçmiş, olay yolu | Tek bir veri yapısı; içinde başka kilit alınmaz |
 
 - Sıra: mesaj → interface → yaprak. Ters sırada alınan kilit yok, kilitlenme yok.
 - Kanal kilidi yok. Mesaj tutarlılığını mesaj kilidi, ezmeyi interface kilidi sağlar; kanal kilidi bunların ikisini
@@ -575,13 +575,13 @@ Bu kararın etkilediği yerler:
 |---|---|
 | `channel/framing.py` (`Envelope`) | Kural açıklamaya yazılır: varsayılan durumsuz; durum tutan envelope kilidini kendisi taşır. `ordered` işareti gerekirse buraya eklenir (varsayılan `False`). Bugün kod değişmez. |
 | `runtime/tx.py` | Kanal kilidi yok; envelope aynı kanalda paralel çağrılabilir. `ordered` gelirse: o kanalda envelope + `client.send` için kanal başına kilit (~6 satır). |
-| `uts/client.py` | Etkilenmez; interface kilidi en içte kalır. |
+| `httpcom/client.py` | Etkilenmez; interface kilidi en içte kalır. |
 | RX (`runtime/rx.py`, `transport.poll`) | Etkilenmez; kanal başına tek thread. |
 | Mesaj kilidi (Tasarım 1) | Etkilenmez; kancalar sadece mesaj kilidi altında çalışır. |
 | Testler | Durum tutan envelope eklenirse: aynı kanaldan paralel gönderimde numara tekrar etmez; `ordered` ise numaralar gönderim sırasıyla artar. |
 | Belgeler | `USAGE.md` framing bölümüne kural. |
 
-**Paylaşılan yapılar.** `UtsClock` bütün RX thread'lerinden güncellenir, denetçiden okunur: kilit gerekir.
+**Paylaşılan yapılar.** `HttpComClock` bütün RX thread'lerinden güncellenir, denetçiden okunur: kilit gerekir.
 Dispatcher, registry, `comm.unknown` bugün de test thread'iyle paylaşılıyor; tek adımlık işlemler (GIL). Zaman aşımı
 durumunu sadece denetçi yazar. Kanalın periyodik tablosunu test thread'i değiştirir, TX thread'i kopyasında döner.
 
@@ -596,9 +596,9 @@ kanal içi sıra korunur.
 
 | Dosya | Değişiklik | Adım | Tahmini |
 |---|---|---|---|
-| `uts/client.py` | İstek timeout'u (client ya da protokol tanımı başına süre; gerçek client `post` / `get` içinde kullanır). `send` içinde `(yol, interface)` başına kilit, sadece `post` çevresinde. | 1, 2 | ~15 satır |
-| `uts/fake.py`, `uts/http.py` | Timeout parametresini temel sınıfa geçirir; kilit temel sınıftan gelir. | 1 | ~3 satır |
-| `runtime/clock.py` | `UtsClock` kilidi (bütün RX thread'leri günceller, denetçi okur). | 3 | ~5 satır |
+| `httpcom/client.py` | İstek timeout'u (client ya da protokol tanımı başına süre; gerçek client `post` / `get` içinde kullanır). `send` içinde `(yol, interface)` başına kilit, sadece `post` çevresinde. | 1, 2 | ~15 satır |
+| `httpcom/fake.py`, `httpcom/http.py` | Timeout parametresini temel sınıfa geçirir; kilit temel sınıftan gelir. | 1 | ~3 satır |
+| `runtime/clock.py` | `HttpComClock` kilidi (bütün RX thread'leri günceller, denetçi okur). | 3 | ~5 satır |
 | `runtime/rx.py` | Tek döngü yerine: `poll_channel(kanal)` (yokla, olay, dispatch), kanal başına `Rx-<kanal>` thread'i, `RxWatchdog` (yeni kanalın thread'ini başlatır, zaman aşımı kontrolü). Gerekmeyen kanalın thread'i biter. `poll_once()` testler için kalır (bütün kanallar + zaman aşımı, çağıran thread'de). | 3 | ~+40 satır |
 | `runtime/tx.py` | Genel `_send_lock` kalkar; `send` mesaj kilidi altında (pack → envelope → `client.send` → `after_send`). Tek tablo ve thread yerine kanal başına tablo, uyandırma olayı ve `Tx-<kanal>` thread'i (ilk `start(msg)`'de açılır). `tick` kanal başına. | 4 | ~+40 satır |
 | `message/base.py` | `__init__`'te `self._lock = threading.RLock()`. `_pack`'in kopyası kilidi de taşır; kancalar mesaj kilidi altında çalışır. | 4 | ~3 satır |
@@ -612,7 +612,7 @@ kanal içi sıra korunur.
 **Sıra (her biri ayrı onay ve commit).**
 1. Client'ta istek timeout'u. **Uygulandı.**
 2. Client'ta interface kilidi. **Uygulandı** (mesaj kilidiyle birlikte, thread'lerden önce).
-3. RX: kanal başına thread, denetçi, `UtsClock` kilidi. **Uygulandı.**
+3. RX: kanal başına thread, denetçi, `HttpComClock` kilidi. **Uygulandı.**
 4. TX: kanal başına thread ve mesaj kilidi. **Uygulandı.** Kanal kaydı için iç kilit (denetçiye bırakmak yerine).
 5. Tasarım 1'in sade hali: `with msg.locked_update():` (mesaj kilidini döndürür). **Uygulandı.** `update(...)`,
    yol önbelleği ve erteleme eklenmedi.
@@ -620,7 +620,7 @@ kanal içi sıra korunur.
 
 ## Tasarım 4: 1553 RX etkinleştirme (tasarım aşamasında, uygulanmadı)
 
-**İhtiyaç:** 1553'te periyodik olmayan bir RX mesajının gelmesi için UTS'e önce bir TX (node / rt, subnet, word count)
+**İhtiyaç:** 1553'te periyodik olmayan bir RX mesajının gelmesi için HttpCom'a önce bir TX (node / rt, subnet, word count)
 gönderilmesi gerekiyor. Bu TX bir kez yapılınca o mesaj etkinleşiyor; sonra GET ile alınıyor.
 
 **Kanal parametresi değil:** bir node'un birden fazla subnet'i olabilir; kanalda tanımlanırsa her subnet ayrı kanal olur.
@@ -635,21 +635,21 @@ class rt30_status(Bus1553):
 
 1. `Mil1553Protocol.enable(channel, msg) -> body | None`: mesajdan `rt`, `subnet`, `wordCount` okur,
    `{"message": [rt, subnet, wordCount]}` döner. Ethernet / RS422 `None` döner.
-2. `Adapter.enable(channel, msg)`: base'de boş. `UtsAdapter`'da gövdeyi protokolden alır; (interface, rt, subnet)
+2. `Adapter.enable(channel, msg)`: base'de boş. `HttpComAdapter`'da gövdeyi protokolden alır; (interface, rt, subnet)
    daha önce etkinleştirildiyse bir şey yapmaz, değilse interface kilidi altında POST eder ve anahtarı kilitli bir
-   sette tutar. `FakeUtsAdapter` etkinleştirmeleri kaydeder (testler görsün).
+   sette tutar. `FakeHttpComAdapter` etkinleştirmeleri kaydeder (testler görsün).
 3. Tetikleme: RX thread'i, `poll_channel` içinde GET'ten önce kanalın kayıtlı RX mesajlarını `adapter.enable`'a verir.
    Etkinleşmiş olanlar için sadece set kontrolü yapılır. Yeni tanımlanan RX mesajı bir sonraki turda etkinleşir.
    Hata: bugünkü yol (`LinkError` + log); anahtar kaydedilmediği için sonraki turda tekrar denenir.
-4. Elle kullanım: `comm.adapter.enable(msg)`; UTS yeniden başladıysa `adapter.reset_enabled()`.
+4. Elle kullanım: `comm.adapter.enable(msg)`; HttpCom yeniden başladıysa `adapter.reset_enabled()`.
 
-Tahmini değişiklik: `protocols.py` ~8, `adapter/base.py` ~3, `uts/adapter.py` ~15, `fake.py` ~3, `rx.py` ~5 satır,
+Tahmini değişiklik: `protocols.py` ~8, `adapter/base.py` ~3, `httpcom/adapter.py` ~15, `fake.py` ~3, `rx.py` ~5 satır,
 artı testler ve dokümanlar.
 
-**Netleşmesi gerekenler (UTS'ten öğrenilecek):**
+**Netleşmesi gerekenler (HttpCom'dan öğrenilecek):**
 1. Etkinleştirme POST'unun gövdesi: sadece `[rt, subnet, wordCount]` mı, normal TX'ten (BC→RT veri) nasıl ayrılıyor
    (ayrı alan / path)?
-2. Ne kadar geçerli: UTS yeniden başlayınca ya da config / filtre değişince tekrar gerekiyor mu? Gerekiyorsa adaptör
+2. Ne kadar geçerli: HttpCom yeniden başlayınca ya da config / filtre değişince tekrar gerekiyor mu? Gerekiyorsa adaptör
    o anda setini temizler.
 3. Periyodik 1553 RX mesajlarında gerekiyor mu, yoksa sadece periyodik olmayanlarda mı?
 4. Anahtar (rt, subnet) mi, word count da dahil mi?
@@ -714,7 +714,7 @@ test altyapısının sınıflarını bu kaynaktan üretmek ve tanımı baştan d
 | 7 | Mesajlar | Kimlik (signature), üreten / tüketen, bus, boy, alanlar ve bit konumları, varsayılanlar |
 | 8 | Zamanlama | Periyodik, olay, istek-cevap |
 | 9 | İşlemler | İstek → ack eşleşmesi, timeout, tekrar, NAK, parçalı aktarım |
-| 10 | Tezgâh | DUT, simüle edilen düğümler, UTS protokol / interface / config |
+| 10 | Tezgâh | DUT, simüle edilen düğümler, HttpCom protokol / interface / config |
 
 - Mesajın yönü (`Direction`) tanımda yok; tezgâhta "simüle edilen düğüm üretiyorsa TX" kuralıyla türetilir.
 - Kaynak dosyalar YAML (yorumlu, gözden geçirilebilir) + JSON Schema doğrulaması; CAN için DBC içe aktarma
@@ -722,7 +722,7 @@ test altyapısının sınıflarını bu kaynaktan üretmek ve tanımı baştan d
 - Dosya düzeni: `icd/<proje>/{network,types,framing,transactions}.yaml`, `messages/*.yaml`, `can/*.dbc`;
   `bench/<lab>.yaml`. Atıflar adla.
 - Bağlantı: kod üretimi (önerilen; IDE desteği, diff) → `settings.py` (ENDIAN), `types.py`, `header.py`
-  (ProjectBase, aileler), `messages.py`, `channels.py` + UTS config (tezgâhtan), `operations.py` (işlemlerden).
+  (ProjectBase, aileler), `messages.py`, `channels.py` + HttpCom config (tezgâhtan), `operations.py` (işlemlerden).
   Projeye özel davranış (özel CRC, hook) elle yazılan ayrı dosyada; üretilen dosyalar elle değişmez.
 - Doğrulama: şema, atıflar, alan çakışması, bus boy sınırı (CAN 8/64 B, 1553 32 kelime), 1553 16 bit hizası,
   karışık tipli bit grubu, aynı bus'ta tekrar eden kimlik, bus doluluğu, tezgâhta eksik bağlantı.
@@ -732,7 +732,7 @@ test altyapısının sınıflarını bu kaynaktan üretmek ve tanımı baştan d
 
 ## Tasarım 7: Adaptörden bağımsız haberleşme (branch `v2.2-adapter`; adım 1, 2 ve 5 uygulandı)
 
-**Amaç:** test altyapısı adaptörden bağımsız olsun; UTS, doğrudan Ethernet, seri (Moxa), CAN aynı yapıyla ve birlikte
+**Amaç:** test altyapısı adaptörden bağımsız olsun; HttpCom, doğrudan Ethernet, seri (Moxa), CAN aynı yapıyla ve birlikte
 kullanılabilsin. Mevcut yapı en az değişsin; her adımda mevcut testler çalışsın. Gelen paketin işlenmesi için tek davranış
 seçildi (doğrudan adaptör thread'inde); diğer konulardaki seçenekler aşağıda "Karar bekleyenler"de.
 
@@ -744,7 +744,7 @@ RX:  adaptörün okuma thread'i → sink.received(kanal, paket) → splitter →
      frame: sadece RxWatchdog (zaman aşımı); kanal başına RX thread'i ve poll_interval yok
 ```
 
-- **Okumayı adaptör yapar** (UTS: GET yapan poller; Ethernet/seri: bekleyen okuma thread'i; CAN: python-can Notifier),
+- **Okumayı adaptör yapar** (HttpCom: GET yapan poller; Ethernet/seri: bekleyen okuma thread'i; CAN: python-can Notifier),
   gelen paketi `sink`'e verir. Paketi işleme (dispatch) **doğrudan adaptörün thread'inde** çalışır; kuyruk ve ayrı dispatch
   thread'i yok. Bugünkü model ile aynı: dispatcher zaten kanal thread'lerinden paralel çağrılıyor (mesaj `RLock`).
   Dispatch kısadır; yavaş işler subscriber thread'lerindedir. Dispatch hatası adaptör thread'ini durdurmaz.
@@ -767,22 +767,22 @@ Akış (stream) hatlar (seri, TCP) için frame'de kanal başına durumlu splitte
 
 | Adım | İş | Frame'e etkisi |
 |---|---|---|
-| 1 | `UtsAdapter`'a okuma: `open` / `close`, periyodik okuma, `manual` (uygulandı) | yok |
+| 1 | `HttpComAdapter`'a okuma: `open` / `close`, periyodik okuma, `manual` (uygulandı) | yok |
 | 2 | `Adapter.reads(ch)`, `open(sink)` / `close()`; Comm açar/kapatır; adaptörün okuduğu kanala RX thread'i açılmaz; `RxSink`; `comm.receive` (uygulandı) | `comm.py`, `rx.py`, `transport.py`, yeni `sink.py` |
-| 3 | Birden fazla adaptör: `Router`, `Comm(LINKS)`, adaptör başına saat (plan; şimdilik odak UTS) | `transport.py`, `comm.py`, `rx.py` |
+| 3 | Birden fazla adaptör: `Router`, `Comm(LINKS)`, adaptör başına saat (plan; şimdilik odak HttpCom) | `transport.py`, `comm.py`, `rx.py` |
 | 4 | Durumlu splitter; `UdpAdapter`, `SerialAdapter`, `CanAdapter` | `framing.py`; yeni dosyalar |
 | 5 | Frame'in kanal başına poll thread'leri kalkar; `rx.py` sadece watchdog (uygulandı, 3–4'ten önce) | `rx.py`, `transport.py`, `comm.py` |
 
-### Adım 1: `UtsAdapter` içinde okuma (uygulandı)
+### Adım 1: `HttpComAdapter` içinde okuma (uygulandı)
 
-Ayrı bir sınıf yok: tek UTS adaptörü. Okuma `UtsAdapter`'a eklendi; gerçek UTS alt sınıfı ve `FakeUtsAdapter` bunu
-kendiliğinden alır. Değişen dosyalar: `adapter/uts/adapter.py`, `adapter/uts/fake.py` (parametreleri üst sınıfa geçirir),
-yeni `tests/test_uts_reading.py`. Frame (Comm, runtime) değişmedi.
+Ayrı bir sınıf yok: tek HttpCom adaptörü. Okuma `HttpComAdapter`'a eklendi; gerçek HttpCom alt sınıfı ve `FakeHttpComAdapter` bunu
+kendiliğinden alır. Değişen dosyalar: `adapter/httpcom/adapter.py`, `adapter/httpcom/fake.py` (parametreleri üst sınıfa geçirir),
+yeni `tests/test_httpcom_reading.py`. Frame (Comm, runtime) değişmedi.
 
 ```python
-uts  = MyUts(channels=MyChannels)            # manual=False, poll_interval=0.005, queue_limit=10000
-comm = Comm(uts, [ProjectBase])
-with uts, comm:                              # uts.open(): kanal kontrolü → eski paketleri at → okuma thread'leri
+httpcom  = MyHttpCom(channels=MyChannels)            # manual=False, poll_interval=0.005, queue_limit=10000
+comm = Comm(httpcom, [ProjectBase])
+with httpcom, comm:                              # httpcom.open(): kanal kontrolü → eski paketleri at → okuma thread'leri
     ...
 ```
 
@@ -790,21 +790,21 @@ with uts, comm:                              # uts.open(): kanal kontrolü → e
   `protocol` / `interface` bilgisinden çıkar. `open()` sonrası listede olmayan kanal için `AdapterError` (Comm'da
   `LinkError` olarak loglanır); başka bir şey yapılmaz.
 - **Okuma şekli adaptör başına, tek bayrak `manual` (varsayılan `False`).** Kanal başına ya da çalışırken değiştirme yok.
-  - `manual=False`: kanal başına `UtsRead-<kanal>` thread'i `poll_interval`'de bir GET yapar, paketleri saklar;
+  - `manual=False`: kanal başına `HttpComRead-<kanal>` thread'i `poll_interval`'de bir GET yapar, paketleri saklar;
     `receive()` saklananları beklemeden döner, GET yapmaz. `queue_limit` aşılırsa en eski paketler atılır, sonraki
     `receive()` taşma bildirir. Okuma hatası, döndürecek paketi olmayan sonraki `receive()`'ta fırlatılır; okuma
     sürer.
   - `manual=True`: okuma thread'i yok; `receive()` GET yapar. Adım 1'de Comm'un RX thread'leri hâlâ yokladığı için
     davranış bugünküyle aynıdır; adım 5'ten sonra okumayı sadece kullanıcı yapar.
   - `open()` çağrılmadıysa `receive()` GET yapar (eskisi gibi) ve bir kez uyarı loglar.
-- **`open()`:** kanal kontrolü (aynı interface iki kez, UTS'te olmayan protokol) → her kanalda bir GET ile eski paketleri
+- **`open()`:** kanal kontrolü (aynı interface iki kez, HttpCom'da olmayan protokol) → her kanalda bir GET ile eski paketleri
   atma (önceki koşudan kalan loopback paketleri; atılan sayı loglanır) → okuma thread'leri. GET başarısızsa `open`
   `AdapterError` ile durur, test başlamaz.
 - **`close()`:** okuma thread'leri durur (süren GET en fazla timeout kadar), alınmamış paketler atılır.
-- **Diğer:** `flush()`, `pending(ch)`, `with uts:`.
-- **Adım 1'in sınırları (adım 2'de düzelir):** açılış elle (`with uts, comm:`); paketler Comm'un `poll_interval`'inde
+- **Diğer:** `flush()`, `pending(ch)`, `with httpcom:`.
+- **Adım 1'in sınırları (adım 2'de düzelir):** açılış elle (`with httpcom, comm:`); paketler Comm'un `poll_interval`'inde
   işlenir (`Comm(..., poll_interval=0.005)` önerilir); `host_time` paketin `receive()` ile alındığı an; manual adaptörün
-  periyodik RX mesajları için `RxTimeout` gelebilir; adaptör kuyruğu taşması ve UTS tamponu taşması aynı `RxOverflow`
+  periyodik RX mesajları için `RxTimeout` gelebilir; adaptör kuyruğu taşması ve HttpCom tamponu taşması aynı `RxOverflow`
   (log mesajı farklı).
 
 ### Adım 2: frame adaptörün okumasını kullanır (uygulandı)
@@ -818,17 +818,17 @@ Kapsam: frame, adaptörün kendisi okuduğu kanalları yoklamaz; okunan paket ad
   devam eder. Kod `RxPoller.poll_channel`'dan taşındı; split / envelope `transport.frames_of`'a alındı.
 - **`RxPoller`:** sadece `adapter.reads(ch)` False olan kanallara RX thread'i açar (`polled()`); okuma `sink`'ten
   geçer. `adapter.manual` ve `reads(ch)` ise zaman aşımı denetimi yok.
-- **`UtsAdapter`:** `channels` verilmişse `reads()` True (listede olmayan kanal okunmaz, bir kez hata loglanır);
+- **`HttpComAdapter`:** `channels` verilmişse `reads()` True (listede olmayan kanal okunmaz, bir kez hata loglanır);
   `open(sink)` okuma thread'lerinin paketlerini `sink.deliver`'a, hatalarını `sink.fail`'e verir; sink'siz açılışta
   1. adımdaki kuyruk kalır. Kanalsız adaptörde `open` bir şey yapmaz (frame eskisi gibi yoklar).
 - **`Comm`:** `open` → `adapter.open(rx.sink)` (hata olursa zamanlayıcı geri alınır) → RX → TX; `close` → TX → RX →
   `adapter.close()` → olay yolu. `receive(ch)`: sadece manual adaptörün kanalında; tek okuma, `sink.deliver`, frame'ler döner.
-- `with uts, comm:` gerekmez; `comm.open()` / `close()` yeter.
+- `with httpcom, comm:` gerekmez; `comm.open()` / `close()` yeter.
 - `add_channel` / `remove_channel` yapılmadı: adaptör kendi `channels` listesini okur.
 
 ### Adım 5: frame okuma yapmaz (uygulandı)
 
-Adım 3 ve 4'ü beklemeden yapıldı: tek adaptör UTS olduğu ve `FakeUtsAdapter` da `channels=` ile çalıştığı için eski
+Adım 3 ve 4'ü beklemeden yapıldı: tek adaptör HttpCom olduğu ve `FakeHttpComAdapter` da `channels=` ile çalıştığı için eski
 yoklama yoluna gerek kalmadı.
 
 - **`runtime/rx.py`:** `RxPoller` → `RxWatchdog`. Kalanlar: `sink`, saat, zaman aşımı denetimi; yeni: RX mesajı olup
@@ -839,17 +839,17 @@ yoklama yoluna gerek kalmadı.
   olmayan kanalın paketleri unknown olur). `open()` iki kez çağrılırsa ikinci çağrı bir şey yapmaz (önceden watchdog
   ikinci kez başlıyordu). `poll_interval` adı korundu; artık sadece zaman aşımı denetiminin aralığı.
   `receive(ch)`: kanal adaptörde yoksa ya da periyodik okunuyorsa `AdapterError` (mesaj ayrı).
-- **`UtsAdapter`:** 1. adımın sink'siz yolu silindi: `_RxQueue`, `queue_limit`, `pending()`, `with uts:`, "açılmadı"
+- **`HttpComAdapter`:** 1. adımın sink'siz yolu silindi: `_RxQueue`, `queue_limit`, `pending()`, `with httpcom:`, "açılmadı"
   uyarısı, listede olmayan kanal için `AdapterError`. `receive()` her zaman tek GET (manual'da `comm.receive`, ya da
   adaptör Comm'suz kullanılırken). `open(sink)` sink ister; `reads(ch)` = kanal `channels` içinde mi.
-  Kanalsız `UtsAdapter` hiçbir şey okumaz (watchdog her RX kanalı için hata loglar).
+  Kanalsız `HttpComAdapter` hiçbir şey okumaz (watchdog her RX kanalı için hata loglar).
 - **`Adapter` (base):** sözleşme: okumayı adaptör yapar. Sadece gönderen bir adaptör varsayılanlarla kalır: `reads`
   False, `open` / `close` boş. Mesaj akışı olmayan cihazlar (güç kaynağı, röle) adaptör değil, cihazdır (tasarım 8).
-- **Testler:** `tests/settings.make_adapter()` → `FakeUtsAdapter(channels=MyChannels)`; 1553 testleri `channels=Bus`.
-  `test_rx_threads.py` okuma thread'lerine göre güncellendi; `test_uts_reading.py` adaptör testleri kuyruk yerine
+- **Testler:** `tests/settings.make_adapter()` → `FakeHttpComAdapter(channels=MyChannels)`; 1553 testleri `channels=Bus`.
+  `test_rx_threads.py` okuma thread'lerine göre güncellendi; `test_httpcom_reading.py` adaptör testleri kuyruk yerine
   sahte bir sink ile.
 
-**Birden fazla adaptör (plan, adım 3):** yetenek olarak korunacak, şimdilik odak UTS. Örnek ihtiyaçlar: UTS
+**Birden fazla adaptör (plan, adım 3):** yetenek olarak korunacak, şimdilik odak HttpCom. Örnek ihtiyaçlar: HttpCom
 kullanılmadığında seri (Moxa) ve doğrudan Ethernet adaptörü birlikte. (Güç kaynağı burada değil: mesaj hattı
 değil, cihazdır; bkz. tasarım 8.) Bugünkü sözleşme (`reads`, `open(sink)`, `close`, `manual`) adaptör başına
 olduğu için adım 3'te sadece yönlendirme (`kanal → adaptör`), `Comm`'un adaptör listesini açıp kapatması ve adaptör
@@ -857,16 +857,16 @@ başına saat eklenir.
 
 ### Açılışta tampon temizliği (`flush`)
 
-`UtsAdapter.flush()` (open içinde) her kanal için tek bir `delete_messages(path, interface, timeout)` isteği
-yapar; GET ile okuyup atmaz. Gerçek UTS: `wrapper.delete_message(interfaceNo)`, 200 "Messages deleted"; 404 geçersiz
-interface, 503 eINIT. Hata `answer()` ile `AdapterError` olur ve `open()` durur. `FakeUtsAdapter.delete_messages`
+`HttpComAdapter.flush()` (open içinde) her kanal için tek bir `delete_messages(path, interface, timeout)` isteği
+yapar; GET ile okuyup atmaz. Gerçek HttpCom: `wrapper.delete_message(interfaceNo)`, 200 "Messages deleted"; 404 geçersiz
+interface, 503 init mode. Hata `answer()` ile `AdapterError` olur ve `open()` durur. `FakeHttpComAdapter.delete_messages`
 bellekteki paketleri ve taşma bayrağını siler. `delete_messages` `post` / `get` gibi zorunlu (abstract).
 Tamponlar protokol başına ayrı (aynı numaralı seri ve Ethernet interface'i ayrı tampon), bu yüzden istek
 `(path, interface)` ile yapılır; fake de bu anahtarla tutar.
 
-### `RealUtsAdapter` (`adapter/uts/real.py`)
+### `RealHttpComAdapter` (`adapter/httpcom/real.py`)
 
-Kullanıcının `ApiWrapper`'ı (istasyonda tek nesne, `scriptObject.apiWrapper`) constructor'da verilir, import
+Kullanıcının `HttpClient`'ı (istasyonda tek nesne, `station.client`) constructor'da verilir, import
 edilmez. Her istekten önce protokol değiştiyse `set_protocol_type(path)`; ikisi tek kilit altında (protokol
 wrapper'ın durumu). Eşleme: `post` → `post`, `get` → `get_messages`, `delete_messages` → `delete_message`,
 `read_config` / `write_config` → `get_config` / `post_configure_post_message`, `read_filter` / `write_filter` →
@@ -878,21 +878,21 @@ yok: adaptörün `timeout`'u uygulanmaz (risk, devir notunda). Wrapper'ın diğe
 - **Ayarlar (proje dosyası):**
 
 ```python
-class MyUtsSettings(UtsSettings):
+class MyHttpComSettings(HttpComSettings):
     ethernet = {...}                                 # protokol bazlı: o protokoldeki her kanala
     rs422    = {...}
     channels = {MyChannels.CONTROL: {...}}           # kanal bazlı: protokol ayarının üstüne yazar
-    ini      = {"Bölüm": {"Anahtar": "Değer"}}       # UTS dizinindeki INI dosyası
+    ini      = {"Bölüm": {"Anahtar": "Değer"}}       # HttpCom dizinindeki INI dosyası
     check    = "apply"                               # "apply" | "verify" | "none" (aşağıda)
 ```
 
 - **`open()` sırası (tam hali):**
   1. INI: tanımlı anahtarlar karşılaştırılır. Fark varsa `check`'e göre: `verify` → `open` farkı listeleyip durur;
-     `apply` → yedek (`.bak`), sadece farklı satırlar değişir (yorum ve sıra korunur), `open` "INI güncellendi, UTS
-     yeniden başlatılmalı" hatasıyla durur (UTS INI'yi sadece açılışta okur); `none` → sadece log. İstenirse yeniden
+     `apply` → yedek (`.bak`), sadece farklı satırlar değişir (yorum ve sıra korunur), `open` "INI güncellendi, HttpCom
+     yeniden başlatılmalı" hatasıyla durur (HttpCom INI'yi sadece açılışta okur); `none` → sadece log. İstenirse yeniden
      başlatma kancası `restart=...` (varsayılan yok).
   2. Config: kanal başına (protokol + kanal ayarı) okunur, sadece tanımlı anahtarlar karşılaştırılır; `check`'e göre
-     `apply` → farklılar yazılır ve tekrar okunup doğrulanır, `verify` → durur, `none` → log. UTS config okumayı
+     `apply` → farklılar yazılır ve tekrar okunup doğrulanır, `verify` → durur, `none` → log. HttpCom config okumayı
      desteklemiyorsa sadece yazılabilir.
   3. Flush (`flush=True` ise): her interface'te bir GET, eski paketler atılır (önceki koşudan kalan loopback paketleri).
   4. Poller'lar başlar. Her adım INFO loglanır.
@@ -916,7 +916,7 @@ class MyUtsSettings(UtsSettings):
 
 **Elle okuma (manual):** adaptörün özelliğidir (`manual=True`), frame'in değil. Gelen paket her zaman hemen işlenir;
 frame'de bekletme kuyruğu yoktur.
-- `comm.receive(ch)` → `adapter.pull(ch)` (UTS: tek GET) → her paket `RxSink`'ten işlenir → işlenen paketler döner.
+- `comm.receive(ch)` → `adapter.pull(ch)` (HttpCom: tek GET) → her paket `RxSink`'ten işlenir → işlenen paketler döner.
   History ve `wait_*` aynen çalışır.
 - `wait_*` sadece bekler, kendisi okumaz: elle okuma bilinçli bir seçimdir, okumayı kullanıcı yönetir (örneğin kendi
   döngüsünde `comm.receive(ch)`).
@@ -926,8 +926,8 @@ frame'de bekletme kuyruğu yoktur.
 **Comm**
 
 ```python
-Comm(uts, [ProjectBase])                                   # tek adaptör: bugünkü gibi
-Comm({uts: [CH.DIAG], moxa: [CH.CONTROL]}, [ProjectBase])  # adım 3: bağlama tablosu
+Comm(httpcom, [ProjectBase])                                   # tek adaptör: bugünkü gibi
+Comm({httpcom: [CH.DIAG], moxa: [CH.CONTROL]}, [ProjectBase])  # adım 3: bağlama tablosu
 ```
 
 - `open()`: `timer.begin` → her adaptör için `adapter.open(kanalları, sink)` → `rx.start` (push yapmayan adaptörler için)
@@ -942,7 +942,7 @@ Comm({uts: [CH.DIAG], moxa: [CH.CONTROL]}, [ProjectBase])  # adım 3: bağlama t
 **Adaptör tabanı (`adapter/base.py`), adım 2:** `pushes = False`, boş `open(channels, sink)` / `close()`,
 `pull(channel)` varsayılanı `receive(channel)`. Mevcut adaptörler değişmeden çalışır (push yapmaz, frame yoklar).
 
-**Adaptör başına saat (adım 3):** `RxSink` adaptör başına; her sink kendi `UtsClock`'unu tutar (`AdapterClock`).
+**Adaptör başına saat (adım 3):** `RxSink` adaptör başına; her sink kendi `HttpComClock`'unu tutar (`AdapterClock`).
 Zaman aşımı denetimi mesajın kanalının adaptör saatini kullanır.
 
 **Akış hatlar (adım 4):** `framing.py`'ye `StreamSplitter` (kalan baytları tutar, `reset()`); mevcut `Splitter`
@@ -962,16 +962,16 @@ adım 5 ~−60 (silme).
 Test API'si değişmez (gönder, cevabı bekle); değişen sadece cevabı hattan kimin okuduğu.
 
 ```
-test thread : mark → comm.send(req) → adapter.send → UTS POST (~4.5 ms) → döner
+test thread : mark → comm.send(req) → adapter.send → HttpCom POST (~4.5 ms) → döner
                  └─ wait_value / send_and_wait: koşul sağlanana ya da süre dolana kadar bekler
                                                        ▲
-cihaz cevabı → UTS tamponu → adaptör poller'ı (poll_interval'de GET) │ mesaj güncellenir,
+cihaz cevabı → HttpCom tamponu → adaptör poller'ı (poll_interval'de GET) │ mesaj güncellenir,
             → sink → splitter / envelope → dispatch ─────────────────┘ history'ye eklenir
 ```
 
 - İşaret gönderimden önce alınır (`send_and_wait`, `mark()`); `send` dönmeden gelen cevap kaçmaz.
 - İki ayrı "cevap" vardır:
-  1. **UTS'in POST cevabı** (gönderimin sonucu): cihazdan değil UTS'ten gelir, içinde cihaz verisi yoktur. Başarılı →
+  1. **HttpCom'un POST cevabı** (gönderimin sonucu): cihazdan değil HttpCom'dan gelir, içinde cihaz verisi yoktur. Başarılı →
      `WireSent`, `MessageSent` (`wait_sent`, `has_sent`); başarısız → `LinkError`, `send` False döner. Received olarak
      yayınlanmaz; `send`'i çağıran thread (test ya da `Tx-<ch>`) alır.
   2. **Cihazın cevap mesajı** (hattan gelen paket): TX'e bağlı değildir; hattan gelen her paket gibi işlenir. Önce
@@ -994,8 +994,8 @@ cihaz cevabı → UTS tamponu → adaptör poller'ı (poll_interval'de GET) │ 
 | History `Condition` | `message/history.py` | `wait_*` |
 | Olay yolu kilidi, subscriber thread'leri | `events/bus.py` | değişmez |
 | TX: `wake`, `_guard`, `_stop`, `Tx-<ch>` | `runtime/tx.py` | TX değişmez |
-| UTS POST kilidi (interface başına), `_guard` | `adapter/uts/adapter.py` | `send` içerideki adaptörden geçer |
-| Fake `_items_lock` | `adapter/uts/fake.py` | `get`'i RX thread'i yerine poller çağırır |
+| HttpCom POST kilidi (interface başına), `_guard` | `adapter/httpcom/adapter.py` | `send` içerideki adaptörden geçer |
+| Fake `_items_lock` | `adapter/httpcom/fake.py` | `get`'i RX thread'i yerine poller çağırır |
 | Timer kilidi | `runtime/timer.py` | değişmez |
 | Saat kilidi | `runtime/clock.py` | adım 3'te adaptör başına saat, kilit yine gerekli |
 | Monitor recorder kilidi | `services/monitor/recorder.py` | değişmez |
@@ -1011,19 +1011,19 @@ cihaz cevabı → UTS tamponu → adaptör poller'ı (poll_interval'de GET) │ 
 
 | Yapı | Yer | Görev |
 |---|---|---|
-| `UtsRead-<kanal>` thread'leri, `_stop` | `UtsAdapter` | okuma thread'i `sink`'i çağırır; 1. adımdaki kuyruk (`_RxQueue`) adım 5'te silindi |
+| `HttpComRead-<kanal>` thread'leri, `_stop` | `HttpComAdapter` | okuma thread'i `sink`'i çağırır; 1. adımdaki kuyruk (`_RxQueue`) adım 5'te silindi |
 | Kanal başına kilit | `RxSink` | bir kanalı aynı anda tek thread işler (manual'da birden fazla test thread'i `comm.receive(ch)` çağırabilir): sıra ve akış ayırıcının kalan baytları bozulmaz |
 
 Kilit sırası: TX mesaj → interface; RX kanal → mesaj. TX kanal kilidini almaz, döngü yoktur. Paralellik bugünkü gibi:
-UTS'te interface başına bir poller (bugün kanal başına bir RX thread'i; bir kanal bir interface).
+HttpCom'da interface başına bir poller (bugün kanal başına bir RX thread'i; bir kanal bir interface).
 
 ### Verilen kararlar
 
 | Konu | Karar |
 |---|---|
 | Gelen paketin işlenmesi | doğrudan adaptörün okuma thread'inde; frame'de dispatch thread'i ve kuyruk yok |
-| Adaptör yapısı | tek UTS adaptörü: okuma `UtsAdapter`'ın içinde (ayrı sınıf ya da sarmalama yok) |
-| UTS'te tanımlı olmayan kanal | okunmaz; RX mesajı varsa watchdog bir kez hata loglar; `comm.receive` `AdapterError` verir |
+| Adaptör yapısı | tek HttpCom adaptörü: okuma `HttpComAdapter`'ın içinde (ayrı sınıf ya da sarmalama yok) |
+| HttpCom'da tanımlı olmayan kanal | okunmaz; RX mesajı varsa watchdog bir kez hata loglar; `comm.receive` `AdapterError` verir |
 | Okuma şekli | adaptör başına tek bayrak `manual` (varsayılan `False` = periyodik okuma); kanal başına ya da çalışırken değiştirme yok |
 | Manual'da bekleme | `wait_*` sadece bekler; okumayı kullanıcı `comm.receive(ch)` ile yönetir |
 | INI ve config | ertelendi |
@@ -1035,7 +1035,7 @@ UTS'te interface başına bir poller (bugün kanal başına bir RX thread'i; bir
 | `check` varsayılanı | `apply` / `verify` / `none` | INI: `verify`, REST config: `apply` |
 | `close()` sonrası config geri alma | `restore=False` / `True` | `False` |
 
-**Açık (UTS'den):** REST config anahtarları ve config okunabiliyor mu; INI içeriği (hangi ayarlar INI'de, hangileri REST'te).
+**Açık (HttpCom'dan):** REST config anahtarları ve config okunabiliyor mu; INI içeriği (hangi ayarlar INI'de, hangileri REST'te).
 
 ## Tasarım 8: Test altyapısı katmanları (adım 1 ve 2 uygulandı)
 
@@ -1047,7 +1047,7 @@ Bir test altyapısında bunun yanında aşağıdaki katmanlar gerekebilir. `Comm
 
 | Katman | Görev | Bugün |
 |---|---|---|
-| 1. Test istasyonu (bench) | Hangi proje, hangi adaptörler (UTS, Moxa, Ethernet) ve adresleri, hangi cihazlar; testler aynı kalır, istasyon değişir | `Bench` / `benches/sim.py` (adım 1) |
+| 1. Test istasyonu (bench) | Hangi proje, hangi adaptörler (HttpCom, Moxa, Ethernet) ve adresleri, hangi cihazlar; testler aynı kalır, istasyon değişir | `Bench` / `benches/sim.py` (adım 1) |
 | 2. Cihazlar (instrument) | Güç kaynağı, röle kartı, ölçü aletleri: `psu.set(28.0)`, `psu.current()` | yok |
 | 3. DUT yaşam döngüsü | Testten önce enerji, açılışı bekleme (ör. ilk heartbeat), testler arası reset, ön koşul kontrolü | her testin kendi `setUp`'ı |
 | 4. Adımlar, sonuç, rapor | `step("...")`, adım bazında PASS / FAIL, gereksinim ID'leri (test attribute blokları), test başına log ve CSV klasörü, JUnit XML / HTML rapor | attribute blokları korunuyor ama kullanılmıyor; log tek dosya |
@@ -1085,7 +1085,7 @@ asl_testing/                  çekirdek: Comm, mesaj, adaptör (pytest'i bilmez)
 asl_testing/bench.py          Bench: projeler, adaptörler, cihazlar, DUT; open / close (pytest'i bilmez)
 asl_testing/trace.py          Trace: testin zaman çizelgesi (eylem, kontrol, hata, adım); pytest'i bilmez
 asl_testing/pytest_plugin.py  fixture'lar, --bench seçeneği, marker'lar, rapor (pytest'e bağlı tek yer)
-benches/                      istasyonlar: sim.py (FakeUtsAdapter), lab1.py (gerçek UTS + PSU) ...
+benches/                      istasyonlar: sim.py (FakeHttpComAdapter), lab1.py (gerçek HttpCom + PSU) ...
 tests/                        testler: yalnızca fixture kullanır
 ```
 
@@ -1102,7 +1102,7 @@ dosya eklentidir. `CommTestCase` aynı bench'i kullanan ince bir katman olarak k
 | Registry temizliği (test başına) | `open_comm()` |
 | Ortak servisler (`CommLogger`, `ErrorLog`), cihazlar, DUT | testte elle / yok |
 
-Bench'te olmayanlar: gönderme / alma / bekleme (Comm), UTS istekleri ve okuma (adaptör), adımlar ve kontroller (test).
+Bench'te olmayanlar: gönderme / alma / bekleme (Comm), HttpCom istekleri ve okuma (adaptör), adımlar ve kontroller (test).
 
 **Bench seçimi:** `pytest --bench=sim` (varsayılan) / `pytest --bench=lab1 -m hardware`. Bench'ler Python sınıfı,
 isimle kaydedilir (INI / config ertelendi; ileride TOML olabilir).
@@ -1111,7 +1111,7 @@ isimle kaydedilir (INI / config ertelendi; ileride TOML olabilir).
 
 | Scope | Ne olur |
 |---|---|
-| session | `bench.open()`: adaptörler (UTS flush, okuma thread'leri), cihaz bağlantıları; koşu sonunda `close()` |
+| session | `bench.open()`: adaptörler (HttpCom flush, okuma thread'leri), cihaz bağlantıları; koşu sonunda `close()` |
 | module (isteğe bağlı) | `dut_powered`: enerji, hazır olmayı bekleme (ör. ilk heartbeat) |
 | function (autouse) | registry temizliği, periyodik gönderimlerin durması, `unknown` temizliği; test sonunda sağlık kontrolü: test sırasında `LinkError` / `RxOverflow` olduysa uyarı ya da hata (sessiz geçmez) |
 
@@ -1132,7 +1132,7 @@ Test kodu `with step` yazmak zorunda değildir. Altyapının çağrıları zaman
 | Eylem | `comm.send / start / stop / start_all / stop_all / receive`, cihaz metotları (`psu.set`) | `send request (CONTROL) mode=3` / `psu.set 28.0 V` |
 | Kontrol | `expect_*`, `send_and_expect`: PASS / FAIL, beklenen ve gelen | `FAIL status.mode == 3 (1.0 s): gelen 1, 1, 2` |
 | Bekleme | `wait_*`: sonuç ve süre | `wait_value status: 0.042 s` |
-| Hata | olay yolundan: `LinkError`, `RxOverflow`, `RxTimeout` | `LinkError CONTROL send: UTS 503` |
+| Hata | olay yolundan: `LinkError`, `RxOverflow`, `RxTimeout` | `LinkError CONTROL send: HttpCom 503` |
 | Adım (isteğe bağlı) | `with step("Mod 3'e geç")` | altındaki kayıtları gruplar, başlık verir |
 
 - `with step` yalnızca gruplama ve başlıktır; yazılmazsa kayıtlar testin altında sırayla durur.
@@ -1164,15 +1164,15 @@ Test kodu `with step` yazmak zorunda değildir. Altyapının çağrıları zaman
   adaptör: birden fazlası `NotImplementedError` (tasarım 7 adım 3 ile gelecek). `close()`, `with` da var.
 - `reset()` (test başına, açık Comm üzerinde): periyodik gönderimler durur, projelerin registry'si temizlenir,
   testin aboneleri silinir (bench'inkiler kalır), bilinmeyen paketler ve RX zaman aşımı işaretleri sıfırlanır,
-  sonra bench'in `on_reset()`'i (sim: `FakeUtsAdapter.reset()`). `problems()`: son reset'ten beri link sorunları.
-- `benches/sim.py`: `SimBench` (örnek proje + `FakeUtsAdapter`). `tests/settings.make_bench()` bunu verir.
+  sonra bench'in `on_reset()`'i (sim: `FakeHttpComAdapter.reset()`). `problems()`: son reset'ten beri link sorunları.
+- `benches/sim.py`: `SimBench` (örnek proje + `FakeHttpComAdapter`). `tests/settings.make_bench()` bunu verir.
 - Testler: bench koşu başına bir kez açılır (`tests/base.shared_bench()`, pytest'te session fixture `bench`).
   `CommTestCase.setUp` ve `comm` fixture'ı `bench.reset()` çağırır; test sonunda periyodikler durur, link sorunu
   varsa uyarı (testi düşürmez).
 - Paylaşılan Comm'u kapatan ya da özel adaptör isteyen test `self.own_comm(adapter)` kullanır; adaptörün bir
   metodunu değiştiren test `self.replace(obj, ad, değer)` (test sonunda geri alınır). Thread sayan testler
   `running_threads(prefix)` ile paylaşılan bench'in thread'lerini saymaz.
-- Eklenenler: `EventBus.subscribers()`, `RxWatchdog.reset()`, `FakeUtsAdapter.reset()`.
+- Eklenenler: `EventBus.subscribers()`, `RxWatchdog.reset()`, `FakeHttpComAdapter.reset()`.
 
 ### Adım 2: pytest eklentisi, `@spec`, trace, `report.json` (uygulandı)
 
@@ -1197,7 +1197,7 @@ Test kodu `with step` yazmak zorunda değildir. Altyapının çağrıları zaman
 - `asl_testing/report.py`: `results/<koşu>/report.json` (run özeti, test başına outcome, süre, spec, hata mesajı,
   trace, klasör; `requirements`: gereksinim → testler ve sonuçları) ve test başına `log.txt`, `trace.json`.
   Rapor her testten sonra yeniden yazılır (yarıda kalan koşu da kayıtlı). JUnit isteğe bağlı: `--junitxml`.
-- `benches/lab1.py`: iskelet; `RealUtsAdapter` ve lab `ApiWrapper`'ı gelince dolacak.
+- `benches/lab1.py`: iskelet; `RealHttpComAdapter` ve lab `HttpClient`'ı gelince dolacak.
 - Henüz yok: düz unittest koşusunda rapor (trace ve rapor pytest altında), test başına trafik CSV'si.
 
 ### Netleşmesi gerekenler
@@ -1266,7 +1266,7 @@ günceller. Testin içinde ayrıca bir bekleme döngüsü yazılmaz.
 - Bench: `dut()` ile DUT'u kurar (cihazlarla aynı yer). Abonelikleri bench'in kendi aboneliği, reset silmez.
 
 ```python
-class EosDut(Dut):
+class MyDut(Dut):
     heartbeat = Heartbeat(eos_heartbeat, period=0.1, lost_after=3)     # 3 periyot gelmezse LOST
     boot_timeout = 5.0
 
@@ -1442,28 +1442,28 @@ raporda listelenir (gözden geçirme için).
 
 ```python
 @spec(
-    id="TC-EOS-104",
-    title="NFOV komutu sonrası görüş alanı",
-    description="This test case verifies that; NFOV komutu alındığında EOS 200 ms içinde "
+    id="TC-DEV-104",
+    title="Mod komutu sonrası durum",
+    description="This test case verifies that; mod komutu alındığında cihaz 200 ms içinde "
                 "görüş alanını NARROW olarak bildirir.",
-    requirements=["EOS-101", "EOS-104"],
+    requirements=["SRS-101", "SRS-104"],
     level=Level.HSI,                                   # LLR / SWI / HSI / SYS
     technique=[Technique.EP, Technique.TIMING],        # EP, BVA, DOMAIN, DECISION_TABLE, STATE_TRANSITION,
                                                        # SCENARIO, COMBINATORIAL, FUNCTIONAL, FAULT_INJECTION,
                                                        # TIMING, ERROR_GUESSING, METAMORPHIC, RANDOM
     kinds=[Kind.NORMAL],                               # NORMAL (6.4.2.1) / ROBUSTNESS (6.4.2.2)
-    preconditions=["EOS is OPERATIONAL", "PBIT passed"],
-    postconditions=["EOS is OPERATIONAL"],
+    preconditions=["DUT is OPERATIONAL", "PBIT passed"],
+    postconditions=["DUT is OPERATIONAL"],
     priority=Priority.HIGH,
-    suite="EOS.FieldOfView",                           # rapor ve dokümantasyonda gruplama
+    suite="DEV.Modes",                           # rapor ve dokümantasyonda gruplama
     version="1.2",
     history=[
         Change("1.0", "2026-10-02", "İlk sürüm"),
-        Change("1.1", "2026-11-15", "Süre 300 → 200 ms", requirement="EOS-104 rev B"),
-        Change("1.2", "2026-12-01", "WFOV dönüşü eklendi", requirement="EOS-101 rev C"),
+        Change("1.1", "2026-11-15", "Süre 300 → 200 ms", requirement="SRS-104 rev B"),
+        Change("1.2", "2026-12-01", "ikinci mod dönüşü eklendi", requirement="SRS-101 rev C"),
     ],
 )
-def test_nfov_command(comm, dut): ...
+def test_mode_command(comm, dut): ...
 ```
 
 - `description` spec'in içinde (inceleme notu 7.1). Kontroller (biçim, en az 8 kelime, gereksinim kimliği
@@ -1471,7 +1471,7 @@ def test_nfov_command(comm, dut): ...
   her proje kendi kurallarını koyar.
 - `phase` spec'te değil marker'da (9.2): bir testin hangi fazda koştuğu koşum sırası, test tanımı değil.
 - `preconditions` metin olarak rapora gider; uygulanması `dut.ensure` / fixture'larda.
-- **Sürüm ve etki analizi:** `history`'deki `requirement="EOS-104 rev B"` testin hangi gereksinim revizyonuna
+- **Sürüm ve etki analizi:** `history`'deki `requirement="SRS-104 rev B"` testin hangi gereksinim revizyonuna
   göre yazıldığını tutar. Eklenti isteğe bağlı bir gereksinim dışa aktarımı (`--asl-requirements export.csv`:
   kimlik, revizyon) alırsa, revizyonu değişmiş gereksinimlere bağlı testleri raporda "etki analizi gerekli"
   diye listeler.
@@ -1481,7 +1481,7 @@ def test_nfov_command(comm, dut): ...
   `postconditions`, `priority`, `suite`, `version`, `history`. `extra` kalır.
 
 **Uygulandı:** `asl_testing/spec.py`: `Level`, `Technique`, `Kind`, `Priority` (str enum; metin de kabul:
-`level="HSI"`), `Change(version, date, text, requirement)`, `parse_revision("EOS-104 rev B")`,
+`level="HSI"`), `Change(version, date, text, requirement)`, `parse_revision("SRS-104 rev B")`,
 `Spec.revisions()`. `preconditions` / `postconditions` metin listesi. Boş alanlar `as_dict()`'te yazılmaz.
 `spec.validators`: projenin kontrolleri (`Spec -> hata metni | None`), hatalar tek `ValueError`'da. `verifies`
 kaldırıldı (geriye uyum yok, tek kullanım testlerdeydi). `report.json`: `requirements` girdilerinde `level`,

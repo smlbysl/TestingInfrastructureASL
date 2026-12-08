@@ -5,7 +5,7 @@ __author__ = "İsmail Baysal"
 import threading
 import time
 
-from asl_testing import Direction, FakeUtsAdapter, Timing
+from asl_testing import Direction, FakeHttpComAdapter, Timing
 from projects.example_project.channels import MyChannels
 from projects.example_project.messages import bambaşka, comut, motor_cmd, request, ser_cmd
 from tests.base import CommTestCase, open_comm
@@ -14,7 +14,7 @@ from tests.settings import DEST, SRC
 CONTROL, SER2 = MyChannels.CONTROL, MyChannels.SER2
 
 
-class HangingUtsAdapter(FakeUtsAdapter):
+class HangingHttpComAdapter(FakeHttpComAdapter):
     """POST on the channels in `hanging` does not return until release() is called."""
 
     def __init__(self):
@@ -35,7 +35,7 @@ class HangingUtsAdapter(FakeUtsAdapter):
         return sum(1 for path, interface, _ in list(self.posted) if (path, interface) == key)
 
 
-class SlowPostUtsAdapter(FakeUtsAdapter):
+class SlowPostHttpComAdapter(FakeHttpComAdapter):
     """Some POSTs take longer than the period; records when every POST started."""
 
     def __init__(self, slow_every: int, delay: float):
@@ -52,7 +52,7 @@ class SlowPostUtsAdapter(FakeUtsAdapter):
 
 class TxTimingTests(CommTestCase):
     def test_late_sends_are_caught_up_without_a_gap_in_the_counter(self):
-        self.own_comm(SlowPostUtsAdapter(slow_every=5, delay=0.03))       # every 5th POST takes 3 periods
+        self.own_comm(SlowPostHttpComAdapter(slow_every=5, delay=0.03))       # every 5th POST takes 3 periods
         motor = motor_cmd(SRC, DEST, 0x30, direction=Direction.TX, tx=Timing(0.01))
         self.comm.start(motor)
         time.sleep(0.35)
@@ -66,7 +66,7 @@ class TxTimingTests(CommTestCase):
 class TxThreadTests(CommTestCase):
     def setUp(self):
         self.others = set(threading.enumerate())               # TX threads of the shared bench stay while it is open
-        self.adapter = HangingUtsAdapter()
+        self.adapter = HangingHttpComAdapter()
         self.comm = open_comm(self.adapter)
         self.addCleanup(self.comm.close)
         self.addCleanup(self.adapter.release)                  # runs first, so close() can join the threads

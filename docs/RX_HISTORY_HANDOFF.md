@@ -15,7 +15,7 @@ Yazar: İsmail Baysal
 | Proje | TestingInfrastructure — Ethernet/RS422 ile haberleşen hedef donanım için Python test altyapısı |
 | Repo | `smlbysl/TestingInfrastructureASL` (GitHub) |
 | Çalışılan dal | `v2.1-base` (son commit `382f7d1`). `master` (v2.2) sadece referans. |
-| Haberleşme | UTS (C++, Windows) — HTTPS: POST ile gönderim, GET ile interface başına buffer'ı döndürüp boşaltan mesaj listesi (timestamp'li) |
+| Haberleşme | HttpCom (C++, Windows) — HTTPS: POST ile gönderim, GET ile interface başına buffer'ı döndürüp boşaltan mesaj listesi (timestamp'li) |
 | Python | Test ortamında CPython 3.13 ile doğrulandı (GIL'li) |
 | Kod yorumları | İngilizce olmalı |
 
@@ -26,10 +26,10 @@ Yazar: İsmail Baysal
 | `asl_testing/message/base.py` | `BaseMessageStructure`: `decode`, `validate`, `pack`, `has_new`, `rx_*` property'leri |
 | `asl_testing/message/fields.py` | `FieldType` (gömülü ctypes Structure), `LengthType`, `CounterType`, `ChecksumType`, `AsciiType` |
 | `asl_testing/message/state.py` | `RxState` / `TxState` (sayaçlar, zaman, `check_new`) |
-| `asl_testing/runtime/rx.py` | `RxPoller`: tek thread, sabit aralıkla UTS'yi poll eder, her frame'i dispatcher'a verir |
+| `asl_testing/runtime/rx.py` | `RxPoller`: tek thread, sabit aralıkla HttpCom'u poll eder, her frame'i dispatcher'a verir |
 | `asl_testing/runtime/dispatcher.py` | frame → lookup → `msg.decode` → `MessageReceived(…, image=bytes(msg))` |
-| `asl_testing/runtime/transport.py` | `poll`: UTS fetch + RS422 splitter + envelope; batch'teki frame'lere aynı `host_time` |
-| `asl_testing/runtime/tx.py` | `TxScheduler`: `send` tek kilit altında `pack` + `bytes(msg)` + UTS; periyodik thread |
+| `asl_testing/runtime/transport.py` | `poll`: HttpCom fetch + RS422 splitter + envelope; batch'teki frame'lere aynı `host_time` |
+| `asl_testing/runtime/tx.py` | `TxScheduler`: `send` tek kilit altında `pack` + `bytes(msg)` + HttpCom; periyodik thread |
 | `asl_testing/events/types.py` | `MessageEvent` (`raw`, `image`, `snapshot()`), `MessageReceived`, `MessageSent` |
 | `asl_testing/events/bus.py` | `EventBus`: abone başına kuyruk + thread |
 | `asl_testing/comm.py` | Test API: `send`, `start`, `stop`, `wait_new`, `wait_sent`, `on_receive`, `subscribe` |
@@ -56,7 +56,7 @@ Yazar: İsmail Baysal
 
 Kullanıcının ifadesiyle (özet):
 
-> Tasarımda aynı request içinde UTS'den aynı mesaj için aynı anda birden fazla paket gelebilir. Bu durumda
+> Tasarımda aynı request içinde HttpCom'dan aynı mesaj için aynı anda birden fazla paket gelebilir. Bu durumda
 > mesaj objesi aynı fetch döngüsünde birden fazla kez güncellenir ve değerlerin çok hızlı güncellenmesinden
 > dolayı bazı değerler kaybolabilir. Bunun için her mesaj için bir ring buffer tutma ihtiyacı olabilir. Bu yapı
 > profesyonel olarak nasıl basit kurgulanabilir, analiz et.
@@ -138,7 +138,7 @@ Her madde: **Nerede**, **Mekanizma**, **Etki**, **Kanıt/doğrulama düzeyi**, *
 
 #### B2 — Aynı poll içinde gelen birden fazla paketin ara değerleri kayboluyor  *(asıl istek)*
 - **Nerede:** `RxPoller.poll_once` → her frame için `dispatcher.dispatch` → `msg.decode`.
-- **Mekanizma:** UTS GET buffer'ını boşaltarak döndürdüğü için bir poll'de aynı mesajdan N paket gelebilir. Hepsi
+- **Mekanizma:** HttpCom GET buffer'ını boşaltarak döndürdüğü için bir poll'de aynı mesajdan N paket gelebilir. Hepsi
   sırayla aynı objeye yazılır; testin göreceği tek değer sonuncusudur. `has_new()` N sayısını verir ama değerleri vermez.
   Bus aboneleri her paketin `image`'ını alır, fakat testin kendisi için kolay bir erişim yolu yok.
 - **Etki:** "speed bir an 10 oldu mu?", "durum A→B→C sırasıyla geçti mi?" gibi kontroller yapılamıyor.
@@ -173,11 +173,11 @@ Her madde: **Nerede**, **Mekanizma**, **Etki**, **Kanıt/doğrulama düzeyi**, *
   Kimse kimsenin verisini tüketmez. `has_new` geriye uyumluluk için kalabilir.
 
 #### B7 — Batch içindeki frame'lerin zaman damgaları sıralama için yetersiz  *(orta)*
-- **Nerede:** `transport.poll`: bir fetch'teki tüm frame'lere aynı `host_time = now`; RS422 splitter ile bir UTS
+- **Nerede:** `transport.poll`: bir fetch'teki tüm frame'lere aynı `host_time = now`; RS422 splitter ile bir HttpCom
   öğesinden çıkan frame'ler aynı `item.timestamp`'i paylaşır.
 - **Etki:** Zamanla sıralama eşitlikte belirsiz kalır.
 - **Düzeltme:** Her kayda dispatcher'ın verdiği **global, monoton `seq`** eklenir; sıra `seq` ile belirlenir.
-  UTS'nin döndürdüğü sıranın kronolojik olduğu varsayılıyor (doğrulanmalı, bkz. §9).
+  HttpCom'un döndürdüğü sıranın kronolojik olduğu varsayılıyor (doğrulanmalı, bkz. §9).
 
 #### B8 — `msg.on_receive` callout'u canlı objeyi değiştirebilir  *(düşük, dikkat)*
 - **Nerede:** `decode` sonunda callout'lar RX thread'inde canlı obje üzerinde çalışır; dispatcher `image`'ı **callout'lardan
@@ -282,7 +282,7 @@ def next_seq() -> int:
 @dataclass(frozen=True, slots=True)
 class Record:
     seq: int                            # global order (ties in timestamp are resolved by seq)
-    timestamp: Optional[float]          # UTS time (RX) or None (TX)
+    timestamp: Optional[float]          # HttpCom time (RX) or None (TX)
     host_time: float                    # wall clock of this host (time.time)
     image: bytes                        # ctypes layout of the message
     cls: type                           # message class, to decode the image
@@ -478,7 +478,7 @@ assert status.rx_history.dropped == 0          # capacity was enough
 | `tests/test_history.py` | **yeni** | §8'deki testler |
 | `docs/DESIGN.md`, `docs/TEST_API.md` | değişir | thread modeli, snapshot kuralı, history API, bu dosyadaki açıklar |
 
-Mesaj tanımları, proje dosyaları (`projects/…`), channel ve UTS katmanı **değişmiyor**.
+Mesaj tanımları, proje dosyaları (`projects/…`), channel ve HttpCom katmanı **değişmiyor**.
 
 ---
 
@@ -487,7 +487,7 @@ Mesaj tanımları, proje dosyaları (`projects/…`), channel ve UTS katmanı **
 1. **Torn read testi (B1):** iki paket arasında 100k+ decode, paralel okuyucu; tutarsız okuma sayısı 0 olmalı.
    (Bu session'da kullanılan betik: yazıcı `A`/`B` paketlerini sırayla decode eder, okuyucu `m.speed`'in sadece
    `100` veya `-100` olduğunu kontrol eder.)
-2. **Batch testi (B2):** fake UTS tek fetch'te aynı mesajdan 5 paket döndürsün; history'de 5 kayıt, doğru sıra,
+2. **Batch testi (B2):** fake HttpCom tek fetch'te aynı mesajdan 5 paket döndürsün; history'de 5 kayıt, doğru sıra,
    `wait_for` ortadaki değeri bulmalı.
 3. **Taşma:** kapasiteden fazla paket → en eskiler düşer, `dropped` doğru.
 4. **İmleç:** iki bağımsız `mark` ile okuyan iki tüketici birbirinin verisini kaybetmemeli.
@@ -507,7 +507,7 @@ Mesaj tanımları, proje dosyaları (`projects/…`), channel ve UTS katmanı **
 2. **Varsayılan kapasite** (öneri 64) ve proje/mesaj bazında override biçimi.
 3. **İki yönlü mesajlar (B14):** canlı objeyi kim kullanacak?
 4. **`msg.on_receive` callout'u (B8):** kalacak mı; kalırsa canlı objeyi değiştirmesine izin var mı?
-5. **UTS sırası:** GET'in döndürdüğü liste kronolojik mi? Timestamp birimi? (`seq` buna dayanıyor.)
+5. **HttpCom sırası:** GET'in döndürdüğü liste kronolojik mi? Timestamp birimi? (`seq` buna dayanıyor.)
 6. **`has_new` / `wait_new`:** history geldikten sonra kalacak mı, `wait_for` ile mi değiştirilecek?
 7. **Taşma politikası:** sadece sayaç mı, yoksa log/olay (`HistoryOverflow`) da üretilsin mi?
 8. **TX history:** her periyodik gönderim kaydedilsin mi (yüksek frekansta kapasiteyi hızla doldurur)?

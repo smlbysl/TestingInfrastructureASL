@@ -1,4 +1,4 @@
-"""FakeUtsAdapter: UTS stand-in for development and tests (keeps the UTS JSON)."""
+"""FakeHttpComAdapter: HttpCom stand-in for development and tests (keeps the HttpCom JSON)."""
 
 __author__ = "İsmail Baysal"
 
@@ -9,21 +9,21 @@ from typing import Optional
 
 from asl_testing.channel.channel import Channel
 from asl_testing.adapter.base import FilterGroups
-from asl_testing.adapter.uts.adapter import UtsAdapter
+from asl_testing.adapter.httpcom.adapter import HttpComAdapter
 
 
 OK = {"status": "OK", "code": 200, "message": "OK"}
 
 
-class FakeUtsAdapter(UtsAdapter):
+class FakeHttpComAdapter(HttpComAdapter):
     """post() records what is sent; inject() plays the device; get() drains the receive buffer;
     delete_messages() empties it.
 
-    The answers have the layout of UTS: POST {statusInfo, timestamp}; GET {statusInfo, messages,
+    The answers have the layout of HttpCom: POST {statusInfo, timestamp}; GET {statusInfo, messages,
     isBufferOverflow}. overflow(channel) makes the next GET of the channel report a buffer overflow.
 
-    inject() stores the item UTS would return, built by the protocol definition (protocol.simulate).
-    Give the channels like for the real UTS (FakeUtsAdapter(channels=MyChannels)): only they are read.
+    inject() stores the item HttpCom would return, built by the protocol definition (protocol.simulate).
+    Give the channels like for the real HttpCom (FakeHttpComAdapter(channels=MyChannels)): only they are read.
     Configs and filters are only stored; the filter is not applied.
     """
 
@@ -34,7 +34,7 @@ class FakeUtsAdapter(UtsAdapter):
         self._items: dict[tuple[str, int], list[dict]] = defaultdict(list)
         self._overflowed: set[tuple[str, int]] = set()
         self._items_lock = threading.Lock()   # inject (test thread) vs get (reading thread)
-        self.written: dict[tuple[str, int], dict] = defaultdict(dict)    # configs written to UTS
+        self.written: dict[tuple[str, int], dict] = defaultdict(dict)    # configs written to HttpCom
         self.filters: dict[tuple[str, int], tuple[str, FilterGroups]] = {}
 
     def post(self, path: str, interface: int, body: dict, timeout: float = 0.0) -> dict:
@@ -64,7 +64,7 @@ class FakeUtsAdapter(UtsAdapter):
         self.filters.clear()
 
     def overflow(self, channel: Channel) -> None:
-        """The next GET of the channel reports that the receive buffer of UTS overflowed."""
+        """The next GET of the channel reports that the receive buffer of HttpCom overflowed."""
         with self._items_lock:
             self._overflowed.add((self.protocol(channel).path, channel.interface))
 

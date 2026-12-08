@@ -108,22 +108,22 @@ class SpecTests(unittest.TestCase):
                                                             extra={"rig": "A"}))
 
     def test_fields_of_the_attribute_block(self):
-        @spec(id="TC-EOS-104", title="NFOV", description="d", requirements=["EOS-101", "EOS-104"],
+        @spec(id="TC-DEV-104", title="MODE_A", description="d", requirements=["SRS-101", "SRS-104"],
               level="HSI", technique=[Technique.EP, "TIMING"], kinds=[Kind.NORMAL],
-              preconditions="EOS is OPERATIONAL", priority=Priority.HIGH, suite="EOS.FieldOfView", version="1.1",
+              preconditions="DUT is OPERATIONAL", priority=Priority.HIGH, suite="DEV.Modes", version="1.1",
               history=[Change("1.0", "2026-10-02", "İlk sürüm"),
-                       Change("1.1", "2026-11-15", "300 -> 200 ms", requirement="EOS-104 rev B")])
+                       Change("1.1", "2026-11-15", "300 -> 200 ms", requirement="SRS-104 rev B")])
         def test_x():
             pass
         info = spec_of(test_x)
         self.assertIs(info.level, Level.HSI)
         self.assertEqual(info.technique, (Technique.EP, Technique.TIMING))
-        self.assertEqual(info.preconditions, ("EOS is OPERATIONAL",))
-        self.assertEqual(info.revisions(), {"EOS-104": "B"})
+        self.assertEqual(info.preconditions, ("DUT is OPERATIONAL",))
+        self.assertEqual(info.revisions(), {"SRS-104": "B"})
         d = info.as_dict()
         self.assertEqual((d["level"], d["kinds"], d["priority"]), ("HSI", ["NORMAL"], "HIGH"))
         self.assertEqual(d["history"][1], {"version": "1.1", "date": "2026-11-15", "text": "300 -> 200 ms",
-                                           "requirement": "EOS-104 rev B"})
+                                           "requirement": "SRS-104 rev B"})
         self.assertNotIn("postconditions", d)                   # empty fields are left out
         with self.assertRaises(ValueError):
             spec(id="TC-1", level="XYZ")

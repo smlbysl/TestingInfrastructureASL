@@ -1,17 +1,17 @@
-"""UTS config of the project: one file for the interface settings, the bench gives them to the UTS adapter.
+"""HttpCom config of the project: one file for the interface settings, the bench gives them to the HttpCom adapter.
 
 Two parts:
     CONFIGS    settings of the project, the same on every station (buffer, message size, ...)
-    STATIONS   what differs per station: address of UTS and per-channel changes to CONFIGS
+    STATIONS   what differs per station: address of HttpCom and per-channel changes to CONFIGS
 
-    uts = RealUtsAdapter(wrapper, channels=MyChannels, configs=uts_config.configs("lab1"))
+    httpcom = RealHttpComAdapter(wrapper, channels=MyChannels, configs=httpcom_config.configs("lab1"))
 
-Field names are the UTS keys (see asl_testing/adapter/uts/protocols.py). Ethernet keys are from the UTS
-config; Rs422Config and Mil1553Config keys are placeholders until the UTS API is known. Values below are
+Field names are the HttpCom keys (see asl_testing/adapter/httpcom/protocols.py). Ethernet keys are from the HttpCom
+config; Rs422Config and Mil1553Config keys are placeholders until the HttpCom API is known. Values below are
 examples.
 
-UTS itself sits next to asl_testing in the repo and keeps its INI in its own folders (UTS_INI). Later the
-INI can be generated from this file into that path (one source for both); until then UTS_INI only says
+HttpCom itself sits next to asl_testing in the repo and keeps its INI in its own folders (HTTPCOM_INI). Later the
+INI can be generated from this file into that path (one source for both); until then HTTPCOM_INI only says
 where it is.
 """
 
@@ -24,7 +24,7 @@ from asl_testing import EthernetConfig, Rs422Config
 from projects.example_project.channels import MyChannels
 
 ROOT = Path(__file__).resolve().parent
-UTS_INI = ROOT / "UTS" / "config" / "uts.ini"     # placeholder: the INI inside the UTS folders
+HTTPCOM_INI = ROOT / "HttpCom" / "config" / "httpcom.ini"     # placeholder: the INI inside the HttpCom folders
 
 # ---------------------------------------------------------------- project: same on every station
 
@@ -39,7 +39,7 @@ CONFIGS = {
 
 STATIONS = {
     "lab1": {
-        "host": "192.168.1.10",                 # address of UTS (for the ApiWrapper)
+        "host": "192.168.1.10",                 # address of HttpCom (for the HttpClient)
         "port": 8080,
         "changes": {                            # channel -> changed keys of CONFIGS
             MyChannels.DIAG: {"maxMessageSize": 1500},
@@ -49,6 +49,6 @@ STATIONS = {
 
 
 def configs(station: str) -> dict:
-    """CONFIGS with the changes of the station: channel -> config, for UtsAdapter(configs=...)."""
+    """CONFIGS with the changes of the station: channel -> config, for HttpComAdapter(configs=...)."""
     changes = STATIONS[station].get("changes", {})
     return {channel: replace(config, **changes.get(channel, {})) for channel, config in CONFIGS.items()}

@@ -1,9 +1,9 @@
-"""UtsAdapter: the adapter of UTS (UTS is an HTTP service); everything of UTS in one class.
+"""HttpComAdapter: the adapter of HttpCom (HttpCom is an HTTP service); everything of HttpCom in one class.
 
     message flow    send(channel, wire), receive(channel)                     used by the transport
     config, filter  get_config, set_config, get_filter, set_filter,           used by the test:
                     clear_filter, add_filter(msg), remove_filter(msg)         comm.adapter.add_filter(status)
-    UTS requests    post, get, delete_messages, read_config, write_config,    to be written for the real UTS
+    HttpCom requests    post, get, delete_messages, read_config, write_config,    to be written for the real HttpCom
                     read_filter, write_filter
 
 The adapter holds the protocol definitions (protocols.py). A channel names its protocol; the adapter
@@ -12,33 +12,33 @@ finds the definition and uses it:
     send(channel, wire)     protocol.encode -> post(path, interface, body, timeout) -> time of the send
     receive(channel)        get(path, interface, timeout) -> protocol.decode of every item, overflow flag
 
-post and get return the JSON body of the answer of UTS. For an answer that is not 200, the adapter for
-the real UTS raises answer(status, body), which reads statusInfo into an AdapterError:
+post and get return the JSON body of the answer of HttpCom. For an answer that is not 200, the adapter for
+the real HttpCom raises answer(status, body), which reads statusInfo into an AdapterError:
 
     def post(self, path, interface, body, timeout):
         status, answer = self.wrapper.....              # the existing module
         return self.answer(status, answer)
 
 POST sends on an interface; GET returns what was received there and empties the buffer; DELETE empties the
-buffer without returning it (flush at open). An adapter for the real UTS subclasses UtsAdapter, calls
+buffer without returning it (flush at open). An adapter for the real HttpCom subclasses HttpComAdapter, calls
 super().__init__() and writes post, get and delete_messages (the config and
 filter requests when they are needed; until then they raise NotImplementedError). A request that is not
 answered within timeout seconds is given up and raises AdapterError; it is not repeated. The timeout comes
-from the protocol definition (Ethernet and 1553: 2 s, RS422: 3 s), or from UtsAdapter(timeout=...).
+from the protocol definition (Ethernet and 1553: 2 s, RS422: 3 s), or from HttpComAdapter(timeout=...).
 
-send() makes one POST at a time per interface: UTS may overwrite a message whose POST has not been
+send() makes one POST at a time per interface: HttpCom may overwrite a message whose POST has not been
 answered yet. Different interfaces do not wait for each other. GET takes no lock: one thread reads a channel (its reading thread, or the test with comm.receive() when
 manual=True). Config and filter calls are synchronous, independent of the RX / TX threads, logged as INFO.
 
-Reading: the adapter reads the channels defined in UTS itself (channels=, a ChannelSet or a list).
+Reading: the adapter reads the channels defined in HttpCom itself (channels=, a ChannelSet or a list).
 comm.open() calls open(sink): it checks the channels, writes the config of every channel in configs
-(channel -> EthernetConfig / Rs422Config / Mil1553Config, see protocols.py), empties their receive buffers in UTS and, unless
-manual=True, starts one thread per channel (UtsRead-<channel>) that makes a GET every poll_interval seconds
+(channel -> EthernetConfig / Rs422Config / Mil1553Config, see protocols.py), empties their receive buffers in HttpCom and, unless
+manual=True, starts one thread per channel (HttpComRead-<channel>) that makes a GET every poll_interval seconds
 and gives the packets to the sink (the frame handles them in that thread). comm.close() calls close().
 
-    uts = MyUts(channels=MyChannels)                    # manual=False: periodic read
-    uts = MyUts(channels=MyChannels, configs={MyChannels.DIAG: EthernetConfig(buffersize=2000)})
-    comm = Comm(uts, [ProjectBase])
+    httpcom = MyHttpCom(channels=MyChannels)                    # manual=False: periodic read
+    httpcom = MyHttpCom(channels=MyChannels, configs={MyChannels.DIAG: EthernetConfig(buffersize=2000)})
+    comm = Comm(httpcom, [ProjectBase])
     comm.open()                                         # opens the adapter too
 
     manual=False    periodic read; the frame handles the packets in the reading thread
@@ -47,7 +47,7 @@ and gives the packets to the sink (the frame handles them in that thread). comm.
 A channel that is not in channels is not read (the frame logs an error once). receive() makes one GET
 (comm.receive(), or the adapter used without Comm).
 
-Open until the UTS API is available: body of config and filter calls
+Open until the HttpCom API is available: body of config and filter calls
 (master: {"type": kind, "filter": [[{"filterBytePos", "filterValue"}]]}).
 """
 
@@ -59,19 +59,19 @@ from abc import abstractmethod
 from typing import Any, Iterable, Optional, Union
 
 from asl_testing.adapter.base import Adapter, AdapterError, FilterGroups, Polled
-from asl_testing.adapter.uts.filters import signature_filter
-from asl_testing.adapter.uts.protocols import EthernetProtocol, Mil1553Protocol, Protocol, Rs422Protocol
+from asl_testing.adapter.httpcom.filters import signature_filter
+from asl_testing.adapter.httpcom.protocols import EthernetProtocol, Mil1553Protocol, Protocol, Rs422Protocol
 from asl_testing.channel.channel import Channel, check_channels
 from asl_testing.message.base import BaseMessageStructure
 
 Target = Union[Channel, BaseMessageStructure]
 
 
-class UtsAdapter(Adapter):
+class HttpComAdapter(Adapter):
     def __init__(self, time_unit: float = 1e-6, timeout: Optional[float] = None, log=None, *,
                  channels: Iterable[Channel] = (), configs: Optional[dict[Channel, Any]] = None,
                  manual: bool = False, poll_interval: float = 0.005):
-        # protocol name (Channel.protocol) -> definition; time_unit: seconds per UTS time unit
+        # protocol name (Channel.protocol) -> definition; time_unit: seconds per HttpCom time unit
         self.protocols: dict[str, Protocol] = {
             "ethernet": EthernetProtocol(time_unit),
             "rs422": Rs422Protocol(time_unit),
@@ -82,7 +82,7 @@ class UtsAdapter(Adapter):
         self._post_locks: dict[tuple[str, int], threading.Lock] = {}     # one per (path, interface)
         self._guard = threading.Lock()                                   # creating a lock in _post_locks
         # reading: see open()
-        self.channels: list[Channel] = _channel_list(channels)          # channels defined in UTS
+        self.channels: list[Channel] = _channel_list(channels)          # channels defined in HttpCom
         self.configs: dict[Channel, Any] = dict(configs or {})          # channel -> config written on open
         self.manual = manual                    # True: no periodic read, receive() makes a GET
         self.poll_interval = poll_interval      # seconds between two GETs of the periodic read
@@ -95,7 +95,7 @@ class UtsAdapter(Adapter):
         try:
             return self.protocols[channel.protocol]
         except KeyError:
-            raise ValueError(f"UTS adapter has no protocol {channel.protocol!r} (channel {channel})") from None
+            raise ValueError(f"HttpCom adapter has no protocol {channel.protocol!r} (channel {channel})") from None
 
     def timeout_of(self, protocol: Protocol) -> float:
         """Seconds a request of the protocol waits for an answer."""
@@ -104,7 +104,7 @@ class UtsAdapter(Adapter):
     # ---------------------------------------------------------------- message flow
 
     def send(self, channel, wire: bytes) -> Optional[float]:
-        """Sends the bytes on the line of a channel; returns the UTS time of the send in seconds (or None)."""
+        """Sends the bytes on the line of a channel; returns the HttpCom time of the send in seconds (or None)."""
         protocol = self.protocol(channel)
         body = protocol.encode(channel, wire)
         with self._post_lock(protocol.path, channel.interface):
@@ -128,16 +128,16 @@ class UtsAdapter(Adapter):
     # ---------------------------------------------------------------- open and close
 
     def open(self, sink) -> None:
-        """Checks the channels, empties their receive buffers in UTS, starts the periodic read (not if manual).
+        """Checks the channels, empties their receive buffers in HttpCom, starts the periodic read (not if manual).
 
         sink gets what was read (sink.deliver / sink.fail). Opened already: nothing.
-        AdapterError if a GET fails (UTS not reachable): the test does not start.
+        AdapterError if a GET fails (HttpCom not reachable): the test does not start.
         """
         if self._open or not self.channels:
             return
         check_channels(self.channels)
         for channel in self.channels:
-            self.protocol(channel)                          # ValueError for a protocol UTS does not have
+            self.protocol(channel)                          # ValueError for a protocol HttpCom does not have
         for channel, config in self.configs.items():
             if channel not in self.channels:
                 raise ValueError(f"config given for {channel}, which is not in channels")
@@ -147,11 +147,11 @@ class UtsAdapter(Adapter):
         self._open = True
         if not self.manual:
             for channel in self.channels:
-                reader = threading.Thread(target=self._poll, args=(channel, sink), name=f"UtsRead-{channel}",
+                reader = threading.Thread(target=self._poll, args=(channel, sink), name=f"HttpComRead-{channel}",
                                           daemon=True)
                 self._readers.append(reader)
                 reader.start()
-        self.log.info("UTS adapter opened: %s; %s", ", ".join(map(str, self.channels)),
+        self.log.info("HttpCom adapter opened: %s; %s", ", ".join(map(str, self.channels)),
                       "manual read" if self.manual else f"periodic read every {self.poll_interval} s")
 
     def close(self) -> None:
@@ -163,10 +163,10 @@ class UtsAdapter(Adapter):
             reader.join()
         self._readers.clear()
         self._open = False
-        self.log.info("UTS adapter closed")
+        self.log.info("HttpCom adapter closed")
 
     def flush(self) -> None:
-        """Empties the receive buffers of the channels in UTS (packets left from an earlier run): one DELETE each."""
+        """Empties the receive buffers of the channels in HttpCom (packets left from an earlier run): one DELETE each."""
         for channel in self.channels:
             protocol = self.protocol(channel)
             self.delete_messages(protocol.path, channel.interface, self.timeout_of(protocol))
@@ -189,17 +189,17 @@ class UtsAdapter(Adapter):
 
     @staticmethod
     def answer(status: Optional[int], body: Optional[dict]) -> dict:
-        """Body of a UTS answer; for a status other than 200, AdapterError with what statusInfo says."""
+        """Body of a HttpCom answer; for a status other than 200, AdapterError with what statusInfo says."""
         if status == 200:
             return body or {}
         info = (body or {}).get("statusInfo") or {}
-        raise AdapterError(f"UTS answered {status}: {info.get('status')} {info.get('message')}",
+        raise AdapterError(f"HttpCom answered {status}: {info.get('status')} {info.get('message')}",
                            status=status, code=info.get("status"))
 
     # ---------------------------------------------------------------- config
 
     def get_config(self, target: Target) -> dict[str, Any]:
-        """Config of the target's interface as UTS returns it (typed: EthernetConfig.from_body(...))."""
+        """Config of the target's interface as HttpCom returns it (typed: EthernetConfig.from_body(...))."""
         path, interface = self._interface(target)
         return self.read_config(path, interface)
 
@@ -261,7 +261,7 @@ class UtsAdapter(Adapter):
         ch = _channel(target)
         return self.protocol(ch).path, ch.interface
 
-    # ---------------------------------------------------------------- UTS requests
+    # ---------------------------------------------------------------- HttpCom requests
 
     @abstractmethod
     def post(self, path: str, interface: int, body: dict, timeout: float) -> dict:
@@ -279,9 +279,9 @@ class UtsAdapter(Adapter):
 
     @abstractmethod
     def delete_messages(self, path: str, interface: int, timeout: float) -> dict:
-        """Empties the receive buffer of an interface in UTS (DELETE /{path}/{interface}/messages); returns the
-        answer body. The real UTS: wrapper.delete_message(interface) -> 200, "Messages deleted"; 404: no such
-        interface, 503: UTS in INIT mode (answer() turns both into an AdapterError, so open() fails).
+        """Empties the receive buffer of an interface in HttpCom (DELETE /{path}/{interface}/messages); returns the
+        answer body. The real HttpCom: wrapper.delete_message(interface) -> 200, "Messages deleted"; 404: no such
+        interface, 503: HttpCom in INIT mode (answer() turns both into an AdapterError, so open() fails).
 
         AdapterError for an error answer (see answer()) or no answer within timeout seconds.
         """

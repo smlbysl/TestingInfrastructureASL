@@ -3,14 +3,14 @@
     TX: TxScheduler -> Transport -> Adapter
     RX: Adapter (its reading thread) -> RxSink -> Dispatcher -> message, EventBus; RxWatchdog: timeouts
 
-    comm = Comm(FakeUtsAdapter(), [ProjectBase])
+    comm = Comm(FakeHttpComAdapter(), [ProjectBase])
     comm.open()
     comm.send(req)                                  # once
     comm.start(cmd)                                 # periodic, until comm.stop(cmd)
     comm.start_all(MyChannels.CONTROL)              # every periodic message on a channel
     comm.stop_all()                                 # every periodic send
     comm.wait_for(status, lambda s: s.speed == 10)
-    comm.adapter.add_filter(status)                 # config and filters of the adapter (UTS)
+    comm.adapter.add_filter(status)                 # config and filters of the adapter (HttpCom)
     comm.close()
 
 Actions (send, start, stop, waits) are told to the callables in comm.action_listeners as
@@ -196,7 +196,7 @@ class Comm:
         return count
 
     def receive(self, channel: Channel) -> list[RxFrame]:
-        """Reads a channel of a manual adapter once (UTS: one GET) and handles the packets; returns the frames.
+        """Reads a channel of a manual adapter once (HttpCom: one GET) and handles the packets; returns the frames.
 
         AdapterError if the adapter reads the channel periodically or does not read it at all.
         """

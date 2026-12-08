@@ -1,11 +1,11 @@
-"""UtsAdapter: config and filters by channel or message, and what an adapter without them does."""
+"""HttpComAdapter: config and filters by channel or message, and what an adapter without them does."""
 
 __author__ = "İsmail Baysal"
 
 import unittest
 
-from asl_testing import (Adapter, AdapterError, ChannelSet, EthernetChannel, EthernetConfig, FakeUtsAdapter,
-                         Mil1553Channel, Mil1553Config, Polled, Rs422Channel, Rs422Config, UtsAdapter)
+from asl_testing import (Adapter, AdapterError, ChannelSet, EthernetChannel, EthernetConfig, FakeHttpComAdapter,
+                         Mil1553Channel, Mil1553Config, Polled, Rs422Channel, Rs422Config, HttpComAdapter)
 from projects.example_project.channels import MyChannels
 from projects.example_project.messages import bambaşka, comut
 from tests.base import CommTestCase
@@ -17,7 +17,7 @@ class ConfigAndFilterTests(CommTestCase):
         status = comut(DEST, SRC, 0x20)
         self.comm.adapter.set_config(status, baudRate=115200)
         self.assertEqual(self.comm.adapter.get_config(MyChannels.CONTROL), {"baudRate": 115200})
-        self.assertEqual(self.adapter.written[("serials", 0)], {"baudRate": 115200})     # the UTS path
+        self.assertEqual(self.adapter.written[("serials", 0)], {"baudRate": 115200})     # the HttpCom path
 
     def test_add_filter_once_and_after_the_envelope(self):
         status = comut(DEST, SRC, 0x20)
@@ -53,7 +53,7 @@ class ConfiguredChannels(ChannelSet):
     DIAG = EthernetChannel(1)
     CONTROL = Rs422Channel(0)
     BUS = Mil1553Channel(1)
-    PLAIN = EthernetChannel(2)                                                 # no config: UTS keeps its own
+    PLAIN = EthernetChannel(2)                                                 # no config: HttpCom keeps its own
 
 
 CONFIGS = {ConfiguredChannels.DIAG: EthernetConfig(buffersize=2000),
@@ -63,30 +63,30 @@ CONFIGS = {ConfiguredChannels.DIAG: EthernetConfig(buffersize=2000),
 
 class ChannelConfigTests(unittest.TestCase):
     def setUp(self):
-        self.uts = FakeUtsAdapter(channels=ConfiguredChannels, configs=CONFIGS, manual=True)
+        self.httpcom = FakeHttpComAdapter(channels=ConfiguredChannels, configs=CONFIGS, manual=True)
 
     def test_open_writes_the_config_of_each_channel(self):
-        self.uts.open(sink=None)
-        self.addCleanup(self.uts.close)
-        self.assertEqual(self.uts.written[("ethernet", 1)],
+        self.httpcom.open(sink=None)
+        self.addCleanup(self.httpcom.close)
+        self.assertEqual(self.httpcom.written[("ethernet", 1)],
                          {"buffersize": 2000, "overwriteEnabled": False, "timeoutAsMs": 10,
                           "interfaceType": "UDP", "maxMessageSize": 1024})
-        self.assertEqual(self.uts.written[("serials", 0)]["baudRate"], 460800)
-        self.assertEqual(self.uts.written[("mil1553", 1)]["mode"], "RT")
-        self.assertNotIn(("ethernet", 2), self.uts.written)
+        self.assertEqual(self.httpcom.written[("serials", 0)]["baudRate"], 460800)
+        self.assertEqual(self.httpcom.written[("mil1553", 1)]["mode"], "RT")
+        self.assertNotIn(("ethernet", 2), self.httpcom.written)
 
     def test_config_of_a_channel_that_is_not_read_is_refused(self):
-        uts = FakeUtsAdapter(channels=[ConfiguredChannels.DIAG], configs=CONFIGS, manual=True)
+        httpcom = FakeHttpComAdapter(channels=[ConfiguredChannels.DIAG], configs=CONFIGS, manual=True)
         with self.assertRaises(ValueError):
-            uts.open(sink=None)
+            httpcom.open(sink=None)
 
     def test_overwrite_is_off_by_default(self):
         self.assertFalse(EthernetConfig().overwriteEnabled)
         self.assertFalse(Rs422Config().overwriteEnabled)
 
     def test_set_config_object_and_keys_and_read_back_typed(self):
-        self.uts.set_config(ConfiguredChannels.PLAIN, EthernetConfig(timeoutAsMs=20), buffersize=500)
-        read = EthernetConfig.from_body(self.uts.get_config(ConfiguredChannels.PLAIN))
+        self.httpcom.set_config(ConfiguredChannels.PLAIN, EthernetConfig(timeoutAsMs=20), buffersize=500)
+        read = EthernetConfig.from_body(self.httpcom.get_config(ConfiguredChannels.PLAIN))
         self.assertEqual((read.timeoutAsMs, read.buffersize), (20, 500))
 
     def test_from_body_ignores_unknown_keys(self):
@@ -94,19 +94,19 @@ class ChannelConfigTests(unittest.TestCase):
 
     def test_config_of_another_protocol_is_refused(self):
         with self.assertRaises(TypeError):
-            self.uts.set_config(ConfiguredChannels.DIAG, Rs422Config())
+            self.httpcom.set_config(ConfiguredChannels.DIAG, Rs422Config())
 
 
 class ProjectConfigFileTests(unittest.TestCase):
     def test_station_changes_are_applied_and_types_match_the_protocols(self):
-        import uts_config
-        configs = uts_config.configs("lab1")
+        import httpcom_config
+        configs = httpcom_config.configs("lab1")
         self.assertEqual(configs[MyChannels.DIAG].maxMessageSize, 1500)
-        self.assertEqual(uts_config.CONFIGS[MyChannels.DIAG].maxMessageSize, 1024)      # project value kept
-        uts = FakeUtsAdapter(channels=MyChannels, configs=configs, manual=True)
-        uts.open(sink=None)
-        self.addCleanup(uts.close)
-        self.assertEqual(uts.written[("ethernet", 1)]["buffersize"], 2000)
+        self.assertEqual(httpcom_config.CONFIGS[MyChannels.DIAG].maxMessageSize, 1024)      # project value kept
+        httpcom = FakeHttpComAdapter(channels=MyChannels, configs=configs, manual=True)
+        httpcom.open(sink=None)
+        self.addCleanup(httpcom.close)
+        self.assertEqual(httpcom.written[("ethernet", 1)]["buffersize"], 2000)
 
 
 class AdapterWithoutRequestsTests(unittest.TestCase):
@@ -123,8 +123,8 @@ class AdapterWithoutRequestsTests(unittest.TestCase):
         with self.assertRaises(AdapterError):
             BytesOnly().get_config(MyChannels.CONTROL)
 
-    def test_uts_request_not_written_yet(self):
-        class OnlyMessages(UtsAdapter):
+    def test_httpcom_request_not_written_yet(self):
+        class OnlyMessages(HttpComAdapter):
             def post(self, path, interface, body, timeout):
                 return {}
 
@@ -138,14 +138,14 @@ class AdapterWithoutRequestsTests(unittest.TestCase):
             OnlyMessages().get_config(MyChannels.CONTROL)
 
     def test_open_clears_the_receive_buffers(self):
-        adapter = FakeUtsAdapter(channels=[MyChannels.CONTROL], manual=True)
+        adapter = FakeHttpComAdapter(channels=[MyChannels.CONTROL], manual=True)
         adapter.inject(MyChannels.CONTROL, b"\x01\x02")               # left from before
         adapter.open(None)
         self.addCleanup(adapter.close)
         self.assertEqual(adapter.receive(MyChannels.CONTROL).received, [])
 
-    def test_fake_is_a_uts_adapter(self):
-        self.assertIsInstance(FakeUtsAdapter(), UtsAdapter)
+    def test_fake_is_a_httpcom_adapter(self):
+        self.assertIsInstance(FakeHttpComAdapter(), HttpComAdapter)
 
 
 if __name__ == "__main__":

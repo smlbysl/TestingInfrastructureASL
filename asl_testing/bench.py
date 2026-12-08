@@ -1,13 +1,13 @@
 """Bench: a test station described in one place: projects, adapters, and how they are set up.
 
 The bench says what the station is and how it is opened; the test says what is done. The same test runs on
-another bench (simulation, a lab with the real UTS) without a change. A bench does not know pytest.
+another bench (simulation, a lab with the real HttpCom) without a change. A bench does not know pytest.
 
     class SimBench(Bench):                          # benches/sim.py
         name = "sim"
         projects = [ProjectBase]
         def adapters(self):
-            return {"uts": FakeUtsAdapter(channels=MyChannels)}
+            return {"httpcom": FakeHttpComAdapter(channels=MyChannels)}
 
     bench = SimBench()
     bench.open()                                    # adapter + Comm (the adapter starts reading)
@@ -19,7 +19,7 @@ another bench (simulation, a lab with the real UTS) without a change. A bench do
 Opened once for a test run (session); reset() gives every test a clean state on the same opened Comm. It
 takes back only what a test made: its periodic sends stopped, its messages dropped from the registry, its
 subscribers removed, unknown frames and RX timeout marks dropped, nodes back to their default behaviour,
-on_reset() of the bench (e.g. the fake UTS forgets what it holds). What the bench made at open stays: its
+on_reset() of the bench (e.g. the fake HttpCom forgets what it holds). What the bench made at open stays: its
 services, the messages and periodic sends of its nodes (keep_message, keep_sending), so they go on between tests.
 
 Parts of a bench (each one made by a create_* / hook the bench writes; all optional but adapters()):
@@ -134,7 +134,7 @@ class Bench:
         return [Integrity(), NoUnknown(), LinkOk()]
 
     def create_dut(self) -> Optional[Dut]:
-        """The DUT of the station (e.g. EosDut(self)), or None (default: no DUT)."""
+        """The DUT of the station (e.g. MyDut(self)), or None (default: no DUT)."""
         return None
 
     def create_manual(self) -> Manual:

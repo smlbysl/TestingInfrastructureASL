@@ -1,6 +1,6 @@
 """Framing: what happens to the bytes between a message and the line.
 
-Splitter   stream level: cuts what UTS returned for an address into packets (one per address)
+Splitter   stream level: cuts what HttpCom returned for an address into packets (one per address)
 Envelope   packet level: what a channel adds around a message (e.g. a header)
 
 The defaults pass the bytes through unchanged.
@@ -19,7 +19,7 @@ class Splitter:
 
 
 class Envelope:
-    offset = 0      # header size in front of the message; used for UTS filters
+    offset = 0      # header size in front of the message; used for HttpCom filters
 
     def on_send(self, data: bytes) -> bytes:
         """TX: message bytes -> bytes on the line."""

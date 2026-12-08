@@ -1,4 +1,4 @@
-"""Channels of the project: one per UTS interface. Messages get them as class defaults (_channel)."""
+"""Channels of the project: one per HttpCom interface. Messages get them as class defaults (_channel)."""
 
 __author__ = "İsmail Baysal"
 

@@ -1,6 +1,6 @@
 """Simulated device of the example project (for the sim bench): powers up, runs PBIT, answers IBIT.
 
-    device = SimDevice(adapter)          # FakeUtsAdapter
+    device = SimDevice(adapter)          # FakeHttpComAdapter
     device.attach(comm)                  # listens to dut_cmd (IBIT)
     device.power(True)                   # boots: silent, BOOTING, PBIT, OPERATIONAL (dut_status every period)
     device.fail_pbit = True              # the next power up ends in FAULT

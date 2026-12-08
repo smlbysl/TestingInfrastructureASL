@@ -1,4 +1,4 @@
-"""UTS filter groups from message signatures.
+"""HttpCom filter groups from message signatures.
 
 A group is a list of (byte position on the line, value); a filter is a list of groups (OR).
 """
@@ -10,7 +10,7 @@ def signature_filter(msg, offset: int = 0) -> list[tuple[int, int]]:
     """Signature bytes of a message as one filter group.
 
     offset: header size in front of the message (envelope.offset). A byte only partly covered by
-    the mask (bit field) is given with its masked value; whether UTS accepts that is open.
+    the mask (bit field) is given with its masked value; whether HttpCom accepts that is open.
     """
     sig = msg._signature
     if sig is None or sig.mask is None:

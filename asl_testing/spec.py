@@ -1,21 +1,21 @@
 """@spec: the test case information (attribute block) on the test itself.
 
-    @spec(id="TC-EOS-104", title="NFOV komutu sonrası görüş alanı",
+    @spec(id="TC-DEV-104", title="Mod komutu sonrası durum",
           description="This test case verifies that; ...",
-          requirements=["EOS-101", "EOS-104"],
+          requirements=["SRS-101", "SRS-104"],
           level=Level.HSI, technique=[Technique.EP, Technique.TIMING], kinds=[Kind.NORMAL],
-          preconditions=["EOS is OPERATIONAL"], postconditions=["EOS is OPERATIONAL"],
-          priority=Priority.HIGH, suite="EOS.FieldOfView", version="1.1",
+          preconditions=["DUT is OPERATIONAL"], postconditions=["DUT is OPERATIONAL"],
+          priority=Priority.HIGH, suite="DEV.Modes", version="1.1",
           history=[Change("1.0", "2026-10-02", "İlk sürüm"),
-                   Change("1.1", "2026-11-15", "Süre 300 -> 200 ms", requirement="EOS-104 rev B")])
-    def test_nfov_command(comm, dut): ...
+                   Change("1.1", "2026-11-15", "Süre 300 -> 200 ms", requirement="SRS-104 rev B")])
+    def test_mode_command(comm, dut): ...
 
 Works on pytest functions and on unittest methods. Enum fields also take their text ("HSI", "EP").
 An unknown field is a TypeError, so a misspelled field is not lost. Checks of a project (wording of the
 description, id pattern ...) are not here: the project appends them to spec.validators, each a function
 Spec -> error text or None; spec() raises ValueError with every error.
 
-The pytest plugin adds the requirement marker (pytest -m requirement), the ids as keywords (pytest -k EOS-104)
+The pytest plugin adds the requirement marker (pytest -m requirement), the ids as keywords (pytest -k SRS-104)
 and writes the spec to report.json. This module does not know pytest.
 """
 
@@ -72,15 +72,15 @@ class Change:
     version: str
     date: str
     text: str
-    requirement: str = ""          # "EOS-104 rev B": the test follows revision B of EOS-104
+    requirement: str = ""          # "SRS-104 rev B": the test follows revision B of SRS-104
 
     def requirement_revision(self) -> Optional[tuple[str, str]]:
-        """("EOS-104", "B") from requirement="EOS-104 rev B"; None without a revision."""
+        """("SRS-104", "B") from requirement="SRS-104 rev B"; None without a revision."""
         return parse_revision(self.requirement)
 
 
 def parse_revision(text: str) -> Optional[tuple[str, str]]:
-    """"EOS-104 rev B" -> ("EOS-104", "B"); None if the text has no revision."""
+    """"SRS-104 rev B" -> ("SRS-104", "B"); None if the text has no revision."""
     found = re.fullmatch(r"\s*(\S+)\s+rev\.?\s*(\S+)\s*", text or "", re.IGNORECASE)
     return (found.group(1), found.group(2)) if found else None
 
@@ -97,7 +97,7 @@ class Spec:
     preconditions: tuple[str, ...] = ()             # text for the report; done by dut.ensure / fixtures
     postconditions: tuple[str, ...] = ()
     priority: Optional[Priority] = None
-    suite: str = ""                                 # grouping in the report, e.g. "EOS.FieldOfView"
+    suite: str = ""                                 # grouping in the report, e.g. "DEV.Modes"
     version: str = ""
     history: tuple[Change, ...] = ()
     author: str = ""

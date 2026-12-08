@@ -14,7 +14,7 @@ import math
 import threading
 import time
 
-from asl_testing import Comm, Direction, FakeUtsAdapter, Timing, CommLogger, MonitorService
+from asl_testing import Comm, Direction, FakeHttpComAdapter, Timing, CommLogger, MonitorService
 from projects.example_project.channels import MyChannels
 from projects.example_project.header import ProjectBase
 from projects.example_project.messages import bambaşka, comut, motor_cmd, request
@@ -22,7 +22,7 @@ from projects.example_project.messages import bambaşka, comut, motor_cmd, reque
 SRC, DEST = 0x0001, 0x0002
 
 
-def device(adapter: FakeUtsAdapter, stop: threading.Event) -> None:
+def device(adapter: FakeHttpComAdapter, stop: threading.Event) -> None:
     """Plays the device: comut every 50 ms (sine + counter), bambaşka every 200 ms (ramp)."""
     status = comut(DEST, SRC, 0x20, direction=Direction.TX)
     diag = bambaşka(0x07, SRC, 0x40, direction=Direction.TX)
@@ -41,7 +41,7 @@ def device(adapter: FakeUtsAdapter, stop: threading.Event) -> None:
         stop.wait(0.05)
 
 
-def _send(adapter: FakeUtsAdapter, msg) -> None:
+def _send(adapter: FakeHttpComAdapter, msg) -> None:
     ch = msg.channel
     adapter.inject(ch, ch.framing.envelope.on_send(msg.pack()))
 
@@ -53,7 +53,7 @@ def main() -> None:
     parser.add_argument("--record", action="store_true", help="start measuring at once (no Tools > Start)")
     args = parser.parse_args()
 
-    adapter = FakeUtsAdapter(channels=MyChannels)
+    adapter = FakeHttpComAdapter(channels=MyChannels)
     comm = Comm(adapter, [ProjectBase])
     history = CommLogger(comm, "monitor_demo.csv")
     monitor = MonitorService(comm, [ProjectBase], port=args.port)

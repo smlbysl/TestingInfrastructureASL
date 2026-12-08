@@ -1,4 +1,4 @@
-"""Unit tests of channels and framing: no threads, no UTS."""
+"""Unit tests of channels and framing: no threads, no HttpCom."""
 
 __author__ = "İsmail Baysal"
 

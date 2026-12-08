@@ -155,13 +155,13 @@ class NoUnknown(Rule):
 
 
 class LinkOk(Rule):
-    """No failed UTS request and no receive buffer overflow (an environment problem: ERROR)."""
+    """No failed HttpCom request and no receive buffer overflow (an environment problem: ERROR)."""
     severity = "error"
     events = (LinkError, RxOverflow)
 
     def on_event(self, event):
         if isinstance(event, LinkError):
-            return f"UTS {event.operation} failed on {event.channel}: {event.error!r}"
+            return f"HttpCom {event.operation} failed on {event.channel}: {event.error!r}"
         return f"receive buffer of {event.channel} overflowed"
 
 

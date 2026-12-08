@@ -1,4 +1,4 @@
-"""Answers of UTS: time of the send, buffer overflow, error answers."""
+"""Answers of HttpCom: time of the send, buffer overflow, error answers."""
 
 __author__ = "İsmail Baysal"
 
@@ -6,7 +6,7 @@ import time
 import unittest
 
 from asl_testing import (AdapterError, Direction, EthernetChannel, EthernetProtocol, LinkError, MessageSent,
-                         RxOverflow, UtsAdapter)
+                         RxOverflow, HttpComAdapter)
 from projects.example_project.channels import MyChannels
 from projects.example_project.messages import comut
 from tests.base import CommTestCase
@@ -35,18 +35,18 @@ class ProtocolAnswerTests(unittest.TestCase):
 
 class ErrorAnswerTests(unittest.TestCase):
     def test_200_gives_the_body(self):
-        self.assertEqual(UtsAdapter.answer(200, {"statusInfo": OK, "timestamp": 1}), {"statusInfo": OK, "timestamp": 1})
+        self.assertEqual(HttpComAdapter.answer(200, {"statusInfo": OK, "timestamp": 1}), {"statusInfo": OK, "timestamp": 1})
 
     def test_error_answer_is_an_adapter_error(self):
-        body = {"statusInfo": {"status": "eINIT", "code": 503, "message": "HAL not initialised"}}
+        body = {"statusInfo": {"status": "init mode", "code": 503, "message": "HAL not initialised"}}
         with self.assertRaises(AdapterError) as caught:
-            UtsAdapter.answer(503, body)
-        self.assertEqual((caught.exception.status, caught.exception.code), (503, "eINIT"))
+            HttpComAdapter.answer(503, body)
+        self.assertEqual((caught.exception.status, caught.exception.code), (503, "init mode"))
         self.assertIn("HAL not initialised", str(caught.exception))
 
     def test_error_answer_without_a_body(self):
         with self.assertRaises(AdapterError) as caught:
-            UtsAdapter.answer(500, None)
+            HttpComAdapter.answer(500, None)
         self.assertEqual(caught.exception.status, 500)
 
 
@@ -56,7 +56,7 @@ class ThroughCommTests(CommTestCase):
         while not events and time.monotonic() < deadline:
             time.sleep(0.005)
 
-    def test_message_sent_carries_the_uts_time(self):
+    def test_message_sent_carries_the_httpcom_time(self):
         sent = []
         self.comm.subscribe(MessageSent, sent.append)
         before = time.time()
@@ -82,7 +82,7 @@ class ThroughCommTests(CommTestCase):
         self.comm.subscribe(LinkError, errors.append)
 
         def not_ready(path, interface, timeout=0.0):
-            return UtsAdapter.answer(503, {"statusInfo": {"status": "eINIT", "code": 503, "message": "not ready"}})
+            return HttpComAdapter.answer(503, {"statusInfo": {"status": "init mode", "code": 503, "message": "not ready"}})
 
         self.replace(self.adapter, "get", not_ready)
         comut(DEST, SRC, 0x20)

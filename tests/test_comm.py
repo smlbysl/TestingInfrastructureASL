@@ -1,4 +1,4 @@
-"""Integration tests: Comm with the simulated UTS (FakeUtsAdapter), real threads."""
+"""Integration tests: Comm with the simulated HttpCom (FakeHttpComAdapter), real threads."""
 
 __author__ = "İsmail Baysal"
 

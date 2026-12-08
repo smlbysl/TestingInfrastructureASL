@@ -1,13 +1,13 @@
-"""RealUtsAdapter: UtsAdapter on the user's ApiWrapper (the module that makes the HTTP requests to UTS).
+"""RealHttpComAdapter: HttpComAdapter on the user's HttpClient (the module that makes the HTTP requests to HttpCom).
 
-    from my_tools.api_wrapper import ApiWrapper          # the user's module; this file does not import it
-    uts = RealUtsAdapter(ApiWrapper(...), channels=MyChannels)
+    from my_tools.http_client import HttpClient          # the user's module; this file does not import it
+    httpcom = RealHttpComAdapter(HttpClient(...), channels=MyChannels)
 
 The wrapper is given in the constructor (duck typing), so the library does not depend on the user's module;
 only this file knows the names of its methods. Every method of the wrapper returns
 (resStatusCode, resHeader, resJson); the protocol is chosen before a request with set_protocol_type(path).
 
-    UtsAdapter request                      ApiWrapper
+    HttpComAdapter request                      HttpClient
     post(path, interface, body)             post(interfaceNo, RequestBody)
     get(path, interface)                    get_messages(interface)
     delete_messages(path, interface)        delete_message(interfaceNo)            200 "Messages deleted"
@@ -18,13 +18,13 @@ only this file knows the names of its methods. Every method of the wrapper retur
 
 The protocol is a state of the wrapper, so set_protocol_type and the request are made under one lock: a
 reading thread cannot switch the protocol under another one's request. The protocol is set again only when it
-changes. There is one wrapper object on the station (scriptObject.apiWrapper); with one protocol (today only
+changes. There is one wrapper object on the station (station.client); with one protocol (today only
 Ethernet) the lock only orders the requests.
 
 The wrapper has no timeout: the timeout of the adapter is not applied, and a request that is never answered
-holds its thread and, through the lock, every other request (real_uts/README.md, risks).
+holds its thread and, through the lock, every other request (real_httpcom/README.md, risks).
 An exception of the wrapper (connection, timeout) becomes an AdapterError with the original as __cause__;
-an answer other than 200 becomes an AdapterError through answer() (e.g. 404 no such interface, 503 eINIT).
+an answer other than 200 becomes an AdapterError through answer() (e.g. 404 no such interface, 503 init mode).
 """
 
 __author__ = "İsmail Baysal"
@@ -33,10 +33,10 @@ import threading
 from typing import Any, Callable, Optional
 
 from asl_testing.adapter.base import AdapterError, FilterGroups
-from asl_testing.adapter.uts.adapter import UtsAdapter
+from asl_testing.adapter.httpcom.adapter import HttpComAdapter
 
 
-class RealUtsAdapter(UtsAdapter):
+class RealHttpComAdapter(HttpComAdapter):
     def __init__(self, wrapper, *, channels, configs=None, manual: bool = False, poll_interval: float = 0.005,
                  time_unit: float = 1e-6, timeout: Optional[float] = None, log=None):
         super().__init__(time_unit, timeout, log, channels=channels, configs=configs, manual=manual,
@@ -87,5 +87,5 @@ class RealUtsAdapter(UtsAdapter):
                     self._protocol = path
                 status, _header, body = call(self.wrapper)
         except Exception as error:
-            raise AdapterError(f"UTS {what} {path}/{interface}: {error!r}") from error
+            raise AdapterError(f"HttpCom {what} {path}/{interface}: {error!r}") from error
         return self.answer(status, body)

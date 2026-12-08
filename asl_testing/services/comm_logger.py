@@ -3,7 +3,7 @@
 One subscription to all events, so the lines keep publish order. Raw bytes are written, so any
 field can be decoded later with the message class.
 
-Columns: host_time, uts_time, direction, channel, message, signature, length, data
+Columns: host_time, httpcom_time, direction, channel, message, signature, length, data
 """
 
 __author__ = "İsmail Baysal"
@@ -14,7 +14,7 @@ from typing import Optional
 from asl_testing.comm import Comm
 from asl_testing.events.types import InvalidReceived, MessageReceived, MessageSent, UnknownReceived
 
-HEADER = ["host_time", "uts_time", "direction", "channel", "message", "signature", "length", "data"]
+HEADER = ["host_time", "httpcom_time", "direction", "channel", "message", "signature", "length", "data"]
 DIRECTIONS = {
     MessageReceived: "RX",
     MessageSent: "TX",
@@ -43,7 +43,7 @@ class CommLogger:
         msg = getattr(event, "message", None)
         self._writer.writerow([
             _host_time(event.host_time),
-            _uts_time(getattr(event, "timestamp", None)),
+            _httpcom_time(getattr(event, "timestamp", None)),
             direction,
             str(event.channel) if event.channel is not None else "",
             type(msg).__name__ if msg is not None else "",
@@ -62,5 +62,5 @@ def _host_time(t: float) -> str:
     return datetime.fromtimestamp(t).isoformat(sep=" ", timespec="milliseconds")
 
 
-def _uts_time(t: Optional[float]) -> str:
+def _httpcom_time(t: Optional[float]) -> str:
     return "" if t is None else f"{t:.6f}"

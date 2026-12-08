@@ -1,6 +1,6 @@
-"""RealUtsAdapter against the local UTS service (no fake): run with  python -m pytest -q -s real_uts
+"""RealHttpComAdapter against the local HttpCom service (no fake): run with  python -m pytest -q -s real_httpcom
 
-Fill in real_uts/settings.py first. The tests use only the public API (Comm, comm.adapter) and the loopback
+Fill in real_httpcom/settings.py first. The tests use only the public API (Comm, comm.adapter) and the loopback
 pairs of the settings; measurements are printed (-s) and belong in the report.
 """
 
@@ -14,8 +14,8 @@ import time
 import pytest
 
 from asl_testing import AdapterError, Comm, Direction, LinkError, MessageSent, RxOverflow, Timing
-from real_uts import settings
-from real_uts.conftest import Probe, ProbeProject
+from real_httpcom import settings
+from real_httpcom.conftest import Probe, ProbeProject
 
 PAIRS = settings.LOOPBACKS
 PAIR_IDS = [f"{tx}->{rx}" for tx, rx in PAIRS]
@@ -42,14 +42,14 @@ def settle(seconds: float = 0.2) -> None:
 
 # ---------------------------------------------------------------- send and receive
 
-def test_send_returns_true_and_the_uts_time(comm):
+def test_send_returns_true_and_the_httpcom_time(comm):
     sent = collect(comm, MessageSent)
     tx_channel = PAIRS[0][0]
     assert comm.send(probe_tx(tx_channel, 1))
     assert comm.send(probe_tx(tx_channel, 2))
     settle()
     times = [ev.timestamp for ev in sent]
-    print(f"\nUTS time of two sends (s): {times}")
+    print(f"\nHttpCom time of two sends (s): {times}")
     assert len(times) == 2 and all(t is not None and t > 0 for t in times)
     assert times[1] >= times[0]
 
@@ -80,7 +80,7 @@ def test_missing_interface_fails_with_adapter_error(comm):
     assert errors and isinstance(errors[0].error, AdapterError)
 
 
-def test_unreachable_uts_stops_open():
+def test_unreachable_httpcom_stops_open():
     adapter = settings.make_adapter(settings.RealChannels, wrapper=settings.make_unreachable_wrapper(), timeout=1.0)
     ProbeProject.clear_registry()
     comm = Comm(adapter, [ProbeProject])
@@ -88,7 +88,7 @@ def test_unreachable_uts_stops_open():
     with pytest.raises(AdapterError) as raised:
         comm.open()
     comm.close()
-    print(f"\nunreachable UTS: open failed after {time.monotonic() - started:.2f} s: {raised.value!r}")
+    print(f"\nunreachable HttpCom: open failed after {time.monotonic() - started:.2f} s: {raised.value!r}")
     assert raised.value.__cause__ is not None, "the original error must be kept (raise ... from error)"
 
 
@@ -96,7 +96,7 @@ def test_unreachable_uts_stops_open():
 
 def test_open_drops_packets_left_from_before(adapter, caplog):
     tx_channel, rx_channel = PAIRS[0]
-    adapter.send(tx_channel, bytes(probe_tx(tx_channel, 7)))       # not opened yet: lands in the UTS buffer
+    adapter.send(tx_channel, bytes(probe_tx(tx_channel, 7)))       # not opened yet: lands in the HttpCom buffer
     time.sleep(0.2)
     ProbeProject.clear_registry()
     comm = Comm(adapter, [ProbeProject])

@@ -153,7 +153,7 @@ class BaseMessageStructure(Structure, metaclass=EndianMeta):
 
     @property
     def rx_timestamp(self) -> Optional[float]:
-        """UTS time of the last valid packet in seconds, or None."""
+        """HttpCom time of the last valid packet in seconds, or None."""
         return self._rx.timestamp if self._rx is not None else None
 
     @property
@@ -289,7 +289,7 @@ class BaseMessageStructure(Structure, metaclass=EndianMeta):
 
         The new values are prepared in a separate buffer and copied in one step, so a reader
         in another thread sees either the old or the new packet. The unused part of a
-        variable-size message is cleared. timestamp is the UTS time in seconds.
+        variable-size message is cleared. timestamp is the HttpCom time in seconds.
         """
         if not self.validate(raw):
             if self._rx is not None:

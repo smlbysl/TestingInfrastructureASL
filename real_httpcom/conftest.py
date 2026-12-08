@@ -1,4 +1,4 @@
-"""Fixtures of the real UTS tests: a probe message, the adapter and an opened Comm (closed after each test)."""
+"""Fixtures of the real HttpCom tests: a probe message, the adapter and an opened Comm (closed after each test)."""
 
 __author__ = "İsmail Baysal"
 
@@ -7,7 +7,7 @@ from ctypes import c_uint8, c_uint32
 import pytest
 
 from asl_testing import BaseMessageStructure, Comm
-from real_uts import settings
+from real_httpcom import settings
 
 
 class ProbeProject(BaseMessageStructure, endian="little"):
@@ -22,7 +22,7 @@ class Probe(ProbeProject):
 
 @pytest.fixture
 def adapter():
-    """RealUtsAdapter on RealChannels, not opened; closed after the test."""
+    """RealHttpComAdapter on RealChannels, not opened; closed after the test."""
     a = settings.make_adapter(settings.RealChannels, poll_interval=settings.POLL_INTERVAL)
     yield a
     a.close()

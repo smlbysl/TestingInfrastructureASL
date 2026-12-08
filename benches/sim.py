@@ -1,11 +1,11 @@
-"""Simulation bench: the example project on FakeUtsAdapter (no hardware), with a simulated device as DUT.
+"""Simulation bench: the example project on FakeHttpComAdapter (no hardware), with a simulated device as DUT.
 
 Power: the simulated device (SwitchPower); operator: answers Yes at once (Manual.auto) so runs are unattended.
 """
 
 __author__ = "İsmail Baysal"
 
-from asl_testing import Bench, FakeUtsAdapter
+from asl_testing import Bench, FakeHttpComAdapter
 from asl_testing.manual import Manual
 from asl_testing.power import SwitchPower
 from projects.example_project.channels import MyChannels
@@ -19,7 +19,7 @@ class SimBench(Bench):
     projects = [ProjectBase]
 
     def adapters(self):
-        return {"uts": FakeUtsAdapter(channels=MyChannels)}
+        return {"httpcom": FakeHttpComAdapter(channels=MyChannels)}
 
     def on_open(self):
         self.device = SimDevice(self.adapter)
@@ -41,5 +41,5 @@ class SimBench(Bench):
             self.device = None
 
     def on_reset(self) -> None:
-        """The fake UTS forgets what the previous test left: packets, sends, configs, filters."""
+        """The fake HttpCom forgets what the previous test left: packets, sends, configs, filters."""
         self.adapter.reset()

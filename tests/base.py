@@ -7,7 +7,7 @@ The bench is opened once for the whole run (asl_testing.bench.shared_bench, the 
 plugin's) and closed at the end. Each test:
 - starts from bench.reset(): registry of the projects cleared (messages of earlier tests are dropped, so
   create messages inside the test or in setUp, not at module level), periodic sends stopped, subscribers of
-  earlier tests removed, unknown frames dropped, the fake UTS emptied
+  earlier tests removed, unknown frames dropped, the fake HttpCom emptied
 - gets self.bench, self.comm (opened) and self.adapter; own_comm() gives a test its own Comm (special adapter,
   or a test that closes Comm), replace() changes an attribute until the end of the test
 - stops its periodic messages at the end, even if it fails
@@ -168,7 +168,7 @@ class CommTestCase(unittest.TestCase):
         return count
 
     def device_sends(self, msg) -> None:
-        """Simulation only (FakeUtsAdapter): msg arrives as if the device had sent it."""
+        """Simulation only (FakeHttpComAdapter): msg arrives as if the device had sent it."""
         ch = msg.channel
         self.adapter.inject(ch, ch.framing.envelope.on_send(msg.pack()))
 

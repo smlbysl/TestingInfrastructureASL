@@ -29,7 +29,7 @@ Test kodunun başlıca konuştuğu nesne. Tek başına katmanları kurar ve bağ
 | `wait_sent(msg, timeout)` | Yeni başarılı gönderim olana kadar bekler | Evet | Evet |
 | `unknown` | Hiçbir mesajla eşleşmeyen çerçevelerin listesi | Evet | Evet |
 | `subscribe(event_type, handler, where)` | Herhangi bir olaya abone ol | Evet | Evet |
-| `adapter` (`UtsAdapter`) | Adaptör: UTS yapılandırması ve filtreler (`comm.adapter.add_filter(msg)` vb.) | Evet | Evet |
+| `adapter` (`HttpComAdapter`) | Adaptör: HttpCom yapılandırması ve filtreler (`comm.adapter.add_filter(msg)` vb.) | Evet | Evet |
 | `bus`, `transport`, `dispatcher`, `rx`, `tx` | Katman nesneleri | Hayır | İç |
 | `log` | Logger | Hayır | İç |
 
@@ -57,7 +57,7 @@ Test, mesajın değerlerini ve durumunu bu nesne üzerinden okur ve yazar.
 | `msg.rx_history` | Gelen paketler sırayla (son N): `mark()`, `since(mark)`, `last()`, `wait_for(...)`, `dropped`, `capacity` | Evet | Evet |
 | `msg.snapshot()` | Canlı nesnenin tek kopyayla alınmış hali; birden fazla alanı aynı paketten okumak için | Evet | Evet |
 | `with msg.locked_update(): ...` | Mesajın kilidi: bloktaki yazmalar aynı pakette birlikte gider, istek biti kaybolmaz; süren gönderimi bekler | Evet | Evet |
-| `msg.rx_timestamp` | UTS'ten gelen son paketin zamanı | Evet | Evet |
+| `msg.rx_timestamp` | HttpCom'dan gelen son paketin zamanı | Evet | Evet |
 | `msg.rx_host_time` | Bu makinenin saatinde son paket zamanı | Evet | Evet |
 | `msg.rx_age` | Son paketten bu yana geçen süre | Evet | Evet |
 | `msg.rx_state` | `RxState` (count, errors, timing ...) | Sınırlı | Evet |
@@ -105,7 +105,7 @@ Test, mesajın değerlerini ve durumunu bu nesne üzerinden okur ve yazar.
 | Erişim | Ne yapar | Anlamlı mı | Tasarım |
 |---|---|---|---|
 | `ch.name`, `ch.interface` | Kimlik | Evet | Evet |
-| `ch.protocol` | Kanalın protokol adı (`"ethernet"`, `"rs422"`, `"mil1553"`); tanımı `UtsAdapter`'da | Evet | Evet |
+| `ch.protocol` | Kanalın protokol adı (`"ethernet"`, `"rs422"`, `"mil1553"`); tanımı `HttpComAdapter`'da | Evet | Evet |
 | `ch.key` | Interface: `(protocol, interface)` | Sınırlı | Evet |
 | `ch.framing` | Splitter ve envelope | Evet (özel çerçeve için) | Evet |
 | `ChannelSet.all()` | Projedeki tüm kanallar | Evet | Evet |
@@ -116,16 +116,16 @@ Test, mesajın değerlerini ve durumunu bu nesne üzerinden okur ve yazar.
 
 | Erişim | Ne yapar | Anlamlı mı | Tasarım |
 |---|---|---|---|
-| `UtsAdapter(time_unit)` / `FakeUtsAdapter(time_unit)` | Protokol tanımlarını kurar; `time_unit` UTS birimi başına saniye (varsayılan 1e-6) | Evet (zaman birimi farklıysa) | Evet |
+| `HttpComAdapter(time_unit)` / `FakeHttpComAdapter(time_unit)` | Protokol tanımlarını kurar; `time_unit` HttpCom birimi başına saniye (varsayılan 1e-6) | Evet (zaman birimi farklıysa) | Evet |
 | `adapter.protocols`, `adapter.protocol(channel)` | Protokol adı → tanım; kanalın tanımı | Sınırlı | Evet |
-| `UtsAdapter(timeout=...)`, `adapter.timeout_of(protocol)` | İstek bekleme süresi; verilmezse protokolünki (Ethernet / 1553: 2 sn, RS422: 3 sn) | Evet | Evet |
-| `post(path, interface, body, timeout)` / `get(path, interface, timeout)` | Gerçek adaptörün yazacağı istekler; UTS cevap gövdesini döndürür, süre içinde cevap yoksa `AdapterError` | Evet (gerçek adaptör) | Evet |
-| `UtsAdapter.answer(status, body)` | 200 ise gövde, değilse `statusInfo`'dan `AdapterError` (`status`, `code`) | Evet (gerçek adaptör) | Evet |
+| `HttpComAdapter(timeout=...)`, `adapter.timeout_of(protocol)` | İstek bekleme süresi; verilmezse protokolünki (Ethernet / 1553: 2 sn, RS422: 3 sn) | Evet | Evet |
+| `post(path, interface, body, timeout)` / `get(path, interface, timeout)` | Gerçek adaptörün yazacağı istekler; HttpCom cevap gövdesini döndürür, süre içinde cevap yoksa `AdapterError` | Evet (gerçek adaptör) | Evet |
+| `HttpComAdapter.answer(status, body)` | 200 ise gövde, değilse `statusInfo`'dan `AdapterError` (`status`, `code`) | Evet (gerçek adaptör) | Evet |
 | `adapter.send(channel, wire)` / `adapter.receive(channel)` | Tanımla encode + `post` → gönderim zamanı / `get` + decode → `Polled(received, overflow)` (Transport kullanır) | Sınırlı | Evet |
 | `EthernetProtocol`, `Rs422Protocol` | Bayt listesi: `{"message": [...]}` | Sınırlı | Evet |
 | `protocol.sent_time(answer)` / `items(answer)` / `overflow(answer)` | POST cevabındaki zaman (sn); GET cevabındaki öğeler ve taşma bayrağı | Sınırlı | Evet |
 | `Mil1553Protocol` | 16 bitlik değer listesi: `[rt, subnet, word_count, word, ...]`; kelime sırası kanaldan | Sınırlı | Evet |
-| `protocol.encode(channel, data)` / `decode(channel, item)` / `simulate(channel, data, ts)` | Bayt ↔ UTS gövdesi / öğesi | Sınırlı (protokol testi) | Evet |
+| `protocol.encode(channel, data)` / `decode(channel, item)` / `simulate(channel, data, ts)` | Bayt ↔ HttpCom gövdesi / öğesi | Sınırlı (protokol testi) | Evet |
 | `Mil1553Channel(1, byte_order="big")` | 16 bitlik kelimelerin bayt sırası; mesaj yapısıyla aynı olmalı | Evet (big-endian projede) | Evet |
 
 ## 5. Çerçeveleme (`Framing`, `Splitter`, `Envelope`)
@@ -134,8 +134,8 @@ Test, mesajın değerlerini ve durumunu bu nesne üzerinden okur ve yazar.
 |---|---|---|---|
 | `Envelope.on_send(data)` | Gönderimde başlık ekler | Evet (yanıt üretirken) | Evet |
 | `Envelope.on_receive(wire)` | Kabul ederse mesaj baytlarını, etmezse `None` | Evet (kendi envelope'unu test ederken) | Evet |
-| `Envelope.offset` | Başlık boyu (UTS filtresi için) | Evet | Evet |
-| `Splitter.split(data)` | UTS'ten gelen veriyi çerçevelere böler | Evet (akış protokolleri için) | Evet |
+| `Envelope.offset` | Başlık boyu (HttpCom filtresi için) | Evet | Evet |
+| `Splitter.split(data)` | HttpCom'dan gelen veriyi çerçevelere böler | Evet (akış protokolleri için) | Evet |
 
 ## 6. Olaylar (`events`)
 
@@ -143,29 +143,29 @@ Test, paket akışını olaylardan izleyebilir.
 
 | Olay | İçerik | Anlamlı mı | Tasarım |
 |---|---|---|---|
-| `MessageReceived` / `MessageSent` | Mesaj nesnesi, gönderilen/alınan görüntü; `MessageSent.timestamp` UTS'in gönderim zamanı | Evet | Evet |
+| `MessageReceived` / `MessageSent` | Mesaj nesnesi, gönderilen/alınan görüntü; `MessageSent.timestamp` HttpCom'un gönderim zamanı | Evet | Evet |
 | `InvalidReceived` | Bozuk paket | Evet | Evet |
 | `UnknownReceived` | Eşleşmeyen çerçeve, kanal bilgisiyle | Evet | Evet |
-| `WireReceived` / `WireSent` | Tel üzerindeki bayt, UTS zamanı | Evet (framing testi) | Evet |
+| `WireReceived` / `WireSent` | Tel üzerindeki bayt, HttpCom zamanı | Evet (framing testi) | Evet |
 | `RxTimeout` / `RxRestored` | Periyodik RX kesildi / geri geldi | Evet | Evet |
-| `RxOverflow` | UTS alım tamponu taştı (kanal, zaman) | Evet | Evet |
-| `LinkError` | UTS hatası (gönderim veya alım) | Evet | Evet |
+| `RxOverflow` | HttpCom alım tamponu taştı (kanal, zaman) | Evet | Evet |
+| `LinkError` | HttpCom hatası (gönderim veya alım) | Evet | Evet |
 | `event.snapshot()` | Olayın görüntüsünü kopyalar | Sınırlı | Evet |
 
 Abonelik: `comm.subscribe(Tip, handler, where=msg)`; `where` belirli bir mesajla sınırlar. Abonelik `comm.bus.unsubscribe(sub)` ile biter.
 
-## 7. UTS
+## 7. HttpCom
 
 | Erişim | Ne yapar | Anlamlı mı | Tasarım |
 |---|---|---|---|
-| `UtsAdapter.post` / `get` (gerçek adaptör) | Cevap gövdesini döndürür; `return self.answer(status, body)`; TX ve RX thread'lerinden aynı anda çağrılır | Evet (gerçek adaptör) | Evet |
-| `FakeUtsAdapter.inject(channel, bytes, timestamp=None)` | Simülasyonda RX paketi üretir (kanalın protokol tanımıyla) | Evet (sahte cihaz) | Evet |
-| `FakeUtsAdapter.overflow(channel)` | Kanalın bir sonraki GET'i taşma bildirir | Evet (simülasyon) | Evet |
-| `FakeUtsAdapter.posted` | Gönderilen istekler: `(path, interface, gövde)`; gövdede `"message"` hattaki baytlar | Evet (simülasyonda kontrol) | Evet |
-| `comm.adapter.get_config / set_config` | Hedefin UTS yapılandırması | Evet | Evet |
+| `HttpComAdapter.post` / `get` (gerçek adaptör) | Cevap gövdesini döndürür; `return self.answer(status, body)`; TX ve RX thread'lerinden aynı anda çağrılır | Evet (gerçek adaptör) | Evet |
+| `FakeHttpComAdapter.inject(channel, bytes, timestamp=None)` | Simülasyonda RX paketi üretir (kanalın protokol tanımıyla) | Evet (sahte cihaz) | Evet |
+| `FakeHttpComAdapter.overflow(channel)` | Kanalın bir sonraki GET'i taşma bildirir | Evet (simülasyon) | Evet |
+| `FakeHttpComAdapter.posted` | Gönderilen istekler: `(path, interface, gövde)`; gövdede `"message"` hattaki baytlar | Evet (simülasyonda kontrol) | Evet |
+| `comm.adapter.get_config / set_config` | Hedefin HttpCom yapılandırması | Evet | Evet |
 | `comm.adapter.add_filter(msg)` / `remove_filter(msg)` | Mesajın imzasını filtreye ekler / çıkarır | Evet | Evet |
 | `comm.adapter.get_filter / set_filter / clear_filter` | Ham filtre yönetimi | Sınırlı | Evet |
-| `AdapterError` | UTS hata tipi | Evet | Evet |
+| `AdapterError` | HttpCom hata tipi | Evet | Evet |
 | `read_config` / `write_config` / `read_filter` / `write_filter` | Gerçek adaptörün yazacağı config ve filtre istekleri; yazılmamışsa `NotImplementedError` | Evet (gerçek adaptör) | Evet |
 | `Adapter` | Çekirdeğin gördüğü sözleşme (`send`, `receive`); config ve filtre yoksa `AdapterError` | Sınırlı (yeni adaptör yazarken) | Evet |
 
@@ -185,7 +185,7 @@ Abonelik: `comm.subscribe(Tip, handler, where=msg)`; `where` belirli bir mesajla
 | `Timing(period, tolerance)` | Periyot ve tolerans | Evet | Evet |
 | `Direction.RX / TX / BOTH` | Yön | Evet | Evet |
 | `Signature(offset, mask, endian)` | Mesaj imzası | Evet | Evet |
-| `Comm(..., poll_interval=)` | RX yoklama aralığı (varsayılan 0,01 s); UTS tamponu taşıyorsa küçült | Evet | Evet |
+| `Comm(..., poll_interval=)` | RX yoklama aralığı (varsayılan 0,01 s); HttpCom tamponu taşıyorsa küçült | Evet | Evet |
 | Windows zamanlayıcısı (`runtime/timer.py`) | `Comm` açıkken 1 ms; TX zamanı `perf_counter` | Hayır (otomatik) | İç |
 
 ---
@@ -227,8 +227,8 @@ Abonelik: `comm.subscribe(Tip, handler, where=msg)`; `where` belirli bir mesajla
 | `history.clear()` | Geçmişi boşaltır | Sınırlı | Evet |
 | `record.snapshot()` | O paketin değerleriyle ayrı bir nesne | Evet | Evet |
 | `record.seq` | Bütün mesajlar arasında geliş sırası | Evet | Evet |
-| `record.timestamp` / `record.host_time` | UTS zamanı / bu makinenin saati | Evet | Evet |
+| `record.timestamp` / `record.host_time` | HttpCom zamanı / bu makinenin saati | Evet | Evet |
 | `record.image`, `record.cls` | Ham bellek, mesaj sınıfı | Sınırlı | Evet |
 
 Ayarlar: sınıfta `_history = 64` (varsayılan), nesnede `history=` parametresi. Nesne yeniden oluşturulunca geçmiş boşalır.
-Açık nokta: `seq` UTS'in GET listesinin kronolojik olmasına dayanıyor; gerçek UTS ile doğrulanmalı.
+Açık nokta: `seq` HttpCom'un GET listesinin kronolojik olmasına dayanıyor; gerçek HttpCom ile doğrulanmalı.

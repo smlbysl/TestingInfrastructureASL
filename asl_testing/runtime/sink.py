@@ -4,7 +4,7 @@
                                 splitter / envelope -> clock -> WireReceived -> dispatcher
     fail(channel, error)        a read failed: LinkError
 
-Called by the reading thread of the adapter (UtsAdapter: UtsRead-<channel>) and by comm.receive() (manual
+Called by the reading thread of the adapter (HttpComAdapter: HttpComRead-<channel>) and by comm.receive() (manual
 adapter). One channel is handled by one thread at a time (a lock per channel), so the packets of a channel
 keep their order. A packet that fails in the
 dispatcher is logged and skipped; the caller goes on.
@@ -20,13 +20,13 @@ from asl_testing.adapter.base import Polled
 from asl_testing.channel.channel import Channel
 from asl_testing.events.bus import EventBus
 from asl_testing.events.types import LinkError, RxOverflow, WireReceived
-from asl_testing.runtime.clock import UtsClock
+from asl_testing.runtime.clock import HttpComClock
 from asl_testing.runtime.dispatcher import Dispatcher
 from asl_testing.runtime.transport import RxFrame, frames_of
 
 
 class RxSink:
-    def __init__(self, dispatcher: Dispatcher, bus: EventBus, clock: UtsClock, log=None):
+    def __init__(self, dispatcher: Dispatcher, bus: EventBus, clock: HttpComClock, log=None):
         self.dispatcher = dispatcher
         self.bus = bus
         self.clock = clock
@@ -53,7 +53,7 @@ class RxSink:
 
     def fail(self, channel: Channel, error: Exception) -> None:
         """A read of the channel failed (call it inside the except block: the traceback is logged)."""
-        self.log.exception("UTS poll failed on %s", channel)
+        self.log.exception("HttpCom poll failed on %s", channel)
         self.bus.publish(LinkError(channel, "poll", error, time.time()))
 
     def _lock(self, channel: Channel) -> threading.Lock:

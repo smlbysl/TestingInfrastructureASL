@@ -100,7 +100,7 @@ def context_diagram() -> str:
     b = [
         box(20, 40, 190, 92, "Test kodu", ["tests/, HardwareTestCase", "projects/ (mesaj tanımı)"], "test"),
         box(260, 40, 230, 92, "asl_testing", ["mesaj modeli, kanal,", "protokol, RX/TX thread'leri"], "core"),
-        box(560, 40, 190, 92, "UTS", ["Windows HTTP servisi", "POST / GET, config"], "uts"),
+        box(560, 40, 190, 92, "HttpCom", ["Windows HTTP servisi", "POST / GET, config"], "httpcom"),
         box(800, 40, 180, 92, "Hedef donanım", ["test edilen yazılım", "(gömülü)"], "test"),
         arrow(210, 86, 258, 86, "çağrı", ly=78, lx=214),
         arrow(490, 76, 558, 76, "POST JSON", ly=68, lx=496),
@@ -109,7 +109,7 @@ def context_diagram() -> str:
         arrow(798, 100, 752, 100, dashed=True),
         f'<text class="al" x="757" y="150">Ethernet, RS422,</text><text class="al" x="757" y="166">MIL-STD-1553</text>',
     ]
-    return svg(1000, 180, "".join(b), "Bağlam: test kodu donanıma UTS üzerinden ulaşır")
+    return svg(1000, 180, "".join(b), "Bağlam: test kodu donanıma HttpCom üzerinden ulaşır")
 
 
 def layer_diagram() -> str:
@@ -128,18 +128,18 @@ def layer_diagram() -> str:
          chip(150, 190, 150, "TxScheduler", "kanal başına periyot"),
          chip(310, 190, 150, "RxWatchdog", "RX zaman aşımı"),
          chip(470, 190, 150, "Dispatcher", "tanıma, decode"),
-         chip(630, 190, 150, "Transport", "kanal ↔ UTS"),
-         chip(790, 190, 160, "UtsClock", "UTS saati tahmini"),
+         chip(630, 190, 150, "Transport", "kanal ↔ HttpCom"),
+         chip(790, 190, 160, "HttpComClock", "HttpCom saati tahmini"),
 
          band(20, 250, W, 64, "Olaylar", "evt"),
          chip(150, 270, 260, "EventBus", "publish / subscribe, abone başına thread"),
          chip(430, 270, 520, "MessageReceived, MessageSent, InvalidReceived, UnknownReceived,",
               "WireReceived, WireSent, RxTimeout, RxRestored, RxOverflow, LinkError"),
 
-         band(20, 330, W, 64, "Adaptör", "uts"),
-         chip(150, 350, 400, "adapter/uts/  UtsAdapter: send / receive, config, filtre",
-              "UTS istekleri post / get, read_ / write_; FakeUtsAdapter"),
-         chip(570, 350, 380, "adapter/uts/protocols  Protocol tanımları",
+         band(20, 330, W, 64, "Adaptör", "httpcom"),
+         chip(150, 350, 400, "adapter/httpcom/  HttpComAdapter: send / receive, config, filtre",
+              "HttpCom istekleri post / get, read_ / write_; FakeHttpComAdapter"),
+         chip(570, 350, 380, "adapter/httpcom/protocols  Protocol tanımları",
               "Ethernet, RS422, MIL-1553: encode / decode / simulate"),
 
          band(20, 410, W, 64, "Model", "msg"),
@@ -197,7 +197,7 @@ def bytes_diagram() -> str:
     names = [("Mesaj nesnesi", ["ctypes düzeni", "alanlar, CRC, uzunluk"], "msg", "message/"),
              ("Mesaj baytları", ["pack(): gövde + CRC", "decode(): geri yazılır"], "msg", "message/ (pack, decode)"),
              ("Hattaki baytlar", ["Envelope: başlık", "Splitter: akış → paket"], "core", "channel/ (Framing)"),
-             ("UTS gövdesi (JSON)", ["Protocol.encode", "Protocol.decode"], "uts", "adapter/uts/protocols (UtsAdapter içinde)")]
+             ("HttpCom gövdesi (JSON)", ["Protocol.encode", "Protocol.decode"], "httpcom", "adapter/httpcom/protocols (HttpComAdapter içinde)")]
     out = []
     for x, (title, lines, kind, module) in zip(xs, names):
         out.append(box(x, 20, w, 92, title, lines, kind))
@@ -214,7 +214,7 @@ def bytes_diagram() -> str:
 
 def tx_sequence() -> str:
     lifelines = [("Test", "test"), ("Comm", "svc"), ("TxScheduler", "run"), ("Mesaj", "msg"),
-                 ("Transport", "run"), ("UtsAdapter", "uts"), ("Protocol", "uts"), ("EventBus", "evt")]
+                 ("Transport", "run"), ("HttpComAdapter", "httpcom"), ("Protocol", "httpcom"), ("EventBus", "evt")]
     steps = [
         ("Test", "Comm", "send(msg)", "call"),
         ("Comm", "TxScheduler", "send(msg)", "call"),
@@ -225,10 +225,10 @@ def tx_sequence() -> str:
         ("Mesaj", "TxScheduler", "raw, image", "ret"),
         ("TxScheduler", "Transport", "send(channel, raw)", "call"),
         ("Transport", "Transport", "envelope.on_send", "self"),
-        ("Transport", "UtsAdapter", "send(kanal, wire)", "call"),
-        ("UtsAdapter", "Protocol", "encode(kanal, wire)", "call"),
-        ("Protocol", "UtsAdapter", "gövde (dict)", "ret"),
-        ("UtsAdapter", "UtsAdapter", "post(path, if, gövde, timeout)", "self"),
+        ("Transport", "HttpComAdapter", "send(kanal, wire)", "call"),
+        ("HttpComAdapter", "Protocol", "encode(kanal, wire)", "call"),
+        ("Protocol", "HttpComAdapter", "gövde (dict)", "ret"),
+        ("HttpComAdapter", "HttpComAdapter", "post(path, if, gövde, timeout)", "self"),
         ("Transport", "TxScheduler", "wire", "ret"),
         ("TxScheduler", "Mesaj", "_sent(): sayaç, after_send", "call"),
         ("TxScheduler", "EventBus", "WireSent, MessageSent", "call"),
@@ -239,14 +239,14 @@ def tx_sequence() -> str:
 
 
 def rx_sequence() -> str:
-    lifelines = [("UtsAdapter", "uts"), ("Protocol", "uts"), ("RxSink", "run"), ("Framing", "core"),
+    lifelines = [("HttpComAdapter", "httpcom"), ("Protocol", "httpcom"), ("RxSink", "run"), ("Framing", "core"),
                  ("Dispatcher", "run"), ("Mesaj", "msg"), ("EventBus", "evt")]
     steps = [
-        ("UtsAdapter", "UtsAdapter", "kanalın okuma thread'i (UtsRead-<kanal>), her poll_interval", "note"),
-        ("UtsAdapter", "UtsAdapter", "get(path, if, timeout)", "self"),
-        ("UtsAdapter", "Protocol", "decode(kanal, öğe)", "call"),
-        ("Protocol", "UtsAdapter", "bayt + zaman", "ret"),
-        ("UtsAdapter", "RxSink", "deliver(kanal, Polled)", "call"),
+        ("HttpComAdapter", "HttpComAdapter", "kanalın okuma thread'i (HttpComRead-<kanal>), her poll_interval", "note"),
+        ("HttpComAdapter", "HttpComAdapter", "get(path, if, timeout)", "self"),
+        ("HttpComAdapter", "Protocol", "decode(kanal, öğe)", "call"),
+        ("Protocol", "HttpComAdapter", "bayt + zaman", "ret"),
+        ("HttpComAdapter", "RxSink", "deliver(kanal, Polled)", "call"),
         ("RxSink", "EventBus", "RxOverflow (taşma varsa)", "call"),
         ("RxSink", "Framing", "split, envelope", "call"),
         ("Framing", "RxSink", "mesaj baytları / ret", "ret"),
@@ -269,14 +269,14 @@ def thread_diagram() -> str:
                                                 "snapshot, rx_history"], "test"),
         box(265, 20, 225, 150, "TX thread'leri", ["kanal başına bir (Tx-<kanal>)", "periyodik mesajlar, _pack, send",
                                                         "_sent, olay yayını"], "run"),
-        box(510, 20, 225, 150, "RX thread'leri", ["adaptör: UtsRead-<kanal>", "(frame okumaz)",
+        box(510, 20, 225, 150, "RX thread'leri", ["adaptör: HttpComRead-<kanal>", "(frame okumaz)",
                                                   "get, RxSink, dispatch", "denetçi: zaman aşımı"], "run"),
         box(755, 20, 225, 150, "Abone thread'leri", ["her subscribe için bir", "kendi kuyruğu", "CommLogger, ErrorLog,",
                                                      "Monitor, comm.on_receive"], "evt"),
         box(20, 210, 960, 120, "Paylaşılan veri ve korunması", [
             "Mesaj nesnesi (RX): decode yeni değerleri ayrı tamponda hazırlar, tek kopyayla yazar → okuyan eski ya da yeni paketi görür",
             "Mesaj nesnesi (TX): _pack özel alanları kopyada hesaplar, sadece değişen özel alanları geri yazar → CRC her zaman pakete uyar",
-            "Gönderim: mesaj kilidi → test ve periyodik gönderim sayaç / CRC'yi karıştırmaz; UtsAdapter: interface başına tek POST",
+            "Gönderim: mesaj kilidi → test ve periyodik gönderim sayaç / CRC'yi karıştırmaz; HttpComAdapter: interface başına tek POST",
             "MessageHistory: kilit + koşul değişkeni; RxState / TxState sayaçları tek thread yazar, okuma tek adım",
             "Olaylar: değişmez kayıtlar, baytların kopyasını taşır; abone event.snapshot() ile okur"], "core", title_size=14),
     ]
@@ -289,7 +289,7 @@ CSS = """
 :root { --bg:#ffffff; --panel:#f6f7f9; --text:#1d2433; --muted:#5b6474; --line:#d9dde4; --accent:#2456c7;
   --accent-soft:#e8efff; --code-bg:#0f1420; --code-text:#e6ebf5; --warn-bg:#fff6e0; --warn-line:#b07d00;
   --c-test:#eef0f3; --c-test-l:#8a93a3; --c-msg:#e8efff; --c-msg-l:#4c74d0; --c-run:#e7f5ee; --c-run-l:#2f8f5b;
-  --c-core:#f3ebfb; --c-core-l:#7a3eb1; --c-uts:#fff1e3; --c-uts-l:#c06a12; --c-evt:#e6f6f7; --c-evt-l:#178a93;
+  --c-core:#f3ebfb; --c-core-l:#7a3eb1; --c-httpcom:#fff1e3; --c-httpcom-l:#c06a12; --c-evt:#e6f6f7; --c-evt-l:#178a93;
   --c-svc:#fdeef0; --c-svc-l:#b4405a; --c-ext:#f6f7f9; --c-ext-l:#9aa3b2;
   --font-body: system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   --font-mono: ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
@@ -297,13 +297,13 @@ CSS = """
   --bg:#0e1116; --panel:#161b23; --text:#e4e8ef; --muted:#9aa4b5; --line:#2c3440; --accent:#7ea6ff;
   --accent-soft:#1b2740; --code-bg:#090c12; --code-text:#dfe6f3; --warn-bg:#2b2412; --warn-line:#e0a526;
   --c-test:#1b2029; --c-test-l:#6b7587; --c-msg:#16223a; --c-msg-l:#7ea6ff; --c-run:#13261d; --c-run-l:#4fc287;
-  --c-core:#241a31; --c-core-l:#c39bff; --c-uts:#2b1f12; --c-uts-l:#f0a050; --c-evt:#10272a; --c-evt-l:#4cc3cc;
+  --c-core:#241a31; --c-core-l:#c39bff; --c-httpcom:#2b1f12; --c-httpcom-l:#f0a050; --c-evt:#10272a; --c-evt-l:#4cc3cc;
   --c-svc:#2c171c; --c-svc-l:#f08aa0; --c-ext:#161b23; --c-ext-l:#6b7587; color-scheme:dark; } }
 :root[data-theme="dark"] {
   --bg:#0e1116; --panel:#161b23; --text:#e4e8ef; --muted:#9aa4b5; --line:#2c3440; --accent:#7ea6ff;
   --accent-soft:#1b2740; --code-bg:#090c12; --code-text:#dfe6f3; --warn-bg:#2b2412; --warn-line:#e0a526;
   --c-test:#1b2029; --c-test-l:#6b7587; --c-msg:#16223a; --c-msg-l:#7ea6ff; --c-run:#13261d; --c-run-l:#4fc287;
-  --c-core:#241a31; --c-core-l:#c39bff; --c-uts:#2b1f12; --c-uts-l:#f0a050; --c-evt:#10272a; --c-evt-l:#4cc3cc;
+  --c-core:#241a31; --c-core-l:#c39bff; --c-httpcom:#2b1f12; --c-httpcom-l:#f0a050; --c-evt:#10272a; --c-evt-l:#4cc3cc;
   --c-svc:#2c171c; --c-svc-l:#f08aa0; --c-ext:#161b23; --c-ext-l:#6b7587; color-scheme:dark; }
 * { box-sizing:border-box } html { scroll-behavior:smooth }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior:auto } }
@@ -342,7 +342,7 @@ figcaption { color:var(--muted); font-size:13px; margin-top:6px; text-align:cent
 svg .b { stroke-width:1.5 }
 svg .test { fill:var(--c-test); stroke:var(--c-test-l) } svg .msg { fill:var(--c-msg); stroke:var(--c-msg-l) }
 svg .run { fill:var(--c-run); stroke:var(--c-run-l) } svg .core { fill:var(--c-core); stroke:var(--c-core-l) }
-svg .uts { fill:var(--c-uts); stroke:var(--c-uts-l) } svg .evt { fill:var(--c-evt); stroke:var(--c-evt-l) }
+svg .httpcom { fill:var(--c-httpcom); stroke:var(--c-httpcom-l) } svg .evt { fill:var(--c-evt); stroke:var(--c-evt-l) }
 svg .svc { fill:var(--c-svc); stroke:var(--c-svc-l) } svg .ext { fill:var(--c-ext); stroke:var(--c-ext-l); stroke-dasharray:5 4 }
 svg .band { stroke-width:1.2 }
 svg .chip { fill:var(--bg); stroke:var(--line); stroke-width:1.2 }
@@ -365,7 +365,7 @@ LEGEND = ('<div class="legend">'
           '<span style="--f:var(--c-run);--l:var(--c-run-l)">çalışma zamanı</span>'
           '<span style="--f:var(--c-evt);--l:var(--c-evt-l)">olaylar</span>'
           '<span style="--f:var(--c-core);--l:var(--c-core-l)">protokol, çerçeveleme</span>'
-          '<span style="--f:var(--c-uts);--l:var(--c-uts-l)">UTS</span>'
+          '<span style="--f:var(--c-httpcom);--l:var(--c-httpcom-l)">HttpCom</span>'
           '<span style="--f:var(--c-msg);--l:var(--c-msg-l)">mesaj modeli</span></div>')
 
 NAV = [("genel", "Genel bakış"), ("katman", "Katmanlar"), ("sorumluluk", "Kim ne yapar"), ("model", "Mesaj modeli"),
@@ -382,32 +382,32 @@ def table(head: list[str], rows: list[list[str]]) -> str:
 def page() -> str:
     responsibility = table(["Modül / sınıf", "Sorumluluğu", "Bilmediği", "Kullanan"], [
         ["<code>Comm</code>", "Katmanları kurar, thread'leri açar / kapatır; test kodunun tek giriş noktası "
-         "(send, start, wait_new, wait_for, subscribe, adapter).", "Paket biçimi, UTS JSON'u", "Test kodu"],
+         "(send, start, wait_new, wait_for, subscribe, adapter).", "Paket biçimi, HttpCom JSON'u", "Test kodu"],
         ["<code>BaseMessageStructure</code>", "Alanlar, varsayılanlar, pack (TX baytları), validate / decode (RX), sayaçlar, geçmiş, kancalar.",
-         "UTS, kanal biçimi, thread'ler", "Proje tanımı, Dispatcher, TxScheduler"],
+         "HttpCom, kanal biçimi, thread'ler", "Proje tanımı, Dispatcher, TxScheduler"],
         ["<code>FieldType</code> ve alt tipleri", "Özel alanın yaşam döngüsü: uzunluk, sayaç, CRC, ASCII, komut bitleri.",
-         "Diğer alanlar, UTS", "BaseMessageStructure"],
-        ["<code>Signature</code>", "Alan listesinden offset + mask; paketten tek kimlik.", "Kanal, UTS", "Registry, UtsAdapter (filtre)"],
+         "Diğer alanlar, HttpCom", "BaseMessageStructure"],
+        ["<code>Signature</code>", "Alan listesinden offset + mask; paketten tek kimlik.", "Kanal, HttpCom", "Registry, HttpComAdapter (filtre)"],
         ["<code>Registry</code>", "Ailenin nesneleri; (kanal, signature) → nesne; zaman aşımı listesi.", "Paket içeriği",
          "BaseMessageStructure, Dispatcher, RxWatchdog"],
         ["<code>RxState</code> / <code>TxState</code>", "Sayaçlar ve zamanlar (has_new, has_sent, rx_age).", "Mesaj içeriği", "BaseMessageStructure"],
-        ["<code>MessageHistory</code>", "Son N alınan paketin kaydı; mark / since / wait_for.", "Kanal, UTS", "BaseMessageStructure, Comm"],
-        ["<code>Channel</code> / <code>ChannelSet</code>", "Bir UTS interface'i: numara, protokol adı, framing; "
-         "bir interface bir kanal kuralı.", "Mesajlar, UTS biçimi", "Proje, Transport, UtsAdapter"],
-        ["<code>Envelope</code> / <code>Splitter</code>", "Başlık ekleme / çıkarma; akıştan paket ayırma.", "Mesaj, UTS JSON'u", "Transport"],
-        ["<code>Protocol</code> tanımları", "Bir protokolün UTS biçimi: yol, hattaki baytlar ↔ UTS gövdesi / öğesi (encode, decode, simulate).",
-         "Mesaj, signature, envelope, zamanlama", "UtsAdapter"],
-        ["<code>UtsAdapter</code>", "UTS'e ait her şey: protokol tanımları; kanalın protokol adına göre gönderir / alır (send, receive); config ve filtre (kanal ya da mesajla); UTS istekleri (post, get, read_ / write_).", "Mesaj, framing", "Transport, test (comm.adapter)"],
-        ["<code>FakeUtsAdapter</code>", "UTS yerine geçer: gönderilenleri tutar; inject(kanal, ...) ile cihazı oynar, aynı protokol tanımlarını kullanır.", "Gerçek zaman davranışı",
+        ["<code>MessageHistory</code>", "Son N alınan paketin kaydı; mark / since / wait_for.", "Kanal, HttpCom", "BaseMessageStructure, Comm"],
+        ["<code>Channel</code> / <code>ChannelSet</code>", "Bir HttpCom interface'i: numara, protokol adı, framing; "
+         "bir interface bir kanal kuralı.", "Mesajlar, HttpCom biçimi", "Proje, Transport, HttpComAdapter"],
+        ["<code>Envelope</code> / <code>Splitter</code>", "Başlık ekleme / çıkarma; akıştan paket ayırma.", "Mesaj, HttpCom JSON'u", "Transport"],
+        ["<code>Protocol</code> tanımları", "Bir protokolün HttpCom biçimi: yol, hattaki baytlar ↔ HttpCom gövdesi / öğesi (encode, decode, simulate).",
+         "Mesaj, signature, envelope, zamanlama", "HttpComAdapter"],
+        ["<code>HttpComAdapter</code>", "HttpCom'a ait her şey: protokol tanımları; kanalın protokol adına göre gönderir / alır (send, receive); config ve filtre (kanal ya da mesajla); HttpCom istekleri (post, get, read_ / write_).", "Mesaj, framing", "Transport, test (comm.adapter)"],
+        ["<code>FakeHttpComAdapter</code>", "HttpCom yerine geçer: gönderilenleri tutar; inject(kanal, ...) ile cihazı oynar, aynı protokol tanımlarını kullanır.", "Gerçek zaman davranışı",
          "Testler, örnekler"],
-        ["<code>Transport</code>", "Kanal ↔ UTS: envelope, kanalın protokolü, splitter.", "Mesaj, signature, zamanlama",
+        ["<code>Transport</code>", "Kanal ↔ HttpCom: envelope, kanalın protokolü, splitter.", "Mesaj, signature, zamanlama",
          "TxScheduler"],
-        ["<code>TxScheduler</code>", "Tek seferlik ve periyodik gönderim; kanal başına TX thread'i; mesaj kilidi altında paketleme ve gönderim; sabit takvim (perf_counter); TX olayları.", "UTS JSON'u", "Comm"],
+        ["<code>TxScheduler</code>", "Tek seferlik ve periyodik gönderim; kanal başına TX thread'i; mesaj kilidi altında paketleme ve gönderim; sabit takvim (perf_counter); TX olayları.", "HttpCom JSON'u", "Comm"],
         ["<code>RxWatchdog</code>", "RX zaman aşımı; RX mesajı olup adaptörün okumadığı kanal için bir kez hata. Okuma yapmaz.", "Mesaj tanıma kuralı, okuma", "Comm"],
-        ["<code>RxSink</code>", "Okunan paketi işler: RxOverflow, split / envelope, WireReceived, dispatch; kanal başına kilit. Adaptörün okuma thread'inden ve comm.receive'den çağrılır.", "Okuma", "RxWatchdog, UtsAdapter, Comm"],
+        ["<code>RxSink</code>", "Okunan paketi işler: RxOverflow, split / envelope, WireReceived, dispatch; kanal başına kilit. Adaptörün okuma thread'inden ve comm.receive'den çağrılır.", "Okuma", "RxWatchdog, HttpComAdapter, Comm"],
         ["<code>Dispatcher</code>", "Paketin mesajını bulur, decode eder, sonuç olayını yayınlar; bilinmeyenleri tutar.",
-         "UTS, kanal biçimi", "RxSink"],
-        ["<code>UtsClock</code>", "Paketlerdeki UTS zamanından şu anki UTS zamanını tahmin eder.", "Mesajlar", "RxSink, RxWatchdog"],
+         "HttpCom, kanal biçimi", "RxSink"],
+        ["<code>HttpComClock</code>", "Paketlerdeki HttpCom zamanından şu anki HttpCom zamanını tahmin eder.", "Mesajlar", "RxSink, RxWatchdog"],
         ["<code>timer</code>", "Windows'ta Comm açıkken 1 ms zamanlayıcı çözünürlüğü (timeBeginPeriod / timeEndPeriod, sayılı).", "Zamanlama kuralı", "Comm"],
         ["<code>EventBus</code>", "Olayları abonelere dağıtır; abone başına kuyruk ve thread.", "Olayın içeriği", "Bütün katmanlar"],
         ["<code>CommLogger</code> / <code>ErrorLog</code> / <code>MonitorService</code>",
@@ -415,22 +415,22 @@ def page() -> str:
     ])
     events = table(["Olay", "Yayınlayan", "Ne zaman"], [
         ["<code>WireSent</code>, <code>MessageSent</code>", "TxScheduler", "Başarılı gönderimden sonra"],
-        ["<code>LinkError</code>", "TxScheduler / RxSink", "UTS isteği başarısız"],
+        ["<code>LinkError</code>", "TxScheduler / RxSink", "HttpCom isteği başarısız"],
         ["<code>WireReceived</code>", "RxSink", "Her gelen paket, tanınmadan önce"],
         ["<code>MessageReceived</code>", "Dispatcher", "Paket bir mesaja ait ve geçerli"],
         ["<code>InvalidReceived</code>", "Dispatcher", "Mesaja ait, boy / uzunluk / CRC tutmuyor"],
         ["<code>UnknownReceived</code>", "Dispatcher", "Hiçbir mesaja ait değil"],
         ["<code>RxTimeout</code>, <code>RxRestored</code>", "RxWatchdog", "Periyodik RX mesajı gecikti / yeniden geldi"],
-        ["<code>RxOverflow</code>", "RxSink", "UTS GET cevabında isBufferOverflow"],
+        ["<code>RxOverflow</code>", "RxSink", "HttpCom GET cevabında isBufferOverflow"],
     ])
     extend = table(["Ne eklenir", "Nerede", "Ne yazılır"], [
-        ["Yeni hat tipi (ör. CAN)", "<code>adapter/uts/protocols.py</code>, <code>adapter/uts/adapter.py</code>, <code>channel/channel.py</code>",
-         "<code>Protocol</code> alt sınıfı (path; gerekirse to_list, to_bytes), <code>UtsAdapter.protocols</code>'a kayıt ve <code>protocol</code> adı o olan kanal sınıfı"],
+        ["Yeni hat tipi (ör. CAN)", "<code>adapter/httpcom/protocols.py</code>, <code>adapter/httpcom/adapter.py</code>, <code>channel/channel.py</code>",
+         "<code>Protocol</code> alt sınıfı (path; gerekirse to_list, to_bytes), <code>HttpComAdapter.protocols</code>'a kayıt ve <code>protocol</code> adı o olan kanal sınıfı"],
         ["Yeni özel alan (ör. farklı CRC)", "Projenin <code>types.py</code>'si", "<code>ChecksumType</code> / <code>FieldType</code> alt sınıfı"],
         ["Proje başlığı", "Projenin <code>framing.py</code>'si", "<code>Envelope</code> alt sınıfı (on_send, on_receive, offset)"],
         ["Akış ayırma", "Projenin <code>framing.py</code>'si", "<code>Splitter</code> alt sınıfı (split)"],
         ["Yeni servis (ör. simülasyon düğümü)", "<code>services/</code>", "<code>comm.subscribe(...)</code> ile olay dinleyen sınıf"],
-        ["Gerçek UTS", "<code>UtsAdapter</code> alt sınıfı", "<code>post</code>, <code>get</code> (eldeki <code>ApiWrapper</code> ile); gerektiğinde <code>read_</code> / <code>write_</code> config ve filtre"],
+        ["Gerçek HttpCom", "<code>HttpComAdapter</code> alt sınıfı", "<code>post</code>, <code>get</code> (eldeki <code>HttpClient</code> ile); gerektiğinde <code>read_</code> / <code>write_</code> config ve filtre"],
     ])
     tree = """asl_testing/
   __init__.py        tek import yüzeyi
@@ -438,7 +438,7 @@ def page() -> str:
   message/           base, fields, endian (EndianMeta), signature, registry, state, history, timing
   channel/           channel (Channel, ChannelSet, kanal tipleri), framing (Envelope, Splitter)
   adapter/           base (Adapter, AdapterError, Received)
-  adapter/uts/       adapter (UtsAdapter), protocols (Protocol tanımları), filters, fake (FakeUtsAdapter)
+  adapter/httpcom/       adapter (HttpComAdapter), protocols (Protocol tanımları), filters, fake (FakeHttpComAdapter)
   runtime/           transport, rx (RxWatchdog), sink (RxSink), tx (TxScheduler), dispatcher, clock, timer (Windows 1 ms)
   events/            bus (EventBus), types
   services/          comm_logger (CommLogger), errors (ErrorLog), monitor/
@@ -462,13 +462,13 @@ tools/               build_architecture.py (bu sayfa)"""
 
 <h2 id="genel">Genel bakış</h2>
 <p>asl_testing, donanımda çalışan yazılımı test etmek için mesaj gönderip alan bir Python altyapısıdır. Donanıma doğrudan değil,
-UTS adlı Windows HTTP servisi üzerinden ulaşır. Mesajlar ctypes yapılarıyla tanımlanır; altyapı paketleme, CRC, uzunluk, sayaç,
+HttpCom adlı Windows HTTP servisi üzerinden ulaşır. Mesajlar ctypes yapılarıyla tanımlanır; altyapı paketleme, CRC, uzunluk, sayaç,
 periyodik gönderim, alım, tanıma ve zaman aşımı işlerini test kodundan alır.</p>
 {context_diagram()}
 <ul>
 <li><b>Test kodu</b> mesaj nesneleriyle ve <code>Comm</code> ile konuşur; her şeyi <code>from asl_testing import ...</code> ile alır.</li>
 <li><b>Proje</b> (<code>projects/</code>) kanalları, mesaj ailelerini, mesajları ve özel alan tiplerini tanımlar.</li>
-<li><b>Altyapı</b> kanal başına thread'ler çalıştırır: periyodik gönderim (TxScheduler, <code>Tx-&lt;kanal&gt;</code>), UTS okuma (adaptörün <code>UtsRead-&lt;kanal&gt;</code> thread'i; kanalları verilmemiş adaptörde RxPoller, <code>Rx-&lt;kanal&gt;</code>) ve zaman aşımı denetçisi (<code>RxWatchdog</code>). Sonuçlar olay olarak yayınlanır.</li>
+<li><b>Altyapı</b> kanal başına thread'ler çalıştırır: periyodik gönderim (TxScheduler, <code>Tx-&lt;kanal&gt;</code>), HttpCom okuma (adaptörün <code>HttpComRead-&lt;kanal&gt;</code> thread'i; kanalları verilmemiş adaptörde RxPoller, <code>Rx-&lt;kanal&gt;</code>) ve zaman aşımı denetçisi (<code>RxWatchdog</code>). Sonuçlar olay olarak yayınlanır.</li>
 </ul>
 {LEGEND}
 
@@ -493,7 +493,7 @@ yazan aile kanalıyla tanınır (kanal başına bir RX mesajı).</li>
 
 <h2 id="bayt">Baytların yolu</h2>
 {bytes_diagram()}
-{table(["Protokol tanımı", "UTS'e giden / gelen", "Not"], [
+{table(["Protokol tanımı", "HttpCom'a giden / gelen", "Not"], [
         ["<code>EthernetProtocol</code>", "<code>{{\"message\": [b0, b1, ...], \"timestamp\": t}}</code>", ""],
         ["<code>Rs422Protocol</code> (<code>/serials</code>)", "<code>{{\"message\": [b0, b1, ...], \"timestamp\": t}}</code>", "Öğe akış parçası olabilir; splitter böler"],
         ["<code>Mil1553Protocol</code>", "<code>{{\"message\": [rt, subnet, word_count, word, ...]}}</code>",
@@ -529,7 +529,7 @@ yayınlayanı ya da diğer aboneleri bekletmez. Sıra: önce hat olayı (<code>W
 
 <h2 id="acik">Açık noktalar</h2>
 <ul>
-<li><b>Gerçek UTS:</b> adaptör henüz yazılmadı (<code>UtsAdapter</code> alt sınıfı, <code>ApiWrapper</code> ile); JSON alan adları, zaman birimi, config / filtre gövdeleri UTS API'sine bağlı.</li>
+<li><b>Gerçek HttpCom:</b> adaptör henüz yazılmadı (<code>HttpComAdapter</code> alt sınıfı, <code>HttpClient</code> ile); JSON alan adları, zaman birimi, config / filtre gövdeleri HttpCom API'sine bağlı.</li>
 <li><b>CAN ve diğer hatlar:</b> protokol ve kanal sınıfı yok; eklemek için bkz. Genişletme noktaları.</li>
 <li><b>K3:</b> özel alan tipleri big-endian mesajda little-endian kalıyor (1553 big-endian projeyi etkiler).</li>
 <li>Diğerleri: <code>docs/KNOWN_ISSUES.md</code>.</li>

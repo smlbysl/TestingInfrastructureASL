@@ -6,7 +6,7 @@ import threading
 import time
 import unittest
 
-from asl_testing import Bench, Direction, FakeUtsAdapter, LinkError, MessageReceived, Timing
+from asl_testing import Bench, Direction, FakeHttpComAdapter, LinkError, MessageReceived, Timing
 from benches.sim import SimBench
 from projects.example_project.channels import MyChannels
 from projects.example_project.messages import comut, motor_cmd
@@ -17,7 +17,7 @@ class TwoAdapterBench(Bench):
     projects = SimBench.projects
 
     def adapters(self):
-        return {"uts": FakeUtsAdapter(channels=MyChannels), "serial": FakeUtsAdapter(channels=MyChannels)}
+        return {"httpcom": FakeHttpComAdapter(channels=MyChannels), "serial": FakeHttpComAdapter(channels=MyChannels)}
 
 
 class BenchTests(unittest.TestCase):
@@ -44,8 +44,8 @@ class BenchTests(unittest.TestCase):
 
     def test_open_creates_the_adapter_and_comm_once(self):
         comm = self.bench.comm
-        self.assertIsInstance(self.bench.adapter, FakeUtsAdapter)
-        self.assertEqual(list(self.bench.adapters_by_name), ["uts"])
+        self.assertIsInstance(self.bench.adapter, FakeHttpComAdapter)
+        self.assertEqual(list(self.bench.adapters_by_name), ["httpcom"])
         self.assertIs(self.bench.open().comm, comm)              # opened already: nothing
 
     def test_one_adapter_per_bench_for_now(self):
@@ -54,7 +54,7 @@ class BenchTests(unittest.TestCase):
 
     def test_close_and_with(self):
         others = set(threading.enumerate())
-        readers = lambda: [t for t in threading.enumerate() if t.name.startswith("UtsRead-") and t not in others]
+        readers = lambda: [t for t in threading.enumerate() if t.name.startswith("HttpComRead-") and t not in others]
         with SimBench() as bench:
             self.assertEqual(len(readers()), len(list(MyChannels.all())))   # the adapter reads every channel
         self.assertIsNone(bench.comm)

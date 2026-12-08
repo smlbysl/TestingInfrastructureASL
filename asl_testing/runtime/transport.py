@@ -1,4 +1,4 @@
-"""Transport: moves bytes between a channel and its UTS interface.
+"""Transport: moves bytes between a channel and its HttpCom interface.
 
 TX: envelope -> adapter.send
 RX: frames_of: what the adapter read -> splitter -> envelope -> RxFrame (used by RxSink)
@@ -19,7 +19,7 @@ class RxFrame:
     channel: Channel
     data: bytes                         # message bytes (envelope removed); the wire if rejected
     wire: bytes                         # bytes on the line
-    timestamp: Optional[float]          # UTS time in seconds
+    timestamp: Optional[float]          # HttpCom time in seconds
     host_time: float                    # host time (time.time) of the read
     accepted: bool = True               # False: the channel's envelope rejected the packet
 

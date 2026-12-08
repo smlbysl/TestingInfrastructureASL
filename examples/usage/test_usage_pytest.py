@@ -5,7 +5,7 @@
 Bölümler:
     1 Mesaj arayüzü        alanlar, pack, has_new, rx_history (mark / since / between / last), wait_for, callout
     2 Comm                  send, start / stop, wait_sent, wait_new, subscribe, on_receive, unknown
-    3 Adaptör               filtre ve config (UTS)
+    3 Adaptör               filtre ve config (HttpCom)
     4 Kurallar              hazır kurallar, @rule, @use_rules, @allow, suspended, expect_violation, when
     5 Düğüm (Node)          cevap, senaryo değiştirme, testler arası periyodik
     6 Güç ve elle adımlar   bench.power, bench.manual
@@ -101,7 +101,7 @@ def test_periodic_rx_timeout(comm):
 
 def test_send_once(comm):
     req = request(HOST, DEVICE, 0x10, direction=Direction.TX)
-    assert comm.send(req)                                           # False: UTS isteği başarısız (LinkError)
+    assert comm.send(req)                                           # False: HttpCom isteği başarısız (LinkError)
     assert req.has_sent() == 1
 
 
@@ -148,7 +148,7 @@ def test_unknown_frames(comm, adapter, rules):
 
 def test_adapter_filter(adapter):
     status = comut(DEVICE, HOST, STATUS_ID)
-    adapter.add_filter(status)                                      # UTS sadece bu imzayı alır
+    adapter.add_filter(status)                                      # HttpCom sadece bu imzayı alır
     kind, groups = adapter.get_filter(status)
     assert kind == "INCLUSIVE" and len(groups) == 1
     adapter.clear_filter(status)

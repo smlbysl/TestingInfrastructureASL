@@ -1,4 +1,4 @@
-"""asl_testing: message model and UTS communication for test code.
+"""asl_testing: message model and HttpCom communication for test code.
 
 Tests and project definitions import everything from here:
 
@@ -17,7 +17,7 @@ Sub-packages (each uses only the ones below it):
     services/    CSV log, error log, monitor
     runtime/     transport, RX sink and watchdog, dispatcher, TX scheduler
     events/      event types, event bus
-    adapter/     Adapter (what the core needs); adapter/uts: UtsAdapter, protocol definitions, fake
+    adapter/     Adapter (what the core needs); adapter/httpcom: HttpComAdapter, protocol definitions, fake
     channel/     channels, framing
     message/     message model
 """
@@ -49,8 +49,8 @@ from asl_testing.message.timing import Direction, Timing
 from asl_testing.channel.channel import Channel, ChannelSet, EthernetChannel, Mil1553Channel, Rs422Channel
 from asl_testing.channel.framing import Envelope, Framing, Splitter
 
-# protocol definitions of UTS (one class per protocol name)
-from asl_testing.adapter.uts.protocols import (EthernetConfig, EthernetProtocol, InterfaceConfig, Mil1553Config,
+# protocol definitions of HttpCom (one class per protocol name)
+from asl_testing.adapter.httpcom.protocols import (EthernetConfig, EthernetProtocol, InterfaceConfig, Mil1553Config,
                                                Mil1553Protocol, Protocol, Rs422Config, Rs422Protocol)
 
 # events
@@ -60,9 +60,9 @@ from asl_testing.events.types import (InvalidReceived, LinkError, MessageEvent, 
 
 # adapters
 from asl_testing.adapter.base import Adapter, AdapterError, Polled, Received
-from asl_testing.adapter.uts.adapter import UtsAdapter
-from asl_testing.adapter.uts.fake import FakeUtsAdapter
-from asl_testing.adapter.uts.real import RealUtsAdapter
+from asl_testing.adapter.httpcom.adapter import HttpComAdapter
+from asl_testing.adapter.httpcom.fake import FakeHttpComAdapter
+from asl_testing.adapter.httpcom.real import RealHttpComAdapter
 
 # services
 from asl_testing.services.errors import ErrorLog
@@ -78,6 +78,6 @@ __all__ = [
     "InterfaceConfig", "EthernetConfig", "Rs422Config", "Mil1553Config",
     "EventBus", "Subscriber", "MessageEvent", "MessageReceived", "MessageSent", "InvalidReceived",
     "UnknownReceived", "RxTimeout", "RxRestored", "RxOverflow", "LinkError", "WireReceived", "WireSent",
-    "Adapter", "AdapterError", "Polled", "UtsAdapter", "FakeUtsAdapter", "RealUtsAdapter",
+    "Adapter", "AdapterError", "Polled", "HttpComAdapter", "FakeHttpComAdapter", "RealHttpComAdapter",
     "ErrorLog", "CommLogger", "MonitorService",
 ]

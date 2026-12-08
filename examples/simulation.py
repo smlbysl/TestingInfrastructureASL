@@ -8,8 +8,8 @@ NodeSimulator plays the motor drive (address SIM) against the unit under test (D
 Every handler runs in its own subscriber thread; the status fields are filled in an on_send hook,
 which runs under the lock of the message just before each send (periodic or one-shot).
 
-With FakeUtsAdapter there is no real DUT, so a small "fake DUT" thread injects its requests.
-On the real setup leave out the fake DUT and use your UtsAdapter.
+With FakeHttpComAdapter there is no real DUT, so a small "fake DUT" thread injects its requests.
+On the real setup leave out the fake DUT and use your HttpComAdapter.
 
 Run from the repository root:  python -m examples.simulation
 """
@@ -19,7 +19,7 @@ __author__ = "İsmail Baysal"
 import threading
 import time
 
-from asl_testing import Comm, Direction, FakeUtsAdapter, MessageSent, RxRestored, RxTimeout, Timing
+from asl_testing import Comm, Direction, FakeHttpComAdapter, MessageSent, RxRestored, RxTimeout, Timing
 from projects.example_project.channels import MyChannels
 from projects.example_project.header import ProjectBase
 from projects.example_project.messages import comut, request
@@ -83,7 +83,7 @@ class NodeSimulator:
         msg.comut[1] = self.heartbeat
 
 
-def fake_dut(adapter: FakeUtsAdapter, stop: threading.Event) -> None:
+def fake_dut(adapter: FakeHttpComAdapter, stop: threading.Event) -> None:
     """Stand-in for the unit under test: a request every 20 ms; pauses once to cause an RX timeout."""
     plan = [(0.3, 1), (0.6, 2), (0.9, None), (1.2, 3)]     # (until second, mode); None = silent
     cmd = request(DUT, SIM, 0x10, direction=Direction.TX)
@@ -100,7 +100,7 @@ def fake_dut(adapter: FakeUtsAdapter, stop: threading.Event) -> None:
 
 
 def main() -> None:
-    adapter = FakeUtsAdapter(channels=MyChannels)
+    adapter = FakeHttpComAdapter(channels=MyChannels)
     comm = Comm(adapter, [ProjectBase])
     sim = NodeSimulator(comm)
 

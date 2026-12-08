@@ -16,7 +16,7 @@ flow (power supply, relay) is not an adapter but an instrument (DESIGN.md, desig
 
 Config and filters are optional; an adapter without them raises AdapterError("... not supported").
 The target of those calls is a channel or a message (its channel).
-UtsAdapter (adapter/uts) is the adapter of UTS; another system gets its own adapter.
+HttpComAdapter (adapter/httpcom) is the adapter of HttpCom; another system gets its own adapter.
 """
 
 __author__ = "İsmail Baysal"
@@ -29,7 +29,7 @@ from typing import Any, Optional
 @dataclass(frozen=True)
 class Received:
     data: bytes                         # bytes on the line
-    timestamp: Optional[float]          # time of the adapter (UTS) in seconds
+    timestamp: Optional[float]          # time of the adapter (HttpCom) in seconds
 
 
 @dataclass(frozen=True)

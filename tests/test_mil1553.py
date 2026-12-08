@@ -1,4 +1,4 @@
-"""MIL-STD-1553 protocol: the packet goes to and comes from UTS as [rt, subnet, word_count, word, ...]."""
+"""MIL-STD-1553 protocol: the packet goes to and comes from HttpCom as [rt, subnet, word_count, word, ...]."""
 
 __author__ = "İsmail Baysal"
 
@@ -6,7 +6,7 @@ import time
 import unittest
 from ctypes import BigEndianStructure, LittleEndianStructure, c_uint16, c_uint32
 
-from asl_testing import (BaseMessageStructure, ChannelSet, Comm, Direction, FakeUtsAdapter, Mil1553Channel,
+from asl_testing import (BaseMessageStructure, ChannelSet, Comm, Direction, FakeHttpComAdapter, Mil1553Channel,
                          Mil1553Protocol, Signature)
 
 LITTLE, BIG = Mil1553Channel(8), Mil1553Channel(9, byte_order="big")
@@ -44,7 +44,7 @@ class ListFormatTests(unittest.TestCase):
                 copy = type(original).from_buffer_copy(received.data)
                 self.assertEqual((copy.rt, copy.subnet, copy.wordCount, copy.mode, copy.speed),
                                  (30, 1, 3, 0x0001, 0x11223344))
-                self.assertAlmostEqual(received.timestamp, 2.0)      # UTS gives microseconds
+                self.assertAlmostEqual(received.timestamp, 2.0)      # HttpCom gives microseconds
 
     def test_time_unit(self):
         protocol = Mil1553Protocol(time_unit=1e-6)
@@ -88,11 +88,11 @@ class rt5_big(BigEndian1553):
 
 
 class BigEndianThroughCommTests(unittest.TestCase):
-    """The byte order of the channel is used on the way out and on the way in, by the fake UTS too."""
+    """The byte order of the channel is used on the way out and on the way in, by the fake HttpCom too."""
 
     def setUp(self):
         BigEndian1553.clear_registry()
-        self.adapter = FakeUtsAdapter(channels=Bus)
+        self.adapter = FakeHttpComAdapter(channels=Bus)
         self.comm = Comm(self.adapter, [BigEndian1553])
         self.comm.open()
         self.addCleanup(self.comm.close)
@@ -111,13 +111,13 @@ class BigEndianThroughCommTests(unittest.TestCase):
 class ThroughCommTests(unittest.TestCase):
     def setUp(self):
         Project1553.clear_registry()
-        self.adapter = FakeUtsAdapter(channels=Bus)
+        self.adapter = FakeHttpComAdapter(channels=Bus)
         self.comm = Comm(self.adapter, [Project1553])
         self.comm.open()
         self.addCleanup(self.comm.close)
 
-    def uts_item(self, item: dict) -> None:
-        """Puts an item into the fake UTS exactly as UTS would return it."""
+    def httpcom_item(self, item: dict) -> None:
+        """Puts an item into the fake HttpCom exactly as HttpCom would return it."""
         with self.adapter._items_lock:
             self.adapter._items[("mil1553", Bus.A.interface)].append(item)
 
@@ -130,7 +130,7 @@ class ThroughCommTests(unittest.TestCase):
         status = rt30_status(30, 1)
         other = rt30_status(30, 2)                          # same rt, other subnet: told apart by the signature
         status.has_new()
-        self.uts_item({"message": [30, 1, 3, 0x0002, 0x0010, 0x0000], "timestamp": 5_000_000})
+        self.httpcom_item({"message": [30, 1, 3, 0x0002, 0x0010, 0x0000], "timestamp": 5_000_000})
         self.assertEqual(self.comm.wait_new(status, timeout=1.0), 1)
         self.assertEqual((status.mode, status.speed, round(status.rx_timestamp, 6)), (2, 0x10, 5.0))
         self.assertEqual(other.peek_new(), 0)
@@ -145,7 +145,7 @@ class ThroughCommTests(unittest.TestCase):
 
     def test_unknown_subnet_is_unknown(self):
         rt30_status(30, 1)
-        self.uts_item({"message": [30, 9, 3, 0, 0, 0]})
+        self.httpcom_item({"message": [30, 9, 3, 0, 0, 0]})
         deadline = time.monotonic() + 1.0
         while not self.comm.unknown and time.monotonic() < deadline:
             time.sleep(0.01)

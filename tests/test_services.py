@@ -44,7 +44,7 @@ class CommLoggerTests(CommTestCase):
         time.sleep(0.05)
 
         header, *rows = self.rows()
-        self.assertEqual(header, ["host_time", "uts_time", "direction", "channel", "message", "signature", "length",
+        self.assertEqual(header, ["host_time", "httpcom_time", "direction", "channel", "message", "signature", "length",
                                   "data"])
         by_direction = {row[2]: row for row in rows}
         self.assertEqual(set(by_direction), {"TX", "RX", "RX-INVALID", "RX-UNKNOWN"})
@@ -68,14 +68,14 @@ class ErrorLogTests(CommTestCase):
 
     def test_failed_send_is_written(self):
         def unreachable(*args):
-            raise ConnectionError("UTS unreachable")
+            raise ConnectionError("HttpCom unreachable")
 
         self.replace(self.adapter, "post", unreachable)
         self.assertFalse(self.comm.send(request(SRC, DEST, 0x10, direction=Direction.TX)))
         time.sleep(0.05)
         text = self.text()
-        self.assertIn("ERROR UTS send failed on CONTROL", text)
-        self.assertIn("UTS unreachable", text)
+        self.assertIn("ERROR HttpCom send failed on CONTROL", text)
+        self.assertIn("HttpCom unreachable", text)
 
     def test_rx_timeout_and_recovery_are_written(self):
         rx = comut(DEST, SRC, 0x20, rx=Timing(0.05))

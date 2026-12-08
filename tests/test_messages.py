@@ -1,4 +1,4 @@
-"""Unit tests of the message model: no threads, no UTS."""
+"""Unit tests of the message model: no threads, no HttpCom."""
 
 __author__ = "İsmail Baysal"
 

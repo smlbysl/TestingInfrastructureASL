@@ -23,7 +23,7 @@ class HistoryUnitTests(unittest.TestCase):
     def test_every_packet_is_kept_in_order(self):
         status = motor_cmd(DEST, SRC, 0x30)
         mark = status.rx_history.mark()
-        for speed in (0, 10, 20, 30):                         # as if they came in one UTS poll
+        for speed in (0, 10, 20, 30):                         # as if they came in one HttpCom poll
             self.assertTrue(status.decode(packet(speed), timestamp=speed / 1000))
         self.assertEqual(status.speed, 30)                    # the live object: the last packet
         records = status.rx_history.since(mark)

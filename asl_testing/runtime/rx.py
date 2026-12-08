@@ -1,11 +1,11 @@
 """RX of the frame: the sink and one watchdog thread. The frame does not read; the adapter does.
 
-The adapter reads its channels (UtsAdapter: one UtsRead-<channel> thread each) and gives what it read to
+The adapter reads its channels (HttpComAdapter: one HttpComRead-<channel> thread each) and gives what it read to
 the sink (runtime/sink.py), which handles it in that thread: events, dispatcher, message.
 
 Watchdog (RxWatchdog), every interval:
 1. logs an error once for a channel that has RX messages but is not read by the adapter
-2. checks periodic RX messages for timeout on the UTS clock (RxTimeout / RxRestored); the messages of a
+2. checks periodic RX messages for timeout on the HttpCom clock (RxTimeout / RxRestored); the messages of a
    manual adapter (read only when the test asks) are not checked
 """
 
@@ -16,7 +16,7 @@ import time
 from typing import Optional, Sequence
 
 from asl_testing.adapter.base import Adapter
-from asl_testing.runtime.clock import UtsClock
+from asl_testing.runtime.clock import HttpComClock
 from asl_testing.runtime.dispatcher import Dispatcher
 from asl_testing.runtime.sink import RxSink
 from asl_testing.events.bus import EventBus
@@ -33,7 +33,7 @@ class RxWatchdog:
         self.projects = projects
         self.log = log or logging.getLogger(__name__)
         self.interval = interval                    # seconds between two checks
-        self.clock = UtsClock()
+        self.clock = HttpComClock()
         self.sink = RxSink(dispatcher, bus, self.clock, log=self.log)     # handles what the adapter read
         self._late: set[int] = set()                # id() of late messages; ctypes objects are not hashable
         self._unread: set[Channel] = set()          # channels with RX messages the adapter does not read (logged)
@@ -89,7 +89,7 @@ class RxWatchdog:
             self.bus.publish(RxRestored(msg, time.time()))
 
     def _age(self, rx) -> float:
-        """Age of the last packet on the UTS clock (host clock until a UTS time is known)."""
+        """Age of the last packet on the HttpCom clock (host clock until a HttpCom time is known)."""
         now = self.clock.now()
         if rx.timestamp is not None and now is not None:
             return now - rx.timestamp

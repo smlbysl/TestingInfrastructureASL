@@ -12,7 +12,7 @@ instead of building their preconditions: dut.ensure(State.OPERATIONAL). No wait 
 
 A project writes what its messages mean (projects/<project>/dut.py):
 
-    class EosDut(Dut):
+    class MyDut(Dut):
         heartbeat = "status"                         # key of messages() whose packets show it is alive
         heartbeat_period = 0.1
         lost_after = 3                               # periods without a heartbeat: LOST

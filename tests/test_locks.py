@@ -6,14 +6,14 @@ import threading
 import time
 import unittest
 
-from asl_testing import Direction, FakeUtsAdapter, Timing
+from asl_testing import Direction, FakeHttpComAdapter, Timing
 from projects.example_project.messages import motor_cmd, request, ser_cmd
 from projects.example_project.types import Counter8
 from tests.base import CommTestCase, open_comm
 from tests.settings import DEST, SRC
 
 
-class SlowUtsAdapter(FakeUtsAdapter):
+class SlowHttpComAdapter(FakeHttpComAdapter):
     """Every POST takes `delay` seconds; counts how many POSTs run at the same time."""
 
     def __init__(self, delay: float = 0.0):
@@ -33,7 +33,7 @@ class SlowUtsAdapter(FakeUtsAdapter):
 
 
 class LockTests(CommTestCase):
-    def use(self, adapter: SlowUtsAdapter) -> None:
+    def use(self, adapter: SlowHttpComAdapter) -> None:
         self.own_comm(adapter)
 
     def send_together(self, *messages) -> None:
@@ -44,7 +44,7 @@ class LockTests(CommTestCase):
             thread.join(self.timeout)
 
     def test_one_message_from_two_threads_never_repeats_its_counter(self):
-        self.use(SlowUtsAdapter())
+        self.use(SlowHttpComAdapter())
         counter_on_send = Counter8.on_send
 
         def slow_counter(field, msg):                        # widens the time between reading and writing the counter
@@ -69,13 +69,13 @@ class LockTests(CommTestCase):
         self.assertEqual(counters, sorted(counters))
 
     def test_posts_on_one_interface_do_not_overlap(self):
-        self.use(SlowUtsAdapter(delay=0.05))
+        self.use(SlowHttpComAdapter(delay=0.05))
         self.send_together(motor_cmd(SRC, DEST, 0x30, direction=Direction.TX),       # both on CONTROL
                            request(SRC, DEST, 0x10, direction=Direction.TX))
         self.assertEqual((len(self.adapter.posted), self.adapter.most), (2, 1))
 
     def test_posts_on_different_interfaces_do_not_wait(self):
-        self.use(SlowUtsAdapter(delay=0.05))
+        self.use(SlowHttpComAdapter(delay=0.05))
         started = time.monotonic()
         self.send_together(motor_cmd(SRC, DEST, 0x30, direction=Direction.TX),       # CONTROL
                            ser_cmd(SRC, DEST, 0x50, direction=Direction.TX))         # SER2
@@ -93,7 +93,7 @@ class LockTests(CommTestCase):
         self.assertEqual((req.peek_sent(), motor.peek_sent()), (1, 1))
 
 
-class HoldingUtsAdapter(FakeUtsAdapter):
+class HoldingHttpComAdapter(FakeHttpComAdapter):
     """post() can be held: entered is set when a POST arrives, it waits until release() is called."""
 
     def __init__(self):
@@ -115,7 +115,7 @@ class HoldingUtsAdapter(FakeUtsAdapter):
 
 class LockedUpdateTests(CommTestCase):
     def setUp(self):
-        self.adapter = HoldingUtsAdapter()
+        self.adapter = HoldingHttpComAdapter()
         self.comm = open_comm(self.adapter)
         self.addCleanup(self.comm.close)
         self.addCleanup(self.adapter.release)
@@ -174,7 +174,7 @@ class LockedUpdateTests(CommTestCase):
 
 class AdapterLockTests(unittest.TestCase):
     def test_lock_per_interface(self):
-        adapter = FakeUtsAdapter()
+        adapter = FakeHttpComAdapter()
         self.assertIs(adapter._post_lock("serials", 0), adapter._post_lock("serials", 0))
         self.assertIsNot(adapter._post_lock("serials", 0), adapter._post_lock("serials", 2))
         self.assertIsNot(adapter._post_lock("serials", 1), adapter._post_lock("ethernet", 1))

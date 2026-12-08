@@ -1,8 +1,8 @@
 """TxScheduler: one-shot sends and one TX thread per channel for its periodic messages.
 
-send(msg)      pack, envelope, UTS request and after_send under the lock of the message, so the scheduler
+send(msg)      pack, envelope, HttpCom request and after_send under the lock of the message, so the scheduler
                and the test cannot mix up its counter; then WireSent and MessageSent.
-               Different messages do not wait for each other; the UTS client sends one POST at a time
+               Different messages do not wait for each other; the HttpCom client sends one POST at a time
                per interface. Lock order: message -> interface.
 start / stop   add / remove a periodic message; the next time is due + period, so the rate stays exact and
                a late send is caught up.
@@ -56,13 +56,13 @@ class TxScheduler:
     # ---------------------------------------------------------------- sending
 
     def send(self, msg: BaseMessageStructure) -> bool:
-        """Sends a message once; False if the UTS request failed (LinkError is published)."""
+        """Sends a message once; False if the HttpCom request failed (LinkError is published)."""
         with msg._lock:
             raw, image = msg._pack()
             try:
                 wire, sent_time = self.transport.send(msg._channel, raw)
             except Exception as error:
-                self.log.exception("UTS send of %s failed on %s", type(msg).__name__, msg._channel)
+                self.log.exception("HttpCom send of %s failed on %s", type(msg).__name__, msg._channel)
                 self.bus.publish(LinkError(msg._channel, "send", error, time.time()))
                 return False
             msg._sent()

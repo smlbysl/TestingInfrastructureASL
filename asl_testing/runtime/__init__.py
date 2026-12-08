@@ -1,3 +1,3 @@
-"""Runtime: transport, RX poller, dispatcher, TX scheduler, UTS clock."""
+"""Runtime: transport, RX poller, dispatcher, TX scheduler, HttpCom clock."""
 
 __author__ = "İsmail Baysal"

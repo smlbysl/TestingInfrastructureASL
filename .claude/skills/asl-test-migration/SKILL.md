@@ -83,7 +83,7 @@ MIGRATION_REPORT.md               # bölüm 7
 | `settings.py` | `ENDIAN = "little"` ya da `"big"`: projenin bayt sırası, tek yer |
 | `types.py` | Özel alanlar: `class Length16(LengthType, endian=ENDIAN)`, `class Counter8(CounterType, endian=ENDIAN)`, `class CRC16(ChecksumType, endian=ENDIAN)` + `compute()`, `AsciiType`, bit alanlı `FieldType` (`on_init`, `after_send`) |
 | `framing.py` | Gerekirse mesajın dışındaki zarf (`Envelope`: `on_send`, `on_receive`, `offset`) |
-| `channels.py` | `class XChannels(ChannelSet)`: `Rs422Channel(n)`, `EthernetChannel(n, Framing(...))`, `Mil1553Channel(n, byte_order=...)`; bir kanal = bir UTS interface'i |
+| `channels.py` | `class XChannels(ChannelSet)`: `Rs422Channel(n)`, `EthernetChannel(n, Framing(...))`, `Mil1553Channel(n, byte_order=...)`; bir kanal = bir HttpCom interface'i |
 | `header.py` | `class ProjectBase(BaseMessageStructure, endian=ENDIAN)`: ortak header alanları, `_channel`, `_direction`, `_timing`, `__init__`; aileler: `_signature = Signature("alan1", "alan2")` ya da `_signature = None` (kanala göre bulunur) |
 | `messages.py` | Mesaj sınıfları: `_fields_` (CRC en sonda), `_defaults`, gerekirse `_direction`, `_channel`, `_variable_size` + `body_size()`, `_history` |
 
@@ -127,7 +127,7 @@ MIGRATION_REPORT.md               # bölüm 7
 4. **Yorumlar korunur.** Testin içindeki adım yorumları yerinde kalır.
 5. **Dönüştürülemeyen test silinmez:** `@unittest.skip("migration: <neden>")` /
    `@pytest.mark.skip(reason="migration: <neden>")` + `# TODO(migration): ...` + rapora yazılır.
-6. **Testte UTS adı geçmez.** Sadece `comm` / mesaj nesneleri / yardımcılar kullanılır.
+6. **Testte HttpCom adı geçmez.** Sadece `comm` / mesaj nesneleri / yardımcılar kullanılır.
 
 ### Kullanıcının test base'i
 
@@ -270,7 +270,7 @@ class TestMotorTests:
 2. **Bayt düzeni:** her mesaj için eski ve yeni tanımdan aynı değerlerle oluşturulan nesnelerin baytları
    karşılaştırılır (CRC / sayaç / length dahil). Eski kod çalıştırılamıyorsa en az boy (`ctypes.sizeof`) ve
    alan ofsetleri karşılaştırılır.
-3. **Koşum:** iki takım da simülasyonda (`FakeUtsAdapter`) koşulur:
+3. **Koşum:** iki takım da simülasyonda (`FakeHttpComAdapter`) koşulur:
    ```
    python -m unittest discover -s tests/unittest_suite -t .
    python -m pytest tests/pytest_suite
