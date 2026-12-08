@@ -1648,10 +1648,9 @@ yaşam döngüsü → `SimDevice`'ı `Node`'a çevirme → `nodes` marker'ı ve 
 
 ### 10.5 Düğüm başına trace, alan bazında RX kontrolü, kural kapsamları, unittest desteği
 
-**Düğüm başına trace.** Tek zaman çizelgesi, her kayıt kaynağıyla etiketli: `source` = `test`, `node:motor`,
-`dut`, `rules`. Düğüm kendi kayıtlarını `self.trace(...)` ile ve otomatik (handler çalıştı, gönderdi, hata) yazar.
-Sıra tek çizelgede korunur (kim önce ne yaptı); raporda filtrelenir: `results/<koşu>/<test>/trace.json` (hepsi) ve
-`nodes/<ad>.json` (yalnız o düğüm). Periyodik gönderimin her paketi yazılmaz (testteki gibi yalnız başlat / durdur).
+**Trace tek (kullanıcı kararı, 2026-12-08).** Düğüm başına ayrı trace ya da dosya yok. Tek zaman çizelgesi; her
+kayıt yalnızca kaynağını taşır: `source` = `test`, `node:motor`, `dut`, `rules`. Düğüm kayıtları kendiliğinden
+(handler çalıştı, gönderdi, hata) ve `self.trace(...)` ile yazılır. Raporda filtre `source` alanıyla yapılır.
 
 **`ev.on` "test thread'inde çalışır" ne demek.**
 ```
@@ -1666,7 +1665,8 @@ zaman   test thread'i                         abone thread'i (EventBus)
 `Node` handler'ı ise abone thread'inde, olay gelir gelmez çalışır; test ne yaparsa yapsın gecikmez, ama oradaki
 assert testi düşürmez. Bu yüzden: cihaz gibi anında tepki → `Node`; testin kararı → `ev.on` / `ev.expect`.
 
-**Alan bazında RX kontrolü (counter).** Kontrol alanın tipinde tanımlanır (ICD "bu alan sayaçtır" der), hükmü
+**Alan bazında RX kontrolü (counter): ERTELENDİ (kullanıcı, 2026-12-08), şimdilik değişiklik yok.** Aşağıdaki
+öneri not olarak kalır; sayaç kontrolü bugünkü gibi `Counter` kuralıyla elle eklenir. Kontrol alanın tipinde tanımlanır (ICD "bu alan sayaçtır" der), hükmü
 kural verir (paket düşürülmez, ihlal yazılır):
 ```python
 class Counter8(CounterType, endian=ENDIAN):          # projects/<proje>/types.py
@@ -1674,7 +1674,7 @@ class Counter8(CounterType, endian=ENDIAN):          # projects/<proje>/types.py
     step, wrap = 1, 256
     check_rx = True                                  # RX'te atlama kontrol edilsin (varsayılan True)
 ```
-- Bench varsayılanı `Counters()` (10.4) her RX mesajının `check_rx=True` sayaç alanları için `Counter` kurar;
+- (ertelendi) Bench varsayılanı `Counters()` (10.4) her RX mesajının `check_rx=True` sayaç alanları için `Counter` kurar;
   kural adı `counter.<mesaj>.<alan>` (ör. `counter.status.messageCounter`), tek tek kapatılabilir.
 - Mesaj bazında istisna: mesaj sınıfında `_rx_checks = {"messageCounter": False}` (ör. sayacı her pakette
   sıfırlanan bir mesaj).
@@ -1689,15 +1689,15 @@ okur.
 |---|---|---|---|
 | Koşu boyunca | `Bench.default_rules()` | aynı | aynı |
 | Düğüm | `Node.rules()`: düğüm açıkken etkin (düğümün DUT'tan beklediği) | aynı | aynı |
-| Test sınıfı / modül | `@rules(...)` sınıfa | `@rules` sınıfa ya da `pytestmark = rules(...)` | `@rules` `CommTestCase` alt sınıfına |
-| Test | `@rules(...)`, `@allow(...)`, `@fail_fast` metoda / fonksiyona | aynı | aynı |
+| Test sınıfı / modül | `@use_rules(...)` sınıfa | `@use_rules` sınıfa | `@use_rules` `CommTestCase` alt sınıfına |
+| Test | `@use_rules(...)`, `@allow(...)`, `@fail_fast` metoda / fonksiyona | aynı | aynı |
 | Blok | `rules.add`, `rules.suspended(...)`, `rules.expect_violation(...)` | `rules` fixture'ı | `self.rules` |
 
 ```python
-from asl_testing import rules, allow, fail_fast
+from asl_testing import use_rules, allow, fail_fast
 from asl_testing.rules import Range
 
-@rules(Range(status, "speed", 0, 100))           # sınıftaki her test
+@use_rules(Range(comut, "speed", 0, 100))        # sınıftaki her test (mesaj sınıfıyla)
 class TestMotor(CommTestCase):                   # unittest; pytest sınıfında da aynı
     @allow("integrity")                          # bu test CRC'yi bilerek bozuyor
     @fail_fast                                   # ihlalde bir sonraki beklemede hemen düş
@@ -1715,3 +1715,56 @@ bağlanır.
 
 `@pytest.mark.rules` / `allow` / `nodes` / `phase` marker'ları uyumluluk için kalır; ikisi aynı şeyi yapar.
 `phase` için unittest karşılığı bugün de var (sınıf özelliği `phase`).
+
+### 10.6 Kural nasıl tanımlanır, nasıl bağlanır
+
+İki ayrı iş: **tanımlamak** (kural ne kontrol ediyor) ve **bağlamak** (hangi kapsamda etkin). Bağlayan dekoratörün
+adı `@use_rules` (`rules` değil: pytest'te `rules` fixture'ı ile aynı ad olurdu).
+
+**Tanımlama: üç yol**
+1. **Hazır kural** (parametreyle): `Range(comut, "speed", 0, 100)`, `Periodic(status_cls, 0.1)`,
+   `Counter(...)`, `Integrity()`, `InList`, `Forbid`, `Invariant` ...
+2. **Kural fonksiyonu** (durumsuz, en kısa yol): `@rule` dekoratörü fonksiyonu kurala çevirir. Fonksiyon paketin
+   değerlerini alır, ihlal varsa sebebini döndürür:
+   ```python
+   from asl_testing.rules import rule
+
+   @rule(comut, severity="fail")                 # comut'un her RX paketi için
+   def mode_is_valid(values):
+       if values.mode not in (1, 2):
+           return f"mode {values.mode}"
+   ```
+   Kural adı fonksiyon adıdır (`mode_is_valid`): `@allow("mode_is_valid")`, `rules.suspended("mode_is_valid")`.
+3. **`Rule` alt sınıfı** (durum tutan, test sonu değerlendirmesi olan): `start()`, `on_event()`, `finish()`
+   (`Counter`, `Periodic` böyle yazılı).
+
+Proje kurallarını bir modülde toplar, listeler halinde yeniden kullanır:
+```python
+# projects/<proje>/rules.py
+MOTOR_RULES = [mode_is_valid, Range(comut, "speed", 0, 100)]
+```
+
+**Bağlama: kapsamlar** (pytest ve unittest aynı)
+```python
+class SimBench(Bench):                           # koşu boyunca
+    def default_rules(self):
+        return super().default_rules() + [mode_is_valid]
+
+class MotorNode(Node):                           # düğüm açıkken
+    def rules(self):
+        return [Periodic.of("request", 0.1)]
+
+@use_rules(*MOTOR_RULES)                         # sınıftaki her test
+class TestMotor(CommTestCase):                   # unittest; pytest sınıfında (class TestMotor:) da aynı
+    @use_rules(Forbid(comut, lambda v: v.fault)) # yalnız bu test
+    @allow("integrity")
+    def test_mode(self):
+        with self.rules.suspended("mode_is_valid"):   # yalnız bu blok
+            ...
+
+@use_rules(mode_is_valid)                        # pytest fonksiyonu
+def test_mode(comm, rules):
+    ...
+```
+`@use_rules` ve `@allow` testin üzerine bir öznitelik koyar (`@spec` gibi); pytest eklentisi ve `CommTestCase`
+test başında okuyup motora ekler. Sınıftaki ve metottaki listeler birleşir.
