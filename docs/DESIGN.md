@@ -1486,3 +1486,111 @@ export.csv` (sütunlar `id, revision`, `report.read_revisions`) verilirse `impac
 2. 9.4 `@spec` alanları (rapor ve izlenebilirlik hemen fayda verir).
 3. 9.3 kural motoru ve bench varsayılan kuralları.
 4. 9.2 `Dut` ve fazlar (sahte DUT düğümüyle sim'de; PSU gelince güç).
+
+## Tasarım 10: Olay izleme (`comm.events`), simülasyon düğümü (`Node`), test ve simülasyon sınıfları (tasarım, uygulanmadı)
+
+Kural: **karar test thread'inde, tepki arka planda.** Testin assert'i her zaman test thread'inde olur
+(`comm.events`); simülasyonun tepkisi abone thread'inde olur (`Node`); test boyunca geçerli koşullar kuraldır
+(`rules`). EventBus aboneliğinin içinde assert yazılmaz (abone thread'indeki assert testi düşürmez).
+
+### 10.1 `comm.events(...)`: test thread'inde olay izleme
+
+Blok boyunca bir abonelik açar; olaylar bir kuyruğa düşer, bekleme ve karar test thread'inde yapılır. Yeni
+modül `asl_testing/watch.py` (`EventWatch`); `comm.events` yalnızca kurar (Comm'a tek yardımcı).
+
+```python
+with comm.events(MessageReceived, where=status) as ev:       # where: mesaj nesnesi (isteğe bağlı)
+    comm.send(cmd)
+    e = ev.wait(lambda e: e.snapshot().mode == 2, timeout=0.5)     # tek olay: olay ya da None
+    ev.expect(lambda e: e.snapshot().mode == 2, timeout=0.5)       # aynı, bulamazsa FAIL (gelenleri listeler)
+    ev.expect_none(lambda e: e.snapshot().fault, during=2.0)       # süre boyunca hiç olmasın
+    ev.expect_count(lambda e: True, at_least=19, during=2.0)       # süre boyunca en az N (at_most de var)
+    ev.seen                                                        # blokta gelen bütün olaylar
+```
+- Her `wait` / `expect` kendi imlecinden sonraki olaylara bakar; bulunan olay imleci ilerletir (sıra kontrolü:
+  art arda iki `expect`).
+- Birden fazla tür: `comm.events(MessageReceived, DutStateChanged)`.
+- Her `expect_*` trace'e kontrol olarak yazılır (`expect_value` gibi).
+
+**"Şu olunca şunu yap" (testte):** `ev.on(koşul, eylem)`. Eylem **test thread'inde** çalışır: test bir
+bekleme içindeyken (`ev.wait`, `ev.expect`, ya da `ev.run(during=...)`) kuyruktan sırayla işlenir. Böylece eylemin
+içindeki assert ve `comm.send` güvenli.
+```python
+with comm.events(MessageReceived) as ev:
+    ev.on(lambda e: e.message is status and e.snapshot().mode == 3, lambda e: comm.send(ack))
+    ev.on(lambda e: e.message is alarm, lambda e: pytest.fail(f"alarm {e.snapshot().code}"))
+    comm.send(start)
+    ev.run(during=5.0)                                        # 5 s boyunca olayları işle
+```
+Sınır: eylem test bekleme içindeyken çalışır (ms mertebesinde gecikme). Hemen cevap gereken (cihaz gibi davranan)
+tepki testte değil `Node`'da yazılır.
+
+### 10.2 `Node`: bench'e takılı simülasyon düğümü
+
+subscribe + send ile bugün de yazılıyor (`examples/simulation.py`, `SimDevice`). `Node`'un getirdiği yalnızca
+**yaşam döngüsü ve görünürlük**:
+
+| Getirdiği | Bugün elle |
+|---|---|
+| Bench açılınca başlar, kapanınca durur | elle start / stop |
+| `bench.reset()` sonrası mesajları yeniden kurulur, periyodikleri yeniden başlar, abonelikleri kalır | reset periyodikleri durdurur, registry'yi temizler: düğüm sessizce ölür |
+| `@on(Olay, "mesaj_adı")` ile bildirimsel handler | `comm.subscribe(...)` elle |
+| Handler'daki istisna test sonucuna yansır (kural `node`, severity `error`) | sadece log |
+| Testten kontrol: `bench.node("motor").stop()` / `start()`; `@pytest.mark.nodes(off="motor")` | yok |
+
+Getirmedikleri: ayrı süreç, deterministik zamanlama (CAPL gibi), yeni taşıma. Handler'lar abone thread'inde
+çalışır; assert yazılmaz, cihazı taklit eder.
+
+```python
+class MotorNode(Node):
+    name = "motor"
+
+    def messages(self):                                  # her reset'ten sonra yeniden kurulur
+        self.status = comut(SIM, DUT, 0x20, direction=Direction.TX, tx=Timing(0.05))
+        self.request = request(DUT, SIM, 0x10)
+        return {"status": self.status, "request": self.request}
+
+    def on_start(self):
+        self.periodic(self.status)                       # reset sonrası da yeniden başlar
+
+    @on(MessageReceived, "request")
+    def on_request(self, values):
+        self.status.comut[0] = values.request[1]
+        self.send(self.status)                           # hemen cevap
+
+    @on(RxTimeout, "request")
+    def safe_mode(self, event):
+        self.status.comut[0] = SAFE_MODE
+
+class SimBench(Bench):
+    def nodes(self):
+        return [MotorNode(self)]
+```
+`Dut` bir `Node` değil (gözlemler, simüle etmez) ama aynı bench yaşam döngüsünü kullanır; `SimDevice` bir
+`Node` olur.
+
+### 10.3 Kapsam: test sınıfı ve simülasyon sınıfı
+
+| | Bugün var | Eklenecek |
+|---|---|---|
+| Test sınıfı | `CommTestCase` (`expect_*`, `self.dut`, `self.rules`, `phase`); pytest sınıfı + fixture'lar | `self.comm.events` / `ev.on` |
+| Simülasyon | elle abone + periyodik (`examples/simulation.py`) | `Node`, `Bench.nodes()`, `@on`, `nodes` marker'ı |
+| Arka plan koşulu | `rules` | `node` kuralı (handler hatası) |
+
+```python
+class TestMotor(CommTestCase):                  # tests/test_motor.py
+    phase = "operational"
+
+    def test_mode(self):
+        cmd, status = motor_cmd(SRC, DEST, 0x30, direction=Direction.TX), comut(DEST, SRC, 0x20)
+        with self.comm.events(MessageReceived, where=status) as ev:
+            self.send(cmd)
+            ev.expect(lambda e: e.snapshot().mode == 2, timeout=0.2)
+            ev.expect_none(lambda e: e.snapshot().fault, during=1.0)
+```
+
+**Karar bekleyenler:** (1) `ev.on` eylemlerinin test bekleme içindeyken çalışması yeterli mi; (2) düğüm bench
+boyunca mı açık, test başına mı seçilir; (3) düğümün gönderimleri trace'e yazılsın mı (gürültü).
+
+**Uygulama sırası:** `EventWatch` (wait / expect / expect_none / expect_count / on / run) → `Node` + bench
+yaşam döngüsü → `SimDevice`'ı `Node`'a çevirme → `nodes` marker'ı ve `node` kuralı.
