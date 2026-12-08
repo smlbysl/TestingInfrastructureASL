@@ -1589,8 +1589,59 @@ class TestMotor(CommTestCase):                  # tests/test_motor.py
             ev.expect_none(lambda e: e.snapshot().fault, during=1.0)
 ```
 
-**Karar bekleyenler:** (1) `ev.on` eylemlerinin test bekleme içindeyken çalışması yeterli mi; (2) düğüm bench
-boyunca mı açık, test başına mı seçilir; (3) düğümün gönderimleri trace'e yazılsın mı (gürültü).
+**Kararlar:** (2) düğüm için ikisi de (kullanıcı, 2026-12-08): bench'in düğümleri (`Bench.nodes()`, koşu boyunca
+açık) ve testin kendi düğümleri (`bench.add_node(MotorNode(...))` ya da `@pytest.mark.nodes(MotorNode)`, test
+sonunda durur; `@pytest.mark.nodes(off="motor")` bench düğümünü o test için kapatır).
+**Karar bekleyenler:** (1) `ev.on` eylemlerinin test bekleme içindeyken çalışması yeterli mi; (3) düğümün
+gönderimleri trace'e yazılsın mı (gürültü).
+
+### 10.4 RX doğrulamaları (counter, length, CRC) ve kuralların yönetimi
+
+**Bugün:** length / CRC / boy hatası mesaj katmanında yakalanır (`InvalidReceived`); bench varsayılan kuralı
+`Integrity` bunu test sonunda FAIL yapar. Sayaç atlaması mesaj katmanında kontrol edilmez; `Counter` kuralı elle
+eklenir.
+
+**Öneri**
+1. **Varsayılan doğrulama her RX mesajında:** `Counter.from_definitions(proje)` (yeni): `CounterType` alanı olan
+   her RX mesajı için sayaç kuralı, `wrap` alan boyundan. Bench varsayılanı `[Integrity(), Counters(), NoUnknown(),
+   LinkOk()]` olur. Test kod yazmadan counter / length / CRC hatasında düşer.
+2. **Ne zaman FAIL:** kuralın `when` ayarı:
+   - `"end"` (varsayılan): ihlaller toplanır, test sonunda FAIL (bütün ihlaller tek mesajda; test sonuna kadar
+     koşar, rapor tam olur).
+   - `"now"`: ihlal anında bir bayrak konur; testin **bir sonraki bekleme ya da kontrol noktasında**
+     (`wait_*`, `expect_*`, `ev.expect`, `dut.wait_state`) `AssertionError("rule counter: 4 -> 6")` atılır. Başka
+     bir thread pytest testini o satırda kesemez; en geç bir sonraki bekleme kesilir, zaman aşımı beklenmez.
+   ```python
+   Integrity(when="now")                       # kural bazında
+   @pytest.mark.fail_fast                      # testin bütün fail kuralları "now"
+   ```
+3. **Testte açık kontrol de olsun:** `comm.events` aynı olayları görür; adım bazında açıkça yazmak isteyen:
+   ```python
+   with comm.events(InvalidReceived, where=status) as ev:
+       comm.send(cmd)
+       ev.expect_none(lambda e: True, during=1.0)      # bu adımda hiç bozuk paket yok
+   ```
+   Kural "test boyunca", `ev` "bu adımda" demektir; ikisi aynı olayları kullanır, çakışmaz.
+4. **Kurallar düğüm değil:** düğüm hatta paket gönderir (cihaz taklidi), kural sadece izler ve hüküm verir. İkisi
+   aynı yönetim kalıbını paylaşır:
+
+   | | Bench boyunca | Test başına | Kapatma |
+   |---|---|---|---|
+   | Kural | `Bench.default_rules()` | `@pytest.mark.rules(...)`, `rules.add(...)` | `@pytest.mark.allow(ad)` (uyarıya düşer), `rules.suspended(ad)` (blokta kapalı), `rules.expect_violation(ad)` |
+   | Düğüm | `Bench.nodes()` | `@pytest.mark.nodes(...)`, `bench.add_node(...)` | `@pytest.mark.nodes(off=ad)`, `bench.node(ad).stop()` |
+
+   Hata enjeksiyonu testi örneği:
+   ```python
+   @pytest.mark.allow("integrity")                  # CRC'yi bilerek bozuyorum
+   def test_bad_crc_is_dropped(comm, rules):
+       rules.expect_violation("integrity", count=1)
+       ...
+   ```
+5. **Olay olarak ihlal:** her ihlal olay yoluna `RuleViolated(rule, severity, reason)` olarak da yayınlanır
+   (bugün yalnızca trace'e gidiyor); `comm.events(RuleViolated)` ile adım içinde beklenebilir, Monitor görebilir.
+
+**Uygulama sırası (10 ile birlikte):** `EventWatch` → `Counter.from_definitions` + bench varsayılanı →
+`when="now"` / `fail_fast` (bekleme noktalarında kontrol) → `RuleViolated` olayı → `Node`.
 
 **Uygulama sırası:** `EventWatch` (wait / expect / expect_none / expect_count / on / run) → `Node` + bench
 yaşam döngüsü → `SimDevice`'ı `Node`'a çevirme → `nodes` marker'ı ve `node` kuralı.
