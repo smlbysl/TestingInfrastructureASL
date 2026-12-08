@@ -1569,9 +1569,77 @@ class ManualPower(Power):                        # bugünkü manual step popup'�
 `dut.state`'i (OFF / BOOTING / OPERATIONAL / FAULT / LOST) güncel tutmak, `dut.ensure(OPERATIONAL)` ile
 gerekirse güç verip beklemek. Güç `bench.power` (10.3) üzerinden. Kullanmayan test hiçbir şey görmez.
 
+### 10.5 Reset sadece testin yaptığını geri alır (abone, periyodik, mesaj)
+
+9.1'deki pencere kuralı üç şeye genişler: reset, son `reset()` ile `end_test()` arasında **test**in açtığı
+aboneleri, başlattığı periyodikleri ve kurduğu mesajları geri alır. Testten önce kurulanlar (bench, düğüm,
+`setUpClass`, session fixture) kalır. Sonuç: haberleşme koşu boyunca açık; bench ya da düğümün periyodik mesajı
+testler arasında da basılmaya devam eder; Dut mesajlarını her testte yeniden kurmak gerekmez.
+```python
+class SimBench(Bench):
+    def on_open(self):                                  # koşu boyunca: testler arasında da gönderilir
+        self.keepalive = keepalive_msg(SRC, DEST, 0x70, direction=Direction.TX, tx=Timing(0.1))
+        self.comm.start(self.keepalive)
+```
+Testin kendi `comm.start(msg)`'i test sonunda durur (bugünkü gibi).
+
+### 10.6 Güç ve elle adımlar: `bench.power`, `bench.manual`
+
+- `bench.manual`: operatöre adım ve soru. `step(metin)` (popup, Tamam), `verify(soru) -> bool` (Evet / Hayır;
+  trace'e kontrol olarak yazılır, Hayır → FAIL). Popup kütüphanede yok; proje verir:
+  `Manual(ask=popup_ok, confirm=popup_yes_no)`. Verilmezse konsol (`input`, pytest'te `-s` gerekir).
+- `bench.power`: `on()`, `off()`, `cycle(off_time=1.0)`. PSU tanımlı bench'te PSU; değilse elle:
+  `ManualPower(bench.manual)` → `manual.step("Gücü verin")`.
+```python
+class Lab1(Bench):                                  # güç kaynağı var
+    def power(self): return PsuPower(Psu("TCPIP::10.0.0.5"))
+class Lab2(Bench):                                  # yok: popup
+    def manual(self): return Manual(ask=popup_ok, confirm=popup_yes_no)
+# test (iki bench'te de aynı)
+bench.power.cycle()
+assert bench.manual.verify("Ekranda açılış logosu görünüyor mu?")
+```
+
+### 10.7 Ön koşul (pytest ve unittest)
+
+Bugün: pytest'te fixture, unittest'te `setUp`; ön koşul hata verirse test ERROR (FAIL değil). `@spec(preconditions=...)`
+yalnız metin. Sade ek: `@precondition(fn, ...)` dekoratörü, iki yapıda da test gövdesinden önce çalışır, trace'e
+yazılır, başarısızsa ERROR "ön koşul sağlanmadı: ...".
+```python
+def dut_operational(bench):
+    bench.dut.ensure(State.OPERATIONAL)
+
+@precondition(dut_operational)
+def test_mode(comm): ...                            # unittest metodunda da aynı
+```
+
+### 10.8 Düğüm (`Node`) ve testten kontrolü
+
+Ertelenme sebebi karmaşıklık değil, sadelik isteğiydi (taban ~50 satır). 10.5 ile daha da küçülür (mesajlar ve
+periyodikler reset'te kalır). Testten kontrol: düğüm sıradan bir Python nesnesi; test `bench.node("motor")` ile
+alır, özniteliğini / metodunu çağırır. Senaryo test sonunda varsayılana döner (`node.reset()`).
+```python
+class MotorNode(Node):
+    scenario = "normal"                             # "normal" | "no_answer" | "bad_crc"
+    @on(MessageReceived, request)
+    def answer(self, values):
+        if self.scenario == "no_answer":
+            return
+        self.send(self.status, corrupt=self.scenario == "bad_crc")
+
+def test_timeout_when_motor_silent(comm, bench):
+    bench.node("motor").scenario = "no_answer"      # bu test için fail senaryosu
+    ...
+```
+
+### 10.9 Dut ne için
+
+Durumu test kendisi de kontrol edebilir; Dut'un katkısı: "çalışır duruma getir" tek yerde (`ensure`: kapalıysa
+güç ver, FAULT ise güç çevrimi, bekle), arka planda LOST / FAULT fark etme, açılış süreleri. Bunlar gerekmiyorsa
+kullanılmaz; zorunlu değil.
+
 ### Ertelendi / çıkarıldı
 - `comm.events` (olay kuyruğu, `ev.on`): ertelendi; doğrulama için `wait_for` + history yeterli.
-- `Node` (simülasyon düğümü tabanı): ertelendi; bugünkü abone + periyodik gönderim yeterli.
 - Alan bazında sayaç kontrolü (`check_rx`): ertelendi; `Counter` kuralı elle eklenir.
 - `when="now"` / `fail_fast`, `RuleViolated` olayı: ertelendi.
 - Faz başına tek giriş / çıkış, Dut mesajlarının faz boyunca korunması, faz kuralları: çıkarıldı; yerine
