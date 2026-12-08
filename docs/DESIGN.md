@@ -853,6 +853,8 @@ başına saat eklenir.
 yapar; GET ile okuyup atmaz. Gerçek UTS: `wrapper.delete_message(interfaceNo)`, 200 "Messages deleted"; 404 geçersiz
 interface, 503 eINIT. Hata `answer()` ile `AdapterError` olur ve `open()` durur. `FakeUtsAdapter.delete_messages`
 bellekteki paketleri ve taşma bayrağını siler. `delete_messages` `post` / `get` gibi zorunlu (abstract).
+Tamponlar protokol başına ayrı (aynı numaralı seri ve Ethernet interface'i ayrı tampon), bu yüzden istek
+`(path, interface)` ile yapılır; fake de bu anahtarla tutar.
 
 ### Ertelenen: INI ve config yönetimi
 

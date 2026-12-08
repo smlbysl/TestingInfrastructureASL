@@ -114,13 +114,16 @@ def post(self, path, interface, body, timeout):
 - Wrapper: `delete_message(interfaceNo)` → `(resStatusCode, resHeader, resJson)`. Başarı: 200, `"Messages deleted"`.
   Hata: 404 geçersiz interface no, 503 UTS INIT (eINIT) modunda.
 - Aynı kalıp: `self.answer(status, answer)` (404 / 503 → `AdapterError`, `open()` durur); zaman aşımı / bağlantı
-  hatası → `AdapterError`. Wrapper yalnızca interface no alıyorsa `path` kullanılmaz; farklı protokollerde aynı
-  interface no'nun ayrı tamponları olup olmadığını bölüm 7'ye yaz.
+  hatası → `AdapterError`.
+- **Tamponlar protokol başına ayrı** (kullanıcı): aynı numaralı seri ve Ethernet interface'lerinin tamponları
+  farklıdır. Bu yüzden silme `path`'e göre doğru protokolün tamponuna gitmeli; yalnızca interface no ile başka
+  protokolün tamponunu silmek hata. Wrapper'da protokolün nasıl seçildiğini (protokol başına ayrı metot, parametre,
+  ayrı wrapper nesnesi) kodundan bul ve `path` → o çağrı eşlemesini burada yap; bulamazsan sor, tahmin etme.
 
 ```python
 def delete_messages(self, path, interface, timeout):
     try:
-        status, _header, answer = self.wrapper.delete_message(interface)
+        status, _header, answer = self.wrapper.delete_message(interface)   # path'in protokolü için (yukarıya bak)
     except <zaman aşımı / bağlantı hataları> as error:
         raise AdapterError(f"UTS DELETE {path}/{interface}: {error}") from error
     return self.answer(status, answer)
