@@ -1495,7 +1495,7 @@ export.csv` (sütunlar `id, revision`, `report.read_revisions`) verilirse `impac
 3. 9.3 kural motoru ve bench varsayılan kuralları.
 4. 9.2 `Dut` ve fazlar (sahte DUT düğümüyle sim'de; PSU gelince güç).
 
-## Tasarım 10: Sade yön: kurallar, reset kapsamı, güç (10.2 dışında uygulandı)
+## Tasarım 10: Sade yön: kurallar, reset kapsamı, güç (uygulandı)
 
 Uygulandı (2026-12-08, bench-dev): 10.1 `rule()` (rules.py `FunctionRule`), `marks.py` (`use_rules`, `allow`,
 `precondition`; pytest `comm` fixture'ı ve `CommTestCase.setUp` uygular; comm istemeyen pytest testi dekoratör
@@ -1505,7 +1505,8 @@ varsa comm'u alır), 10.3 / 10.6 `power.py`, `manual.py` (`Bench.create_power`, 
 kaldırır; testin `stop_all`'u bench'inkini durdurursa reset yeniden başlatır), 10.7 `@precondition`
 (başarısız: `PreconditionFailed`, ERROR; trace'e kontrol), 10.8 `node.py` (`Node`, `@on`, `bench.node(ad)`,
 `Bench.nodes()`, `on_open()` kancası), `rx_history.between(start, end)`. Örnekler `examples/usage/`, demo bench
-`benches/demo.py`. Uygulanmadı: 10.2 `reset = "class"`. Comm değişmedi.
+`benches/demo.py`. 10.2 `reset = "class"` sonradan uygulandı (`Bench.begin_test`; unittest `setUpClass`, pytest sınıf
+fixture'ı `_asl_class_reset`). Comm değişmedi.
 
 Kullanıcı kararı (2026-12-08): olabildiğince sade. İlkeler:
 - **Comm değişmez.** Tasarım 9 ve 10 `comm.py`'ye dokunmaz; yeni her şey yanında (bench, rules, dut, power).
@@ -1663,3 +1664,142 @@ kullanılmaz; zorunlu değil.
 - Faz başına tek giriş / çıkış, Dut mesajlarının faz boyunca korunması, faz kuralları: çıkarıldı; yerine
   sınıf kapsamlı reset (10.2).
 - Düğüm başına trace: çıkarıldı; trace tek, kayıtta kaynak (`source`) alanı.
+
+## Tasarım 11: Birden fazla adaptör, HttpCom olmadan seri (Moxa) ve Ethernet (tasarım, uygulanmadı)
+
+Hedef (kullanıcı, 2026-12-08): HttpCom devrede değilken DUT ile doğrudan konuşmak. Seri hatlar Moxa üzerinden
+(RS-422 / RS-232), Ethernet hatları doğrudan PC'nin ağ kartından. Aynı bench'te ikisi birlikte, gerektiğinde
+HttpCom ile karışık. İlkeler: **Comm değişmez**, testler değişmez, mesaj / kanal tanımları değişmez; sadece
+bench'te adaptör seçimi değişir.
+
+### 11.1 Ana fikir: adaptör seti (`AdapterSet`)
+
+Comm bugün tek bir `Adapter` görür. Birden fazla adaptör, `Adapter` sözleşmesini uygulayan bir **birleşik
+adaptör** ile verilir; Comm onu tek adaptör sanır:
+```
+Comm ──► AdapterSet ──► kanal → adaptör tablosu
+                         ├─ SerialAdapter   (Moxa: CONTROL, SER2)
+                         ├─ EthernetAdapter (DIAG)
+                         └─ HttpComAdapter  (BUS_A)   # isteğe bağlı, karışık istasyon
+```
+- `send(ch, wire)`, `receive(ch)`, `reads(ch)`: kanalın adaptörüne gider.
+- `open(sink)`: her adaptörü kendi sink sarmalayıcısıyla açar (11.4 saat); biri açılamazsa açılanlar kapatılır,
+  hata yükselir. `close()`: hepsini ters sırada kapatır.
+- `get_config` / `set_config` / filtreler: hedefin (kanal ya da mesaj) adaptörüne gider; desteklemeyen adaptör
+  bugünkü gibi `AdapterError("... not supported")`.
+- `manual`: adaptör başına. `comm.receive(ch)` bugün `adapter.manual`'a bakıyor; `AdapterSet.manual` tek değer
+  olamayacağı için `AdapterSet.manual_for(ch)` gerekir. Comm'a dokunmamak için: `AdapterSet.manual = False`,
+  elle okunan kanallar için `AdapterSet.receive(ch)` doğrudan çalışır ve `comm.receive` yerine
+  `bench.receive(ch)` (aynı iş: `adapter.receive` + `rx.sink.deliver`). Karar bekliyor (11.9).
+- Bir kanal tam olarak bir adaptörde olmalı: aynı kanal iki adaptörde ya da hiçbirinde değilse `AdapterSet(...)`
+  kurulurken `ValueError` (kanal adıyla).
+
+Bench'te:
+```python
+class Lab2Bench(Bench):                              # HttpCom yok: Moxa + Ethernet
+    name = "lab2"
+    projects = [ProjectBase]
+    def adapters(self):
+        return {
+            "moxa": SerialAdapter({MyChannels.CONTROL: SerialPort("COM5", baudrate=115200),
+                                   MyChannels.SER2:    SerialPort("COM6", baudrate=460800)}),
+            "eth":  EthernetAdapter({MyChannels.DIAG: Udp(local=("0.0.0.0", 5001), remote=("192.168.1.50", 5000))}),
+        }
+```
+`Bench.open()` birden fazla adaptör görünce `AdapterSet`'i kendisi kurar (kanallar her adaptörün kendi
+tablosundan). `bench.adapter` → `AdapterSet`, `bench.adapters_by_name["moxa"]` → tek adaptör. Bugünkü
+"birden fazla adaptör: NotImplementedError" kalkar. Tek adaptörlü bench'ler aynen kalır.
+
+### 11.2 Hat adaptörleri (`adapter/link/`)
+
+Ortak taban `LinkAdapter`: kanal başına bir **bağlantı** (port / soket) ve bir okuma thread'i.
+| Sınıf | Hat | Bağlantı | Not |
+|---|---|---|---|
+| `SerialAdapter` | Moxa NPort, "Real COM" modu (Windows'ta COM portu) ya da PC'nin seri portu | `SerialPort(port, baudrate, parity, stopbits, timeout)` (pyserial) | RS-422 / RS-232 farkı Moxa'nın ayarı; adaptör için ikisi aynı bayt akışı |
+| `TcpAdapter` | Moxa NPort "TCP Server" modu ya da cihazın TCP portu | `Tcp(host, port, reconnect=True)` | Bayt akışı; Moxa'yı COM sürücüsüz kullanmak için |
+| `EthernetAdapter` | Doğrudan Ethernet, UDP | `Udp(local, remote, multicast=None)` | Datagram: bir okuma bir paket |
+
+`LinkAdapter` tabanının yaptıkları (alt sınıf sadece `connect`, `read`, `write`, `disconnect` yazar):
+- `open(sink)`: her bağlantıyı açar, kanal başına `Link-<kanal>` thread'i başlatır. Thread okur ve hemen
+  `sink.deliver(ch, Polled([Received(data, time.time())]))` çağırır (HttpCom'daki gibi okuma ve işleme aynı thread).
+  Okuma hatası → `sink.fail(ch, error)` → `LinkError` (LinkOk kuralı testi ERROR yapar).
+- `send(ch, wire)`: bağlantıya yazar, gönderim anını (host saati) döner; yazamazsa `AdapterError`.
+- `manual=True`: thread okur ama sink'e vermez, kanal başına kuyruğa koyar; `receive(ch)` kuyruğu boşaltır.
+  (Seri / soket tamponu sınırlı olduğu için okumayı durdurmak yerine kuyruk; kuyruk sınırı aşılırsa
+  `Polled(overflow=True)`.)
+- `flush()` (open içinde): seri giriş tamponu `reset_input_buffer()`, sokette bekleyen veri okunup atılır.
+- `reads(ch)`: kanal tablosunda mı. `close()`: thread'leri durdurur, bağlantıları kapatır.
+- TCP kopması: `reconnect=True` ise geri çekilmeli yeniden bağlanma (0.5 s, 1 s, 2 s ... en çok 5 s); kopukluk
+  ve her başarısız deneme `LinkError`. Seri port kopması (USB / Moxa sürücüsü) aynı yol.
+- Filtre ve config: donanım filtresi yok → `not supported`. Bağlantı ayarı (baud, IP) adaptörün kurucusunda,
+  testten değişmez (11.9'da yazılımsal filtre sorusu).
+
+### 11.3 Bayt akışından paket çıkarma (`StreamSplitter`)
+
+HttpCom ve UDP paket verir; seri ve TCP **bayt akışı** verir: bir okumada yarım paket ya da birden fazla paket
+gelebilir. Bugünkü `Splitter.split(data)` durumsuz. Eklenecek: `framing.StreamSplitter`, kalan baytları tutar:
+```python
+class LengthSplitter(StreamSplitter):               # projede: başlıktaki uzunluk alanına göre
+    header = 18                                       # uzunluğu okumak için gereken bayt
+    def length(self, head: bytes) -> int:             # paketin toplam boyu
+        return int.from_bytes(head[16:18], "little") + 20
+    sync = b""                                        # varsa başlangıç baytları: kaybolunca senkron arar
+```
+- Taban sınıf tamponu tutar; `split(data)` tam paketleri döner, kalanı saklar. `sync` verilmişse bozuk veride
+  sonraki `sync`'e atlar ve atlanan baytlar `UnknownReceived` olur (NoUnknown kuralı görür).
+- Bir kanalı tek thread okuduğu için kilit gerekmez; `reset()` açılışta ve yeniden bağlanmada çağrılır.
+- Kanal tanımında verilir: `Rs422Channel(0, Framing(splitter=LengthSplitter()))`. Aynı kanal HttpCom'lu bench'te
+  de çalışır (HttpCom tam paket verir, splitter tek paketi aynen döner).
+- `RxSink` / `frames_of` değişmez: splitter zaten her `Received` için çağrılıyor.
+
+### 11.4 Zaman
+
+`RxSink` tek bir saat (`HttpComClock`) tutar ve paket zamanlarıyla ilerletir. Hat adaptörleri zaman damgası
+olarak host saatini (`time.time()`) verir. Karışık sette HttpCom kendi saatini verir; iki saat karışmasın diye
+`AdapterSet` her adaptörün sink'ini sarar ve zamanı **host saatine** çevirir (adaptör başına ofset: ilk paketteki
+`host_time - timestamp`, sonra yavaş düzeltme). Böylece Comm'daki tek saat ve RX zaman aşımı denetimi değişmez.
+Saf HttpCom bench'inde set yok, bugünkü gibi HttpCom saati. `Record.timestamp` karışık sette host saatine çevrilmiş
+değerdir; ham HttpCom zamanı gerekirse `WireReceived`'de kalır (karar 11.9).
+
+### 11.5 Ne değişir, ne değişmez
+
+| Parça | Değişiklik |
+|---|---|
+| `Comm`, `TxScheduler`, `RxSink`, `Dispatcher`, `RxWatchdog`, mesajlar, kanallar, testler | Yok |
+| `adapter/set.py` (yeni) | `AdapterSet` (~120 satır) |
+| `adapter/link/` (yeni) | `LinkAdapter` (~150), `SerialAdapter` (~60, pyserial isteğe bağlı import), `TcpAdapter` (~70), `EthernetAdapter` (~50) |
+| `channel/framing.py` | `StreamSplitter` tabanı (~40) |
+| `bench.py` | birden fazla adaptörde `AdapterSet` kurar (~10) |
+| `projects/<proje>/framing.py` | seri / TCP kanalları için `LengthSplitter` (proje yazar) |
+| `benches/lab2.py` (yeni) | Moxa + Ethernet istasyonu örneği |
+
+### 11.6 Test edilebilirlik
+
+- `LinkAdapter` testleri gerçek donanımsız: `socket.socketpair()` ve yerel UDP (127.0.0.1) ile; seri için
+  pyserial'in `loop://` adresi. Yarım paket, iki paket bir arada, bozuk bayt, kopma / yeniden bağlanma senaryoları.
+- `AdapterSet` testleri iki `FakeHttpComAdapter` ile: yönlendirme, açılış hatasında geri alma, config yönlendirme.
+- Sim bench değişmez; istenirse `benches/sim_link.py`: iki sahte hat adaptörlü set (karışık istasyonun benzetimi).
+
+### 11.7 Thread'ler
+
+Adaptör başına değil **kanal başına** okuma thread'i (`Link-CONTROL`, `Link-DIAG`), kanal başına `Tx-<kanal>`
+(bugünkü), `RxWatchdog`, abone thread'leri. Seri ve TCP `read` zaman aşımlı (ör. 50 ms) okunur ki `close()`
+thread'i bekletmesin.
+
+### 11.8 Uygulama sırası (öneri)
+
+1. `StreamSplitter` + testleri (HttpCom'lu bench'te de işe yarar).
+2. `LinkAdapter` + `EthernetAdapter` (UDP) + yerel UDP testleri.
+3. `AdapterSet` + bench'te otomatik kurulum; iki fake ile testler.
+4. `SerialAdapter` (Moxa Real COM) ve `TcpAdapter` (Moxa TCP Server), `loop://` / socketpair testleri.
+5. Saat çevirme (karışık set) ve `benches/lab2.py`.
+
+### 11.9 Karar bekleyenler
+
+- Moxa modu: "Real COM" (COM portu, pyserial) mı, "TCP Server" (soket) mi? İkisi de tasarımda; önce hangisi?
+- Ethernet: UDP mi TCP mi; cihaz mı sunucu, PC mi? Sabit IP / port bilgisi bench'te.
+- Seri paket sınırı: başlıkta sabit başlangıç baytları (sync) var mı, uzunluk alanı nerede? `LengthSplitter` buna göre.
+- Elle okuma (`manual`) karışık sette gerekli mi? Gerekmiyorsa 11.1'deki `bench.receive` eklenmez.
+- HttpCom'daki donanım filtresinin karşılığı: hat adaptöründe yazılımsal filtre (eşleşmeyen paketi at) istenir mi,
+  yoksa `add_filter` "desteklenmiyor" mu kalsın?
+- 1553 HttpCom olmadan bu tasarımın dışında (ayrı kart / sürücü gerekir).
