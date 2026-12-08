@@ -1645,3 +1645,73 @@ eklenir.
 
 **Uygulama sırası:** `EventWatch` (wait / expect / expect_none / expect_count / on / run) → `Node` + bench
 yaşam döngüsü → `SimDevice`'ı `Node`'a çevirme → `nodes` marker'ı ve `node` kuralı.
+
+### 10.5 Düğüm başına trace, alan bazında RX kontrolü, kural kapsamları, unittest desteği
+
+**Düğüm başına trace.** Tek zaman çizelgesi, her kayıt kaynağıyla etiketli: `source` = `test`, `node:motor`,
+`dut`, `rules`. Düğüm kendi kayıtlarını `self.trace(...)` ile ve otomatik (handler çalıştı, gönderdi, hata) yazar.
+Sıra tek çizelgede korunur (kim önce ne yaptı); raporda filtrelenir: `results/<koşu>/<test>/trace.json` (hepsi) ve
+`nodes/<ad>.json` (yalnız o düğüm). Periyodik gönderimin her paketi yazılmaz (testteki gibi yalnız başlat / durdur).
+
+**`ev.on` "test thread'inde çalışır" ne demek.**
+```
+zaman   test thread'i                         abone thread'i (EventBus)
+0 ms    comm.send(start); ev.run(during=5)    
+12 ms   ↳ kuyruktan alır, eylemi çalıştırır  ← status mode=3 gelir, kuyruğa koyar
+        (comm.send(ack); assert burada geçerli)
+...     test time.sleep(1) yapıyorsa olay     ← olay gelir, kuyrukta bekler
+        bekler; eylem sleep bitince, bir
+        sonraki ev.wait/expect/run'da çalışır
+```
+`Node` handler'ı ise abone thread'inde, olay gelir gelmez çalışır; test ne yaparsa yapsın gecikmez, ama oradaki
+assert testi düşürmez. Bu yüzden: cihaz gibi anında tepki → `Node`; testin kararı → `ev.on` / `ev.expect`.
+
+**Alan bazında RX kontrolü (counter).** Kontrol alanın tipinde tanımlanır (ICD "bu alan sayaçtır" der), hükmü
+kural verir (paket düşürülmez, ihlal yazılır):
+```python
+class Counter8(CounterType, endian=ENDIAN):          # projects/<proje>/types.py
+    _fields_ = [("value", c_uint16)]
+    step, wrap = 1, 256
+    check_rx = True                                  # RX'te atlama kontrol edilsin (varsayılan True)
+```
+- Bench varsayılanı `Counters()` (10.4) her RX mesajının `check_rx=True` sayaç alanları için `Counter` kurar;
+  kural adı `counter.<mesaj>.<alan>` (ör. `counter.status.messageCounter`), tek tek kapatılabilir.
+- Mesaj bazında istisna: mesaj sınıfında `_rx_checks = {"messageCounter": False}` (ör. sayacı her pakette
+  sıfırlanan bir mesaj).
+- Length / CRC aynı kalıp: `LengthType` / `ChecksumType` zaten RX'te doğrular; sonucu `Integrity` kuralı FAIL'e
+  çevirir. Alanda ayrı ayar gerekmez.
+
+**Kural kapsamları ve dekoratörler (pytest ve unittest aynı).** pytest marker'ı yerine `asl_testing`'in kendi
+dekoratörleri (`@spec` gibi): fonksiyona, metoda ve sınıfa takılır; pytest eklentisi ve `CommTestCase` ikisi de
+okur.
+
+| Kapsam | Tanım | pytest | unittest |
+|---|---|---|---|
+| Koşu boyunca | `Bench.default_rules()` | aynı | aynı |
+| Düğüm | `Node.rules()`: düğüm açıkken etkin (düğümün DUT'tan beklediği) | aynı | aynı |
+| Test sınıfı / modül | `@rules(...)` sınıfa | `@rules` sınıfa ya da `pytestmark = rules(...)` | `@rules` `CommTestCase` alt sınıfına |
+| Test | `@rules(...)`, `@allow(...)`, `@fail_fast` metoda / fonksiyona | aynı | aynı |
+| Blok | `rules.add`, `rules.suspended(...)`, `rules.expect_violation(...)` | `rules` fixture'ı | `self.rules` |
+
+```python
+from asl_testing import rules, allow, fail_fast
+from asl_testing.rules import Range
+
+@rules(Range(status, "speed", 0, 100))           # sınıftaki her test
+class TestMotor(CommTestCase):                   # unittest; pytest sınıfında da aynı
+    @allow("integrity")                          # bu test CRC'yi bilerek bozuyor
+    @fail_fast                                   # ihlalde bir sonraki beklemede hemen düş
+    def test_bad_crc(self):
+        self.rules.expect_violation("integrity", count=1)
+        ...
+
+class MotorNode(Node):
+    def rules(self):                             # düğüm açıkken
+        return [Periodic.of("request", 0.1)]     # DUT bu düğüme 100 ms'de bir request göndermeli
+```
+Mesaja bağlı kural sınıf seviyesinde mesaj nesnesi bilmez (registry her testte temizlenir): kural mesaj
+**sınıfı** ile ya da düğümde mesaj **adıyla** (`Periodic.of("request", ...)`) verilir; nesneye test anında
+bağlanır.
+
+`@pytest.mark.rules` / `allow` / `nodes` / `phase` marker'ları uyumluluk için kalır; ikisi aynı şeyi yapar.
+`phase` için unittest karşılığı bugün de var (sınıf özelliği `phase`).
