@@ -16,12 +16,17 @@ CONTROL, DIAG = MyChannels.CONTROL, MyChannels.DIAG
 
 
 class CountingUtsAdapter(FakeUtsAdapter):
-    """Counts the GETs; GET raises `error` while it is set."""
+    """Counts the GETs; GET and DELETE raise `error` while it is set."""
 
     def __init__(self, **reading):
         super().__init__(**reading)
         self.gets = 0
         self.error = None
+
+    def delete_messages(self, path, interface, timeout=0.0):
+        if self.error is not None:
+            raise self.error
+        return super().delete_messages(path, interface, timeout)
 
     def get(self, path, interface, timeout=0.0):
         self.gets += 1

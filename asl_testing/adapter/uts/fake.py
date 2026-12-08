@@ -16,7 +16,8 @@ OK = {"status": "OK", "code": 200, "message": "OK"}
 
 
 class FakeUtsAdapter(UtsAdapter):
-    """post() records what is sent; inject() plays the device; get() drains the receive buffer.
+    """post() records what is sent; inject() plays the device; get() drains the receive buffer;
+    delete_messages() empties it.
 
     The answers have the layout of UTS: POST {statusInfo, timestamp}; GET {statusInfo, messages,
     isBufferOverflow}. overflow(channel) makes the next GET of the channel report a buffer overflow.
@@ -46,6 +47,12 @@ class FakeUtsAdapter(UtsAdapter):
             overflow = (path, interface) in self._overflowed
             self._overflowed.discard((path, interface))
         return {"statusInfo": dict(OK), "messages": items, "isBufferOverflow": overflow}
+
+    def delete_messages(self, path: str, interface: int, timeout: float = 0.0) -> dict:
+        with self._items_lock:
+            self._items.pop((path, interface), None)
+            self._overflowed.discard((path, interface))
+        return {"statusInfo": {"status": "OK", "code": 200, "message": "Messages deleted"}}
 
     def reset(self) -> None:
         """Forgets everything a test left: received items, overflow flags, sends, configs, filters."""

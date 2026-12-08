@@ -105,7 +105,7 @@ def test_open_drops_packets_left_from_before(adapter, caplog):
     with caplog.at_level(logging.INFO):
         comm.open()
     try:
-        assert any("old packets dropped" in line and str(rx_channel) in line for line in caplog.messages)
+        assert any("receive buffer cleared" in line and str(rx_channel) in line for line in caplog.messages)
         assert comm.wait_new(rx, timeout=0.5) == 0, "a packet from before open() was handled"
     finally:
         comm.close()

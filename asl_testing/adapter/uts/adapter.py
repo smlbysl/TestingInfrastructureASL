@@ -3,8 +3,8 @@
     message flow    send(channel, wire), receive(channel)                     used by the transport
     config, filter  get_config, set_config, get_filter, set_filter,           used by the test:
                     clear_filter, add_filter(msg), remove_filter(msg)         comm.adapter.add_filter(status)
-    UTS requests    post, get, read_config, write_config, read_filter,        to be written for the real UTS
-                    write_filter
+    UTS requests    post, get, delete_messages, read_config, write_config,    to be written for the real UTS
+                    read_filter, write_filter
 
 The adapter holds the protocol definitions (protocols.py). A channel names its protocol; the adapter
 finds the definition and uses it:
@@ -19,8 +19,9 @@ the real UTS raises answer(status, body), which reads statusInfo into an Adapter
         status, answer = self.wrapper.....              # the existing module
         return self.answer(status, answer)
 
-POST sends on an interface; GET returns what was received there and empties the buffer. An adapter for
-the real UTS subclasses UtsAdapter, calls super().__init__() and writes post and get (the config and
+POST sends on an interface; GET returns what was received there and empties the buffer; DELETE empties the
+buffer without returning it (flush at open). An adapter for the real UTS subclasses UtsAdapter, calls
+super().__init__() and writes post, get and delete_messages (the config and
 filter requests when they are needed; until then they raise NotImplementedError). A request that is not
 answered within timeout seconds is given up and raises AdapterError; it is not repeated. The timeout comes
 from the protocol definition (Ethernet and 1553: 2 s, RS422: 3 s), or from UtsAdapter(timeout=...).
@@ -165,11 +166,11 @@ class UtsAdapter(Adapter):
         self.log.info("UTS adapter closed")
 
     def flush(self) -> None:
-        """Empties the receive buffers of the channels in UTS (packets left from an earlier run)."""
+        """Empties the receive buffers of the channels in UTS (packets left from an earlier run): one DELETE each."""
         for channel in self.channels:
-            dropped = len(self.receive(channel).received)
-            if dropped:
-                self.log.info("%s: %d old packets dropped", channel, dropped)
+            protocol = self.protocol(channel)
+            self.delete_messages(protocol.path, channel.interface, self.timeout_of(protocol))
+            self.log.info("%s: receive buffer cleared", channel)
 
     def _poll(self, channel: Channel, sink) -> None:
         """Periodic read of a channel: GET, give the packets to the sink, wait poll_interval."""
@@ -272,6 +273,15 @@ class UtsAdapter(Adapter):
     @abstractmethod
     def get(self, path: str, interface: int, timeout: float) -> dict:
         """GET /{path}/{interface}/messages; returns the answer body ({"messages": [...], "isBufferOverflow": ...}).
+
+        AdapterError for an error answer (see answer()) or no answer within timeout seconds.
+        """
+
+    @abstractmethod
+    def delete_messages(self, path: str, interface: int, timeout: float) -> dict:
+        """Empties the receive buffer of an interface in UTS (DELETE /{path}/{interface}/messages); returns the
+        answer body. The real UTS: wrapper.delete_message(interface) -> 200, "Messages deleted"; 404: no such
+        interface, 503: UTS in INIT mode (answer() turns both into an AdapterError, so open() fails).
 
         AdapterError for an error answer (see answer()) or no answer within timeout seconds.
         """

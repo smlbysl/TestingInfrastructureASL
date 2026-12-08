@@ -49,6 +49,7 @@ class RealUtsAdapter(UtsAdapter):
     # mesaj akışı (zorunlu)
     def post(self, path, interface, body, timeout) -> dict: ...
     def get(self, path, interface, timeout) -> dict: ...
+    def delete_messages(self, path, interface, timeout) -> dict: ...   # open() bununla tamponu boşaltır
     # config ve filtre (wrapper destekliyorsa hepsi)
     def read_config(self, path, interface) -> dict: ...
     def write_config(self, path, interface, settings) -> None: ...
@@ -105,6 +106,25 @@ def post(self, path, interface, body, timeout):
 - İstek: `GET /{path}/{interface}/messages`. UTS bu interface'in tamponunu döndürür ve **boşaltır**.
 - Beklenen cevap: `{"statusInfo": {...}, "messages": [{"message": [...], "timestamp": t}, ...], "isBufferOverflow": false}`.
 - Aynı kalıp: `self.answer(status, answer)`; zaman aşımı / bağlantı hatası → `AdapterError`.
+
+### `delete_messages(path, interface, timeout) -> dict`
+
+- UTS'nin tampon temizleme isteği; `open()` içindeki `flush` her kanal için bunu bir kez çağırır (eski paketler
+  okunmadan atılır).
+- Wrapper: `delete_message(interfaceNo)` → `(resStatusCode, resHeader, resJson)`. Başarı: 200, `"Messages deleted"`.
+  Hata: 404 geçersiz interface no, 503 UTS INIT (eINIT) modunda.
+- Aynı kalıp: `self.answer(status, answer)` (404 / 503 → `AdapterError`, `open()` durur); zaman aşımı / bağlantı
+  hatası → `AdapterError`. Wrapper yalnızca interface no alıyorsa `path` kullanılmaz; farklı protokollerde aynı
+  interface no'nun ayrı tamponları olup olmadığını bölüm 7'ye yaz.
+
+```python
+def delete_messages(self, path, interface, timeout):
+    try:
+        status, _header, answer = self.wrapper.delete_message(interface)
+    except <zaman aşımı / bağlantı hataları> as error:
+        raise AdapterError(f"UTS DELETE {path}/{interface}: {error}") from error
+    return self.answer(status, answer)
+```
 
 ### Kurallar
 

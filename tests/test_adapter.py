@@ -131,8 +131,18 @@ class AdapterWithoutRequestsTests(unittest.TestCase):
             def get(self, path, interface, timeout):
                 return {}
 
+            def delete_messages(self, path, interface, timeout):
+                return {}
+
         with self.assertRaises(NotImplementedError):
             OnlyMessages().get_config(MyChannels.CONTROL)
+
+    def test_open_clears_the_receive_buffers(self):
+        adapter = FakeUtsAdapter(channels=[MyChannels.CONTROL], manual=True)
+        adapter.inject(MyChannels.CONTROL, b"\x01\x02")               # left from before
+        adapter.open(None)
+        self.addCleanup(adapter.close)
+        self.assertEqual(adapter.receive(MyChannels.CONTROL).received, [])
 
     def test_fake_is_a_uts_adapter(self):
         self.assertIsInstance(FakeUtsAdapter(), UtsAdapter)
