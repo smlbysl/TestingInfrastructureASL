@@ -54,6 +54,7 @@ from asl_testing.events.types import (InvalidReceived, LinkError, MessageEvent, 
 from asl_testing.adapter.base import Adapter, AdapterError, Polled, Received
 from asl_testing.adapter.uts.adapter import UtsAdapter
 from asl_testing.adapter.uts.fake import FakeUtsAdapter
+from asl_testing.adapter.uts.real import RealUtsAdapter
 
 # services
 from asl_testing.services.errors import ErrorLog
@@ -68,6 +69,6 @@ __all__ = [
     "InterfaceConfig", "EthernetConfig", "Rs422Config", "Mil1553Config",
     "EventBus", "Subscriber", "MessageEvent", "MessageReceived", "MessageSent", "InvalidReceived",
     "UnknownReceived", "RxTimeout", "RxRestored", "RxOverflow", "LinkError", "WireReceived", "WireSent",
-    "Adapter", "AdapterError", "Polled", "UtsAdapter", "FakeUtsAdapter",
+    "Adapter", "AdapterError", "Polled", "UtsAdapter", "FakeUtsAdapter", "RealUtsAdapter",
     "ErrorLog", "CommLogger", "MonitorService",
 ]

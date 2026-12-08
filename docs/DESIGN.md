@@ -856,6 +856,15 @@ bellekteki paketleri ve taşma bayrağını siler. `delete_messages` `post` / `g
 Tamponlar protokol başına ayrı (aynı numaralı seri ve Ethernet interface'i ayrı tampon), bu yüzden istek
 `(path, interface)` ile yapılır; fake de bu anahtarla tutar.
 
+### `RealUtsAdapter` (`adapter/uts/real.py`)
+
+Kullanıcının `ApiWrapper`'ı (istasyonda tek nesne, `scriptObject.apiWrapper`) constructor'da verilir, import
+edilmez. Her istekten önce protokol değiştiyse `set_protocol_type(path)`; ikisi tek kilit altında (protokol
+wrapper'ın durumu). Eşleme: `post` → `post`, `get` → `get_messages`, `delete_messages` → `delete_message`,
+`read_config` / `write_config` → `get_config` / `post_configure_post_message`, `read_filter` / `write_filter` →
+`get_filter` / `post_configure_filter_message`. Dönüş `(status, header, json)` → `answer()`. Wrapper'da timeout
+yok: adaptörün `timeout`'u uygulanmaz (risk, devir notunda). Wrapper'ın diğer metotları gelince eklenecek.
+
 ### Ertelenen: INI ve config yönetimi
 
 - **Ayarlar (proje dosyası):**

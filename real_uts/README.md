@@ -14,9 +14,52 @@ koşmak ve sonuçları kontrol etmek de bu işin parçası (bölüm 5). Hepsi ge
 almaz; UTS olmayan ortam etkilenmez.
 
 Bu not, gerçek UTS servisiyle konuşan adaptörün **ayrı bir oturumda, yerel bir AI tarafından** yazılması için
-hazırlandı. Branch: `v2.2-adapter`. Çekirdek tamam ve testli; yazılacak olan, eldeki `ApiWrapper` modülünün
+hazırlandı. Branch: `v2.2-adapter-bench-dev` (önce `v2.2-adapter`'dı). Çekirdek tamam ve testli; yazılacak olan, eldeki `ApiWrapper` modülünün
 **sunduğu her şeyi** (mesaj gönderme / alma, config, filtre ve wrapper'da olan diğer UTS işlemleri) `UtsAdapter`
 üzerinden kullanılabilir yapan **bir alt sınıf**: `RealUtsAdapter`. Yalnızca `get` / `post` yazıp bırakılmaz.
+
+---
+
+## Güncel durum (2026-12-08): `RealUtsAdapter` yazıldı
+
+Kullanıcı `ApiWrapper`'ın metotlarını verdi; adaptör branch `v2.2-adapter-bench-dev`'de yazıldı:
+`asl_testing/adapter/uts/real.py`, testleri `tests/test_real_adapter.py` (wrapper yerine geçen bir sınıfla).
+Bu notun 1–4 ve 6. bölümleri artık **yazılacak iş değil, kontrol edilecek iş**:
+
+| `UtsAdapter` isteği | `ApiWrapper` |
+|---|---|
+| (her istekten önce, değiştiyse) | `set_protocol_type(path)` — `path`: `ethernet`, `serials`, `mil1553` |
+| `post(path, interface, body)` | `post(interfaceNo, RequestBody)` |
+| `get(path, interface)` | `get_messages(interface)` |
+| `delete_messages(path, interface)` | `delete_message(interfaceNo)` — 200 "Messages deleted", 404 geçersiz interface, 503 eINIT |
+| `read_config(path, interface)` | `get_config(interfaceno)` (cevaptan `statusInfo` atılır) |
+| `write_config(path, interface, settings)` | `post_configure_post_message(interfaceNo, RequestBody)` |
+| `read_filter(path, interface)` | `get_filter(interfaceNo)` → `{"type", "filter": [[{filterBytePos, filterValue}]]}` |
+| `write_filter(path, interface, kind, groups)` | `post_configure_filter_message(interfaceNo, RequestBody)` |
+
+Hepsi `(resStatusCode, resHeader, resJson)` döndürür; adaptör `self.answer(status, json)` ile okur, wrapper'ın
+istisnası `AdapterError` olur (`__cause__` orijinal).
+
+**Yerel AI'nın işi:**
+1. Metot adlarını gerçek wrapper ile karşılaştır (yazım, büyük/küçük harf: ör. `post` mu `Post` mu,
+   `post_configure_filter_message` tam adı). Farklıysa yalnızca `real.py`'deki çağrıyı düzelt.
+2. `set_protocol_type`'ın beklediği değerleri doğrula (`ethernet` / `serials` / `mil1553` mi, başka mı).
+3. Cevap biçimlerini doğrula: `get_messages` `{"messages", "isBufferOverflow"}`, `post` `{"timestamp"}`,
+   `get_config` ayar sözlüğü, `get_filter` yukarıdaki biçim. Fark varsa çeviriyi `real.py`'de yap.
+4. `settings.py`'yi doldur, `python -m pytest -q -s real_uts` koş (bölüm 5), raporla (bölüm 7, 8).
+5. Wrapper'ın listedekiler dışındaki metotları (kullanıcı ayrıca gönderecek) bölüm 6'daki kurala göre eklenir.
+
+**Tek wrapper:** istasyonda tek bir wrapper nesnesi var (`scriptObject.apiWrapper` gibi), adaptöre o verilir.
+Protokol bu nesnenin içinde bir durum olduğu için `set_protocol_type` ve istek tek bir kilit altında yapılır: bir
+okuma thread'i diğerinin isteğinin altında protokolü değiştiremez. Protokol yalnızca değiştiğinde yeniden seçilir.
+Bugün yalnızca Ethernet kullanıldığı için kilit istekleri sadece sıraya koyar.
+
+**Riskler (rapora ölçümle yaz):**
+- Seri ve Ethernet birlikte okunursa bütün istekler aynı sıraya girer ve protokol her geçişte yeniden seçilir;
+  GET aralığı uzar. Bölüm 5'teki GET sürelerinde bunu ölç.
+- **Timeout yok:** wrapper'ın isteklerinde süre sınırı yok; adaptörün `timeout`'u uygulanamaz. Cevap vermeyen bir
+  istek okuma thread'ini ve kilit yüzünden diğer bütün istekleri (gönderim dahil) durdurur. Bölüm 5'teki
+  "ulaşılamayan UTS" testi bu yüzden takılabilir; takılırsa testi değiştirme, durumu rapora yaz.
 
 ---
 
@@ -182,7 +225,7 @@ Testlerin sınadığı:
 2. **Loopback** (her çift): giden baytlar aynen geri geliyor; ilk cevabın süresi yazdırılır.
 3. **Olmayan interface:** gönderim False + `LinkError`; `receive` `AdapterError` (`status` / `code` yazdırılır).
 4. **Ulaşılamayan UTS:** `comm.open()` `AdapterError` verir; orijinal hata `__cause__`'da (`raise ... from error`).
-5. **Açılış:** açılıştan önce tampona düşen paket atılır (`old packets dropped` logu) ve işlenmez.
+5. **Açılış:** açılıştan önce tampona düşen paket `delete_message` ile silinir (`receive buffer cleared` logu) ve işlenmez.
 6. **Config:** `set_config` sonra `get_config` aynı değeri okur; test sonunda eski değer geri yazılır.
 7. **Filtre:** `set_filter([[(0, 0x5A)]])` sonrası yalnızca o paket gelir; `get_filter` aynı grubu döndürür;
    `clear_filter` sonrası `"NONE"`; test sonunda eski filtre geri yazılır.
