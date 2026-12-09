@@ -1736,7 +1736,7 @@ class Lab2Bench(Bench):                              # HttpCom yok: Moxa (USB) +
 `Bench.open()` birden fazla adaptör görünce `AdapterSet`'i kendisi kurar (kanallar her adaptörün kendi
 tablosundan). `bench.adapter` → `AdapterSet`, `bench.adapters_by_name["moxa"]` → tek adaptör. Bugünkü
 "birden fazla adaptör: NotImplementedError" kalkar. Tek adaptörlü bench'ler aynen kalır. COM port ve IP
-bilgisi bench'te (istasyona özel), kodda sabit değil; istenirse `httpcom_config.py` gibi bir istasyon tablosundan.
+bilgisi bench'te (istasyona özel), kodda sabit değil; artık istasyon dosyasında (11.12).
 
 ### 11.2 Hat adaptörleri (`adapter/link/`)
 
@@ -1898,70 +1898,77 @@ Kullanıcı onayıyla 11.9 sırasıyla kodlandı (270 test, örnekler 65 pytest 
   Örnek projede CONTROL ve SER2'ye `Framing(stream=LengthSplitter(length_at=12, ...))` eklendi.
 - Örnekler: `examples/usage` bölüm 11 (pytest) / 6 (unittest), `MixedBench` (HttpCom + UDP, 127.0.0.1).
 
-### 11.12 İstasyon dosyası ve kanalda `link` (kullanıcı, 2026-12-09; UYGULANDI, bench-dev e541b21)
+### 11.12 İstasyon dosyası, son hali (kullanıcı, 2026-12-09; UYGULANDI, bench-dev db68625)
 
-Kullanıcı önerisi: kanal tanımında port tutulmasın, yalnızca mantıksal arayüz tutulsun ("CONTROL: seri, arayüz 1");
-"seri 1 hangi COM portu" istasyondan bulunsun (CANoe'daki CAN1 gibi). Bu, 11.1'deki "eşleme bench kodunda, adaptör
-kurucularında" yolunun yerini alır; adaptör kurucuları alt seviye olarak kalır, onları istasyon kurar.
+Önceki iki biçimin (e541b21 `[interfaces]` → sürücü, 1d3afce `[adapters]` + `[interfaces]`) yerini alır. Kullanıcı
+kararları: kanal yalnızca mantıksal ad; istasyon dosyasında her arayüz tek satır; HttpCom INI'si ve config'i de bu
+dosyada; istasyonu hazırlamak test koşusunun değil ayrı bir aracın işi; klasik Bench yolu da kalır.
 
-**Kanal: `link` + `interface`.** Kanalda `protocol` kelimesi kullanılmaz (HttpCom'un protocol kavramıyla karışıyordu).
-`Link` = fiziksel hat türü: `RS232`, `RS422`, `RS485`, `ETHERNET`, `MIL1553` (Moxa 232/422/485 destekler).
-`Channel(link=Link.RS485, interface=1)`; kısa yazımlar `Rs232Channel`, `Rs422Channel`, `Rs485Channel`,
-`EthernetChannel`, `Mil1553Channel` aynen çalışır. `channel.key = ("rs485", 1)`, `str` → `rs485.1`. Paketleme
-(splitter, envelope) ayrı kalır. HttpCom adaptörü link'i kendi protokolüne çevirir (`LINK_PROTOCOLS`: seri link'ler →
-`serials`, ethernet → `ethernet`, 1553 → `mil1553`); iki kanal aynı HttpCom arayüzüne düşerse (rs422.0 ve rs485.0)
-açılışta `ValueError`.
+**Kanal: yalnızca mantıksal ad.** `Channel("rs422.p1")` → link `rs422`, port `p1`; `channel.key = "rs422.p1"`.
+Kanal adaptörü bilmez. Eski yazım `Rs422Channel(0)` aynen çalışır (`key = "rs422.0"`). HttpCom arayüz numarası
+port adının rakamlarıdır (`p1` → 1); istasyon satırındaki `interface = N` bunu değiştirir.
 
-**İstasyon dosyası** `stations/<ad>.toml`, `--station=<ad>` ya da `ASL_STATION` ile seçilir (klasör `ASL_STATIONS`,
-varsayılan `./stations`). `stations/local.toml` (repoya girmez) seçilen dosyanın üstüne yazılır. İki ayrı bölüm
-(kullanıcı, 2026-12-09, 45e5432): **`[adapters.<ad>]`** istasyondaki adaptörler, türleri ve kendi ayarları (port, baud,
-seri numarası, IP, adres); **`[interfaces]`** her arayüzün yalnızca hangi adaptörde (ve hangi portunda) olduğu. Moxa
-yerine başka bir seri çevirici gelirse sadece `[adapters]` değişir; arayüz satırları ve proje aynı kalır.
+**İstasyon dosyası** `stations/<ad>.toml`:
 ```toml
-bench = "lab2"
+project  = "dev.project:DevProject"            # mesaj tabanı (modül:Sınıf); proje kökü sys.path'e eklenir
+channels = "dev.channels:DevChannels"          # isteğe bağlı (yoksa mesajların kanalları)
+bench    = "dev.benches:DevBench"              # isteğe bağlı: istasyonu genişleten Bench (güç, operatör)
 
-[adapters.moxa1]                       # tür + kendi ayarları; portlar adlı, port ayarı adaptörünkünün üstüne yazar
-type = "serial"
-serial = "TA1234"                      # ya da her portta port = "COM5"
-baudrate = 115200
-[adapters.moxa1.ports]                 # her port: yeri (port/index), hat türü (mode), ayarları
-p1 = { index = 1, mode = "rs422" }
-p2 = { index = 2, mode = "rs485", baudrate = 460800, parity = "E" }
+[httpcom]                                      # via = "httpcom" satırlarının servisi
+url = "http://127.0.0.1:8080"                  # çalışıyorsa burada cevap verir
+ini = "C:/HttpCom/config/httpcom.ini"
+ini_format = "dev.station_tools:DevIni"        # INI biçimi (IniFormat; yoksa SimpleIni örnek biçimi)
+start = "C:/HttpCom/HttpCom.exe"
+stop = "taskkill /IM HttpCom.exe /F"
+client = "dev.station_tools:make_client"       # function(ayarlar) -> HttpClient (adaptör ve araç)
 
-[adapters.net]
-type = "udp"
-local = "0.0.0.0:5001"
-remote = "192.168.1.50:5000"
-
-[adapters.httpcom]                     # bench kurar: create_httpcom(channels, bu bölümün ayarları)
-type = "httpcom"
-host = "192.168.1.10"
-port = 8080
+[interfaces]                                   # kanalın adı = { via, o hattın bütün ayarları }
+"rs422.p1"    = { via = "httpcom", com = "COM3", baudrate = 115200, config = { buffersize = 500 } }
+"rs485.p1"    = { via = "serial", com = "COM6", baudrate = 9600 }
+"ethernet.p1" = { via = "httpcom", ip = "192.168.1.50", port = 5000, local_port = 5001 }
+"ethernet.p2" = { via = "udp", ip = "192.168.1.51", port = 5000, local_port = 5002 }
 
 [psu]
 address = "TCPIP::10.0.0.5"
-
-[interfaces]                           # "link.numara" → adaptör (ve portu)
-"rs422.0"    = { adapter = "moxa1", port = "p1" }
-"rs485.1"    = { adapter = "moxa1", port = "p2" }
-"ethernet.1" = "net"
-"rs422.2"    = "httpcom"
 ```
-- Adaptör türleri kayıt tablosundan (`ADAPTER_TYPES`, `@adapter_type("can", keys=..., ports=...)`): `serial` (her
-  arayüz bir port ister), `udp` (adaptör düzeyinde tek arayüz ya da adlı portlarla birden fazla), `httpcom`, `sim`.
-  Yeni tür tek kayıtla eklenir. Tür link'ten tahmin **edilmez**; her şey açık yazılır.
-- Tek Moxa'da portların hat türü ayrı olabilir (p1 rs422, p2 rs485; tür Moxa sürücüsünde ayarlanır). Portun `mode`
-  beyanı (isteğe bağlı) kanalın link'iyle karşılaştırılır; adaptör türü de taşıdığı link'leri söyler (serial: rs232 /
-  rs422 / rs485, udp: ethernet).
-- HttpCom'da arayüz numarası HttpCom'un interface numarasıdır; COM portu ve hat ayarları HttpCom'un kendisinde ve
-  `httpcom_config.py`'de kalır (istasyon dosyasında `"rs422.0" = "httpcom"` yeter).
-- Denetim, hiçbir şey açılmadan (`Bench.open()`): eşlenmemiş kanal, projede olmayan arayüz, bilinmeyen link / adaptör /
-  tür / port / ayar, eksik port ya da adres, aynı port iki arayüzde, link'i taşımayan adaptör, `mode` ile link
-  uyuşmazlığı → tek `StationError`'da hepsi.
-- Bench: `adapters()` yazılmazsa istasyondan kurulur (adlar bölüm adları: `bench.adapters_by_name["moxa1"]`);
-  `Bench.channels` (ChannelSet) ya da mesaj sınıflarının `_channel`'ları; `default_station`; `bench.station.psu`,
-  `bench.station.adapter_settings(ad)`, `bench.station.route(kanal)`. `benches/lab1.py`, `lab2.py` istasyon dosyasıyla.
-- Açık: `httpcom_config.STATIONS` (host/port, kanal başına config değişikliği) istasyon dosyasına taşınabilir.
+- `via` kayıt tablosundan (`station/via.py`, `@via(ad, keys, links, check, place)`): `httpcom`, `serial`, `udp`,
+  `sim`. Her tür aldığı anahtarları, taşıdığı link'leri, kendi denetimini ve "yer"ini (COM portu, yerel UDP portu,
+  HttpCom protokol + no) söyler; aynı yer iki satırda hatadır. Bench her via için bir adaptör kurar
+  (`bench.adapters_by_name["serial"]`); birden fazlaysa AdapterSet.
+- HttpCom satırında `config` dışındaki ayarlar INI'ye gider; `config = {...}` hattın protokolünün config sınıfıyla
+  (EthernetConfig, Rs422Config) denetlenir ve adaptör açılırken yazılır. `httpcom_config.py` kaldırıldı, içeriği
+  `stations/lab1.toml`'da.
+- Yer: proje kökü `pyproject.toml` ya da `pytest.ini` olan klasör; istasyonlar `<kök>/stations` (`--stations-dir`,
+  `ASL_STATIONS`, `[tool.asl] stations`). `--station` ad ya da yol alır. `stations/local.toml` (repoya girmez) üstüne
+  yazılır. `pyproject.toml [tool.asl]`: `project`, `channels`, `bench` her dosyanın varsayılanı (dosyadaki geçer),
+  `station` hiçbir şey seçilmediğinde kullanılan istasyon.
+- Seçim: pytest `--station=lab2`; unittest `ASL_STATION=lab2`; Bench sınıfındaki `station = "lab2"` yalnızca
+  varsayılan. pytest seçimi ortam değişkenine yazmaz (`use_station`).
+- Denetim açılıştan önce, hepsi tek `StationError`'da: satırı olmayan kanal, kanalı olmayan satır, bilinmeyen via /
+  anahtar / config anahtarı, link'i taşımayan via, aynı yer iki satırda.
+- Hazırlık kontrolü: açılışta yalnızca hızlı kısım (`ready()`: HttpCom cevap veriyor, INI güncel). Hazır değilse
+  test başlamaz: "run: asl-station apply lab2". `--no-station-check` / `ASL_STATION_CHECK=0` / `check_station = False`
+  kapatır.
+
+**Araç: `asl-station status|check|apply <istasyon>`** (`python -m asl_testing.station`; Python'dan `check()`,
+`apply()`; çıkış kodu 0 hazır, 1 fark var, 2 dosya hatası). `check` hiçbir şey değiştirmez. `apply` sırayla: servis
+çalışmıyorsa başlatır ve `url` cevap verene kadar bekler; INI farklıysa yazar ve servisi yeniden başlatır;
+`config` değerlerini okur, farklı anahtarları gönderir (yalnızca dosyada yazılı anahtarlar); seri ve UDP portlarını
+açıp kapatır; sonra yeniden kontrol eder. Zaten doğru olanı yapmaz (iki kez çalıştırmak güvenli).
+
+**INI biçimi kullanıcıda.** Gerçek INI biçimi paylaşılamadığı için asl_testing yalnızca tarafsız bir liste üretir
+(`IniLine`: ad, HttpCom protokolü, arayüz no, link, satırın ayarları). `IniFormat` (üç metot: `sections`, `read`,
+`write`) bunu dosyaya çevirir; projede yazılır ve `[httpcom] ini_format` ile verilir. `SimpleIni` uydurma bir örnek
+(`[rs422.1]` bölümleri). Yalnızca istasyon satırlarının bölümleri karşılaştırılır ve yazılır, diğerleri kalır.
+Servis de değiştirilebilir (`[httpcom] service = "modül:Sınıf"`, `Service`: running / start / stop).
+
+**Klasik yol** kalır: `create_adapters()` yazan Bench alt sınıfı (`benches/lab2.py`; pytest `--bench=lab2`,
+unittest `use_bench(Lab2Bench)`). İki yol birleşebilir: TOML'dan kurulan bench bir sınıfla genişletilir
+(`bench = "modül:Sınıf"`, sınıf `create_adapters` yazmaz, `create_power` vb. yazar). Eski `adapters()` adı çalışır.
+
+**Örnek proje** `examples/station_project/`: `dev/` (kanallar, mesajlar, DevBench, ClassicLab2Bench, DevIni,
+make_client), `stations/` (lab1 HttpCom, lab2 Moxa + UDP, lab3 karışık, sim, local.toml.example), `tests/` (pytest,
+unittest, INI ve config örneği), README.
 
 ### 11.10 Kalan sorular
 

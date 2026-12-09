@@ -24,5 +24,12 @@ client = "dev.station_tools:make_client"            # HttpClient(ayarlar): adapt
 "rs422.p1" = { via = "httpcom", com = "COM3", baudrate = 115200, config = { buffersize = 500 } }
 "rs485.p1" = { via = "httpcom", com = "COM4", baudrate = 9600, interface = 2 }   # aynı Moxa/kart, RS-485
 
-"ethernet.p1" = { via = "httpcom", ip = "192.168.1.50", port = 5000, local_port = 5001, config = { interfaceType = "UDP", maxMessageSize = 1500, buffersize = 2000, timeoutAsMs = 10 } }
 "ethernet.p2" = { via = "httpcom", ip = "192.168.1.51", port = 5000, local_port = 5002, config = { maxMessageSize = 1024 } }
+
+# Uzun bir satır kendi tablosu olarak da yazılabilir (aynı şey):
+[interfaces."ethernet.p1"]
+via = "httpcom"
+ip = "192.168.1.50"
+port = 5000
+local_port = 5001
+config = { interfaceType = "UDP", maxMessageSize = 1500, buffersize = 2000, timeoutAsMs = 10 }

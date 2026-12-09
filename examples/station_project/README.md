@@ -156,8 +156,14 @@ Satırdaki `config = {...}` INI'ye girmez. Hattın protokolünün config sınıf
 `EthernetConfig`, seri hatlar için `Rs422Config`. Bilinmeyen bir anahtar istasyon hatası verir.
 
 ```toml
-"ethernet.p1" = { via = "httpcom", ip = "192.168.1.50", port = 5000, local_port = 5001,
-                  config = { interfaceType = "UDP", maxMessageSize = 1500, buffersize = 2000, timeoutAsMs = 10 } }
+"rs422.p1" = { via = "httpcom", com = "COM3", baudrate = 115200, config = { buffersize = 500 } }
+
+[interfaces."ethernet.p1"]            # uzun satır kendi tablosu olarak da yazılabilir
+via = "httpcom"
+ip = "192.168.1.50"
+port = 5000
+local_port = 5001
+config = { interfaceType = "UDP", maxMessageSize = 1500, buffersize = 2000, timeoutAsMs = 10 }
 ```
 
 Config iki yerde gider:
