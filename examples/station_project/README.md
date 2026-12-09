@@ -176,7 +176,48 @@ Config iki yerde gider:
 HttpCom arayüz numarası, port adının rakamlarından gelir (`"rs422.p1"` için 1). Aynı protokolde iki hat aynı
 numaraya düşerse (`rs422.p1` ve `rs485.p1`), satırlardan birine `interface = N` yazılır.
 
-## 6. Testler
+## 6. Güç kaynağı
+
+Güç kaynağı modele bağlı değildir. Ortak bir arayüz (`Psu`) var ve her model tek bir dosyadır
+(`asl_testing/psu/`). Model `[power] type` ile seçilir. İlk model CPX400DP'dir: iki çıkışı vardır, LAN (TCP 9221)
+üzerinden bağlanır, USB / RS-232 ile de kullanılabilir.
+
+```toml
+[power]
+type = "cpx400dp"
+host = "10.0.0.5"                 # LAN; USB / RS-232: transport = "serial", com = "COM8"
+switch = [1, 2]                   # bench.power.on() / off() bu çıkışları açar / kapatır
+off_time = 2.0                    # bench.power.cycle() kapalı kalma süresi
+
+[power.output.1]                  # bench açılırken yazılır
+voltage = 28.0
+current = 1.5
+ovp = 32.0
+```
+
+| Ne | Nasıl |
+|---|---|
+| Aç / kapat / çevir | `bench.power.on()`, `off()`, `cycle()` |
+| Testte değer değiştir | `bench.power.set(voltage=24.0, output=1)`, `bench.power.set(current=0.8)` (anahtarlanan bütün çıkışlar) |
+| Ölç | `bench.power.measure(1)` → `{1: Reading(voltage, current)}` |
+| Cihazın kendisi | `bench.power.psu.settings(2)`, `bench.power.psu.output(True, 2)` |
+
+Test değerleri değiştirirse, test bitince değerler testin başındaki haline döner. Sınıf kapsamlı reset
+kullanılıyorsa (`reset = "class"`), `setUpClass` içinde verilen değerler sınıfın testleri boyunca kalır.
+Sonraki reset değerleri yeniden istasyon dosyasındaki haline getirir.
+
+`asl-station status` güç kaynağının cevap verip vermediğini ve değerlerin dosyadakiyle aynı olup olmadığını
+gösterir. `apply` değerleri yazar, çıkışları açıp kapatmaz. `sim.toml` dosyasında `type = "sim"` vardır,
+böylece aynı testler donanım olmadan da koşar.
+
+Yeni bir model için `asl_testing/psu/<model>.py` dosyasına `@psu_type("<ad>")` ile bir `Psu` alt sınıfı yazılır.
+Bu sınıfta `_set_voltage`, `_set_current`, `_output`, `_is_on`, `_measure_voltage`, `_measure_current` ve
+`_settings` metotları gerekir.
+
+CPX400DP sürücüsü cihazın kılavuzundaki komut setine göre yazıldı ve bir emülatörle test edildi.
+**Gerçek cihazda henüz denenmedi.**
+
+## 7. Testler
 
 ```
 pytest                              sim ([tool.asl] station = "sim")

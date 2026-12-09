@@ -34,6 +34,7 @@ from asl_testing.manual import Manual
 from asl_testing.marks import PreconditionFailed, allow, precondition, use_rules
 from asl_testing.node import Node, on
 from asl_testing.power import ManualPower, Power, PsuPower, SwitchPower
+from asl_testing.psu import Cpx400dp, Psu, PsuError, SimPsu, make_psu
 from asl_testing.rules import rule
 from asl_testing.trace import step
 from asl_testing.spec import Change, Kind, Level, Priority, Spec, Technique, spec
@@ -75,7 +76,7 @@ from asl_testing.services.monitor import MonitorService
 
 __all__ = [
     "Comm", "Bench", "rules", "rule", "marks", "use_rules", "allow", "precondition", "PreconditionFailed",
-    "Manual", "Power", "PsuPower", "ManualPower", "SwitchPower", "Node", "on", "trace", "step", "spec", "Spec", "Change", "Kind", "Level", "Priority", "Technique", "BaseMessageStructure", "Signature", "Timing", "Direction",
+    "Manual", "Power", "PsuPower", "ManualPower", "SwitchPower", "Psu", "PsuError", "Cpx400dp", "SimPsu", "make_psu", "Node", "on", "trace", "step", "spec", "Spec", "Change", "Kind", "Level", "Priority", "Technique", "BaseMessageStructure", "Signature", "Timing", "Direction",
     "FieldType", "LengthType", "CounterType", "ChecksumType", "AsciiType", "MessageHistory", "Record",
     "Channel", "ChannelSet", "Link", "EthernetChannel", "Rs232Channel", "Rs422Channel", "Rs485Channel",
     "Mil1553Channel",

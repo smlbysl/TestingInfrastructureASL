@@ -13,6 +13,7 @@ What is looked at:
     httpcom config      config = {...} of the lines (needs client = ...)   apply: post the config
     serial lines        the COM port exists (Moxa: by serial number)       apply: open and close it
     udp lines           the local port is free                             apply: open and close it
+    power               the supply answers, [power.output.N] values set    apply: set them (outputs not switched)
 
 A test run does only the quick part (ready(): service runs, INI in sync) and stops with "run asl-station apply"
 when the station is not ready; the adapter writes the configs when it opens.
@@ -73,6 +74,8 @@ def status(station: Union[str, Station]) -> list[Item]:
         items.append(_serial_item(ch, line))
     for ch, line in st.lines_via("udp", channels).items():
         items.append(_udp_item(ch, line))
+    if st.power:
+        items += _power_items(st.power)
     return items
 
 
@@ -137,7 +140,50 @@ def _udp_item(ch, line) -> Item:
     return Item(f"{ch.key} udp", True, f"local {local[0]}:{local[1]}")
 
 
+def _power_items(settings: dict) -> list[Item]:
+    """The supply answers; the values of [power.output.N] are set on it (outputs are not switched)."""
+    from asl_testing.psu import PsuError, defaults, make_psu
+    try:
+        psu = make_psu(settings)
+    except PsuError as error:
+        return [Item("power", False, str(error))]
+    try:
+        items = [Item("power", True, f"{psu.identify()} ({psu.transport or 'simulated'})")]
+        if psu.transport is None:                       # simulated: nothing kept between runs
+            return items
+        for out, values in defaults(settings).items():
+            have = psu.settings(out)
+            diffs = [f"{k} {getattr(have, k)}, wanted {v}" for k, v in values.items()
+                     if k in ("voltage", "current") and abs(getattr(have, k) - v) > psu.tolerance]
+            items.append(Item(f"power output {out}", not diffs, "; ".join(diffs)))
+        return items
+    except PsuError as error:
+        return [Item("power", False, str(error))]
+    finally:
+        psu.close()
+
+
 # ---------------------------------------------------------------- apply
+
+def _apply_power(settings: dict, log) -> None:
+    from asl_testing.psu import PsuError, defaults, make_psu
+    from asl_testing.power import PsuPower
+    try:
+        psu = make_psu(settings)
+    except PsuError as error:
+        log(f"power: {error}")
+        return
+    try:
+        for item in _power_items(settings):
+            if item.what.startswith("power output") and not item.ok:
+                out = int(item.what.split()[-1])
+                log(f"power output {out}: {item.detail}")
+                PsuPower(psu, defaults={out: defaults(settings)[out]})      # writes the values, switches nothing
+    except PsuError as error:
+        log(f"power: {error}")
+    finally:
+        psu.close()
+
 
 def apply(station: Union[str, Station], log=print) -> list[Item]:
     """Brings the station to its file, then checks again; returns what still differs ([] if ready)."""
@@ -169,6 +215,8 @@ def apply(station: Union[str, Station], log=print) -> list[Item]:
         _try_serial(ch, line, log)
     for ch, line in st.lines_via("udp", channels).items():
         _try_udp(ch, line, log)
+    if st.power:
+        _apply_power(st.power, log)
     return check(st)
 
 

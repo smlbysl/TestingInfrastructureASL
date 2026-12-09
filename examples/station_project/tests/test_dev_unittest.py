@@ -52,5 +52,15 @@ class CommandTests(DevTestCase):
         self.assertEqual(answer.mode, 2)
 
 
+class PowerTests(DevTestCase):
+    def test_change_voltage_for_this_test(self):
+        if not hasattr(self.bench.power, "set"):
+            self.skipTest("istasyonda güç kaynağı yok ([power])")
+        self.bench.power.on()
+        self.bench.power.set(voltage=18.0, current=1.0, output=1)
+        self.assertEqual(self.bench.power.measure(1)[1].voltage, 18.0)
+        # test bitince (end_test) çıkış 1 yeniden dosyadaki değerlere döner
+
+
 if __name__ == "__main__":
     unittest.main()

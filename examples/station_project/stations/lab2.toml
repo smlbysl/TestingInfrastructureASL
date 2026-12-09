@@ -12,5 +12,18 @@
 # COM no yerine Moxa'nın seri no'su ile (COM no bilgisayara göre değişir):
 #   "rs422.p1" = { via = "serial", serial = "TA1234", index = 1, baudrate = 115200 }
 
-[psu]
-address = "TCPIP::10.0.0.5"                         # DevBench.create_power bunu kullanır
+# DUT'un güç kaynağı: bench.power. Model type ile seçilir (asl_testing/psu/), bağlantı LAN (TCP 9221).
+[power]
+type = "cpx400dp"
+host = "10.0.0.5"                                   # USB / RS-232 için: transport = "serial", com = "COM8"
+switch = [1, 2]                                     # bench.power.on() / off() bu çıkışları açar / kapatır
+off_time = 2.0                                      # bench.power.cycle() kapalı kalma süresi (s)
+
+[power.output.1]                                    # bench açılırken yazılır; test değiştirebilir, test bitince geri gelir
+voltage = 28.0
+current = 1.5
+ovp = 32.0
+
+[power.output.2]
+voltage = 12.0
+current = 0.5

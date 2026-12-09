@@ -1,7 +1,7 @@
 """Bench'ler: iki yol, aynı proje ve aynı testler.
 
-1. İstasyon dosyası (TOML): adaptörleri dosya kurar, DevBench yalnızca dosyanın veremediğini ekler (güç,
-   operatör). pyproject.toml [tool.asl] bench = "dev.benches:DevBench" ile her istasyonun bench'idir.
+1. İstasyon dosyası (TOML): adaptörleri ve güç kaynağını dosya kurar, DevBench yalnızca dosyanın
+   veremediğini ekler (operatör). pyproject.toml [tool.asl] bench = "dev.benches:DevBench" ile her istasyonun bench'idir.
        pytest --station=lab2           unittest: ASL_STATION=lab2
 
 2. Klasik: Bench alt sınıfı adaptörlerini kendisi kurar (ClassicLab2Bench), istasyon dosyası gerekmez.
@@ -11,34 +11,21 @@
 from asl_testing import Bench, SerialAdapter, SerialPort, Udp, UdpAdapter
 from asl_testing.manual import Manual
 from asl_testing.power import PsuPower
+from asl_testing.psu import Cpx400dp, TcpTransport
 from dev.channels import DevChannels
 from dev.project import DevProject
-
-
-class LabPsu:
-    """Laboratuvarın güç kaynağı sürücüsü (yer tutucu): output(True / False)."""
-
-    def __init__(self, address: str):
-        self.address = address
-
-    def output(self, on: bool) -> None:
-        raise NotImplementedError(f"LabPsu({self.address}).output: güç kaynağı sürücüsünü buraya yazın")
 
 
 # ---------------------------------------------------------------- 1. istasyon dosyasından
 
 class DevBench(Bench):
-    """Adaptörler istasyon dosyasından (create_adapters yazılmaz). Güç: dosyada [psu] varsa PSU, yoksa
-    operatör (ManualPower). sim istasyonunda operatör sorulara hemen Evet der."""
+    """Adaptörler ve güç kaynağı istasyon dosyasından (create_adapters / create_power yazılmaz): [power] varsa
+    o güç kaynağı, yoksa operatör (ManualPower). sim istasyonunda operatör sorulara hemen Evet der."""
     name = "dev"
     station = "sim"                                  # varsayılan; --station / ASL_STATION başkasını seçer
 
     def create_manual(self):
         return Manual.auto() if self.station.name == "sim" else super().create_manual()
-
-    def create_power(self):
-        psu = self.station.psu
-        return PsuPower(LabPsu(psu["address"])) if psu else super().create_power()
 
 
 # ---------------------------------------------------------------- 2. klasik: adaptörler sınıfta
@@ -60,3 +47,11 @@ class ClassicLab2Bench(Bench):
                 DevChannels.MONITOR: Udp(("0.0.0.0", 5002), ("192.168.1.51", 5000)),
             }),
         }
+
+    def create_power(self):
+        """stations/lab2.toml [power] ile aynı: CPX400DP, LAN, iki çıkış, açılışta yazılan değerler."""
+        psu = Cpx400dp(transport=TcpTransport("10.0.0.5", 9221))
+        return PsuPower(psu, outputs=[1, 2], off_time=2.0, defaults={
+            1: {"voltage": 28.0, "current": 1.5, "ovp": 32.0},
+            2: {"voltage": 12.0, "current": 0.5},
+        })

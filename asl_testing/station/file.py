@@ -17,8 +17,13 @@
     "rs485.p1"    = { via = "serial", com = "COM6", baudrate = 9600 }
     "ethernet.p2" = { via = "udp", ip = "192.168.1.51", port = 5000, local_port = 5002 }
 
-    [psu]
-    address = "TCPIP::10.0.0.5"
+    [power]                                      # supply of the DUT (asl_testing/psu/): bench.power
+    type = "cpx400dp"
+    host = "10.0.0.5"                            # LAN (transport = "tcp", port 9221 by default)
+    switch = [1]                                 # outputs bench.power.on() / off() switch
+    [power.output.1]                             # written when the bench opens; a test may change them
+    voltage = 28.0
+    current = 1.5
 
 The name of a line is the channel's logical name (Channel("rs422.p1")); via says what carries it (station/via.py)
 and the rest are the settings of that line. For HttpCom the settings go to its INI (asl-station apply) and
@@ -45,7 +50,7 @@ from asl_testing.station.errors import StationError
 from asl_testing.station.via import VIAS, httpcom_config, httpcom_number
 
 LINKS = [link.value for link in Link]
-TOP_KEYS = {"project", "channels", "bench", "httpcom", "interfaces", "psu"}
+TOP_KEYS = {"project", "channels", "bench", "httpcom", "interfaces", "power"}
 
 
 # ---------------------------------------------------------------- where
@@ -151,8 +156,9 @@ class Station:
         return self.data.get("httpcom") or {}
 
     @property
-    def psu(self) -> Optional[dict]:
-        return self.data.get("psu")
+    def power(self) -> Optional[dict]:
+        """[power]: the supply of the DUT (type, transport settings, switch, [power.output.N] values)."""
+        return self.data.get("power")
 
     def import_(self, spec: str) -> Any:
         return import_object(spec, self.root)
@@ -217,6 +223,9 @@ class Station:
         Nothing is opened. StationError lists every problem."""
         channels = list(channels)
         problems = []
+        if self.power is not None:
+            from asl_testing.psu import check_power
+            problems += check_power(self.power)
         known = {ch.key: ch for ch in channels}
         for ch in channels:
             if ch.key not in self.lines:

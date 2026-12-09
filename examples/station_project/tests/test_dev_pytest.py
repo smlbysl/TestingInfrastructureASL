@@ -6,6 +6,8 @@
     pytest --bench=classic-lab2     klasik Bench (adaptörler sınıfta)
 """
 
+import pytest
+
 from asl_testing import Direction
 from dev.channels import DevChannels
 from dev.project import DEVICE, HOST, command, diag_report, status
@@ -44,5 +46,25 @@ def test_which_adapter_carries_a_channel(bench):
 
 
 def test_power(bench):
-    bench.power.on()                                     # [psu] varsa PSU, yoksa operatör (sim: hemen Evet)
+    bench.power.on()                                     # [power] varsa güç kaynağı, yoksa operatör (sim: hemen Evet)
     assert bench.power.is_on
+
+
+def test_power_values_change_in_a_test(comm, bench):
+    """Gerilim / akım istasyon dosyasından ([power.output.N]); test değiştirir, test bitince geri gelir."""
+    if not hasattr(bench.power, "set"):
+        pytest.skip("istasyonda güç kaynağı yok ([power])")
+    bench.power.on()
+    bench.power.set(voltage=24.0, output=1)              # yalnızca çıkış 1
+    bench.power.set(current=0.8)                         # anahtarlanan bütün çıkışlar (switch)
+    assert bench.power.psu.settings(1).voltage == 24.0
+    reading = bench.power.measure(1)[1]                  # Reading(voltage, current)
+    assert reading.voltage == 24.0
+    bench.power.cycle()                                  # kapat, off_time bekle, aç
+
+
+def test_power_is_back_to_the_station_file(comm, bench):
+    """Bir önceki testin değişikliği geri alındı: değerler yine dosyadaki gibi."""
+    if not hasattr(bench.power, "set"):
+        pytest.skip("istasyonda güç kaynağı yok ([power])")
+    assert bench.power.psu.settings(1).voltage == bench.power.defaults[1]["voltage"]

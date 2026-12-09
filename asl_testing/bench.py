@@ -96,7 +96,8 @@ from asl_testing import trace
 from asl_testing.dut import Dut
 from asl_testing.manual import Manual
 from asl_testing.node import Node
-from asl_testing.power import ManualPower, Power
+from asl_testing.power import ManualPower, Power, PsuPower
+from asl_testing.psu import defaults as psu_defaults, make_psu, switched
 from asl_testing.rules import Integrity, LinkOk, NoUnknown, Rule, RuleEngine
 from asl_testing.adapter.base import Adapter
 from asl_testing.adapter.set import AdapterSet
@@ -206,7 +207,13 @@ class Bench:
         return Manual()
 
     def create_power(self) -> Power:
-        """Power of the DUT: PsuPower(psu), SwitchPower(fn) (default: the operator, ManualPower(self.manual))."""
+        """Power of the DUT: PsuPower(psu), SwitchPower(fn). Default: [power] of the station file (its supply,
+        the outputs it switches and their values), else the operator (ManualPower(self.manual))."""
+        settings = self.station.power if self.station is not None else None
+        if settings:
+            psu = make_psu(settings)
+            return PsuPower(psu, outputs=switched(settings, psu.outputs), defaults=psu_defaults(settings),
+                            off_time=settings.get("off_time", 1.0))
         return ManualPower(self.manual)
 
     def nodes(self) -> list[Node]:
@@ -301,6 +308,8 @@ class Bench:
         for svc in reversed(self._services):                # after comm.close(): queued events are written
             svc.close()
         self._services.clear()
+        if self.power is not None:
+            self.power.close()
         self.log.info("bench %s closed", self.name or type(self).__name__)
 
     def __enter__(self) -> "Bench":
@@ -333,6 +342,8 @@ class Bench:
             self.dut.on_reset()                             # its messages again; its state stays
         comm.dispatcher.unknown.clear()
         comm.rx.reset()
+        if self.power is not None:
+            self.power.reset()                              # supply values back to the station file
         self.on_reset()
         self.begin_test()
 
@@ -340,6 +351,8 @@ class Bench:
         """A test starts without a reset (reset = "class": the class was reset once): its rules begin, and what it
         starts from now on (subscribers, periodic sends) is taken back by end_test(); what is there stays."""
         self.rules.begin()
+        if self.power is not None:
+            self.power.begin_test()
         self._before_test = set(self.comm.bus.subscribers())
         self._sends_before = {id(m) for m in self.comm.tx.running()}
 
@@ -353,6 +366,8 @@ class Bench:
                 self.comm.tx.stop(msg)
         for node in self._nodes.values():
             node.reset()
+        if self.power is not None:
+            self.power.end_test()                           # values the test changed go back
         bus = self.comm.bus
         for sub in bus.subscribers():
             if sub not in self._before_test and sub not in self._own:
