@@ -9,9 +9,10 @@ bench = "lab2"
 [adapters.moxa1]                        # USB Moxa, 2 ports (Windows: COM5, COM6)
 type = "serial"
 baudrate = 115200                       # default of its ports
-[adapters.moxa1.ports]
-p1 = { port = "COM5" }
-p2 = { port = "COM6", baudrate = 460800, parity = "E" }
+[adapters.moxa1.ports]                  # each port: COM port (or index), line type set in the Moxa driver, settings
+p1 = { port = "COM5", mode = "rs422" }
+p2 = { port = "COM6", mode = "rs422", baudrate = 460800, parity = "E" }
+# a port of the same Moxa may be rs485:  p3 = { port = "COM7", mode = "rs485" }
 # by serial number instead of COM numbers:  serial = "TA1234" above, then p1 = { index = 1 } ...
 
 [adapters.net]                          # UDP to the device

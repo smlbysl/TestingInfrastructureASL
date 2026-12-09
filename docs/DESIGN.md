@@ -1924,9 +1924,9 @@ bench = "lab2"
 type = "serial"
 serial = "TA1234"                      # ya da her portta port = "COM5"
 baudrate = 115200
-[adapters.moxa1.ports]
-p1 = { index = 1 }
-p2 = { index = 2, baudrate = 460800, parity = "E" }
+[adapters.moxa1.ports]                 # her port: yeri (port/index), hat türü (mode), ayarları
+p1 = { index = 1, mode = "rs422" }
+p2 = { index = 2, mode = "rs485", baudrate = 460800, parity = "E" }
 
 [adapters.net]
 type = "udp"
@@ -1950,8 +1950,14 @@ address = "TCPIP::10.0.0.5"
 - Adaptör türleri kayıt tablosundan (`ADAPTER_TYPES`, `@adapter_type("can", keys=..., ports=...)`): `serial` (her
   arayüz bir port ister), `udp` (adaptör düzeyinde tek arayüz ya da adlı portlarla birden fazla), `httpcom`, `sim`.
   Yeni tür tek kayıtla eklenir. Tür link'ten tahmin **edilmez**; her şey açık yazılır.
+- Tek Moxa'da portların hat türü ayrı olabilir (p1 rs422, p2 rs485; tür Moxa sürücüsünde ayarlanır). Portun `mode`
+  beyanı (isteğe bağlı) kanalın link'iyle karşılaştırılır; adaptör türü de taşıdığı link'leri söyler (serial: rs232 /
+  rs422 / rs485, udp: ethernet).
+- HttpCom'da arayüz numarası HttpCom'un interface numarasıdır; COM portu ve hat ayarları HttpCom'un kendisinde ve
+  `httpcom_config.py`'de kalır (istasyon dosyasında `"rs422.0" = "httpcom"` yeter).
 - Denetim, hiçbir şey açılmadan (`Bench.open()`): eşlenmemiş kanal, projede olmayan arayüz, bilinmeyen link / adaptör /
-  tür / port / ayar, eksik port ya da adres, aynı port iki arayüzde → tek `StationError`'da hepsi.
+  tür / port / ayar, eksik port ya da adres, aynı port iki arayüzde, link'i taşımayan adaptör, `mode` ile link
+  uyuşmazlığı → tek `StationError`'da hepsi.
 - Bench: `adapters()` yazılmazsa istasyondan kurulur (adlar bölüm adları: `bench.adapters_by_name["moxa1"]`);
   `Bench.channels` (ChannelSet) ya da mesaj sınıflarının `_channel`'ları; `default_station`; `bench.station.psu`,
   `bench.station.adapter_settings(ad)`, `bench.station.route(kanal)`. `benches/lab1.py`, `lab2.py` istasyon dosyasıyla.

@@ -16,9 +16,9 @@ so another adapter (another serial converter instead of the Moxa) changes only i
     type = "serial"
     serial = "TA1234"
     baudrate = 115200                           # default of its ports
-    [adapters.moxa1.ports]
-    p1 = { index = 1 }
-    p2 = { index = 2, baudrate = 460800, parity = "E" }
+    [adapters.moxa1.ports]                      # each port: its own place, line type and settings
+    p1 = { index = 1, mode = "rs422" }
+    p2 = { index = 2, mode = "rs485", baudrate = 460800, parity = "E" }
 
     [adapters.net]                              # UDP
     type = "udp"
@@ -39,7 +39,11 @@ so another adapter (another serial converter instead of the Moxa) changes only i
     "ethernet.1" = "net"
     "rs422.2"    = "httpcom"
 
-A port takes the settings of its adapter section and overrides them. Adapter types (ADAPTER_TYPES): serial
+A port takes the settings of its adapter section and overrides them. mode = "rs485" says what the port is set
+to (in the Moxa driver); it is checked against the channel's link (an adapter type also says which links it
+carries: serial rs232 / rs422 / rs485, udp ethernet). The line mode itself is set in the converter, not here.
+On HttpCom the interface number is HttpCom's interface number; COM ports and line settings stay in HttpCom and
+httpcom_config.py. Adapter types (ADAPTER_TYPES): serial
 (SerialAdapter; one port per interface), udp (UdpAdapter; adapter-level local / remote for one interface, ports
 for several), httpcom (Bench.create_httpcom), sim (FakeHttpComAdapter). A new type is one registration:
 @adapter_type("can", keys=..., port_keys=...). stations/local.toml (not in the repository) is laid over the
@@ -74,15 +78,18 @@ class AdapterType:
     keys: Optional[frozenset]               # settings of the adapter section and its ports (None: any)
     ports: str                              # "required": every interface names a port; "optional"; "none"
     check: Optional[Callable[[dict], Optional[str]]] = None     # settings of one interface -> problem or None
+    links: Optional[frozenset] = None       # links it carries (None: any)
 
 
 ADAPTER_TYPES: dict[str, AdapterType] = {}
 
 
-def adapter_type(name: str, keys: Optional[Iterable[str]] = (), ports: str = "none", check=None):
+def adapter_type(name: str, keys: Optional[Iterable[str]] = (), ports: str = "none", check=None,
+                 links: Optional[Iterable[Link]] = None):
     """Registers an adapter type: build(name, settings, {channel: settings of its port}, station, bench)."""
     def register(build):
-        ADAPTER_TYPES[name] = AdapterType(name, build, None if keys is None else frozenset(keys), ports, check)
+        ADAPTER_TYPES[name] = AdapterType(name, build, None if keys is None else frozenset(keys), ports, check,
+                                          None if links is None else frozenset(Link(x) for x in links))
         return build
     return register
 
@@ -177,7 +184,7 @@ class Station:
         """Every channel has an interface, every interface a channel, adapters, types, ports and settings fit."""
         channels = list(channels)
         problems = []
-        keys = {ch.key for ch in channels}
+        keys = {ch.key: ch for ch in channels}
         for ch in channels:
             if ch.key not in self.routes:
                 problems.append(f"{ch}: interface {_key(ch.key)} is not in [interfaces]")
@@ -218,6 +225,15 @@ class Station:
                 continue
             if single:
                 used[place] = _key(key)
+            link = keys[key].link
+            if kind.links is not None and link not in kind.links:
+                problems.append(f"{where}: adapter {route.adapter} ({kind.name}) carries "
+                                f"{', '.join(sorted(x.value for x in kind.links))}, not {link}")
+                continue
+            mode = self._settings(route).get("mode")
+            if mode is not None and mode != link.value:
+                problems.append(f"{where}: port {route.adapter}.{route.port} is set to {mode}, the channel is {link}")
+                continue
             if kind.check is not None:
                 problem = kind.check(self._settings(route))
                 if problem:
@@ -269,7 +285,8 @@ class Station:
 
 # ---------------------------------------------------------------- adapter types
 
-SERIAL_KEYS = ("port", "serial", "index", "baudrate", "bytesize", "parity", "stopbits")
+SERIAL_KEYS = ("port", "serial", "index", "baudrate", "bytesize", "parity", "stopbits",
+               "mode")      # mode: line type the port is set to (rs232 / rs422 / rs485), checked against the channel
 
 
 def _check_serial(settings: dict) -> Optional[str]:
@@ -278,10 +295,12 @@ def _check_serial(settings: dict) -> Optional[str]:
     return None
 
 
-@adapter_type("serial", keys=SERIAL_KEYS, ports="required", check=_check_serial)
+@adapter_type("serial", keys=SERIAL_KEYS, ports="required", check=_check_serial,
+              links=(Link.RS232, Link.RS422, Link.RS485))
 def _serial(name: str, settings: dict, group: dict, station: Station, bench) -> Adapter:
     from asl_testing.adapter.link import SerialAdapter, SerialPort
-    return SerialAdapter({ch: SerialPort(**port) for ch, port in group.items()})
+    return SerialAdapter({ch: SerialPort(**{k: v for k, v in port.items() if k != "mode"})
+                          for ch, port in group.items()})
 
 
 def _check_udp(settings: dict) -> Optional[str]:
@@ -295,7 +314,7 @@ def _check_udp(settings: dict) -> Optional[str]:
     return None
 
 
-@adapter_type("udp", keys=("local", "remote"), ports="optional", check=_check_udp)
+@adapter_type("udp", keys=("local", "remote"), ports="optional", check=_check_udp, links=(Link.ETHERNET,))
 def _udp(name: str, settings: dict, group: dict, station: Station, bench) -> Adapter:
     from asl_testing.adapter.link import Udp, UdpAdapter
     return UdpAdapter({ch: Udp(_address(p["local"]), _address(p["remote"])) for ch, p in group.items()})

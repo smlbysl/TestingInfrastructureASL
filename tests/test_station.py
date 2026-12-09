@@ -95,14 +95,30 @@ class CheckTests(unittest.TestCase):
             st.check([Lines.CONTROL, Lines.RS485])
         self.assertIn("already used", str(ctx.exception))
 
+    def test_port_mode_and_link_are_checked(self):
+        moxa = {"type": "serial", "ports": {"p1": {"port": "COM5", "mode": "rs422"},
+                                           "p2": {"port": "COM6", "mode": "rs485"}}}
+        good = station({"adapters": {"moxa1": moxa}, "interfaces": {
+            "rs422.0": {"adapter": "moxa1", "port": "p1"}, "rs485.1": {"adapter": "moxa1", "port": "p2"}}})
+        good.check([Lines.CONTROL, Lines.RS485])                            # one Moxa, rs422 and rs485 ports
+        adapters = good.adapters([Lines.CONTROL, Lines.RS485])
+        self.assertEqual(adapters["moxa1"].ports[Lines.RS485].port, "COM6")
+        wrong = station({"adapters": {"moxa1": moxa, "net": NET}, "interfaces": {
+            "rs422.0": {"adapter": "moxa1", "port": "p2"}, "rs485.1": "net"}})
+        with self.assertRaises(StationError) as ctx:
+            wrong.check([Lines.CONTROL, Lines.RS485])
+        self.assertIn("set to rs485, the channel is rs422", str(ctx.exception))
+        self.assertIn("carries ethernet, not rs485", str(ctx.exception))
+
     def test_udp_ports_for_several_interfaces(self):
         net = {"type": "udp", "remote": "10.0.0.5:5000",
                "ports": {"a": {"local": "0.0.0.0:5001"}, "b": {"local": "0.0.0.0:5002"}}}
         st = station({"adapters": {"net": net}, "interfaces": {
-            "ethernet.1": {"adapter": "net", "port": "a"}, "rs485.1": {"adapter": "net", "port": "b"}}})
-        adapters = st.adapters([Lines.DIAG, Lines.RS485])
+            "ethernet.1": {"adapter": "net", "port": "a"}, "ethernet.2": {"adapter": "net", "port": "b"}}})
+        diag2 = EthernetChannel(2)
+        adapters = st.adapters([Lines.DIAG, diag2])
         self.assertIsInstance(adapters["net"], UdpAdapter)
-        self.assertEqual(adapters["net"].ports[Lines.RS485].local, ("0.0.0.0", 5002))
+        self.assertEqual(adapters["net"].ports[diag2].local, ("0.0.0.0", 5002))
 
     def test_unknown_link_and_bad_names(self):
         with self.assertRaises(StationError) as ctx:
