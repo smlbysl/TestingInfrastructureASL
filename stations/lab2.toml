@@ -1,0 +1,14 @@
+# Station lab2: the example project without HttpCom (USB Moxa + UDP).
+#   pytest --station=lab2            (unittest: ASL_STATION=lab2)
+# Values of one computer (COM numbers, addresses) go to stations/local.toml (not in the repository);
+# it is laid over this file.
+
+bench = "lab2"
+
+[psu]
+address = "TCPIP::10.0.0.5"
+
+[interfaces]
+"rs422.0"    = { port = "COM5", baudrate = 115200 }                     # CONTROL: Moxa port 1
+"rs422.2"    = { port = "COM6", baudrate = 460800, parity = "E" }       # SER2:    Moxa port 2
+"ethernet.1" = { local = "0.0.0.0:5001", remote = "192.168.1.50:5000" } # DIAG:    UDP

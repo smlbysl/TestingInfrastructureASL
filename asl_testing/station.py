@@ -1,8 +1,8 @@
 """Station file: which driver carries each logical interface of the project, and the addresses of the station.
 
-A channel keeps only its logical interface (line type + number: Rs422Channel(0) is "rs422 0", like CAN1 in
-CANoe); it has no port, IP or baud rate. The station file says what each interface is on this station, so the
-same project definitions run with HttpCom, with a USB Moxa or over UDP:
+A channel keeps only its logical interface: link (line type) + interface number, e.g. Rs422Channel(0) or
+Channel(link=Link.RS485, interface=1), like CAN1 in CANoe; it has no port, IP or baud rate. The station file says
+what each interface is on this station, so the same project definitions run with HttpCom, a USB Moxa or UDP:
 
     # stations/lab2.toml   (pytest --station=lab2, or ASL_STATION=lab2)
     bench = "lab"                               # the Bench class of the station (when --bench is not given)
@@ -14,21 +14,20 @@ same project definitions run with HttpCom, with a USB Moxa or over UDP:
     [psu]                                       # power supply, if there is one
     address = "TCPIP::10.0.0.5"
 
-    [interfaces.rs422]                          # logical interface -> driver and its settings
-    0 = { driver = "serial", port = "COM5", baudrate = 115200 }
-    2 = { driver = "serial", serial = "TA1234", index = 2, baudrate = 460800, parity = "E" }
+    [interfaces]                                # "link.interface" -> driver and its settings
+    "rs422.0"    = { port = "COM5", baudrate = 115200 }                 # serial link: driver "serial"
+    "rs485.1"    = { serial = "TA1234", index = 2, baudrate = 460800 }  # Moxa found by serial number
+    "ethernet.1" = { local = "0.0.0.0:5001", remote = "192.168.1.50:5000" }   # ethernet: driver "udp"
+    # on a station with HttpCom:  "ethernet.1" = "httpcom"
 
-    [interfaces.ethernet]
-    1 = { driver = "udp", local = "0.0.0.0:5001", remote = "192.168.1.50:5000" }
-    # on a station with HttpCom:  1 = "httpcom"
-
-stations/local.toml (not in the repository) is laid over the selected file: values of this computer (COM
-numbers, addresses). Drivers: httpcom (the bench makes the adapter: Bench.create_httpcom), serial (SerialAdapter),
-udp (UdpAdapter), sim (FakeHttpComAdapter); interfaces of one driver share one adapter, several drivers are put in
-an AdapterSet by the bench. A new driver: @driver("can", keys=...).
+The driver is given with driver = "..." or follows from the link (rs232 / rs422 / rs485: serial, ethernet: udp;
+mil1553 has no default). stations/local.toml (not in the repository) is laid over the selected file: values of
+this computer (COM numbers, addresses). Drivers: httpcom (the bench makes the adapter: Bench.create_httpcom),
+serial (SerialAdapter), udp (UdpAdapter), sim (FakeHttpComAdapter); interfaces of one driver share one adapter,
+several drivers are put in an AdapterSet by the bench. A new driver: @driver("can", keys=...).
 
 check(channels) runs before anything is opened: a channel with no interface in the file, an interface the
-project does not have, an unknown driver or setting -> StationError listing every problem.
+project does not have, an unknown link, driver or setting -> StationError listing every problem.
 """
 
 __author__ = "İsmail Baysal"
@@ -39,7 +38,10 @@ from pathlib import Path
 from typing import Any, Callable, Iterable, Optional
 
 from asl_testing.adapter.base import Adapter
-from asl_testing.channel.channel import Channel
+from asl_testing.channel.channel import Channel, Link
+
+LINKS = [link.value for link in Link]
+DEFAULT_DRIVERS = {"rs232": "serial", "rs422": "serial", "rs485": "serial", "ethernet": "udp"}
 
 
 class StationError(Exception):
@@ -77,17 +79,17 @@ class Station:
         self.path = path
         self.interfaces: dict[tuple[str, int], dict] = {}
         problems = []
-        for kind, table in (data.get("interfaces") or {}).items():
-            if not isinstance(table, dict):
-                problems.append(f"[interfaces.{kind}] must be a table of interface numbers")
+        for name, value in _entries(data.get("interfaces") or {}):
+            link, _, number = name.partition(".")
+            if link not in LINKS:
+                problems.append(f"interface {name}: unknown link {link!r} (links: {', '.join(LINKS)})")
                 continue
-            for number, value in table.items():
-                try:
-                    key = (kind, int(number))
-                except ValueError:
-                    problems.append(f"interfaces.{kind}.{number}: interface number expected")
-                    continue
-                self.interfaces[key] = {"driver": value} if isinstance(value, str) else dict(value)
+            if not number.isdigit():
+                problems.append(f"interface {name}: \"link.number\" expected, e.g. \"rs422.0\"")
+                continue
+            settings = {"driver": value} if isinstance(value, str) else dict(value)
+            settings.setdefault("driver", DEFAULT_DRIVERS.get(link))
+            self.interfaces[(link, int(number))] = settings
         if problems:
             raise StationError(self._message(problems))
 
@@ -148,6 +150,9 @@ class Station:
                 continue
             name = settings.get("driver")
             drv = DRIVERS.get(name)
+            if name is None:
+                problems.append(f"{where}: no driver given (driver = \"httpcom\" ...)")
+                continue
             if drv is None:
                 problems.append(f"{where}: unknown driver {name!r} (drivers: {', '.join(sorted(DRIVERS))})")
                 continue
@@ -233,7 +238,21 @@ def _address(text: str) -> tuple[str, int]:
 
 
 def _key(key: tuple[str, int]) -> str:
-    return f"{key[0]} {key[1]}"
+    return f"{key[0]}.{key[1]}"
+
+
+def _entries(table: dict, prefix: str = ""):
+    """("rs422.0", value) pairs of [interfaces], whether written "rs422.0" = ... or [interfaces.rs422] 0 = ..."""
+    for name, value in table.items():
+        full = f"{prefix}.{name}" if prefix else str(name)
+        if isinstance(value, dict) and not prefix and "." not in str(name) and not _is_settings(value):
+            yield from _entries(value, full)
+        else:
+            yield full, value
+
+
+def _is_settings(value: dict) -> bool:
+    return not all(str(k).isdigit() for k in value)
 
 
 def _read(path: Path) -> dict:

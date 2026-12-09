@@ -9,6 +9,7 @@ The only module that knows pytest. Turned on in pytest.ini:
 
     pytest                          # bench from addopts (sim)
     pytest --bench=lab1             # another station; the tests do not change
+    pytest --station=lab2           # station file stations/lab2.toml (its bench, its interfaces)
     pytest -m requirement           # only tests with @spec
     pytest -k SRS-123               # tests that verify SRS-123
     pytest --asl-requirements=export.csv   # report.json "impact": tests of requirements whose revision changed
@@ -59,6 +60,7 @@ import pytest
 
 from asl_testing import marks, trace
 from asl_testing.bench import close_shared_bench, opened_bench, shared_bench, use_bench
+from asl_testing.station import Station
 from asl_testing.dut import DutNotReady
 from asl_testing.report import RunReport, read_revisions
 from asl_testing.services.comm_logger import CommLogger
@@ -75,6 +77,9 @@ LOG_FORMAT = "%(asctime)s.%(msecs)03d %(levelname)-7s %(name)s: %(message)s"
 def pytest_addoption(parser):
     group = parser.getgroup("asl_testing")
     group.addoption("--bench", default=None, help="bench (station) of the run, by name: sim, lab1 ...")
+    group.addoption("--station", default=None,
+                    help="station file stations/<name>.toml: interfaces -> drivers, addresses (ASL_STATION); "
+                         "its 'bench' selects the bench")
     group.addoption("--asl-results", default=None, help="folder of the reports (default: ini asl_results)")
     group.addoption("--no-asl-report", action="store_true", help="no report.json and no folders per test")
     group.addoption("--asl-requirements", default=None,
@@ -95,6 +100,11 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "phase(name): phase of the test (powerup, operational, malfunction); "
                                        "the dut fixture makes its start state, the tests run in phase order")
     name = config.getoption("--bench") or os.environ.get("ASL_BENCH", "")
+    station = config.getoption("--station")
+    if station:
+        os.environ["ASL_STATION"] = station                 # read by Bench.open() (and unittest runs)
+    if os.environ.get("ASL_STATION"):
+        name = Station.load(os.environ["ASL_STATION"]).bench or name
     if name:
         use_bench(name, config.getini("asl_benches"))
     if not config.getoption("--no-asl-report"):

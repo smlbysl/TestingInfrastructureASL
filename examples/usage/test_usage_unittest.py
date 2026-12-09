@@ -17,7 +17,7 @@ from asl_testing.dut import State
 from asl_testing.rules import Counter, Periodic, Range
 from examples.usage.helpers import CMD_ID, DEVICE, EXTRA_ID, HOST, MOTOR, STATUS_ID, MixedBench, UdpDevice
 from projects.example_project.channels import MyChannels
-from projects.example_project.messages import comut, dut_cmd, dut_status, motor_cmd, request, ser_cmd, ser_report
+from projects.example_project.messages import bambaşka, comut, dut_cmd, dut_status, motor_cmd, request
 from tests.base import CommTestCase
 
 use_bench("demo", ["benches.sim", "benches.demo"], default=True)   # ASL_BENCH / --bench verilmediyse demo
@@ -221,16 +221,16 @@ class PowerUpOnceExamples(CommTestCase):
         self.assertEqual(boot[-1].snapshot().mode, 2)
 
 
-# ====================================================================== 6 Kanal → adaptör (birden fazla adaptör)
+# ====================================================================== 6 Kanal → adaptör (istasyon)
 
 class ChannelToAdapterExamples(unittest.TestCase):
-    """Kendi bench'i (MixedBench): CONTROL, DIAG → HttpCom (simülasyon); SER2 → UDP (127.0.0.1).
-    Mesaj kanalını bilir, kanalın adaptörünü bench'teki adaptör kurucuları söyler."""
+    """Kendi bench'i (MixedBench): CONTROL, SER2 → HttpCom (sim); DIAG (ethernet.1) → UDP (127.0.0.1).
+    Mesaj kanalını bilir, kanal mantıksal arayüzdür, sürücüyü istasyon söyler."""
 
     @classmethod
     def setUpClass(cls):
         cls.device = UdpDevice()
-        cls.bench = MixedBench(cls.device).open()                   # iki adaptör: bench AdapterSet kurar
+        cls.bench = MixedBench(cls.device).open()                   # iki sürücü: bench AdapterSet kurar
         cls.addClassCleanup(cls.device.close)
         cls.addClassCleanup(cls.bench.close)
 
@@ -239,20 +239,20 @@ class ChannelToAdapterExamples(unittest.TestCase):
         self.addCleanup(self.bench.end_test)
 
     def test_table(self):
-        self.assertEqual(self.bench.adapter.routes[MyChannels.SER2], "udp")
-        self.assertIs(self.bench.adapter.adapter_of(MyChannels.CONTROL), self.bench.adapters_by_name["httpcom"])
+        self.assertEqual(self.bench.adapter.routes[MyChannels.DIAG], "udp")
+        self.assertIs(self.bench.adapter.adapter_of(MyChannels.CONTROL), self.bench.adapters_by_name["sim"])
 
     def test_send_and_receive_over_udp(self):
-        cmd = ser_cmd(HOST, DEVICE, 0x61)                           # SER2 → UDP
+        cmd = bambaşka(DEVICE, HOST, 0x41, direction=Direction.TX)  # DIAG → UDP
         self.bench.comm.send(cmd)
         wire, _ = self.device.sock.recvfrom(1000)
-        self.assertEqual(wire, bytes(cmd))
-        report = ser_report(DEVICE, HOST, 0x60)
-        report.has_new()
-        udp = self.bench.adapters_by_name["udp"]
-        self.device.sock.sendto(ser_report(DEVICE, HOST, 0x60, direction=Direction.TX).pack(),
-                                udp.bound(MyChannels.SER2))
-        self.assertEqual(self.bench.comm.wait_new(report, timeout=1.0), 1)
+        self.assertTrue(wire.endswith(bytes(cmd)))
+        answer = bambaşka(HOST, DEVICE, 0x42)
+        answer.has_new()
+        sent = bambaşka(HOST, DEVICE, 0x42, direction=Direction.TX)
+        self.device.sock.sendto(MyChannels.DIAG.framing.envelope.on_send(sent.pack()),
+                                self.bench.adapters_by_name["udp"].bound(MyChannels.DIAG))
+        self.assertEqual(self.bench.comm.wait_new(answer, timeout=1.0), 1)
 
 
 if __name__ == "__main__":

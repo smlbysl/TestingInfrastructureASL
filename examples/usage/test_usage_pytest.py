@@ -13,7 +13,7 @@ Bölümler:
     8 DUT                   ensure, wait_state, IBIT, fazlar
     9 Rapor                 @spec, step
     10 Sınıf kapsamlı reset reset = "class"
-    11 Kanal → adaptör      birden fazla adaptör: hangi kanal hangi adaptörden (AdapterSet)
+    11 Kanal → adaptör      istasyon: hangi arayüz hangi sürücüden (AdapterSet)
 
 Fixture'lar (asl_testing eklentisi): bench, comm (her test temiz başlar), adapter, rules, dut.
 """
@@ -29,7 +29,7 @@ from asl_testing.rules import Counter, InList, NotReceived, Range, Received, Sen
 from examples.usage.helpers import (CMD_ID, DEVICE, EXTRA_ID, HOST, MOTOR, STATUS_ID, MixedBench, UdpDevice,
                                     device_sends)
 from projects.example_project.channels import MyChannels
-from projects.example_project.messages import comut, dut_status, motor_cmd, request, ser_cmd, ser_report
+from projects.example_project.messages import bambaşka, comut, dut_status, motor_cmd, request
 
 
 # ====================================================================== 1 Mesaj arayüzü
@@ -393,9 +393,9 @@ class TestPowerUpOnce:
 
 @pytest.fixture(scope="module")
 def mixed():
-    """Kendi bench'i: CONTROL, DIAG → HttpCom (simülasyon); SER2 → UDP (127.0.0.1)."""
+    """Kendi bench'i: CONTROL, SER2 → HttpCom (sim); DIAG (ethernet.1) → UDP (127.0.0.1). Eşleme istasyonda."""
     device = UdpDevice()
-    bench = MixedBench(device).open()                               # iki adaptör: bench AdapterSet kurar
+    bench = MixedBench(device).open()                               # iki sürücü: bench AdapterSet kurar
     yield bench, device
     bench.close()
     device.close()
@@ -403,22 +403,22 @@ def mixed():
 
 def test_which_adapter_carries_a_channel(mixed):
     bench, _ = mixed
-    table = bench.adapter.routes                                    # kanal → adaptör adı
-    assert table[MyChannels.CONTROL] == "httpcom" and table[MyChannels.SER2] == "udp"
-    assert bench.adapter.adapter_of(ser_cmd(HOST, DEVICE, 0x61)) is bench.adapters_by_name["udp"]
+    assert bench.station.interface(MyChannels.DIAG)["driver"] == "udp"     # istasyon: ethernet.1 → udp
+    assert bench.adapter.routes[MyChannels.DIAG] == "udp"                  # kanal → adaptör tablosu
+    assert bench.adapter.adapter_of(MyChannels.CONTROL) is bench.adapters_by_name["sim"]
 
 
 def test_message_goes_through_its_channels_adapter(mixed):
     bench, device = mixed
     bench.reset()
-    cmd = ser_cmd(HOST, DEVICE, 0x61)                               # kanalı SER2 (mesaj tanımında)
-    cmd.command = 5
-    bench.comm.send(cmd)                                            # SER2 → UDP adaptörü → cihaz
+    cmd = bambaşka(DEVICE, HOST, 0x41, direction=Direction.TX)     # kanalı DIAG (mesaj tanımında)
+    bench.comm.send(cmd)                                            # DIAG → UDP adaptörü → cihaz
     wire, _ = device.sock.recvfrom(1000)
-    assert wire == bytes(cmd)
-    report = ser_report(DEVICE, HOST, 0x60)
-    report.has_new()
-    answer = ser_report(DEVICE, HOST, 0x60, direction=Direction.TX)
-    device.sock.sendto(answer.pack(), bench.adapters_by_name["udp"].bound(MyChannels.SER2))
-    assert bench.comm.wait_new(report, timeout=1.0) == 1            # UDP'den gelen paket aynı Comm'da
+    assert wire.endswith(bytes(cmd))                                # önünde DIAG'ın 8 baytlık başlığı
+    answer = bambaşka(HOST, DEVICE, 0x42)
+    answer.has_new()
+    sent = bambaşka(HOST, DEVICE, 0x42, direction=Direction.TX)
+    device.sock.sendto(MyChannels.DIAG.framing.envelope.on_send(sent.pack()),
+                       bench.adapters_by_name["udp"].bound(MyChannels.DIAG))
+    assert bench.comm.wait_new(answer, timeout=1.0) == 1            # UDP'den gelen paket aynı Comm'da
     bench.end_test()

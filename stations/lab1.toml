@@ -1,0 +1,13 @@
+# Station lab1: the example project on the real HttpCom.
+#   pytest --station=lab1
+
+bench = "lab1"
+
+[services.httpcom]
+host = "192.168.1.10"
+port = 8080
+
+[interfaces]
+"rs422.0"    = "httpcom"        # CONTROL
+"ethernet.1" = "httpcom"        # DIAG
+"rs422.2"    = "httpcom"        # SER2

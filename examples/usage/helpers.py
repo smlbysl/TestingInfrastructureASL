@@ -17,7 +17,7 @@ def device_sends(adapter, msg):
 
 import socket                                                       # noqa: E402
 
-from asl_testing import Bench, FakeHttpComAdapter, Udp, UdpAdapter  # noqa: E402
+from asl_testing import Bench, Station                              # noqa: E402
 from projects.example_project.channels import MyChannels           # noqa: E402
 from projects.example_project.header import ProjectBase            # noqa: E402
 
@@ -38,21 +38,21 @@ class UdpDevice:
 
 
 class MixedBench(Bench):
-    """Kanal hangi adaptörden gider? Mesaj kanalını bilir (ser_cmd → SER2); kanalın adaptörünü bench söyler:
-    her adaptörün kurucusuna verilen kanallar. Burada CONTROL ve DIAG HttpCom'dan (simülasyon), SER2 UDP'den.
-    Gerçek istasyonda UDP yerine SerialAdapter({MyChannels.SER2: SerialPort("COM6")}) yazılır; test değişmez."""
+    """Kanal hangi adaptörden gider? Mesaj kanalını bilir (bambaşka → DIAG); kanal yalnızca mantıksal arayüzdür
+    (DIAG = ethernet.1). Arayüzün sürücüsünü istasyon dosyası söyler; burada dosya yerine aynı içerik sözlükle:
+    CONTROL ve SER2 HttpCom simülasyonunda (sim), DIAG UDP'de (127.0.0.1). Gerçek istasyonda bu bir
+    stations/<ad>.toml dosyasıdır; proje ve test değişmez."""
 
     projects = [ProjectBase]
+    channels = MyChannels
 
     def __init__(self, device: UdpDevice):
-        super().__init__()
-        self.device = device
-
-    def adapters(self):
-        return {
-            "httpcom": FakeHttpComAdapter(channels=[MyChannels.CONTROL, MyChannels.DIAG]),
-            "udp":     UdpAdapter({MyChannels.SER2: Udp(local=(LOCAL, 0), remote=self.device.address)}),
-        }
+        ip, port = device.address
+        super().__init__(station=Station("mixed", {"interfaces": {
+            "rs422.0": "sim",                                               # CONTROL
+            "rs422.2": "sim",                                               # SER2
+            "ethernet.1": {"local": f"{LOCAL}:0", "remote": f"{ip}:{port}"},   # DIAG → UDP
+        }}))
 
 
 __all__ = ["DEVICE", "HOST", "MOTOR", "CMD_ID", "STATUS_ID", "EXTRA_ID", "device_sends", "MixedBench", "UdpDevice"]

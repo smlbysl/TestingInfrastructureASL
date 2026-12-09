@@ -1,7 +1,8 @@
 """Lab bench 1: the example project on the real HttpCom (RealHttpComAdapter with the HttpClient of the lab).
 
 Skeleton: fill in when asl_testing/adapter/httpcom/real.py exists (real_httpcom/README.md). Select it with
-pytest --bench=lab1 (or ASL_BENCH=lab1 for unittest).
+pytest --station=lab1 (or ASL_STATION=lab1 for unittest): stations/lab1.toml gives the interfaces to driver
+httpcom and the address of HttpCom.
 """
 
 __author__ = "İsmail Baysal"
@@ -15,16 +16,20 @@ from projects.example_project.header import ProjectBase
 class Lab1Bench(Bench):
     name = "lab1"
     projects = [ProjectBase]
+    channels = MyChannels
+    default_station = "lab1"
 
-    def adapters(self):
+    def create_httpcom(self, channels, settings):
+        """The HttpCom adapter for the interfaces of the station file (settings: [services.httpcom])."""
         try:
             from asl_testing.adapter.httpcom.real import RealHttpComAdapter
         except ImportError:
             raise NotImplementedError("lab1 needs asl_testing/adapter/httpcom/real.py (RealHttpComAdapter), "
                                       "see real_httpcom/README.md") from None
-        wrapper = self.make_wrapper()
-        return {"httpcom": RealHttpComAdapter(wrapper, channels=MyChannels, configs=httpcom_config.configs(self.name))}
+        wrapper = self.make_wrapper(settings)
+        configs = {ch: c for ch, c in httpcom_config.configs(self.name).items() if ch in channels}
+        return RealHttpComAdapter(wrapper, channels=channels, configs=configs)
 
-    def make_wrapper(self):
-        """The HttpClient of the lab: to be written with the real adapter (httpcom_config.STATIONS["lab1"]: host, port)."""
+    def make_wrapper(self, settings):
+        """The HttpClient of the lab (settings: host, port of the station file)."""
         raise NotImplementedError("Lab1Bench.make_wrapper: create the HttpClient of the lab here")

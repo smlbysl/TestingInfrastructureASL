@@ -87,6 +87,7 @@ from asl_testing.power import ManualPower, Power
 from asl_testing.rules import Integrity, LinkOk, NoUnknown, Rule, RuleEngine
 from asl_testing.adapter.base import Adapter
 from asl_testing.adapter.set import AdapterSet
+from asl_testing.station import Station
 from asl_testing.comm import Comm
 from asl_testing.message.base import BaseMessageStructure
 
@@ -95,6 +96,8 @@ class Bench:
     name: str = ""                                          # name to select the bench with (Bench.find)
     projects: Sequence[type[BaseMessageStructure]] = ()
     check_interval: float = 0.01                            # seconds between two RX timeout checks of Comm
+    channels = None                                         # ChannelSet of the projects (default: from messages)
+    default_station: str = ""                               # station file when none is selected (ASL_STATION)
 
     _registry: dict[str, type["Bench"]] = {}
 
@@ -118,8 +121,10 @@ class Bench:
         for module in modules:
             importlib.import_module(module)
 
-    def __init__(self, logger=None):
+    def __init__(self, logger=None, station=None):
         self.log = logger or logging.getLogger(__name__)
+        self._station_choice = station                      # Station, a name, or None (ASL_STATION, default_station)
+        self.station: Optional[Station] = None              # station file (asl_testing/station.py), loaded by open()
         self.logger = logger
         self.comm: Optional[Comm] = None
         self.adapters_by_name: dict[str, Adapter] = {}
@@ -139,8 +144,28 @@ class Bench:
     # ---------------------------------------------------------------- to be written by a bench
 
     def adapters(self) -> dict[str, Adapter]:
-        """Adapters of the station by name, created here (settings in their constructors)."""
-        raise NotImplementedError(f"{type(self).__name__}.adapters()")
+        """Adapters of the station by name. Default: made from the station file (one per driver)."""
+        if self.station is None:
+            raise NotImplementedError(f"{type(self).__name__}: no station file selected (--station / ASL_STATION) "
+                                      f"and no adapters()")
+        return self.station.adapters(self.project_channels(), self)
+
+    def create_httpcom(self, channels: list, settings: dict) -> Adapter:
+        """The HttpCom adapter for the interfaces a station file gives to driver "httpcom"; settings:
+        [services.httpcom] of the file (host, port). E.g. RealHttpComAdapter(HttpClient(**settings), channels=channels)."""
+        raise NotImplementedError(f"{type(self).__name__}.create_httpcom: the station file uses driver httpcom")
+
+    def project_channels(self) -> list:
+        """Channels of the projects: Bench.channels, or the channels their message classes name."""
+        if self.channels is not None:
+            return list(self.channels.all()) if hasattr(self.channels, "all") else list(self.channels)
+        found = []
+        for project in self.projects:
+            for klass in _subclasses(project):
+                channel = vars(klass).get("_channel")
+                if channel is not None and channel not in found:
+                    found.append(channel)
+        return found
 
     def default_rules(self) -> list[Rule]:
         """Rules of every test on this bench (default: no invalid / unknown packet, link OK)."""
@@ -180,6 +205,9 @@ class Bench:
         """Creates the adapters and Comm and opens Comm (the adapter starts reading). Opened already: nothing."""
         if self.comm is not None:
             return self
+        self.station = self._load_station()
+        if self.station is not None:
+            self.station.check(self.project_channels())     # before anything is opened
         adapters = self.adapters()
         if not adapters:
             raise ValueError(f"{type(self).__name__}.adapters() gave no adapter")
@@ -206,6 +234,12 @@ class Bench:
             self.dut.attach()
         self.log.info("bench %s opened: %s", self.name or type(self).__name__, ", ".join(self.adapters_by_name))
         return self
+
+    def _load_station(self) -> Optional[Station]:
+        choice = self._station_choice or os.environ.get("ASL_STATION") or self.default_station
+        if not choice:
+            return None
+        return choice if isinstance(choice, Station) else Station.load(choice)
 
     def close(self) -> None:
         """Stops the periodic sends and closes Comm (and the adapter)."""
@@ -356,8 +390,12 @@ def shared_bench() -> Bench:
     if _shared is None:
         name, modules = _choice or (os.environ.get("ASL_BENCH", ""),
                                     tuple(os.environ.get("ASL_BENCHES", "").replace(",", " ").split()))
+        station = os.environ.get("ASL_STATION")
+        if station:                                         # the station file names its bench
+            name = Station.load(station).bench or name
         if not name:
-            raise RuntimeError("no bench selected: pytest --bench=<name>, or ASL_BENCH=<name> (and ASL_BENCHES)")
+            raise RuntimeError("no bench selected: pytest --bench=<name> / --station=<name>, or ASL_BENCH=<name> "
+                               "(and ASL_BENCHES)")
         Bench.load(modules)
         _shared = Bench.find(name)().open()
         atexit.register(close_shared_bench)
@@ -374,3 +412,9 @@ def close_shared_bench() -> None:
     if _shared is not None:
         _shared.close()
         _shared = None
+
+
+def _subclasses(cls):
+    yield cls
+    for sub in cls.__subclasses__():
+        yield from _subclasses(sub)
