@@ -144,16 +144,16 @@ class Bench:
     # ---------------------------------------------------------------- to be written by a bench
 
     def adapters(self) -> dict[str, Adapter]:
-        """Adapters of the station by name. Default: made from the station file (one per driver)."""
+        """Adapters of the station by name. Default: made from the station file ([adapters] used by [interfaces])."""
         if self.station is None:
             raise NotImplementedError(f"{type(self).__name__}: no station file selected (--station / ASL_STATION) "
                                       f"and no adapters()")
         return self.station.adapters(self.project_channels(), self)
 
     def create_httpcom(self, channels: list, settings: dict) -> Adapter:
-        """The HttpCom adapter for the interfaces a station file gives to driver "httpcom"; settings:
-        [services.httpcom] of the file (host, port). E.g. RealHttpComAdapter(HttpClient(**settings), channels=channels)."""
-        raise NotImplementedError(f"{type(self).__name__}.create_httpcom: the station file uses driver httpcom")
+        """The HttpCom adapter for the interfaces a station file gives to an adapter of type "httpcom"; settings:
+        its [adapters.<name>] section (host, port ...). E.g. RealHttpComAdapter(HttpClient(**settings), channels=channels)."""
+        raise NotImplementedError(f"{type(self).__name__}.create_httpcom: the station file has an httpcom adapter")
 
     def project_channels(self) -> list:
         """Channels of the projects: Bench.channels, or the channels their message classes name."""

@@ -239,7 +239,7 @@ class ChannelToAdapterExamples(unittest.TestCase):
         self.addCleanup(self.bench.end_test)
 
     def test_table(self):
-        self.assertEqual(self.bench.adapter.routes[MyChannels.DIAG], "udp")
+        self.assertEqual(self.bench.adapter.routes[MyChannels.DIAG], "net")
         self.assertIs(self.bench.adapter.adapter_of(MyChannels.CONTROL), self.bench.adapters_by_name["sim"])
 
     def test_send_and_receive_over_udp(self):
@@ -251,7 +251,7 @@ class ChannelToAdapterExamples(unittest.TestCase):
         answer.has_new()
         sent = bambaşka(HOST, DEVICE, 0x42, direction=Direction.TX)
         self.device.sock.sendto(MyChannels.DIAG.framing.envelope.on_send(sent.pack()),
-                                self.bench.adapters_by_name["udp"].bound(MyChannels.DIAG))
+                                self.bench.adapters_by_name["net"].bound(MyChannels.DIAG))
         self.assertEqual(self.bench.comm.wait_new(answer, timeout=1.0), 1)
 
 

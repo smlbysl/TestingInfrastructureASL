@@ -403,8 +403,8 @@ def mixed():
 
 def test_which_adapter_carries_a_channel(mixed):
     bench, _ = mixed
-    assert bench.station.interface(MyChannels.DIAG)["driver"] == "udp"     # istasyon: ethernet.1 → udp
-    assert bench.adapter.routes[MyChannels.DIAG] == "udp"                  # kanal → adaptör tablosu
+    assert bench.station.route(MyChannels.DIAG).adapter == "net"           # istasyon: ethernet.1 → net (udp)
+    assert bench.adapter.routes[MyChannels.DIAG] == "net"                  # kanal → adaptör tablosu
     assert bench.adapter.adapter_of(MyChannels.CONTROL) is bench.adapters_by_name["sim"]
 
 
@@ -419,6 +419,6 @@ def test_message_goes_through_its_channels_adapter(mixed):
     answer.has_new()
     sent = bambaşka(HOST, DEVICE, 0x42, direction=Direction.TX)
     device.sock.sendto(MyChannels.DIAG.framing.envelope.on_send(sent.pack()),
-                       bench.adapters_by_name["udp"].bound(MyChannels.DIAG))
+                       bench.adapters_by_name["net"].bound(MyChannels.DIAG))
     assert bench.comm.wait_new(answer, timeout=1.0) == 1            # UDP'den gelen paket aynı Comm'da
     bench.end_test()

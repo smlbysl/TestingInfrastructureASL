@@ -3,7 +3,8 @@
 
 bench = "lab1"
 
-[services.httpcom]
+[adapters.httpcom]                      # made by the bench (Lab1Bench.create_httpcom) with these settings
+type = "httpcom"
 host = "192.168.1.10"
 port = 8080
 

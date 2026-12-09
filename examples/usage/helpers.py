@@ -39,20 +39,22 @@ class UdpDevice:
 
 class MixedBench(Bench):
     """Kanal hangi adaptörden gider? Mesaj kanalını bilir (bambaşka → DIAG); kanal yalnızca mantıksal arayüzdür
-    (DIAG = ethernet.1). Arayüzün sürücüsünü istasyon dosyası söyler; burada dosya yerine aynı içerik sözlükle:
-    CONTROL ve SER2 HttpCom simülasyonunda (sim), DIAG UDP'de (127.0.0.1). Gerçek istasyonda bu bir
-    stations/<ad>.toml dosyasıdır; proje ve test değişmez."""
+    (DIAG = ethernet.1). İstasyon dosyası iki şey söyler: [adapters] istasyondaki adaptörler ve kendi ayarları,
+    [interfaces] her arayüzün hangi adaptörde olduğu. Burada dosya yerine aynı içerik sözlükle: CONTROL ve SER2
+    HttpCom simülasyonunda (sim), DIAG UDP'de (127.0.0.1). Gerçek istasyonda bu stations/<ad>.toml dosyasıdır."""
 
     projects = [ProjectBase]
     channels = MyChannels
 
     def __init__(self, device: UdpDevice):
         ip, port = device.address
-        super().__init__(station=Station("mixed", {"interfaces": {
-            "rs422.0": "sim",                                               # CONTROL
-            "rs422.2": "sim",                                               # SER2
-            "ethernet.1": {"local": f"{LOCAL}:0", "remote": f"{ip}:{port}"},   # DIAG → UDP
-        }}))
+        super().__init__(station=Station("mixed", {
+            "adapters": {
+                "sim": {"type": "sim"},
+                "net": {"type": "udp", "local": f"{LOCAL}:0", "remote": f"{ip}:{port}"},
+            },
+            "interfaces": {"rs422.0": "sim", "rs422.2": "sim", "ethernet.1": "net"},
+        }))
 
 
 __all__ = ["DEVICE", "HOST", "MOTOR", "CMD_ID", "STATUS_ID", "EXTRA_ID", "device_sends", "MixedBench", "UdpDevice"]

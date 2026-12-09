@@ -1,33 +1,53 @@
-"""Station file: which driver carries each logical interface of the project, and the addresses of the station.
+"""Station file: the adapters of a station and which adapter carries each logical interface of the project.
 
 A channel keeps only its logical interface: link (line type) + interface number, e.g. Rs422Channel(0) or
-Channel(link=Link.RS485, interface=1), like CAN1 in CANoe; it has no port, IP or baud rate. The station file says
-what each interface is on this station, so the same project definitions run with HttpCom, a USB Moxa or UDP:
+Channel(link=Link.RS485, interface=1), like CAN1 in CANoe. The station file has two parts:
+
+    [adapters.<name>]   an adapter of the station: its type and the settings of that type (address, device,
+                        line settings); [adapters.<name>.ports] names its local ports / lines
+    [interfaces]        logical interface -> adapter name (and its port); nothing of the adapter's own settings
+
+so another adapter (another serial converter instead of the Moxa) changes only its [adapters] section:
 
     # stations/lab2.toml   (pytest --station=lab2, or ASL_STATION=lab2)
-    bench = "lab"                               # the Bench class of the station (when --bench is not given)
+    bench = "lab2"                              # the Bench class of the station (when --bench is not given)
 
-    [services.httpcom]                          # addresses of services
+    [adapters.moxa1]                            # USB Moxa, found by its serial number
+    type = "serial"
+    serial = "TA1234"
+    baudrate = 115200                           # default of its ports
+    [adapters.moxa1.ports]
+    p1 = { index = 1 }
+    p2 = { index = 2, baudrate = 460800, parity = "E" }
+
+    [adapters.net]                              # UDP
+    type = "udp"
+    local = "0.0.0.0:5001"
+    remote = "192.168.1.50:5000"
+
+    [adapters.httpcom]                          # HttpCom: the bench makes it (Bench.create_httpcom)
+    type = "httpcom"
     host = "192.168.1.10"
     port = 8080
 
     [psu]                                       # power supply, if there is one
     address = "TCPIP::10.0.0.5"
 
-    [interfaces]                                # "link.interface" -> driver and its settings
-    "rs422.0"    = { port = "COM5", baudrate = 115200 }                 # serial link: driver "serial"
-    "rs485.1"    = { serial = "TA1234", index = 2, baudrate = 460800 }  # Moxa found by serial number
-    "ethernet.1" = { local = "0.0.0.0:5001", remote = "192.168.1.50:5000" }   # ethernet: driver "udp"
-    # on a station with HttpCom:  "ethernet.1" = "httpcom"
+    [interfaces]
+    "rs422.0"    = { adapter = "moxa1", port = "p1" }
+    "rs485.1"    = { adapter = "moxa1", port = "p2" }
+    "ethernet.1" = "net"
+    "rs422.2"    = "httpcom"
 
-The driver is given with driver = "..." or follows from the link (rs232 / rs422 / rs485: serial, ethernet: udp;
-mil1553 has no default). stations/local.toml (not in the repository) is laid over the selected file: values of
-this computer (COM numbers, addresses). Drivers: httpcom (the bench makes the adapter: Bench.create_httpcom),
-serial (SerialAdapter), udp (UdpAdapter), sim (FakeHttpComAdapter); interfaces of one driver share one adapter,
-several drivers are put in an AdapterSet by the bench. A new driver: @driver("can", keys=...).
+A port takes the settings of its adapter section and overrides them. Adapter types (ADAPTER_TYPES): serial
+(SerialAdapter; one port per interface), udp (UdpAdapter; adapter-level local / remote for one interface, ports
+for several), httpcom (Bench.create_httpcom), sim (FakeHttpComAdapter). A new type is one registration:
+@adapter_type("can", keys=..., port_keys=...). stations/local.toml (not in the repository) is laid over the
+selected file: values of this computer (COM numbers, addresses).
 
-check(channels) runs before anything is opened: a channel with no interface in the file, an interface the
-project does not have, an unknown link, driver or setting -> StationError listing every problem.
+check(channels) runs before anything is opened: a channel with no interface, an interface the project does not
+have, an unknown adapter, type, port or setting, a missing setting, a port used twice -> StationError listing
+every problem.
 """
 
 __author__ = "İsmail Baysal"
@@ -41,7 +61,6 @@ from asl_testing.adapter.base import Adapter
 from asl_testing.channel.channel import Channel, Link
 
 LINKS = [link.value for link in Link]
-DEFAULT_DRIVERS = {"rs232": "serial", "rs422": "serial", "rs485": "serial", "ethernet": "udp"}
 
 
 class StationError(Exception):
@@ -49,20 +68,21 @@ class StationError(Exception):
 
 
 @dataclass(frozen=True)
-class Driver:
+class AdapterType:
     name: str
-    build: Callable[[dict, "Station", Any], Adapter]     # ({channel: settings}, station, bench) -> adapter
-    keys: frozenset                                      # settings it takes
-    check: Optional[Callable[[dict], Optional[str]]] = None   # settings -> problem or None
+    build: Callable[..., Adapter]           # (name, settings, {channel: port settings}, station, bench) -> Adapter
+    keys: Optional[frozenset]               # settings of the adapter section and its ports (None: any)
+    ports: str                              # "required": every interface names a port; "optional"; "none"
+    check: Optional[Callable[[dict], Optional[str]]] = None     # settings of one interface -> problem or None
 
 
-DRIVERS: dict[str, Driver] = {}
+ADAPTER_TYPES: dict[str, AdapterType] = {}
 
 
-def driver(name: str, keys: Iterable[str] = (), check=None):
-    """Registers the builder of a driver: build({channel: settings}, station, bench) -> Adapter."""
+def adapter_type(name: str, keys: Optional[Iterable[str]] = (), ports: str = "none", check=None):
+    """Registers an adapter type: build(name, settings, {channel: settings of its port}, station, bench)."""
     def register(build):
-        DRIVERS[name] = Driver(name, build, frozenset(keys), check)
+        ADAPTER_TYPES[name] = AdapterType(name, build, None if keys is None else frozenset(keys), ports, check)
         return build
     return register
 
@@ -72,24 +92,32 @@ def stations_folder() -> Path:
     return Path(os.environ.get("ASL_STATIONS", "stations"))
 
 
+@dataclass(frozen=True)
+class Route:
+    """Where an interface goes: adapter name and port name (None: the adapter itself)."""
+    adapter: str
+    port: Optional[str] = None
+
+
 class Station:
     def __init__(self, name: str, data: dict, path: Optional[Path] = None):
         self.name = name
         self.data = data
         self.path = path
-        self.interfaces: dict[tuple[str, int], dict] = {}
+        self.routes: dict[tuple[str, int], Route] = {}
         problems = []
-        for name, value in _entries(data.get("interfaces") or {}):
-            link, _, number = name.partition(".")
+        for entry, value in _entries(data.get("interfaces") or {}):
+            link, _, number = entry.partition(".")
             if link not in LINKS:
-                problems.append(f"interface {name}: unknown link {link!r} (links: {', '.join(LINKS)})")
-                continue
-            if not number.isdigit():
-                problems.append(f"interface {name}: \"link.number\" expected, e.g. \"rs422.0\"")
-                continue
-            settings = {"driver": value} if isinstance(value, str) else dict(value)
-            settings.setdefault("driver", DEFAULT_DRIVERS.get(link))
-            self.interfaces[(link, int(number))] = settings
+                problems.append(f"interface {entry}: unknown link {link!r} (links: {', '.join(LINKS)})")
+            elif not number.isdigit():
+                problems.append(f"interface {entry}: \"link.number\" expected, e.g. \"rs422.0\"")
+            elif isinstance(value, str):
+                self.routes[(link, int(number))] = Route(value)
+            elif isinstance(value, dict) and set(value) <= {"adapter", "port"} and "adapter" in value:
+                self.routes[(link, int(number))] = Route(value["adapter"], value.get("port"))
+            else:
+                problems.append(f"interface {entry}: \"adapter\" or {{ adapter = ..., port = ... }} expected")
         if problems:
             raise StationError(self._message(problems))
 
@@ -117,115 +145,173 @@ class Station:
         return self.data.get("bench")
 
     @property
-    def services(self) -> dict[str, dict]:
-        """Addresses of services: station.services["httpcom"]["host"]."""
-        return self.data.get("services") or {}
+    def adapters_section(self) -> dict[str, dict]:
+        return self.data.get("adapters") or {}
+
+    def adapter_settings(self, name: str) -> dict:
+        """Settings of an adapter section (without type and ports): station.adapter_settings("httpcom")["host"]."""
+        return {k: v for k, v in self.adapters_section.get(name, {}).items() if k not in ("type", "ports")}
 
     @property
     def psu(self) -> Optional[dict]:
         """Settings of the power supply, or None."""
         return self.data.get("psu")
 
-    def interface(self, channel: Channel) -> dict:
-        """Driver and settings of a channel's interface."""
+    def route(self, channel: Channel) -> Route:
+        """Adapter (and port) of a channel's interface."""
         try:
-            return self.interfaces[channel.key]
+            return self.routes[channel.key]
         except KeyError:
             raise StationError(f"station {self.name}: {channel} ({_key(channel.key)}) has no interface") from None
+
+    def settings_of(self, channel: Channel) -> dict:
+        """Settings of the channel's port: its adapter section, overridden by the port."""
+        route = self.route(channel)
+        section = self.adapters_section.get(route.adapter, {})
+        port = (section.get("ports") or {}).get(route.port, {}) if route.port else {}
+        return {**self.adapter_settings(route.adapter), **port}
 
     # ---------------------------------------------------------------- check and adapters
 
     def check(self, channels: Iterable[Channel]) -> None:
-        """Every channel has an interface, every interface a channel, drivers and settings are known."""
+        """Every channel has an interface, every interface a channel, adapters, types, ports and settings fit."""
         channels = list(channels)
         problems = []
-        keys = {ch.key: ch for ch in channels}
+        keys = {ch.key for ch in channels}
         for ch in channels:
-            if ch.key not in self.interfaces:
-                problems.append(f"{ch}: interface {_key(ch.key)} is not in the station file")
-        for key, settings in self.interfaces.items():
+            if ch.key not in self.routes:
+                problems.append(f"{ch}: interface {_key(ch.key)} is not in [interfaces]")
+        for name, section in self.adapters_section.items():
+            problems += self._check_adapter(name, section)
+        used: dict[tuple[str, str], str] = {}
+        for key, route in self.routes.items():
             where = f"interface {_key(key)}"
             if key not in keys:
                 problems.append(f"{where}: the project has no such channel")
                 continue
-            name = settings.get("driver")
-            drv = DRIVERS.get(name)
-            if name is None:
-                problems.append(f"{where}: no driver given (driver = \"httpcom\" ...)")
+            section = self.adapters_section.get(route.adapter)
+            if section is None:
+                problems.append(f"{where}: no adapter {route.adapter!r} in [adapters] "
+                                f"(adapters: {', '.join(self.adapters_section) or 'none'})")
                 continue
-            if drv is None:
-                problems.append(f"{where}: unknown driver {name!r} (drivers: {', '.join(sorted(DRIVERS))})")
+            kind = ADAPTER_TYPES.get(section.get("type"))
+            if kind is None:
+                continue                                        # reported with the adapter
+            ports = section.get("ports") or {}
+            if route.port is None:
+                if kind.ports == "required":
+                    problems.append(f"{where}: adapter {route.adapter} ({kind.name}) needs a port "
+                                    f"({{ adapter = \"{route.adapter}\", port = ... }})")
+                    continue
+            elif kind.ports == "none":
+                problems.append(f"{where}: adapter {route.adapter} ({kind.name}) has no ports")
                 continue
-            unknown = set(settings) - {"driver"} - drv.keys
-            if unknown:
-                problems.append(f"{where}: {name} does not take {', '.join(sorted(unknown))}")
-            elif drv.check is not None:
-                problem = drv.check(settings)
+            elif route.port not in ports:
+                problems.append(f"{where}: adapter {route.adapter} has no port {route.port!r} "
+                                f"(ports: {', '.join(ports) or 'none'})")
+                continue
+            place = (route.adapter, route.port or "")
+            single = route.port is not None or kind.ports == "optional"    # a port, or the one line of the adapter
+            if single and place in used:
+                problems.append(f"{where}: {route.adapter}{'.' + route.port if route.port else ''} is already "
+                                f"used by {used[place]}; one port is one interface")
+                continue
+            if single:
+                used[place] = _key(key)
+            if kind.check is not None:
+                problem = kind.check(self._settings(route))
                 if problem:
                     problems.append(f"{where}: {problem}")
         if problems:
             raise StationError(self._message(problems))
 
     def adapters(self, channels: Iterable[Channel], bench=None) -> dict[str, Adapter]:
-        """One adapter per driver, carrying the channels of its interfaces (check() first)."""
+        """The adapters that carry the channels, by the names of their sections (check() first)."""
         channels = list(channels)
         self.check(channels)
         groups: dict[str, dict[Channel, dict]] = {}
         for ch in channels:
-            settings = self.interfaces[ch.key]
-            groups.setdefault(settings["driver"], {})[ch] = {k: v for k, v in settings.items() if k != "driver"}
-        return {name: DRIVERS[name].build(group, self, bench) for name, group in groups.items()}
+            groups.setdefault(self.routes[ch.key].adapter, {})[ch] = self.settings_of(ch)
+        built = {}
+        for name, group in groups.items():
+            kind = ADAPTER_TYPES[self.adapters_section[name]["type"]]
+            built[name] = kind.build(name, self.adapter_settings(name), group, self, bench)
+        return built
+
+    def _check_adapter(self, name: str, section) -> list[str]:
+        where = f"adapter {name}"
+        if not isinstance(section, dict):
+            return [f"{where}: a table expected"]
+        kind = ADAPTER_TYPES.get(section.get("type"))
+        if kind is None:
+            return [f"{where}: unknown type {section.get('type')!r} (types: {', '.join(sorted(ADAPTER_TYPES))})"]
+        problems = []
+        if kind.keys is not None:
+            unknown = set(section) - {"type", "ports"} - kind.keys
+            if unknown:
+                problems.append(f"{where}: {kind.name} does not take {', '.join(sorted(unknown))}")
+            for port, settings in (section.get("ports") or {}).items():
+                unknown = set(settings) - kind.keys
+                if unknown:
+                    problems.append(f"{where} port {port}: {kind.name} does not take {', '.join(sorted(unknown))}")
+        if section.get("ports") and kind.ports == "none":
+            problems.append(f"{where}: {kind.name} has no ports")
+        return problems
+
+    def _settings(self, route: Route) -> dict:
+        section = self.adapters_section.get(route.adapter, {})
+        port = (section.get("ports") or {}).get(route.port, {}) if route.port else {}
+        return {**self.adapter_settings(route.adapter), **port}
 
     def _message(self, problems: list[str]) -> str:
-        source = self.path or self.name
-        return f"station {source}:\n  " + "\n  ".join(problems)
+        return f"station {self.path or self.name}:\n  " + "\n  ".join(problems)
 
 
-# ---------------------------------------------------------------- drivers
+# ---------------------------------------------------------------- adapter types
 
 SERIAL_KEYS = ("port", "serial", "index", "baudrate", "bytesize", "parity", "stopbits")
 
 
 def _check_serial(settings: dict) -> Optional[str]:
     if "port" not in settings and "serial" not in settings:
-        return "serial needs port (\"COM5\") or serial (serial number of the USB adapter)"
+        return "serial needs port (\"COM5\") or serial (serial number of the USB adapter) with index"
     return None
 
 
-@driver("serial", keys=SERIAL_KEYS, check=_check_serial)
-def _serial(group: dict, station: Station, bench) -> Adapter:
+@adapter_type("serial", keys=SERIAL_KEYS, ports="required", check=_check_serial)
+def _serial(name: str, settings: dict, group: dict, station: Station, bench) -> Adapter:
     from asl_testing.adapter.link import SerialAdapter, SerialPort
-    return SerialAdapter({ch: SerialPort(**settings) for ch, settings in group.items()})
+    return SerialAdapter({ch: SerialPort(**port) for ch, port in group.items()})
 
 
 def _check_udp(settings: dict) -> Optional[str]:
-    for name in ("local", "remote"):
-        if name not in settings:
-            return f"udp needs {name} (\"ip:port\")"
+    for key in ("local", "remote"):
+        if key not in settings:
+            return f"udp needs {key} (\"ip:port\")"
         try:
-            _address(settings[name])
+            _address(settings[key])
         except ValueError as error:
             return str(error)
     return None
 
 
-@driver("udp", keys=("local", "remote"), check=_check_udp)
-def _udp(group: dict, station: Station, bench) -> Adapter:
+@adapter_type("udp", keys=("local", "remote"), ports="optional", check=_check_udp)
+def _udp(name: str, settings: dict, group: dict, station: Station, bench) -> Adapter:
     from asl_testing.adapter.link import Udp, UdpAdapter
-    return UdpAdapter({ch: Udp(_address(s["local"]), _address(s["remote"])) for ch, s in group.items()})
+    return UdpAdapter({ch: Udp(_address(p["local"]), _address(p["remote"])) for ch, p in group.items()})
 
 
-@driver("sim")
-def _sim(group: dict, station: Station, bench) -> Adapter:
+@adapter_type("sim")
+def _sim(name: str, settings: dict, group: dict, station: Station, bench) -> Adapter:
     from asl_testing.adapter.httpcom.fake import FakeHttpComAdapter
     return FakeHttpComAdapter(channels=list(group))
 
 
-@driver("httpcom")
-def _httpcom(group: dict, station: Station, bench) -> Adapter:
+@adapter_type("httpcom", keys=None)
+def _httpcom(name: str, settings: dict, group: dict, station: Station, bench) -> Adapter:
     if bench is None:
-        raise StationError("driver httpcom: the bench makes the HttpCom adapter (Bench.create_httpcom)")
-    return bench.create_httpcom(list(group), station.services.get("httpcom", {}))
+        raise StationError("adapter type httpcom: the bench makes the HttpCom adapter (Bench.create_httpcom)")
+    return bench.create_httpcom(list(group), settings)
 
 
 # ---------------------------------------------------------------- helpers
@@ -241,18 +327,14 @@ def _key(key: tuple[str, int]) -> str:
     return f"{key[0]}.{key[1]}"
 
 
-def _entries(table: dict, prefix: str = ""):
-    """("rs422.0", value) pairs of [interfaces], whether written "rs422.0" = ... or [interfaces.rs422] 0 = ..."""
+def _entries(table: dict):
+    """("rs422.0", value) pairs of [interfaces], written "rs422.0" = ... or [interfaces.rs422] 0 = ..."""
     for name, value in table.items():
-        full = f"{prefix}.{name}" if prefix else str(name)
-        if isinstance(value, dict) and not prefix and "." not in str(name) and not _is_settings(value):
-            yield from _entries(value, full)
+        if isinstance(value, dict) and value and all(str(k).isdigit() for k in value):
+            for number, inner in value.items():
+                yield f"{name}.{number}", inner
         else:
-            yield full, value
-
-
-def _is_settings(value: dict) -> bool:
-    return not all(str(k).isdigit() for k in value)
+            yield str(name), value
 
 
 def _read(path: Path) -> dict:

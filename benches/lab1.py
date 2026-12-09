@@ -20,7 +20,7 @@ class Lab1Bench(Bench):
     default_station = "lab1"
 
     def create_httpcom(self, channels, settings):
-        """The HttpCom adapter for the interfaces of the station file (settings: [services.httpcom])."""
+        """The HttpCom adapter for the interfaces of the station file (settings: its [adapters.httpcom] section: host, port)."""
         try:
             from asl_testing.adapter.httpcom.real import RealHttpComAdapter
         except ImportError:
