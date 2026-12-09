@@ -1678,10 +1678,12 @@ Kullanıcı cevapları (2026-12-08) ve kararlar:
   TCP / Moxa ağ modları (Real COM / TCP Server ağa bağlı NPort içindir) kapsam dışı.
 - Ethernet: karşı uçlar PC, **UDP**. Sadece `UdpAdapter`; TCP kapsam dışı.
 - Paket sınırı projeye bağlı (bazı projelerde başlangıç baytları var): splitter **proje bazında ayarlanır** (11.3).
+  Uzunluk alanı tüm paketi sayıyor (kullanıcı, 2026-12-09): `length_adds` varsayılanı 0.
 - Elle okuma (`manual`): hat adaptörlerinde **yok**, karar verildi. Seri ve UDP veriyi kendiliğinden getirir; bekletmek
   tampon taşmasına yol açar. `manual` yalnız HttpCom'da kalır; `bench.receive` eklenmez.
-- Filtre: hat adaptörlerinde **yazılımsal filtre** (11.5). Aynı test `adapter.add_filter(msg)` çağırıyorsa her
-  bench'te çalışır.
+- Filtre: **genel filtre adaptör tabanında** (kullanıcı önerisi, 2026-12-09; 11.5). Filtrenin tanımı ve hesabı tek yerde,
+  uygulaması adaptöre bırakılır: HttpCom donanıma yazar, donanımı olmayan adaptör yazılımda uygular.
+- Birden fazla Moxa / port: her port bir COM portu ve bir kanal; istenen sayıda (11.2).
 
 ### 11.1 Ana fikir: adaptör seti (`AdapterSet`)
 
@@ -1702,6 +1704,22 @@ Comm ──► AdapterSet ──► kanal → adaptör tablosu
   Comm'daki tek satırlık `adapter.manual` kontrolü için set `manual` özelliğini "en az bir manual adaptör var" olarak verir).
 - Bir kanal tam olarak bir adaptörde olmalı: aynı kanal iki adaptörde ya da hiçbirinde değilse `AdapterSet(...)`
   kurulurken `ValueError` (kanal adıyla).
+
+**Kanal hangi adaptörü kullanacağını nereden bilir?** Kanal bilmez, bilmesi de gerekmez: kanal projeye aittir
+(interface no, protokol, framing), hangi adaptöre bağlı olduğu istasyona aittir. Eşleme bench'te, her adaptörün
+kurucusunda verilen kanal listesidir; `AdapterSet` bu listelerden `kanal → adaptör` tablosunu kurar. Aynı proje
+başka bir bench'te başka eşlemeyle koşar (aynı `CONTROL` kanalı lab1'de HttpCom'da, lab2'de Moxa'da):
+```python
+class Lab3Bench(Bench):                              # karışık: HttpCom + Moxa aynı anda
+    def adapters(self):
+        return {
+            "httpcom": RealHttpComAdapter(client, channels=[MyChannels.DIAG, MyChannels.BUS_A]),
+            "moxa":    SerialAdapter({MyChannels.CONTROL: SerialPort("COM5", baudrate=115200)}),
+        }
+# AdapterSet tablosu: DIAG → httpcom, BUS_A → httpcom, CONTROL → moxa
+```
+Kurulumda denetim: bir kanal iki adaptörde → `ValueError`; projede RX mesajı olan bir kanal hiçbir adaptörde yok →
+açılışta uyarı (bugünkü "kanal okunmuyor" uyarısı). `bench.adapter.adapter_of(ch)` hangi adaptörde olduğunu söyler.
 
 Bench'te:
 ```python
@@ -1741,6 +1759,22 @@ Ortak taban `LinkAdapter`: kanal başına bir **bağlantı** (COM portu / UDP so
   `set_config(ch, baudrate=...)` seri portu yeniden ayarlar (pyserial bunu açıkken destekler).
 - pyserial isteğe bağlı import: seri kanalı olmayan bench'te kurulu olması gerekmez.
 
+**Birden fazla Moxa / port.** Her Moxa portu Windows'ta ayrı bir COM portudur (2 portlu bir Moxa → COM5, COM6; ikinci
+bir Moxa → COM7, COM8). Kural: **bir port = bir kanal**. Tek `SerialAdapter` istenen sayıda port alır, her port kendi
+thread'inde okunur; hangi Moxa'dan geldiği önemli değildir:
+```python
+"moxa": SerialAdapter({MyChannels.CONTROL: SerialPort("COM5", baudrate=115200),    # 1. Moxa, port 1
+                       MyChannels.SER2:    SerialPort("COM6", baudrate=460800),    # 1. Moxa, port 2
+                       MyChannels.SER3:    SerialPort("COM7", baudrate=115200)})   # 2. Moxa, port 1
+```
+COM numarası Windows'ta değişebileceği için (USB başka yuvaya takılınca) port adı yerine Moxa'nın seri numarası +
+port sırasıyla da seçilebilir: `SerialPort.find(serial="TA1234", index=1)` (pyserial `list_ports`). Aynı port iki
+kanala verilirse kurulumda `ValueError`.
+
+**UDP'de kanallar.** Varsayılan: her kanal kendi yerel portu (`Udp(local=("0.0.0.0", 5001), ...)`), tek soket bir
+kanal. İkinci yol (gerekirse): birden fazla kanal aynı yerel portu paylaşır, adaptör gelen datagramı **gönderenin
+adresine** (`remote`) göre kanala ayırır; adresi hiçbir kanala uymayan datagram bilinmeyen paket olur.
+
 ### 11.3 Bayt akışından paket çıkarma (proje bazında splitter)
 
 HttpCom ve UDP tam paket verir; seri hat **bayt akışı** verir: bir okumada yarım paket ya da birden fazla paket
@@ -1777,15 +1811,28 @@ class MyChannels(ChannelSet):
 saatini verir; `AdapterSet` HttpCom'un sink'ini sarar ve zamanı host saatine çevirir (ilk paketteki
 `host_time - timestamp` ofseti, sonra yavaş düzeltme). Comm'daki tek saat ve RX zaman aşımı denetimi değişmez.
 
-### 11.5 Yazılımsal filtre
+### 11.5 Genel filtre, uygulaması adaptörde
 
-HttpCom'da filtre donanımdadır (istenmeyen paket hiç gelmez). Hat adaptörlerinde karşılığı: aynı `add_filter(msg)` /
-`remove_filter` / `clear_filter` / `set_filter` çağrıları, adaptör içinde paketi sink'e vermeden önce eşleşmeyenleri
-atar. Eşleme HttpCom'daki ile aynı hesap (`signature_filter`: imza baytlarının yeri ve değeri), envelope ofseti dahil.
-- Varsayılan: filtre yok, her paket geçer (öneri: normalde filtre kullanmayın; beklenmeyen paket NoUnknown kuralıyla
-  görünür kalsın).
-- Atılan paketler sayılır ve loglanır (DEBUG); `adapter.filtered(ch)` sayıyı verir.
-- Amaç taşınabilirlik: HttpCom bench'inde filtre kullanan bir test, Moxa / UDP bench'inde de değişmeden koşar.
+Kullanıcı önerisi (2026-12-09): filtre genel olsun, adaptöre bırakılsın; HttpCom'da zaten var, olmayan adaptörlere
+mekanizma eklensin. Değerlendirme: doğru yer burası. Filtrenin **ne olduğu** (hangi mesaj, hangi baytlar) her
+adaptörde aynıdır; **nasıl uygulandığı** adaptöre özeldir. Bugün filtre durumu ve hesabı HttpCom adaptörünün içinde;
+tabana taşınır:
+- `adapter/filters.py` (bugünkü `adapter/httpcom/filters.py` buraya taşınır): `signature_filter(msg, offset)` ve
+  `matches(groups, wire)` (OR'lanan gruplar, grup içi AND'lenen `(bayt yeri, değer)`), adaptörden bağımsız.
+- `Adapter` tabanı filtre API'sinin hepsini bir kez yazar: `add_filter`, `remove_filter`, `set_filter`, `clear_filter`,
+  `get_filter`. Kanal başına filtreyi kendisi tutar ve her değişiklikte tek bir kancayı çağırır:
+  `apply_filter(channel, kind, groups)`.
+- Varsayılan `apply_filter` **yazılımsal**: filtreyi saklar; taban, adaptörün okuduğu paketi sink'e vermeden önce
+  `matches` ile süzer (eşleşmeyen atılır ve sayılır: `adapter.filtered(ch)`). Donanımı olmayan her adaptör (seri, UDP,
+  ileride CAN) bunu hiç kod yazmadan alır.
+- `HttpComAdapter.apply_filter` **donanıma** yazar (bugünkü `write_filter` isteği); yazılımsal süzme kapalıdır, paket
+  zaten gelmez. `get_filter` HttpCom'dan okur (gerçek durum).
+- Filtre desteği hiç istenmeyen bir adaptör `apply_filter`'da `AdapterError("not supported")` verir (bugünkü varsayılan
+  davranışın yerini alır).
+- Sonuç: test ve bench her adaptörde aynı çağrıyı yapar (`bench.adapter.add_filter(status)`); `AdapterSet` çağrıyı
+  kanalın adaptörüne yönlendirir. Varsayılan: filtre yok (öneri: normalde kullanmayın, beklenmeyen paket NoUnknown ile
+  görünsün).
+- Bu değişiklik HttpCom tarafında davranış değiştirmez (aynı istekler, aynı testler); kod HttpCom adaptöründen tabana taşınır.
 
 ### 11.6 Ne değişir, ne değişmez
 
@@ -1793,7 +1840,9 @@ atar. Eşleme HttpCom'daki ile aynı hesap (`signature_filter`: imza baytların�
 |---|---|
 | `Comm`, `TxScheduler`, `RxSink`, `Dispatcher`, `RxWatchdog`, mesajlar, testler | Yok |
 | `adapter/set.py` (yeni) | `AdapterSet` (~120 satır) |
-| `adapter/link/` (yeni) | `LinkAdapter` (~150, yazılımsal filtre dahil), `SerialAdapter` (~50), `UdpAdapter` (~40) |
+| `adapter/base.py`, `adapter/filters.py` | genel filtre (API + yazılımsal süzme, ~60; HttpCom'dan taşınır) |
+| `adapter/httpcom/adapter.py` | filtre API'si tabana geçer, sadece `apply_filter` (donanıma yazma) kalır |
+| `adapter/link/` (yeni) | `LinkAdapter` (~140), `SerialAdapter` (~60, çoklu port, `SerialPort.find`), `UdpAdapter` (~60, paylaşılan port) |
 | `channel/framing.py` | `StreamSplitter`, `LengthSplitter`, `FixedSplitter` (~80) |
 | `bench.py` | birden fazla adaptörde `AdapterSet` kurar (~10) |
 | `projects/<proje>/` | seri kanallara splitter ayarı (proje verir) |
@@ -1815,7 +1864,7 @@ thread'leri. Adaptör başına ek thread yok.
 
 ### 11.9 Uygulama sırası (öneri)
 
-1. `StreamSplitter` / `LengthSplitter` / `FixedSplitter` + testleri.
+1. `StreamSplitter` / `LengthSplitter` / `FixedSplitter` + testleri; genel filtreyi tabana taşı (HttpCom testleri aynen geçmeli).
 2. `LinkAdapter` + `UdpAdapter` + yerel UDP testleri.
 3. `AdapterSet` + bench'te otomatik kurulum; iki fake ile testler.
 4. `SerialAdapter` (Moxa USB, COM portu) + `loop://` testleri.
@@ -1823,7 +1872,5 @@ thread'leri. Adaptör başına ek thread yok.
 
 ### 11.10 Kalan sorular
 
-- Seri projelerde uzunluk alanı neyi sayıyor (tüm paket mi, başlıktan sonrası mı)? `length_adds` buna göre; proje
-  başına bir kez yazılır.
-- UDP'de her kanal ayrı port mu, yoksa bir portta birden fazla kanal mı (kaynak IP / porta göre ayırma gerekir mi)?
 - 1553 HttpCom olmadan bu tasarımın dışında (ayrı kart / sürücü gerekir).
+- UDP'de port paylaşımı (bir portta birden fazla kanal) gerçekten gerekirse ikinci yol açılır; varsayılan kanal başına port.
