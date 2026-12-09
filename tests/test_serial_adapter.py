@@ -83,3 +83,31 @@ class FindTests(unittest.TestCase):
     def test_found_ports_are_told_apart(self):
         a, b = SerialPort.find(serial="TA1234", index=1), SerialPort.find(serial="TA1234", index=2)
         SerialAdapter({SerialChannels.RAW: a, SerialChannels.FRAMED: b})          # no ValueError
+
+
+@unittest.skipIf(serial is None, "pyserial is not installed")
+class ProjectOnSerialTests(unittest.TestCase):
+    """The example project on a serial line (loop://): messages written come back whole, also in pieces."""
+
+    def test_messages_over_loop(self):
+        from asl_testing import Comm, Direction, Timing
+        from projects.example_project.channels import MyChannels
+        from projects.example_project.header import ProjectBase
+        from projects.example_project.messages import comut
+        from tests.settings import DEST, SRC
+
+        adapter = SerialAdapter({MyChannels.CONTROL: SerialPort("loop://")})
+        comm = Comm(adapter, [ProjectBase])
+        comm.open()
+        self.addCleanup(comm.close)
+        status = comut(DEST, SRC, 0x20, rx=Timing(1.0))
+        status.has_new()
+        wire = comut(DEST, SRC, 0x20, direction=Direction.TX).pack()
+        conn = adapter._conns["loop://"]
+        conn.write(wire[:7])                                      # half a packet, then the rest and a second one
+        conn.write(wire[7:] + wire)
+        count = comm.wait_new(status, timeout=1.0)
+        if count < 2:
+            count += comm.wait_new(status, timeout=1.0)
+        self.assertEqual(count, 2)
+        self.assertEqual(comm.unknown, [])
