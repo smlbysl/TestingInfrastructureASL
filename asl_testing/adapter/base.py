@@ -84,6 +84,10 @@ class Adapter(ABC):
         """True if the adapter reads the channel. Default: False."""
         return False
 
+    def manual_for(self, channel) -> bool:
+        """True if the channel is read only when the test asks (a set of adapters answers per channel)."""
+        return self.manual
+
     def open(self, sink) -> None:
         """Starts reading; sink gets what was read. Default: nothing."""
 

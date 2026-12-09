@@ -44,8 +44,20 @@ starts a service for the whole run registers it: bench.service(CommLogger(comm, 
     bench.end_test()                                # test ends: its subscribers are removed
 
 Benches are registered by name when their module is imported (Bench.find("sim")); load(modules) imports
-them. One adapter per bench for now; several adapters come with the routing of channels to adapters
-(DESIGN.md design 7 step 3). DUT: create_dut() (asl_testing/dut.py), its power: create_power().
+them. DUT: create_dut() (asl_testing/dut.py), its power: create_power().
+
+Which adapter carries a channel: the channels given to each adapter in adapters(). With more than one adapter
+the bench puts them in an AdapterSet (asl_testing/adapter/set.py), which routes every channel to its adapter;
+Comm, messages and tests do not change. The same project runs on another bench with another table:
+
+    class Lab2Bench(Bench):                         # no HttpCom: USB Moxa + UDP
+        def adapters(self):
+            return {"moxa": SerialAdapter({MyChannels.CONTROL: SerialPort("COM5", baudrate=115200)}),
+                    "udp":  UdpAdapter({MyChannels.DIAG: Udp(("0.0.0.0", 5001), ("192.168.1.50", 5000))})}
+
+    bench.adapter                       # the set (or the only adapter)
+    bench.adapters_by_name["moxa"]      # one adapter
+    bench.adapter.adapter_of(MyChannels.CONTROL)
 
 The bench connects Comm to the trace (asl_testing/trace.py) once at open: actions and link problems of a
 test are recorded without code in the test. It also holds the rule engine (bench.rules, asl_testing/rules.py):
@@ -74,6 +86,7 @@ from asl_testing.node import Node
 from asl_testing.power import ManualPower, Power
 from asl_testing.rules import Integrity, LinkOk, NoUnknown, Rule, RuleEngine
 from asl_testing.adapter.base import Adapter
+from asl_testing.adapter.set import AdapterSet
 from asl_testing.comm import Comm
 from asl_testing.message.base import BaseMessageStructure
 
@@ -168,12 +181,11 @@ class Bench:
         if self.comm is not None:
             return self
         adapters = self.adapters()
-        if len(adapters) != 1:
-            raise NotImplementedError(f"{type(self).__name__}: {len(adapters)} adapters; one adapter per bench "
-                                      f"until channels are routed to adapters (design 7 step 3)")
+        if not adapters:
+            raise ValueError(f"{type(self).__name__}.adapters() gave no adapter")
         self.adapters_by_name = dict(adapters)
-        comm = Comm(next(iter(adapters.values())), self.projects, poll_interval=self.check_interval,
-                    logger=self.logger)
+        adapter = next(iter(adapters.values())) if len(adapters) == 1 else AdapterSet(adapters)
+        comm = Comm(adapter, self.projects, poll_interval=self.check_interval, logger=self.logger)
         before = set(threading.enumerate())
         comm.open()
         self.threads = set(threading.enumerate()) - before

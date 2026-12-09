@@ -48,9 +48,9 @@ class BenchTests(unittest.TestCase):
         self.assertEqual(list(self.bench.adapters_by_name), ["httpcom"])
         self.assertIs(self.bench.open().comm, comm)              # opened already: nothing
 
-    def test_one_adapter_per_bench_for_now(self):
-        with self.assertRaises(NotImplementedError):
-            TwoAdapterBench().open()
+    def test_a_channel_goes_through_one_adapter(self):
+        with self.assertRaises(ValueError):
+            TwoAdapterBench().open()                             # every channel in both adapters
 
     def test_close_and_with(self):
         others = set(threading.enumerate())

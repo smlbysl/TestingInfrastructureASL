@@ -76,7 +76,7 @@ class MessageAndCommExamples(CommTestCase):
         self.comm.subscribe(MessageSent, sent.append)               # test bitince abonelik kalkar
         self.send(request(HOST, DEVICE, 0x10, direction=Direction.TX))
         self.comm.bus.flush()
-        self.assertEqual(len(sent), 1)
+        self.assertEqual(len([ev for ev in sent if isinstance(ev.message, request)]), 1)   # düğümün heartbeat'i de gönderir
 
     def test_with_steps(self):
         with step("Cihaz durum gönderir"):                          # trace'te başlık

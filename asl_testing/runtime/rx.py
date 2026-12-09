@@ -72,7 +72,7 @@ class RxWatchdog:
     # ---------------------------------------------------------------- timeouts
 
     def _check_timeout(self, msg: BaseMessageStructure) -> None:
-        if self.adapter.manual:
+        if self.adapter.manual_for(msg._channel):
             return                                          # read only when the test asks: no timeout
         rx = msg._rx
         limit = rx.timing.period * rx.timing.tolerance
