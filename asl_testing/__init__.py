@@ -46,7 +46,8 @@ from asl_testing.message.signature import Signature
 from asl_testing.message.timing import Direction, Timing
 
 # channels and framing
-from asl_testing.channel.channel import Channel, ChannelSet, EthernetChannel, Mil1553Channel, Rs422Channel
+from asl_testing.channel.channel import (Channel, ChannelSet, EthernetChannel, Link, Mil1553Channel, Rs232Channel,
+                                         Rs422Channel, Rs485Channel)
 from asl_testing.channel.framing import Envelope, FixedSplitter, Framing, LengthSplitter, Splitter, StreamSplitter
 
 # protocol definitions of HttpCom (one class per protocol name)
@@ -65,6 +66,7 @@ from asl_testing.adapter.httpcom.fake import FakeHttpComAdapter
 from asl_testing.adapter.httpcom.real import RealHttpComAdapter
 from asl_testing.adapter.link import LinkAdapter, SerialAdapter, SerialPort, Udp, UdpAdapter
 from asl_testing.adapter.set import AdapterSet
+from asl_testing.station import Station, StationError
 
 # services
 from asl_testing.services.errors import ErrorLog
@@ -75,12 +77,13 @@ __all__ = [
     "Comm", "Bench", "rules", "rule", "marks", "use_rules", "allow", "precondition", "PreconditionFailed",
     "Manual", "Power", "PsuPower", "ManualPower", "SwitchPower", "Node", "on", "trace", "step", "spec", "Spec", "Change", "Kind", "Level", "Priority", "Technique", "BaseMessageStructure", "Signature", "Timing", "Direction",
     "FieldType", "LengthType", "CounterType", "ChecksumType", "AsciiType", "MessageHistory", "Record",
-    "Channel", "ChannelSet", "EthernetChannel", "Rs422Channel", "Mil1553Channel",
+    "Channel", "ChannelSet", "Link", "EthernetChannel", "Rs232Channel", "Rs422Channel", "Rs485Channel",
+    "Mil1553Channel",
     "Framing", "Envelope", "Splitter", "StreamSplitter", "LengthSplitter", "FixedSplitter", "Protocol", "Received", "EthernetProtocol", "Rs422Protocol", "Mil1553Protocol",
     "InterfaceConfig", "EthernetConfig", "Rs422Config", "Mil1553Config",
     "EventBus", "Subscriber", "MessageEvent", "MessageReceived", "MessageSent", "InvalidReceived",
     "UnknownReceived", "RxTimeout", "RxRestored", "RxOverflow", "LinkError", "WireReceived", "WireSent",
     "Adapter", "AdapterError", "Polled", "HttpComAdapter", "FakeHttpComAdapter", "RealHttpComAdapter",
-    "AdapterSet", "LinkAdapter", "SerialAdapter", "SerialPort", "UdpAdapter", "Udp",
+    "AdapterSet", "Station", "StationError", "LinkAdapter", "SerialAdapter", "SerialPort", "UdpAdapter", "Udp",
     "ErrorLog", "CommLogger", "MonitorService",
 ]

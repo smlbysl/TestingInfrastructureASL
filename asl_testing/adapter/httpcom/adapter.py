@@ -6,8 +6,8 @@
     HttpCom requests    post, get, delete_messages, read_config, write_config,    to be written for the real HttpCom
                     read_filter, write_filter
 
-The adapter holds the protocol definitions (protocols.py). A channel names its protocol; the adapter
-finds the definition and uses it:
+The adapter holds the protocol definitions (protocols.py). A channel names only its link (line type); the
+adapter maps the link to its protocol (LINK_PROTOCOLS) and uses the definition:
 
     send(channel, wire)     protocol.encode -> post(path, interface, body, timeout) -> time of the send
     receive(channel)        get(path, interface, timeout) -> protocol.decode of every item, overflow flag
@@ -60,22 +60,32 @@ from typing import Any, Iterable, Optional, Union
 
 from asl_testing.adapter.base import Adapter, AdapterError, FilterGroups, Polled
 from asl_testing.adapter.httpcom.protocols import EthernetProtocol, Mil1553Protocol, Protocol, Rs422Protocol
-from asl_testing.channel.channel import Channel, check_channels
+from asl_testing.channel.channel import Channel, Link, check_channels
 from asl_testing.message.base import BaseMessageStructure
 
 Target = Union[Channel, BaseMessageStructure]
+
+# link of a channel (line type) -> HttpCom protocol; a serial link is "rs422" in HttpCom whatever its level
+LINK_PROTOCOLS = {
+    Link.ETHERNET: "ethernet",
+    Link.RS232: "rs422",
+    Link.RS422: "rs422",
+    Link.RS485: "rs422",
+    Link.MIL1553: "mil1553",
+}
 
 
 class HttpComAdapter(Adapter):
     def __init__(self, time_unit: float = 1e-6, timeout: Optional[float] = None, log=None, *,
                  channels: Iterable[Channel] = (), configs: Optional[dict[Channel, Any]] = None,
                  manual: bool = False, poll_interval: float = 0.005):
-        # protocol name (Channel.protocol) -> definition; time_unit: seconds per HttpCom time unit
+        # protocol name -> definition; time_unit: seconds per HttpCom time unit
         self.protocols: dict[str, Protocol] = {
             "ethernet": EthernetProtocol(time_unit),
             "rs422": Rs422Protocol(time_unit),
             "mil1553": Mil1553Protocol(time_unit),
         }
+        self.link_protocols: dict[Link, str] = dict(LINK_PROTOCOLS)    # link of a channel -> protocol name
         self.timeout = timeout          # seconds for every request; None: the timeout of each protocol
         self.log = log or logging.getLogger(__name__)
         self._post_locks: dict[tuple[str, int], threading.Lock] = {}     # one per (path, interface)
@@ -90,11 +100,11 @@ class HttpComAdapter(Adapter):
         self._open = False
 
     def protocol(self, channel) -> Protocol:
-        """Definition of the channel's protocol."""
+        """HttpCom protocol definition of the channel's link (LINK_PROTOCOLS: RS-232 / 422 / 485 -> serials)."""
         try:
-            return self.protocols[channel.protocol]
+            return self.protocols[self.link_protocols[channel.link]]
         except KeyError:
-            raise ValueError(f"HttpCom adapter has no protocol {channel.protocol!r} (channel {channel})") from None
+            raise ValueError(f"HttpCom adapter has no protocol for link {channel.link} (channel {channel})") from None
 
     def timeout_of(self, protocol: Protocol) -> float:
         """Seconds a request of the protocol waits for an answer."""
@@ -135,8 +145,12 @@ class HttpComAdapter(Adapter):
         if self._open or not self.channels:
             return
         check_channels(self.channels)
+        seen: dict[tuple[str, int], Channel] = {}
         for channel in self.channels:
-            self.protocol(channel)                          # ValueError for a protocol HttpCom does not have
+            where = self._interface(channel)                # ValueError for a link HttpCom does not have
+            if where in seen:
+                raise ValueError(f"{seen[where]} and {channel} are the same HttpCom interface {where[0]}/{where[1]}")
+            seen[where] = channel
         for channel, config in self.configs.items():
             if channel not in self.channels:
                 raise ValueError(f"config given for {channel}, which is not in channels")

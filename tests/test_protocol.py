@@ -7,6 +7,7 @@ import unittest
 
 from asl_testing import (Direction, EthernetChannel, EthernetProtocol, FakeHttpComAdapter, LinkError, Rs422Channel,
                          Rs422Protocol, UnknownReceived, AdapterError)
+from asl_testing.channel.channel import Channel, Link
 from projects.example_project.channels import MyChannels
 from projects.example_project.messages import bambaşka, comut
 from tests.base import CommTestCase
@@ -88,11 +89,17 @@ class AdapterProtocolTests(unittest.TestCase):
         adapter.send(SER, b"\x01")
         self.assertEqual(adapter.timeouts, [("POST", "serials", 0.5)])
 
-    def test_channel_with_an_unknown_protocol_is_an_error(self):
-        class OtherChannel(Rs422Channel):
-            protocol = "other"
+    def test_channel_with_a_link_httpcom_does_not_have_is_an_error(self):
+        adapter = FakeHttpComAdapter()
+        del adapter.link_protocols[Link.RS485]
         with self.assertRaises(ValueError):
-            FakeHttpComAdapter().send(OtherChannel(0), b"")
+            adapter.send(Channel(link=Link.RS485, interface=0), b"")
+
+    def test_serial_links_share_the_httpcom_serial_protocol(self):
+        rs485 = Channel(link=Link.RS485, interface=4)
+        self.assertIsInstance(FakeHttpComAdapter().protocol(rs485), Rs422Protocol)
+        with self.assertRaises(ValueError):                    # rs422.0 and rs485.0 are both serials/0 in HttpCom
+            FakeHttpComAdapter(channels=[Rs422Channel(0), Channel(link=Link.RS485, interface=0)]).open(None)
 
 
 class EthernetThroughCommTests(CommTestCase):
