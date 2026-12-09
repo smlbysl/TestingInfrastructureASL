@@ -14,16 +14,29 @@ read by itself; the test reads with comm.receive(channel), which calls receive()
 An adapter that only sends keeps the defaults: reads nothing, open / close do nothing. A device without a message
 flow (power supply, relay) is not an adapter but an instrument (DESIGN.md, design 8).
 
-Config and filters are optional; an adapter without them raises AdapterError("... not supported").
+Config is optional; an adapter without it raises AdapterError("... not supported").
+Filters are the same for every adapter: the base writes the whole API (add_filter(msg), remove_filter,
+set_filter, clear_filter, get_filter) and keeps the filter of every channel; an adapter only says how a filter
+is applied, in apply_filter(channel, kind, groups): HttpCom writes it to its hardware, a link adapter (serial,
+UDP) keeps it and drops what does not pass in software. The default apply_filter raises "not supported".
 The target of those calls is a channel or a message (its channel).
-HttpComAdapter (adapter/httpcom) is the adapter of HttpCom; another system gets its own adapter.
+
+host_clock: True if the adapter's times are host times (time.time()); False if the adapter has its own clock
+(HttpCom). A set of adapters turns the times of the others into host times.
+
+HttpComAdapter (adapter/httpcom) is the adapter of HttpCom; SerialAdapter / UdpAdapter (adapter/link) reach the
+device directly; AdapterSet (adapter/set.py) puts several adapters behind one.
 """
 
 __author__ = "İsmail Baysal"
 
+import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Any, Optional
+
+from asl_testing.channel.channel import Channel
+from asl_testing.adapter.filters import KINDS, passes, signature_filter
 
 
 @dataclass(frozen=True)
@@ -55,6 +68,7 @@ FilterGroups = list[list[tuple[int, int]]]   # OR of groups; a group is an AND o
 
 class Adapter(ABC):
     manual = False      # True: the channels the adapter reads are read only when the test asks (comm.receive)
+    host_clock = False  # True: send() and Received.timestamp give host time (time.time())
 
     @abstractmethod
     def send(self, channel, wire: bytes) -> Optional[float]:
@@ -76,7 +90,7 @@ class Adapter(ABC):
     def close(self) -> None:
         """Stops reading. Default: nothing."""
 
-    # ---------------------------------------------------------------- config and filters (optional)
+    # ---------------------------------------------------------------- config (optional)
 
     def get_config(self, target) -> dict[str, Any]:
         raise AdapterError(f"{type(self).__name__}: config not supported")
@@ -84,17 +98,70 @@ class Adapter(ABC):
     def set_config(self, target, config=None, **settings) -> None:
         raise AdapterError(f"{type(self).__name__}: config not supported")
 
-    def get_filter(self, target) -> tuple[str, FilterGroups]:
+    # ---------------------------------------------------------------- filters (the same for every adapter)
+
+    def apply_filter(self, channel, kind: str, groups: FilterGroups) -> None:
+        """Applies the filter of a channel (kind "NONE": no filter). An adapter that filters writes it.
+
+        Default: AdapterError("filters not supported").
+        """
         raise AdapterError(f"{type(self).__name__}: filters not supported")
+
+    def get_filter(self, target) -> tuple[str, FilterGroups]:
+        """(kind, groups) of the target's channel; ("NONE", []) without a filter."""
+        kind, groups = self._filter_table().get(_channel_of(target), ("NONE", []))
+        return kind, [list(g) for g in groups]
 
     def set_filter(self, target, groups: FilterGroups, kind: str = "INCLUSIVE") -> None:
-        raise AdapterError(f"{type(self).__name__}: filters not supported")
+        """Sets the whole filter of the target's channel."""
+        if kind not in KINDS:
+            raise ValueError(f"filter kind must be one of {KINDS}, not {kind!r}")
+        channel = _channel_of(target)
+        groups = [list(g) for g in groups]
+        self.apply_filter(channel, kind, groups)
+        if kind == "NONE":
+            self._filter_table().pop(channel, None)
+        else:
+            self._filter_table()[channel] = (kind, groups)
+        _log(self).info("%s: filter %s %s", channel, kind, groups)
 
     def clear_filter(self, target) -> None:
-        raise AdapterError(f"{type(self).__name__}: filters not supported")
+        """Removes the filter; every packet passes."""
+        self.set_filter(target, [], "NONE")
 
     def add_filter(self, msg) -> None:
-        raise AdapterError(f"{type(self).__name__}: filters not supported")
+        """Adds the message's signature bytes to the filter of its channel. Adding twice changes nothing."""
+        group = signature_filter(msg, msg.channel.framing.envelope.offset)
+        kind, groups = self.get_filter(msg)
+        if group in groups:
+            return
+        self.set_filter(msg, groups + [group], "INCLUSIVE")
 
     def remove_filter(self, msg) -> None:
-        raise AdapterError(f"{type(self).__name__}: filters not supported")
+        """Removes the message's group; with no group left the filter is removed."""
+        group = signature_filter(msg, msg.channel.framing.envelope.offset)
+        kind, groups = self.get_filter(msg)
+        if group not in groups:
+            return
+        groups = [g for g in groups if g != group]
+        self.set_filter(msg, groups, "INCLUSIVE" if groups else "NONE")
+
+    def passes(self, channel, wire: bytes) -> bool:
+        """True if a packet passes the filter kept for the channel (software filter of an adapter)."""
+        kind, groups = self._filter_table().get(channel, ("NONE", []))
+        return passes(kind, groups, wire)
+
+    def _filter_table(self) -> dict:
+        table = self.__dict__.get("_filters")
+        if table is None:
+            table = self.__dict__.setdefault("_filters", {})
+        return table
+
+
+def _channel_of(target) -> Channel:
+    """A channel, or the channel of a message."""
+    return target if isinstance(target, Channel) else target.channel
+
+
+def _log(adapter):
+    return getattr(adapter, "log", None) or logging.getLogger(__name__)

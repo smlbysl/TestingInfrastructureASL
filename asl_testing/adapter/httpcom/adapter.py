@@ -59,7 +59,6 @@ from abc import abstractmethod
 from typing import Any, Iterable, Optional, Union
 
 from asl_testing.adapter.base import Adapter, AdapterError, FilterGroups, Polled
-from asl_testing.adapter.httpcom.filters import signature_filter
 from asl_testing.adapter.httpcom.protocols import EthernetProtocol, Mil1553Protocol, Protocol, Rs422Protocol
 from asl_testing.channel.channel import Channel, check_channels
 from asl_testing.message.base import BaseMessageStructure
@@ -218,44 +217,18 @@ class HttpComAdapter(Adapter):
         self.log.info("%s: config %s", channel, body)
 
     # ---------------------------------------------------------------- filters
+    # The filter API (add_filter, remove_filter, set_filter, clear_filter) is in the Adapter base; HttpCom
+    # applies a filter in its hardware and reports the filter it holds.
 
     def get_filter(self, target: Target) -> tuple[str, FilterGroups]:
-        """(kind, groups) of the interface; kind "NONE" means no filter."""
+        """(kind, groups) of the interface as HttpCom reports it; kind "NONE" means no filter."""
         path, interface = self._interface(target)
         return self.read_filter(path, interface)
 
-    def set_filter(self, target: Target, groups: FilterGroups, kind: str = "INCLUSIVE") -> None:
-        """Writes the whole filter."""
-        path, interface = self._interface(target)
+    def apply_filter(self, channel: Channel, kind: str, groups: FilterGroups) -> None:
+        """Writes the filter to the interface in HttpCom."""
+        path, interface = self._interface(channel)
         self.write_filter(path, interface, kind, groups)
-        self.log.info("%s: filter %s %s", _channel(target), kind, groups)
-
-    def clear_filter(self, target: Target) -> None:
-        """Removes the filter; every packet passes."""
-        path, interface = self._interface(target)
-        self.write_filter(path, interface, "NONE", [])
-        self.log.info("%s: filter cleared", _channel(target))
-
-    def add_filter(self, msg: BaseMessageStructure) -> None:
-        """Adds the message's signature bytes to the filter (read, add, write). Adding twice changes nothing."""
-        path, interface = self._interface(msg)
-        group = signature_filter(msg, msg.channel.framing.envelope.offset)
-        kind, groups = self.read_filter(path, interface)
-        if group in groups:
-            return
-        self.write_filter(path, interface, "INCLUSIVE", groups + [group])
-        self.log.info("%s: filter + %s %s", msg.channel, type(msg).__name__, group)
-
-    def remove_filter(self, msg: BaseMessageStructure) -> None:
-        """Removes the message's group; with no group left the filter is removed."""
-        path, interface = self._interface(msg)
-        group = signature_filter(msg, msg.channel.framing.envelope.offset)
-        kind, groups = self.read_filter(path, interface)
-        if group not in groups:
-            return
-        groups = [g for g in groups if g != group]
-        self.write_filter(path, interface, "INCLUSIVE" if groups else "NONE", groups)
-        self.log.info("%s: filter - %s", msg.channel, type(msg).__name__)
 
     def _interface(self, target: Target) -> tuple[str, int]:
         ch = _channel(target)
