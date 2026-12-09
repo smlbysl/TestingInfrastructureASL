@@ -203,7 +203,14 @@ class Bench:
         return None
 
     def create_manual(self) -> Manual:
-        """Operator steps and questions: Manual(ask=popup_ok, confirm=popup_yes_no) (default: the console)."""
+        """Operator steps and questions: Manual(ask=popup_ok, confirm=popup_yes_no). Default: [manual] of the
+        station file (ask / confirm = "module:function", or auto = true), else the console."""
+        settings = self.station.manual if self.station is not None else None
+        if settings:
+            if settings.get("auto"):
+                return Manual.auto()
+            pick = {k: self.station.import_(settings[k]) for k in ("ask", "confirm") if settings.get(k)}
+            return Manual(**pick)
         return Manual()
 
     def create_power(self) -> Power:

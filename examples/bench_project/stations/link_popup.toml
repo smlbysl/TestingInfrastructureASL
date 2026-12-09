@@ -1,0 +1,17 @@
+# 3. Seri (USB Moxa) + Ethernet (UDP) + operatör: HttpCom yok, güç kaynağı yok.
+#
+#   asl-station check link_popup            COM portları var mı, UDP portları boş mu
+#   pytest --station=link_popup
+#
+# Moxa'nın her portunun hat türü (RS-422 / RS-485) Moxa sürücüsünde ayarlanır (Aygıt Yöneticisi > Moxa port >
+# Özellikler > Interface); burada yazılı olan kanalın link'idir.
+
+[interfaces]
+"rs422.p1"    = { via = "serial", com = "COM5", baudrate = 115200 }                     # Moxa port 1, RS-422
+"rs485.p2"    = { via = "serial", com = "COM6", baudrate = 9600 }                       # Moxa port 2, RS-485
+"ethernet.p1" = { via = "udp", ip = "192.168.1.50", port = 5000, local_port = 5001 }
+"ethernet.p2" = { via = "udp", ip = "192.168.1.51", port = 5000, local_port = 5002 }
+
+[manual]
+ask = "dev.popups:ask"
+confirm = "dev.popups:confirm"

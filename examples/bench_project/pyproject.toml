@@ -1,0 +1,28 @@
+# Örnek proje: aynı proje ve testler altı istasyonda koşar.
+#
+#   pytest                                   sim (donanım yok; [tool.asl] station)
+#   pytest --station=httpcom_popup           1. HttpCom, güç operatörde (popup)
+#   pytest --station=httpcom_psu             2. HttpCom, güç kaynağı LAN'da
+#   pytest --station=link_popup              3. Moxa (seri) + UDP, güç operatörde
+#   pytest --station=link_psu                4. Moxa (seri) + UDP, güç kaynağı seri porttan
+#   pytest --station=full                    5. hepsi: HttpCom + Moxa + UDP + güç kaynağı
+#   pytest --bench=hand-sim                  toml'suz, Python'da elle kurulan bench (dev/hand_benches.py)
+#   python -m unittest discover -s tests     unittest (istasyon: ASL_STATION=...)
+#   python build_bench.py full               bench'i Python'dan kurma örneği
+
+[project]
+name = "bench-project"
+version = "0.1.0"
+dependencies = ["asl-testing"]
+
+[tool.asl]
+project = "dev.project:DevProject"          # mesaj tabanı; her istasyon dosyasının varsayılanı
+channels = "dev.channels:DevChannels"
+bench = "dev.benches:DevBench"              # istasyona DUT, düğümler ve simüle cihaz ekler
+station = "sim"
+
+[tool.pytest.ini_options]
+addopts = "-p asl_testing.pytest_plugin"
+asl_benches = ["dev.benches", "dev.hand_benches"]
+testpaths = ["tests"]
+pythonpath = ["."]

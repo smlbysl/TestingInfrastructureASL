@@ -50,7 +50,7 @@ from asl_testing.station.errors import StationError
 from asl_testing.station.via import VIAS, httpcom_config, httpcom_number
 
 LINKS = [link.value for link in Link]
-TOP_KEYS = {"project", "channels", "bench", "httpcom", "interfaces", "power"}
+TOP_KEYS = {"project", "channels", "bench", "httpcom", "interfaces", "power", "manual"}
 
 
 # ---------------------------------------------------------------- where
@@ -156,6 +156,11 @@ class Station:
         return self.data.get("httpcom") or {}
 
     @property
+    def manual(self) -> Optional[dict]:
+        """[manual]: operator popups: ask = "module:function", confirm = "module:function", or auto = true."""
+        return self.data.get("manual")
+
+    @property
     def power(self) -> Optional[dict]:
         """[power]: the supply of the DUT (type, transport settings, switch, [power.output.N] values)."""
         return self.data.get("power")
@@ -226,6 +231,10 @@ class Station:
         if self.power is not None:
             from asl_testing.psu import check_power
             problems += check_power(self.power)
+        if self.manual is not None:
+            unknown = set(self.manual) - {"ask", "confirm", "auto"}
+            if unknown:
+                problems.append(f"[manual] does not take {', '.join(sorted(unknown))} (ask, confirm, auto)")
         known = {ch.key: ch for ch in channels}
         for ch in channels:
             if ch.key not in self.lines:

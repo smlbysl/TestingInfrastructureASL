@@ -1,0 +1,8 @@
+# local.toml: bu bilgisayara özel değerler; seçilen istasyon dosyasının üstüne yazılır, repoya girmez.
+# local.toml adıyla kopyalayın, yalnızca değişen anahtarları yazın.
+
+[interfaces]
+"rs485.p2" = { com = "COM12" }      # bu bilgisayarda Moxa port 2
+
+[power]
+com = "COM4"                        # güç kaynağının seri portu bu bilgisayarda

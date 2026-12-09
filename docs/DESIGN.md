@@ -2022,3 +2022,18 @@ bitince geri gelmeli.
   çıkışları açıp kapatmaz.
 - Yeni model eklemek için `psu/<model>.py` dosyasına `@psu_type("ad")` ile tek bir sınıf yazılır ve
   `psu/__init__.py` içinde import edilir.
+
+### 12.1 Operatör popup'ı istasyon dosyasında, seri güç kaynağı, tam örnek proje (2026-12-09)
+
+- `[manual]` bölümü: `ask` ve `confirm` değerleri `"modül:fonksiyon"` biçiminde verilir; `auto = true` ise her
+  soruya Tamam / Evet denir. `Bench.create_manual()` varsayılanı bu bölümü kullanır, bölüm yoksa konsol açılır.
+  Güç kaynağı olmayan istasyonda `ManualPower` gücü bu popup'larla operatöre açtırır.
+- Seri güç kaynağı: `SerialTransport` artık `xonxoff` ayarını alır. CPX400DP'nin RS-232 hattı 9600 baud
+  (cihazda sabit), 8N1 ve XON/XOFF kullanır, düz 1:1 kablo gerekir. USB sanal COM'da baud ayarı önemsizdir.
+- `examples/bench_project/`:
+  - İstasyonlar: beş laboratuvar istasyonu (`httpcom_popup`, `httpcom_psu`, `link_popup`, `link_psu`, `full`)
+    ve `sim`.
+  - Projeye özgü tanımlar `dev/` altında: her hat için bir TX ve bir RX mesajı (başlık + CRC), `DevDut`,
+    `SensorNode` (cevap veren düğüm), `ClockNode` (periyodik düğüm), `SimDut`.
+  - Bench üç yoldan kurulur: `DevBench` (istasyon dosyasını genişletir), `build_bench.py` (Python'dan kurar,
+    terminal karşılıkları yorumda) ve `hand_benches.py` (toml'suz, elle).

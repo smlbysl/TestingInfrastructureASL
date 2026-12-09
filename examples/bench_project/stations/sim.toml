@@ -1,0 +1,12 @@
+# sim: donanım yok. Sahte HttpCom (via sim), simüle DUT (dev/sim_device.py), operatör hep Evet.
+#   pytest                          ([tool.asl] station = "sim")
+#   python -m unittest discover -s tests
+
+[interfaces]
+"rs422.p1"    = { via = "sim" }
+"rs485.p2"    = { via = "sim" }
+"ethernet.p1" = { via = "sim" }
+"ethernet.p2" = { via = "sim" }
+
+[manual]
+auto = true

@@ -14,7 +14,13 @@ Commands (from the instruction manual of the model; NOT yet tried on the real su
 
     [power]
     type = "cpx400dp"
-    host = "10.0.0.5"               # LAN; port 9221 by default (transport = "serial", com = "COM7" for USB / RS-232)
+    host = "10.0.0.5"               # LAN; port 9221 by default
+
+Serial instead of LAN (every interface of the supply is live, nothing to select on it):
+    RS-232 (rear 9-pin):  transport = "serial", com = "COM8", baudrate = 9600, xonxoff = true
+                          9600 baud is fixed on the supply, 8N1, XON/XOFF; a 1:1 cable (no null modem)
+    USB (virtual COM):    transport = "serial", com = "COM9"    (baud rate is ignored; Windows CDC driver / the
+                          driver of the supply's CD; the COM number is in the Device Manager)
 """
 
 __author__ = "İsmail Baysal"

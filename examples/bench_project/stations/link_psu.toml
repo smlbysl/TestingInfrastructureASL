@@ -1,0 +1,45 @@
+# 4. Seri (USB Moxa) + Ethernet (UDP) + güç kaynağı SERİ PORTTAN.
+#
+#   asl-station check link_psu              COM / UDP portları, güç kaynağı cevap veriyor mu, değerleri
+#   asl-station apply link_psu              güç kaynağına [power.output.N] değerlerini yazar (çıkışı açmaz)
+#   pytest --station=link_psu
+#
+# Güç kaynağını seri porttan bağlamak (CPX400DP):
+#   RS-232 (arka panel 9 pin dişi):
+#     - baud 9600 cihazda SABİT (ayar yok), 8 veri biti, parite yok, 1 stop biti, XON/XOFF
+#     - kablo düz 1:1 erkek-dişi (null-modem DEĞİL); en azından 2, 3, 5 bağlı
+#     - cihazda arayüz seçimi yok: bütün arayüzler (LAN, USB, RS-232) hep açık
+#     - transport = "serial", com = PC'deki COM, baudrate = 9600, xonxoff = true
+#   USB (sanal COM):
+#     - Windows CDC sürücüsü (yoksa cihazın CD'sindeki USB_ARM_VCP .INF); COM no Aygıt Yöneticisi'nde
+#     - baud ve diğer ayarlar USB'de önemsiz: transport = "serial", com = "COM9"
+#   USB-RS232 çeviricisi ya da Moxa'nın RS-232 portu da olur: o port hangi COM ise o yazılır.
+#   Bağlantıyı denemek: asl-station status link_psu  ->  "OK  power: <kimlik> (serial COM8)"
+
+[interfaces]
+"rs422.p1"    = { via = "serial", com = "COM5", baudrate = 115200 }
+"rs485.p2"    = { via = "serial", com = "COM6", baudrate = 9600 }
+"ethernet.p1" = { via = "udp", ip = "192.168.1.50", port = 5000, local_port = 5001 }
+"ethernet.p2" = { via = "udp", ip = "192.168.1.51", port = 5000, local_port = 5002 }
+
+[power]
+type = "cpx400dp"
+transport = "serial"
+com = "COM8"
+baudrate = 9600
+xonxoff = true
+switch = [1, 2]                 # iki çıkış: on() 1 sonra 2'yi açar, off() ters sırada kapatır
+off_time = 2.0
+
+[power.output.1]
+voltage = 28.0
+current = 1.5
+ovp = 32.0
+
+[power.output.2]
+voltage = 5.0
+current = 0.5
+
+[manual]
+ask = "dev.popups:ask"
+confirm = "dev.popups:confirm"

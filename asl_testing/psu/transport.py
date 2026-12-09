@@ -2,7 +2,7 @@
 
     Transport          write(command), query(command) -> answer line, close()
     TcpTransport       host, port, timeout                 LAN socket (default of most supplies)
-    SerialTransport    com, baudrate, timeout              RS-232 or USB virtual COM (pyserial)
+    SerialTransport    com, baudrate, xonxoff, timeout     RS-232 or USB virtual COM (pyserial), 8N1
     VisaTransport      resource, timeout                   any VISA resource (pyvisa)
 
 A driver only sends text commands; which transport carries them is a setting of the station file
@@ -112,12 +112,14 @@ class TcpTransport(Transport):
 
 @transport("serial")
 class SerialTransport(Transport):
-    keys = ("com", "baudrate", "timeout")
+    keys = ("com", "baudrate", "xonxoff", "timeout")
     required = ("com",)
 
-    def __init__(self, com: str, baudrate: int = 9600, timeout: float = 2.0, terminator: str = "\n"):
+    def __init__(self, com: str, baudrate: int = 9600, timeout: float = 2.0, xonxoff: bool = False,
+                 terminator: str = "\n"):
         super().__init__()
         self.com, self.baudrate, self.timeout, self.terminator = com, int(baudrate), float(timeout), terminator
+        self.xonxoff = bool(xonxoff)                    # software handshake (8N1 always)
         self._conn = None
 
     def __str__(self) -> str:
@@ -130,7 +132,8 @@ class SerialTransport(Transport):
             except ImportError:
                 raise PsuError("serial transport needs pyserial (pip install pyserial)") from None
             try:
-                self._conn = serial.serial_for_url(self.com, baudrate=self.baudrate, timeout=self.timeout)
+                self._conn = serial.serial_for_url(self.com, baudrate=self.baudrate, timeout=self.timeout,
+                                                   xonxoff=self.xonxoff)
             except Exception as error:
                 raise PsuError(f"cannot open {self.com}: {error}") from None
         return self._conn
