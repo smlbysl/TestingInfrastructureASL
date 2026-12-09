@@ -1898,51 +1898,48 @@ Kullanıcı onayıyla 11.9 sırasıyla kodlandı (270 test, örnekler 65 pytest 
   Örnek projede CONTROL ve SER2'ye `Framing(stream=LengthSplitter(length_at=12, ...))` eklendi.
 - Örnekler: `examples/usage` bölüm 11 (pytest) / 6 (unittest), `MixedBench` (HttpCom + UDP, 127.0.0.1).
 
-### 11.12 İstasyon dosyası: kanal mantıksal arayüzü tutar, istasyon onu sürücüye bağlar (kullanıcı, 2026-12-09)
+### 11.12 İstasyon dosyası ve kanalda `link` (kullanıcı, 2026-12-09; UYGULANDI, bench-dev 4b0…e541b21)
 
-Kullanıcı önerisi: kanal tanımında port tutulmasın, HttpCom'daki gibi yalnızca arayüz bilgisi tutulsun ("CONTROL:
-seri, arayüz 1"); "seri 1 hangi COM portu" istasyondan bulunsun. Böylece tanım HttpCom'lu ve HttpCom'suz istasyonda
-ortak olur (CANoe'daki CAN1 gibi: kanal mantıksal, donanım eşlemesi istasyonda). Bu yaklaşım 11.1'deki "eşleme bench
-kodunda, adaptör kurucularında" yolunun yerini alır; adaptör kurucuları alt seviye olarak kalır, onları istasyon kurar.
+Kullanıcı önerisi: kanal tanımında port tutulmasın, yalnızca mantıksal arayüz tutulsun ("CONTROL: seri, arayüz 1");
+"seri 1 hangi COM portu" istasyondan bulunsun (CANoe'daki CAN1 gibi). Bu, 11.1'deki "eşleme bench kodunda, adaptör
+kurucularında" yolunun yerini alır; adaptör kurucuları alt seviye olarak kalır, onları istasyon kurar.
 
-**Kanal.** Değişmez: `Rs422Channel(0)` zaten mantıksal arayüzdür (hat türü + numara, `channel.key` =
-`("rs422", 0)`). Kanalda port, IP, baud yoktur. Yeni sınıf (`Interface.serial(1)` gibi) eklenmez; mevcut
-tanımlar aynen kalır.
+**Kanal: `link` + `interface`.** Kanalda `protocol` kelimesi kullanılmaz (HttpCom'un protocol kavramıyla karışıyordu).
+`Link` = fiziksel hat türü: `RS232`, `RS422`, `RS485`, `ETHERNET`, `MIL1553` (Moxa 232/422/485 destekler).
+`Channel(link=Link.RS485, interface=1)`; kısa yazımlar `Rs232Channel`, `Rs422Channel`, `Rs485Channel`,
+`EthernetChannel`, `Mil1553Channel` aynen çalışır. `channel.key = ("rs485", 1)`, `str` → `rs485.1`. Paketleme
+(splitter, envelope) ayrı kalır. HttpCom adaptörü link'i kendi protokolüne çevirir (`LINK_PROTOCOLS`: seri link'ler →
+`serials`, ethernet → `ethernet`, 1553 → `mil1553`); iki kanal aynı HttpCom arayüzüne düşerse (rs422.0 ve rs485.0)
+açılışta `ValueError`.
 
-**İstasyon dosyası** `stations/<ad>.toml` (repoda), `--station=<ad>` ya da `ASL_STATION` ile seçilir. Makineye özgü
-değerler (COM numarası, IP) `stations/local.toml`'da (repoya girmez, `.gitignore`); varsa seçilen dosyanın üstüne
-yazılır. İçerik:
+**İstasyon dosyası** `stations/<ad>.toml`, `--station=<ad>` ya da `ASL_STATION` ile seçilir (klasör `ASL_STATIONS`,
+varsayılan `./stations`). `stations/local.toml` (repoya girmez) seçilen dosyanın üstüne yazılır.
 ```toml
-bench = "lab"                         # bu istasyonun Bench sınıfı (--bench verilmezse)
+bench = "lab2"                         # bu istasyonun Bench'i (--station tek başına yeter)
 
-[services.httpcom]                    # servis adresleri
+[services.httpcom]
 host = "192.168.1.10"
 port = 8080
 
-[psu]                                 # güç kaynağı (varsa)
+[psu]
 address = "TCPIP::10.0.0.5"
 
-[interfaces.rs422]                    # mantıksal arayüz → sürücü
-0 = { driver = "serial", port = "COM5", baudrate = 115200 }
-2 = { driver = "serial", serial = "TA1234", index = 2, baudrate = 460800, parity = "E" }
-
-[interfaces.ethernet]
-1 = { driver = "udp", local = "0.0.0.0:5001", remote = "192.168.1.50:5000" }
-# HttpCom'lu istasyonda aynı arayüz:  1 = "httpcom"
+[interfaces]                           # "link.numara" → sürücü ve ayarları
+"rs422.0"    = { port = "COM5", baudrate = 115200 }               # seri link: sürücü "serial"
+"rs485.1"    = { serial = "TA1234", index = 2, baudrate = 460800 } # Moxa seri numarasıyla
+"ethernet.1" = { local = "0.0.0.0:5001", remote = "192.168.1.50:5000" }   # ethernet: "udp"
+# HttpCom'lu istasyonda: "ethernet.1" = "httpcom"
 ```
-Sürücüler: `httpcom` (HttpCom adaptörü; istemciyi bench kurar: `create_httpcom(channels, settings)`), `serial`
-(`SerialAdapter`, `SerialPort` alanları), `udp` (`UdpAdapter`), `sim` (`FakeHttpComAdapter`). Aynı sürücüdeki
-arayüzler tek adaptörde toplanır; birden fazla sürücü → `AdapterSet` (11.1). Yeni sürücü `station.driver("can")`
-ile eklenir.
-
-**Denetim (koşu başlamadan).** `Bench.open()` istasyonu yükler ve projenin kanallarını (`Bench.channels`) karşılaştırır:
-eşlenmemiş kanal, projede olmayan arayüz, bilinmeyen sürücü ya da eksik / bilinmeyen ayar → `StationError`, hepsi tek
-mesajda listelenir; hiçbir port açılmaz.
-
-**Bench.** `adapters()` artık zorunlu değil: yazılmazsa istasyondan kurulur. `station` ile bench aynı istasyon
-verisini kullanır (`bench.station.services["httpcom"]`, `bench.station.psu`); `create_power` PSU adresini oradan alır.
-`--station` tek başına verilince bench, dosyadaki `bench` adından bulunur. `sim` bench'i istasyon dosyası olmadan da
-çalışır (bugünkü gibi).
+- Sürücü `driver = "..."` ile ya da link'ten: rs232/422/485 → `serial`, ethernet → `udp`, 1553 → verilmeli.
+  Sürücüler: `serial`, `udp`, `httpcom` (adaptörü bench kurar: `create_httpcom(channels, services.httpcom)`), `sim`
+  (`FakeHttpComAdapter`). Yeni sürücü: `@driver("can", keys=...)`. Aynı sürücü → tek adaptör; birden fazla → `AdapterSet`.
+  `[interfaces.rs422]` altında `0 = ...` yazımı da kabul edilir.
+- Denetim, hiçbir şey açılmadan (`Bench.open()`): eşlenmemiş kanal, projede olmayan arayüz, bilinmeyen link / sürücü /
+  ayar, eksik port ya da adres → tek `StationError`'da hepsi.
+- Bench: `adapters()` yazılmazsa istasyondan kurulur; `Bench.channels` (ChannelSet) ya da mesaj sınıflarının
+  `_channel`'ları; `default_station`; `bench.station.services`, `bench.station.psu`. `benches/lab1.py`, `lab2.py` artık
+  istasyon dosyasıyla (`stations/lab1.toml`: hepsi httpcom; `lab2.toml`: COM5, COM6, UDP). `sim` bench'i dosyasız.
+- Açık: `httpcom_config.STATIONS` (host/port, kanal başına config değişikliği) istasyon dosyasına taşınabilir.
 
 ### 11.10 Kalan sorular
 
