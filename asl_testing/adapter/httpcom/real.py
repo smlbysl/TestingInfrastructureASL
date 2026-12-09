@@ -38,9 +38,9 @@ from asl_testing.adapter.httpcom.adapter import HttpComAdapter
 
 class RealHttpComAdapter(HttpComAdapter):
     def __init__(self, wrapper, *, channels, configs=None, manual: bool = False, poll_interval: float = 0.005,
-                 time_unit: float = 1e-6, timeout: Optional[float] = None, log=None):
+                 time_unit: float = 1e-6, timeout: Optional[float] = None, log=None, interfaces=None):
         super().__init__(time_unit, timeout, log, channels=channels, configs=configs, manual=manual,
-                         poll_interval=poll_interval)
+                         poll_interval=poll_interval, interfaces=interfaces)
         self.wrapper = wrapper
         self._lock = threading.Lock()                   # set_protocol_type + request together
         self._protocol: Optional[str] = None            # protocol set in the wrapper

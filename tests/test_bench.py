@@ -16,7 +16,7 @@ from tests.settings import DEST, SRC
 class TwoAdapterBench(Bench):
     projects = SimBench.projects
 
-    def adapters(self):
+    def create_adapters(self):
         return {"httpcom": FakeHttpComAdapter(channels=MyChannels), "serial": FakeHttpComAdapter(channels=MyChannels)}
 
 
@@ -45,7 +45,7 @@ class BenchTests(unittest.TestCase):
     def test_open_creates_the_adapter_and_comm_once(self):
         comm = self.bench.comm
         self.assertIsInstance(self.bench.adapter, FakeHttpComAdapter)
-        self.assertEqual(list(self.bench.adapters_by_name), ["httpcom"])
+        self.assertEqual(len(self.bench.adapters_by_name), 1)         # "httpcom", or "sim" with --station=sim
         self.assertIs(self.bench.open().comm, comm)              # opened already: nothing
 
     def test_a_channel_goes_through_one_adapter(self):

@@ -1,0 +1,16 @@
+# lab2: HttpCom yok. Seri hatlar USB Moxa'da (bilgisayarda COM portu), Ethernet doğrudan UDP.
+#   asl-station check lab2          COM portları var mı, UDP portları boş mu
+#   pytest --station=lab2           (unittest: ASL_STATION=lab2)
+# Moxa'nın her portunun hat türü (RS-422 / RS-485) Moxa sürücüsünde ayarlanır; burada kanalın link'i yazılıdır.
+# Bu bilgisayara özel değerler (COM no, adres) stations/local.toml'a (repoya girmez).
+
+[interfaces]
+"rs422.p1"    = { via = "serial", com = "COM5", baudrate = 115200 }                     # Moxa port 1
+"rs485.p1"    = { via = "serial", com = "COM6", baudrate = 9600, parity = "E" }         # Moxa port 2
+"ethernet.p1" = { via = "udp", ip = "192.168.1.50", port = 5000, local_port = 5001 }
+"ethernet.p2" = { via = "udp", ip = "192.168.1.51", port = 5000, local_port = 5002 }
+# COM no yerine Moxa'nın seri no'su ile (COM no bilgisayara göre değişir):
+#   "rs422.p1" = { via = "serial", serial = "TA1234", index = 1, baudrate = 115200 }
+
+[psu]
+address = "TCPIP::10.0.0.5"                         # DevBench.create_power bunu kullanır

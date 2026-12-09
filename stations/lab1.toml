@@ -1,14 +1,25 @@
-# Station lab1: the example project on the real HttpCom.
-#   pytest --station=lab1
+# Station lab1: the example project on HttpCom.
+#   asl-station check lab1          what differs (changes nothing)
+#   asl-station apply lab1          start HttpCom, write its INI, post the configs
+#   pytest --station=lab1           (unittest: ASL_STATION=lab1)
+#
+# One line per logical interface of the project: via = what carries it, then its settings.
+#   settings of the line   -> the HttpCom INI (asl-station apply writes them)
+#   config = { ... }       -> HttpCom config of the interface (posted when the adapter opens, and by apply)
+# Values of one computer (COM numbers, addresses) go to stations/local.toml (not in the repository).
 
-bench = "lab1"
+project  = "projects.example_project.header:ProjectBase"
+channels = "projects.example_project.channels:MyChannels"
+bench    = "benches.lab1:Lab1Bench"                 # adds power etc.; without it a plain Bench
 
-[adapters.httpcom]                      # made by the bench (Lab1Bench.create_httpcom) with these settings
-type = "httpcom"
-host = "192.168.1.10"
-port = 8080
+[httpcom]
+url    = "http://192.168.1.10:8080"                 # the service answers here when it runs
+ini    = "HttpCom/config/httpcom.ini"               # relative to the project root
+start  = "HttpCom/HttpCom.exe"
+stop   = "taskkill /IM HttpCom.exe /F"
+client = "benches.lab1:make_client"                 # HttpClient of the lab (function(settings) -> client)
 
 [interfaces]
-"rs422.0"    = "httpcom"        # CONTROL
-"ethernet.1" = "httpcom"        # DIAG
-"rs422.2"    = "httpcom"        # SER2
+"rs422.0"    = { via = "httpcom", com = "COM3", config = { baudRate = 460800, buffersize = 500 } }     # CONTROL
+"ethernet.1" = { via = "httpcom", ip = "192.168.1.50", port = 5000, local_port = 5001, config = { interfaceType = "UDP", maxMessageSize = 1500, buffersize = 2000, timeoutAsMs = 10 } }   # DIAG
+"rs422.2"    = { via = "httpcom", com = "COM4", config = { baudRate = 115200 } }                        # SER2

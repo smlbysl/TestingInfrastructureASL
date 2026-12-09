@@ -18,7 +18,9 @@ class SimBench(Bench):
     name = "sim"
     projects = [ProjectBase]
 
-    def adapters(self):
+    def create_adapters(self):
+        if self.station is not None:                        # pytest --station=sim: stations/sim.toml (via sim)
+            return super().create_adapters()
         return {"httpcom": FakeHttpComAdapter(channels=MyChannels)}
 
     def on_open(self):

@@ -1,0 +1,8 @@
+# local.toml: bu bilgisayara özel değerler. Seçilen istasyon dosyasının üstüne yazılır; repoya girmez
+# (.gitignore). Bu dosyayı local.toml adıyla kopyalayıp düzenleyin. Yalnızca değişen anahtarlar yazılır.
+
+[httpcom]
+ini = "D:/Tools/HttpCom/config/httpcom.ini"
+
+[interfaces]
+"rs422.p1" = { com = "COM7" }                       # bu bilgisayarda Moxa port 1 = COM7

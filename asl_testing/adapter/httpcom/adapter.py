@@ -78,7 +78,8 @@ LINK_PROTOCOLS = {
 class HttpComAdapter(Adapter):
     def __init__(self, time_unit: float = 1e-6, timeout: Optional[float] = None, log=None, *,
                  channels: Iterable[Channel] = (), configs: Optional[dict[Channel, Any]] = None,
-                 manual: bool = False, poll_interval: float = 0.005):
+                 manual: bool = False, poll_interval: float = 0.005,
+                 interfaces: Optional[dict[Channel, int]] = None):
         # protocol name -> definition; time_unit: seconds per HttpCom time unit
         self.protocols: dict[str, Protocol] = {
             "ethernet": EthernetProtocol(time_unit),
@@ -86,6 +87,7 @@ class HttpComAdapter(Adapter):
             "mil1553": Mil1553Protocol(time_unit),
         }
         self.link_protocols: dict[Link, str] = dict(LINK_PROTOCOLS)    # link of a channel -> protocol name
+        self.interfaces: dict[Channel, int] = dict(interfaces or {})   # channel -> HttpCom interface (station file)
         self.timeout = timeout          # seconds for every request; None: the timeout of each protocol
         self.log = log or logging.getLogger(__name__)
         self._post_locks: dict[tuple[str, int], threading.Lock] = {}     # one per (path, interface)
@@ -106,6 +108,14 @@ class HttpComAdapter(Adapter):
         except KeyError:
             raise ValueError(f"HttpCom adapter has no protocol for link {channel.link} (channel {channel})") from None
 
+    def number(self, channel) -> int:
+        """HttpCom interface number of a channel: given by the station file (interfaces=), or channel.interface."""
+        number = self.interfaces.get(channel, channel.interface)
+        if number is None:
+            raise ValueError(f"{channel}: no HttpCom interface number (a port name with digits, or interface = N "
+                             f"in the station file)")
+        return number
+
     def timeout_of(self, protocol: Protocol) -> float:
         """Seconds a request of the protocol waits for an answer."""
         return protocol.timeout if self.timeout is None else self.timeout
@@ -116,8 +126,8 @@ class HttpComAdapter(Adapter):
         """Sends the bytes on the line of a channel; returns the HttpCom time of the send in seconds (or None)."""
         protocol = self.protocol(channel)
         body = protocol.encode(channel, wire)
-        with self._post_lock(protocol.path, channel.interface):
-            answer = self.post(protocol.path, channel.interface, body, self.timeout_of(protocol))
+        with self._post_lock(protocol.path, self.number(channel)):
+            answer = self.post(protocol.path, self.number(channel), body, self.timeout_of(protocol))
         return protocol.sent_time(answer)
 
     def _post_lock(self, path: str, interface: int) -> threading.Lock:
@@ -127,7 +137,7 @@ class HttpComAdapter(Adapter):
     def receive(self, channel) -> Polled:
         """One GET of the channel's interface: what it received since the last GET."""
         protocol = self.protocol(channel)
-        answer = self.get(protocol.path, channel.interface, self.timeout_of(protocol))
+        answer = self.get(protocol.path, self.number(channel), self.timeout_of(protocol))
         return Polled([protocol.decode(channel, item) for item in protocol.items(answer)], protocol.overflow(answer))
 
     def reads(self, channel) -> bool:
@@ -182,7 +192,7 @@ class HttpComAdapter(Adapter):
         """Empties the receive buffers of the channels in HttpCom (packets left from an earlier run): one DELETE each."""
         for channel in self.channels:
             protocol = self.protocol(channel)
-            self.delete_messages(protocol.path, channel.interface, self.timeout_of(protocol))
+            self.delete_messages(protocol.path, self.number(channel), self.timeout_of(protocol))
             self.log.info("%s: receive buffer cleared", channel)
 
     def _poll(self, channel: Channel, sink) -> None:
@@ -246,7 +256,7 @@ class HttpComAdapter(Adapter):
 
     def _interface(self, target: Target) -> tuple[str, int]:
         ch = _channel(target)
-        return self.protocol(ch).path, ch.interface
+        return self.protocol(ch).path, self.number(ch)
 
     # ---------------------------------------------------------------- HttpCom requests
 

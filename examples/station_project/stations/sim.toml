@@ -1,0 +1,8 @@
+# sim: donanım yok, HttpCom simülasyonu (FakeHttpComAdapter). pytest'in varsayılanı ([tool.asl] station).
+#   pytest                          (unittest: python -m unittest discover -s tests -t .)
+
+[interfaces]
+"rs422.p1"    = { via = "sim" }
+"rs485.p1"    = { via = "sim", interface = 2 }      # rs422.p1 ile aynı HttpCom arayüzüne düşmesin
+"ethernet.p1" = { via = "sim" }
+"ethernet.p2" = { via = "sim" }

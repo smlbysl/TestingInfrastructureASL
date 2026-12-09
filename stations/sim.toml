@@ -1,0 +1,11 @@
+# Station sim: the example project on the simulated HttpCom (no hardware).
+#   pytest --station=sim            (unittest: ASL_STATION=sim)
+
+project  = "projects.example_project.header:ProjectBase"
+channels = "projects.example_project.channels:MyChannels"
+bench    = "benches.sim:SimBench"                  # simulated device, power, operator
+
+[interfaces]
+"rs422.0"    = { via = "sim" }
+"ethernet.1" = { via = "sim" }
+"rs422.2"    = { via = "sim" }

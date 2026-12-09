@@ -66,7 +66,7 @@ class FakeHttpComAdapter(HttpComAdapter):
     def overflow(self, channel: Channel) -> None:
         """The next GET of the channel reports that the receive buffer of HttpCom overflowed."""
         with self._items_lock:
-            self._overflowed.add((self.protocol(channel).path, channel.interface))
+            self._overflowed.add((self.protocol(channel).path, self.number(channel)))
 
     def inject(self, channel: Channel, data: bytes, timestamp: Optional[float] = None) -> None:
         """The device sent data (bytes on the line) on the channel's interface."""
@@ -74,7 +74,7 @@ class FakeHttpComAdapter(HttpComAdapter):
         protocol = self.protocol(channel)
         item = protocol.simulate(channel, bytes(data), stamp)
         with self._items_lock:
-            self._items[(protocol.path, channel.interface)].append(item)     # where get() looks
+            self._items[(protocol.path, self.number(channel))].append(item)     # where get() looks
 
     # ---------------------------------------------------------------- config and filter requests
 

@@ -6,7 +6,7 @@ another bench (simulation, a lab with the real HttpCom) without a change. A benc
     class SimBench(Bench):                          # benches/sim.py
         name = "sim"
         projects = [ProjectBase]
-        def adapters(self):
+        def create_adapters(self):
             return {"httpcom": FakeHttpComAdapter(channels=MyChannels)}
 
     bench = SimBench()
@@ -22,8 +22,8 @@ subscribers removed, unknown frames and RX timeout marks dropped, nodes back to 
 on_reset() of the bench (e.g. the fake HttpCom forgets what it holds). What the bench made at open stays: its
 services, the messages and periodic sends of its nodes (keep_message, keep_sending), so they go on between tests.
 
-Parts of a bench (each one made by a create_* / hook the bench writes; all optional but adapters()):
-    bench.comm      Comm on the adapter (adapters())
+Parts of a bench (each one made by a create_* / hook the bench writes; all optional but create_adapters()):
+    bench.comm      Comm on the adapter (create_adapters(), or the station file)
     bench.rules     rule engine (default_rules(): every test)
     bench.manual    operator steps and questions (create_manual(): popups of the lab; default: console)
     bench.power     power of the DUT: on / off / cycle (create_power(): PsuPower, SwitchPower;
@@ -46,18 +46,31 @@ starts a service for the whole run registers it: bench.service(CommLogger(comm, 
 Benches are registered by name when their module is imported (Bench.find("sim")); load(modules) imports
 them. DUT: create_dut() (asl_testing/dut.py), its power: create_power().
 
-Which adapter carries a channel: the channels given to each adapter in adapters(). With more than one adapter
-the bench puts them in an AdapterSet (asl_testing/adapter/set.py), which routes every channel to its adapter;
-Comm, messages and tests do not change. The same project runs on another bench with another table:
+Which adapter carries a channel, two ways (the project and the tests are the same in both):
+
+    1. Station file (stations/<name>.toml, asl_testing/station/): one line per logical interface with what
+       carries it (via) and its settings; the bench builds one adapter per via. pytest --station=lab2,
+       unittest ASL_STATION=lab2; the class default: station = "lab2".
+
+           "rs422.0"    = { via = "serial", com = "COM5", baudrate = 115200 }
+           "ethernet.1" = { via = "udp", ip = "192.168.1.50", port = 5000, local_port = 5001 }
+
+    2. Classic: the bench class writes create_adapters() (pytest --bench=lab2, unittest use_bench(Lab2Bench)):
 
     class Lab2Bench(Bench):                         # no HttpCom: USB Moxa + UDP
-        def adapters(self):
+        def create_adapters(self):
             return {"moxa": SerialAdapter({MyChannels.CONTROL: SerialPort("COM5", baudrate=115200)}),
                     "udp":  UdpAdapter({MyChannels.DIAG: Udp(("0.0.0.0", 5001), ("192.168.1.50", 5000))})}
 
+With more than one adapter the bench puts them in an AdapterSet (asl_testing/adapter/set.py), which routes
+every channel to its adapter; Comm, messages and tests do not change.
+
     bench.adapter                       # the set (or the only adapter)
-    bench.adapters_by_name["moxa"]      # one adapter
+    bench.adapters_by_name["moxa"]      # one adapter (station file: by via, "serial", "udp", "httpcom")
     bench.adapter.adapter_of(MyChannels.CONTROL)
+
+Before it opens anything, a bench with a station file checks the file against the project's channels and
+asks ready() (HttpCom runs, its INI is in sync); if not, it stops with "run: asl-station apply <name>".
 
 The bench connects Comm to the trace (asl_testing/trace.py) once at open: actions and link problems of a
 test are recorded without code in the test. It also holds the rule engine (bench.rules, asl_testing/rules.py):
@@ -87,7 +100,8 @@ from asl_testing.power import ManualPower, Power
 from asl_testing.rules import Integrity, LinkOk, NoUnknown, Rule, RuleEngine
 from asl_testing.adapter.base import Adapter
 from asl_testing.adapter.set import AdapterSet
-from asl_testing.station import Station
+from asl_testing.station import Station, StationError, channels_of, ready
+from asl_testing.station.file import default_station
 from asl_testing.comm import Comm
 from asl_testing.message.base import BaseMessageStructure
 
@@ -97,7 +111,8 @@ class Bench:
     projects: Sequence[type[BaseMessageStructure]] = ()
     check_interval: float = 0.01                            # seconds between two RX timeout checks of Comm
     channels = None                                         # ChannelSet of the projects (default: from messages)
-    default_station: str = ""                               # station file when none is selected (ASL_STATION)
+    station = ""                                            # station file when none is selected (default only)
+    check_station = True                                    # open(): stop if the station is not ready
 
     _registry: dict[str, type["Bench"]] = {}
 
@@ -123,8 +138,9 @@ class Bench:
 
     def __init__(self, logger=None, station=None):
         self.log = logger or logging.getLogger(__name__)
-        self._station_choice = station                      # Station, a name, or None (ASL_STATION, default_station)
-        self.station: Optional[Station] = None              # station file (asl_testing/station.py), loaded by open()
+        # station file: the argument, else ASL_STATION (pytest --station), else the class default; loaded by open()
+        self._station_choice = station or run_station() or type(self).station or None
+        self.station: Optional[Station] = None              # the loaded file (asl_testing/station/), after open()
         self.logger = logger
         self.comm: Optional[Comm] = None
         self.adapters_by_name: dict[str, Adapter] = {}
@@ -143,29 +159,39 @@ class Bench:
 
     # ---------------------------------------------------------------- to be written by a bench
 
-    def adapters(self) -> dict[str, Adapter]:
-        """Adapters of the station by name. Default: made from the station file ([adapters] used by [interfaces])."""
+    def create_adapters(self) -> dict[str, Adapter]:
+        """Adapters of the station by name. Default: made from the station file (one per via of its lines).
+        A classic bench writes it: return {"moxa": SerialAdapter({...}), "udp": UdpAdapter({...})}."""
         if self.station is None:
-            raise NotImplementedError(f"{type(self).__name__}: no station file selected (--station / ASL_STATION) "
-                                      f"and no adapters()")
+            raise NotImplementedError(f"{type(self).__name__}: no station file (--station / ASL_STATION / "
+                                      f"station = ...) and no create_adapters()")
         return self.station.adapters(self.project_channels(), self)
 
-    def create_httpcom(self, channels: list, settings: dict) -> Adapter:
-        """The HttpCom adapter for the interfaces a station file gives to an adapter of type "httpcom"; settings:
-        its [adapters.<name>] section (host, port ...). E.g. RealHttpComAdapter(HttpClient(**settings), channels=channels)."""
-        raise NotImplementedError(f"{type(self).__name__}.create_httpcom: the station file has an httpcom adapter")
+    def adapters(self) -> dict[str, Adapter]:
+        """Older name of create_adapters(); a bench that writes adapters() still works."""
+        return self.create_adapters()
+
+    def create_httpcom(self, channels: list, station: "Station") -> Adapter:
+        """The HttpCom adapter for the lines with via = "httpcom". Default: RealHttpComAdapter with the client of
+        [httpcom] client = "module:function" (function(settings) -> HttpClient), the configs and interface
+        numbers of the lines."""
+        spec = station.httpcom.get("client")
+        if not spec:
+            raise NotImplementedError(f"{type(self).__name__}.create_httpcom: give [httpcom] client = "
+                                      f"\"module:function\" in the station file, or write create_httpcom")
+        from asl_testing.adapter.httpcom.real import RealHttpComAdapter
+        return RealHttpComAdapter(station.import_(spec)(station.httpcom), channels=channels,
+                                  configs=station.httpcom_configs(channels),
+                                  interfaces=station.httpcom_interfaces(channels))
 
     def project_channels(self) -> list:
-        """Channels of the projects: Bench.channels, or the channels their message classes name."""
+        """Channels of the projects: Bench.channels, the station's channels = ..., or the channels their
+        message classes name."""
         if self.channels is not None:
             return list(self.channels.all()) if hasattr(self.channels, "all") else list(self.channels)
-        found = []
-        for project in self.projects:
-            for klass in _subclasses(project):
-                channel = vars(klass).get("_channel")
-                if channel is not None and channel not in found:
-                    found.append(channel)
-        return found
+        if self.station is not None and self.station.data.get("channels"):
+            return self.station.channels()
+        return channels_of(self.projects)
 
     def default_rules(self) -> list[Rule]:
         """Rules of every test on this bench (default: no invalid / unknown packet, link OK)."""
@@ -207,10 +233,20 @@ class Bench:
             return self
         self.station = self._load_station()
         if self.station is not None:
+            if not self.projects:
+                self.projects = self.station.projects()     # project = "module:Class" of the file
             self.station.check(self.project_channels())     # before anything is opened
-        adapters = self.adapters()
+            if self.check_station and _run["check"] and os.environ.get("ASL_STATION_CHECK", "1") != "0":
+                problems = ready(self.station)
+                if problems:
+                    raise StationError(f"station {self.station.name} is not ready: " + "; ".join(problems) +
+                                       f"\n  run: asl-station apply {self.station.name}  (or check: asl-station "
+                                       f"check {self.station.name}; skip this check: --no-station-check / "
+                                       f"ASL_STATION_CHECK=0)")
+        legacy = type(self).adapters is not Bench.adapters      # a bench that still writes adapters()
+        adapters = self.adapters() if legacy else self.create_adapters()
         if not adapters:
-            raise ValueError(f"{type(self).__name__}.adapters() gave no adapter")
+            raise ValueError(f"{type(self).__name__}.create_adapters() gave no adapter")
         self.adapters_by_name = dict(adapters)
         adapter = next(iter(adapters.values())) if len(adapters) == 1 else AdapterSet(adapters)
         comm = Comm(adapter, self.projects, poll_interval=self.check_interval, logger=self.logger)
@@ -236,10 +272,17 @@ class Bench:
         return self
 
     def _load_station(self) -> Optional[Station]:
-        choice = self._station_choice or os.environ.get("ASL_STATION") or self.default_station
+        choice = self._station_choice
         if not choice:
             return None
-        return choice if isinstance(choice, Station) else Station.load(choice)
+        return choice if isinstance(choice, Station) else Station.load(choice, folder=_run["folder"])
+
+    @classmethod
+    def for_station(cls, station) -> "Bench":
+        """The bench of a station file: its bench = "module:Class" (a Bench subclass), or a plain Bench."""
+        st = station if isinstance(station, Station) else Station.load(station, folder=_run["folder"])
+        klass = st.bench_class() or (Bench._registry.get(st.data.get("bench")) if st.data.get("bench") else None)
+        return (klass or cls)(station=st)
 
     def close(self) -> None:
         """Stops the periodic sends and closes Comm (and the adapter)."""
@@ -365,11 +408,24 @@ class Bench:
 # ---------------------------------------------------------------- shared bench of a test run
 
 _shared: Optional[Bench] = None
-_choice: Optional[tuple[str, tuple[str, ...]]] = None
+_choice: Optional[tuple] = None
+_run = {"station": None, "folder": None, "check": True}     # use_station() of the run (pytest --station ...)
 
 
-def use_bench(name: str, modules: Iterable[str] = (), default: bool = False) -> None:
-    """Selects the bench of the run (before the first shared_bench()); the modules are imported.
+def use_station(name=None, folder=None, check: bool = True) -> None:
+    """Station file of the run (pytest --station, --stations-dir, --no-station-check); without a name the
+    environment decides (ASL_STATION, ASL_STATIONS, ASL_STATION_CHECK=0)."""
+    _run.update(station=name, folder=folder, check=check)
+
+
+def run_station():
+    """Station of the run: use_station(), else ASL_STATION, else None."""
+    return _run["station"] or os.environ.get("ASL_STATION") or None
+
+
+def use_bench(name, modules: Iterable[str] = (), default: bool = False) -> None:
+    """Selects the bench of the run (before the first shared_bench()): a name (the modules are imported) or a
+    Bench class (unittest: use_bench(Lab2Bench); its station: ASL_STATION or its class default).
 
     default=True: only if nothing selected it yet (pytest --bench, ASL_BENCH), e.g. the default of a project
     for plain unittest runs.
@@ -383,16 +439,29 @@ def use_bench(name: str, modules: Iterable[str] = (), default: bool = False) -> 
 def shared_bench() -> Bench:
     """The opened bench of the run: opened at the first call (closed by close_shared_bench or at exit).
 
-    Selected by use_bench(); otherwise by the environment: ASL_BENCH (name), ASL_BENCHES (modules, separated
-    by spaces or commas).
+    Selected by: use_bench(BenchClass); else a station file (pytest --station, ASL_STATION): its bench or a
+    plain Bench; else use_bench(name) / ASL_BENCH (name), ASL_BENCHES (modules, separated by spaces or commas).
     """
     global _shared
     if _shared is None:
         name, modules = _choice or (os.environ.get("ASL_BENCH", ""),
                                     tuple(os.environ.get("ASL_BENCHES", "").replace(",", " ").split()))
-        station = os.environ.get("ASL_STATION")
-        if station:                                         # the station file names its bench
-            name = Station.load(station).bench or name
+        if isinstance(name, type):                          # use_bench(Lab2Bench)
+            _shared = name().open()
+            atexit.register(close_shared_bench)
+            return _shared
+        station = run_station()
+        if station:                                         # a station file: its bench (or a plain Bench)
+            Bench.load(modules)
+            _shared = Bench.for_station(station).open()
+            atexit.register(close_shared_bench)
+            return _shared
+        station = default_station()                         # [tool.asl] station of pyproject.toml
+        if station and not name:
+            Bench.load(modules)
+            _shared = Bench.for_station(station).open()
+            atexit.register(close_shared_bench)
+            return _shared
         if not name:
             raise RuntimeError("no bench selected: pytest --bench=<name> / --station=<name>, or ASL_BENCH=<name> "
                                "(and ASL_BENCHES)")
@@ -413,8 +482,3 @@ def close_shared_bench() -> None:
         _shared.close()
         _shared = None
 
-
-def _subclasses(cls):
-    yield cls
-    for sub in cls.__subclasses__():
-        yield from _subclasses(sub)

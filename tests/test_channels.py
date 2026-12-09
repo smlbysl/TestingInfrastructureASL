@@ -32,7 +32,7 @@ class ChannelLinkTests(unittest.TestCase):
 
     def test_generic_channel_with_a_link(self):
         ch = Channel(link=Link.RS485, interface=1)
-        self.assertEqual((ch.key, str(ch)), (("rs485", 1), "rs485.1"))
+        self.assertEqual((ch.key, str(ch)), ("rs485.1", "rs485.1"))
         self.assertEqual(Channel(link="rs232", interface=2).link, Link.RS232)
         check_channels([Rs422Channel(1), ch])                   # another link: another interface
         with self.assertRaises(ValueError):
@@ -40,7 +40,7 @@ class ChannelLinkTests(unittest.TestCase):
 
     def test_byte_order_given_with_the_1553_channel(self):
         ch = Mil1553Channel(4, byte_order="big")
-        self.assertEqual((ch.byte_order, ch.key, str(ch)), ("big", ("mil1553", 4), "mil1553.4"))
+        self.assertEqual((ch.byte_order, ch.key, str(ch)), ("big", "mil1553.4", "mil1553.4"))
         self.assertEqual(Mil1553Channel(5).byte_order, "little")
 
 

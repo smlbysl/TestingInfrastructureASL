@@ -1,29 +1,17 @@
-# Station lab2: the example project without HttpCom (USB Moxa + UDP).
-#   pytest --station=lab2            (unittest: ASL_STATION=lab2)
-# [adapters]: what the station has and its own settings. [interfaces]: which adapter (and port) carries each
-# logical interface of the project. Another serial converter instead of the Moxa changes only [adapters].
-# Values of one computer (COM numbers, addresses) go to stations/local.toml (not in the repository).
+# Station lab2: the example project without HttpCom: serial lines on a USB Moxa, Ethernet over UDP.
+#   asl-station check lab2          the COM ports exist, the UDP ports are free
+#   pytest --station=lab2           (unittest: ASL_STATION=lab2)
+# The project and the tests do not change; only this file says what carries each interface.
 
-bench = "lab2"
+project  = "projects.example_project.header:ProjectBase"
+channels = "projects.example_project.channels:MyChannels"
 
-[adapters.moxa1]                        # USB Moxa, 2 ports (Windows: COM5, COM6)
-type = "serial"
-baudrate = 115200                       # default of its ports
-[adapters.moxa1.ports]                  # each port: COM port (or index), line type set in the Moxa driver, settings
-p1 = { port = "COM5", mode = "rs422" }
-p2 = { port = "COM6", mode = "rs422", baudrate = 460800, parity = "E" }
-# a port of the same Moxa may be rs485:  p3 = { port = "COM7", mode = "rs485" }
-# by serial number instead of COM numbers:  serial = "TA1234" above, then p1 = { index = 1 } ...
-
-[adapters.net]                          # UDP to the device
-type = "udp"
-local = "0.0.0.0:5001"
-remote = "192.168.1.50:5000"
+[interfaces]
+"rs422.0"    = { via = "serial", com = "COM5", baudrate = 115200 }                     # CONTROL, Moxa port 1
+"rs422.2"    = { via = "serial", com = "COM6", baudrate = 460800, parity = "E" }       # SER2, Moxa port 2
+"ethernet.1" = { via = "udp", ip = "192.168.1.50", port = 5000, local_port = 5001 }    # DIAG
+# by the serial number of the Moxa instead of COM numbers:
+#   "rs422.0" = { via = "serial", serial = "TA1234", index = 1, baudrate = 115200 }
 
 [psu]
 address = "TCPIP::10.0.0.5"
-
-[interfaces]
-"rs422.0"    = { adapter = "moxa1", port = "p1" }   # CONTROL
-"rs422.2"    = { adapter = "moxa1", port = "p2" }   # SER2
-"ethernet.1" = "net"                                # DIAG

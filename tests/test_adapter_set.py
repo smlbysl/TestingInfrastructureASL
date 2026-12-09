@@ -81,7 +81,7 @@ class SetBench(Bench):
 
     projects = [ProjectBase]
 
-    def adapters(self):
+    def create_adapters(self):
         return {"httpcom": FakeHttpComAdapter(channels=[MyChannels.CONTROL, MyChannels.DIAG]),
                 "second": FakeHttpComAdapter(channels=[MyChannels.SER2])}
 

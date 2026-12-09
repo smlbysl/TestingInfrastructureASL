@@ -19,7 +19,7 @@ __author__ = "İsmail Baysal"
 
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import ClassVar, Iterable, Iterator, Optional
+from typing import ClassVar, Iterable, Iterator, Optional, Union
 
 from asl_testing.channel.framing import Framing
 
@@ -40,13 +40,18 @@ class Link(str, Enum):
 
 @dataclass(eq=False)
 class Channel:
-    """A logical interface: link (line type) + interface (number of that type), and how its bytes are framed.
+    """A logical interface of the project, and how its bytes are framed.
 
-        Channel(link=Link.RS485, interface=1)
-        Rs422Channel(0)                         # the same as Channel(link=Link.RS422, interface=0)
+        Channel("rs422.p1")                     # link "rs422", port "p1" (the name a station file uses)
+        Channel("ethernet.p2", Framing(envelope=EthHeader()))
+        Rs422Channel(0)                         # older form: Channel(link=Link.RS422, interface=0) = "rs422.0"
+
+    The channel knows nothing of what carries it: a station file (asl_testing/station/) gives every logical
+    name an adapter and the settings of the line. interface is the number of the line where an adapter needs one
+    (HttpCom): the digits of the port name ("rs422.p1" -> 1) unless the station file gives another.
     """
 
-    interface: int
+    interface: Union[int, str]
     framing: Framing = field(default_factory=Framing)
     name: str = ""                              # set by ChannelSet
     link: Link = None                           # given, or the default of the subclass
@@ -54,19 +59,32 @@ class Channel:
     default_link: ClassVar[Optional[Link]] = None
 
     def __post_init__(self):
+        self.port = None
+        if isinstance(self.interface, str):
+            link, sep, port = self.interface.partition(".")
+            if not sep or not port:
+                raise ValueError(f"channel {self.interface!r}: \"link.port\" expected, e.g. \"rs422.p1\"")
+            if self.link is not None and Link(self.link) != Link(link):
+                raise ValueError(f"channel {self.interface!r}: link {self.link} given twice")
+            self.link = link
+            self.port = port
+            digits = "".join(ch for ch in port if ch.isdigit())
+            self.interface = int(digits) if digits else None
         if self.link is None:
             self.link = self.default_link
         if self.link is None:
-            raise ValueError("a channel needs a link: Channel(link=Link.RS422, interface=0)")
+            raise ValueError("a channel needs a link: Channel(\"rs422.p1\") or Channel(link=Link.RS422, interface=0)")
         self.link = Link(self.link)
+        if self.port is None:
+            self.port = str(self.interface)
 
     @property
-    def key(self) -> tuple[str, int]:
-        """The logical interface: (link, interface number), e.g. ("rs422", 0)."""
-        return (self.link.value, self.interface)
+    def key(self) -> str:
+        """The logical name: "rs422.p1" (Channel("rs422.p1")) or "rs422.0" (Rs422Channel(0))."""
+        return f"{self.link.value}.{self.port}"
 
     def __str__(self) -> str:
-        return self.name or f"{self.link}.{self.interface}"
+        return self.name or self.key
 
 
 @dataclass(eq=False)
@@ -119,6 +137,6 @@ def check_channels(channels: Iterable[Channel]) -> None:
     seen: dict[tuple[str, int], Channel] = {}
     for ch in channels:
         if ch.key in seen:
-            raise ValueError(f"{seen[ch.key]} and {ch} use the same interface {ch.link}.{ch.interface}; "
+            raise ValueError(f"{seen[ch.key]} and {ch} use the same interface {ch.key}; "
                              f"an interface has one channel")
         seen[ch.key] = ch

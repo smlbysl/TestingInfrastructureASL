@@ -97,12 +97,13 @@ class ChannelConfigTests(unittest.TestCase):
             self.httpcom.set_config(ConfiguredChannels.DIAG, Rs422Config())
 
 
-class ProjectConfigFileTests(unittest.TestCase):
-    def test_station_changes_are_applied_and_types_match_the_protocols(self):
-        import httpcom_config
-        configs = httpcom_config.configs("lab1")
+class StationConfigTests(unittest.TestCase):
+    def test_configs_of_the_station_file_match_the_protocols(self):
+        from asl_testing.station import Station
+        station = Station.load("lab1")
+        configs = station.httpcom_configs(MyChannels.all())
         self.assertEqual(configs[MyChannels.DIAG].maxMessageSize, 1500)
-        self.assertEqual(httpcom_config.CONFIGS[MyChannels.DIAG].maxMessageSize, 1024)      # project value kept
+        self.assertEqual(type(configs[MyChannels.CONTROL]).__name__, "Rs422Config")
         httpcom = FakeHttpComAdapter(channels=MyChannels, configs=configs, manual=True)
         httpcom.open(sink=None)
         self.addCleanup(httpcom.close)

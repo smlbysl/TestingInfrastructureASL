@@ -1,0 +1,25 @@
+# Örnek proje: istasyon dosyası (TOML) ve klasik Bench ile aynı testler.
+#   pytest                          [tool.asl] station = "sim" (donanımsız)
+#   pytest --station=lab1           HttpCom istasyonu   (unittest: ASL_STATION=lab1)
+#   pytest --station=lab2           USB Moxa + UDP
+#   pytest --bench=classic-lab2     klasik yol: Bench alt sınıfı adaptörleri kendisi kurar
+#   asl-station check lab1          istasyon hazır mı (hiçbir şey değiştirmez)
+#   asl-station apply lab1          HttpCom'u başlat, INI'yi yaz, config gönder
+
+[project]
+name = "dev-tests"
+version = "0.1.0"
+dependencies = ["asl-testing"]
+
+[tool.asl]
+project = "dev.project:DevProject"          # mesaj tabanı (modül:Sınıf); her istasyon dosyasının varsayılanı
+channels = "dev.channels:DevChannels"       # kanal listesi (yazılmazsa mesajların kanallarından)
+bench = "dev.benches:DevBench"              # istasyonu genişleten bench (güç, operatör); yazılmazsa düz Bench
+station = "sim"                             # --station / ASL_STATION verilmezse
+# stations = "stations"                     # istasyon klasörü (varsayılan: <proje kökü>/stations)
+
+[tool.pytest.ini_options]
+addopts = "-p asl_testing.pytest_plugin"
+asl_benches = ["dev.benches"]               # --bench=classic-lab2 için (sınıflar adlarıyla kaydolur)
+testpaths = ["tests"]
+pythonpath = ["."]
