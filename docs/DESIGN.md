@@ -1913,32 +1913,48 @@ kurucularında" yolunun yerini alır; adaptör kurucuları alt seviye olarak kal
 açılışta `ValueError`.
 
 **İstasyon dosyası** `stations/<ad>.toml`, `--station=<ad>` ya da `ASL_STATION` ile seçilir (klasör `ASL_STATIONS`,
-varsayılan `./stations`). `stations/local.toml` (repoya girmez) seçilen dosyanın üstüne yazılır.
+varsayılan `./stations`). `stations/local.toml` (repoya girmez) seçilen dosyanın üstüne yazılır. İki ayrı bölüm
+(kullanıcı, 2026-12-09, 45e5432): **`[adapters.<ad>]`** istasyondaki adaptörler, türleri ve kendi ayarları (port, baud,
+seri numarası, IP, adres); **`[interfaces]`** her arayüzün yalnızca hangi adaptörde (ve hangi portunda) olduğu. Moxa
+yerine başka bir seri çevirici gelirse sadece `[adapters]` değişir; arayüz satırları ve proje aynı kalır.
 ```toml
-bench = "lab2"                         # bu istasyonun Bench'i (--station tek başına yeter)
+bench = "lab2"
 
-[services.httpcom]
+[adapters.moxa1]                       # tür + kendi ayarları; portlar adlı, port ayarı adaptörünkünün üstüne yazar
+type = "serial"
+serial = "TA1234"                      # ya da her portta port = "COM5"
+baudrate = 115200
+[adapters.moxa1.ports]
+p1 = { index = 1 }
+p2 = { index = 2, baudrate = 460800, parity = "E" }
+
+[adapters.net]
+type = "udp"
+local = "0.0.0.0:5001"
+remote = "192.168.1.50:5000"
+
+[adapters.httpcom]                     # bench kurar: create_httpcom(channels, bu bölümün ayarları)
+type = "httpcom"
 host = "192.168.1.10"
 port = 8080
 
 [psu]
 address = "TCPIP::10.0.0.5"
 
-[interfaces]                           # "link.numara" → sürücü ve ayarları
-"rs422.0"    = { port = "COM5", baudrate = 115200 }               # seri link: sürücü "serial"
-"rs485.1"    = { serial = "TA1234", index = 2, baudrate = 460800 } # Moxa seri numarasıyla
-"ethernet.1" = { local = "0.0.0.0:5001", remote = "192.168.1.50:5000" }   # ethernet: "udp"
-# HttpCom'lu istasyonda: "ethernet.1" = "httpcom"
+[interfaces]                           # "link.numara" → adaptör (ve portu)
+"rs422.0"    = { adapter = "moxa1", port = "p1" }
+"rs485.1"    = { adapter = "moxa1", port = "p2" }
+"ethernet.1" = "net"
+"rs422.2"    = "httpcom"
 ```
-- Sürücü `driver = "..."` ile ya da link'ten: rs232/422/485 → `serial`, ethernet → `udp`, 1553 → verilmeli.
-  Sürücüler: `serial`, `udp`, `httpcom` (adaptörü bench kurar: `create_httpcom(channels, services.httpcom)`), `sim`
-  (`FakeHttpComAdapter`). Yeni sürücü: `@driver("can", keys=...)`. Aynı sürücü → tek adaptör; birden fazla → `AdapterSet`.
-  `[interfaces.rs422]` altında `0 = ...` yazımı da kabul edilir.
-- Denetim, hiçbir şey açılmadan (`Bench.open()`): eşlenmemiş kanal, projede olmayan arayüz, bilinmeyen link / sürücü /
-  ayar, eksik port ya da adres → tek `StationError`'da hepsi.
-- Bench: `adapters()` yazılmazsa istasyondan kurulur; `Bench.channels` (ChannelSet) ya da mesaj sınıflarının
-  `_channel`'ları; `default_station`; `bench.station.services`, `bench.station.psu`. `benches/lab1.py`, `lab2.py` artık
-  istasyon dosyasıyla (`stations/lab1.toml`: hepsi httpcom; `lab2.toml`: COM5, COM6, UDP). `sim` bench'i dosyasız.
+- Adaptör türleri kayıt tablosundan (`ADAPTER_TYPES`, `@adapter_type("can", keys=..., ports=...)`): `serial` (her
+  arayüz bir port ister), `udp` (adaptör düzeyinde tek arayüz ya da adlı portlarla birden fazla), `httpcom`, `sim`.
+  Yeni tür tek kayıtla eklenir. Tür link'ten tahmin **edilmez**; her şey açık yazılır.
+- Denetim, hiçbir şey açılmadan (`Bench.open()`): eşlenmemiş kanal, projede olmayan arayüz, bilinmeyen link / adaptör /
+  tür / port / ayar, eksik port ya da adres, aynı port iki arayüzde → tek `StationError`'da hepsi.
+- Bench: `adapters()` yazılmazsa istasyondan kurulur (adlar bölüm adları: `bench.adapters_by_name["moxa1"]`);
+  `Bench.channels` (ChannelSet) ya da mesaj sınıflarının `_channel`'ları; `default_station`; `bench.station.psu`,
+  `bench.station.adapter_settings(ad)`, `bench.station.route(kanal)`. `benches/lab1.py`, `lab2.py` istasyon dosyasıyla.
 - Açık: `httpcom_config.STATIONS` (host/port, kanal başına config değişikliği) istasyon dosyasına taşınabilir.
 
 ### 11.10 Kalan sorular
