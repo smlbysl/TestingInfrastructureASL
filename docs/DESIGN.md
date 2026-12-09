@@ -1898,6 +1898,52 @@ Kullanıcı onayıyla 11.9 sırasıyla kodlandı (270 test, örnekler 65 pytest 
   Örnek projede CONTROL ve SER2'ye `Framing(stream=LengthSplitter(length_at=12, ...))` eklendi.
 - Örnekler: `examples/usage` bölüm 11 (pytest) / 6 (unittest), `MixedBench` (HttpCom + UDP, 127.0.0.1).
 
+### 11.12 İstasyon dosyası: kanal mantıksal arayüzü tutar, istasyon onu sürücüye bağlar (kullanıcı, 2026-12-09)
+
+Kullanıcı önerisi: kanal tanımında port tutulmasın, HttpCom'daki gibi yalnızca arayüz bilgisi tutulsun ("CONTROL:
+seri, arayüz 1"); "seri 1 hangi COM portu" istasyondan bulunsun. Böylece tanım HttpCom'lu ve HttpCom'suz istasyonda
+ortak olur (CANoe'daki CAN1 gibi: kanal mantıksal, donanım eşlemesi istasyonda). Bu yaklaşım 11.1'deki "eşleme bench
+kodunda, adaptör kurucularında" yolunun yerini alır; adaptör kurucuları alt seviye olarak kalır, onları istasyon kurar.
+
+**Kanal.** Değişmez: `Rs422Channel(0)` zaten mantıksal arayüzdür (hat türü + numara, `channel.key` =
+`("rs422", 0)`). Kanalda port, IP, baud yoktur. Yeni sınıf (`Interface.serial(1)` gibi) eklenmez; mevcut
+tanımlar aynen kalır.
+
+**İstasyon dosyası** `stations/<ad>.toml` (repoda), `--station=<ad>` ya da `ASL_STATION` ile seçilir. Makineye özgü
+değerler (COM numarası, IP) `stations/local.toml`'da (repoya girmez, `.gitignore`); varsa seçilen dosyanın üstüne
+yazılır. İçerik:
+```toml
+bench = "lab"                         # bu istasyonun Bench sınıfı (--bench verilmezse)
+
+[services.httpcom]                    # servis adresleri
+host = "192.168.1.10"
+port = 8080
+
+[psu]                                 # güç kaynağı (varsa)
+address = "TCPIP::10.0.0.5"
+
+[interfaces.rs422]                    # mantıksal arayüz → sürücü
+0 = { driver = "serial", port = "COM5", baudrate = 115200 }
+2 = { driver = "serial", serial = "TA1234", index = 2, baudrate = 460800, parity = "E" }
+
+[interfaces.ethernet]
+1 = { driver = "udp", local = "0.0.0.0:5001", remote = "192.168.1.50:5000" }
+# HttpCom'lu istasyonda aynı arayüz:  1 = "httpcom"
+```
+Sürücüler: `httpcom` (HttpCom adaptörü; istemciyi bench kurar: `create_httpcom(channels, settings)`), `serial`
+(`SerialAdapter`, `SerialPort` alanları), `udp` (`UdpAdapter`), `sim` (`FakeHttpComAdapter`). Aynı sürücüdeki
+arayüzler tek adaptörde toplanır; birden fazla sürücü → `AdapterSet` (11.1). Yeni sürücü `station.driver("can")`
+ile eklenir.
+
+**Denetim (koşu başlamadan).** `Bench.open()` istasyonu yükler ve projenin kanallarını (`Bench.channels`) karşılaştırır:
+eşlenmemiş kanal, projede olmayan arayüz, bilinmeyen sürücü ya da eksik / bilinmeyen ayar → `StationError`, hepsi tek
+mesajda listelenir; hiçbir port açılmaz.
+
+**Bench.** `adapters()` artık zorunlu değil: yazılmazsa istasyondan kurulur. `station` ile bench aynı istasyon
+verisini kullanır (`bench.station.services["httpcom"]`, `bench.station.psu`); `create_power` PSU adresini oradan alır.
+`--station` tek başına verilince bench, dosyadaki `bench` adından bulunur. `sim` bench'i istasyon dosyası olmadan da
+çalışır (bugünkü gibi).
+
 ### 11.10 Kalan sorular
 
 - 1553 HttpCom olmadan bu tasarımın dışında (ayrı kart / sürücü gerekir).
