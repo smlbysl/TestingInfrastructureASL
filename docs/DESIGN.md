@@ -1898,7 +1898,7 @@ Kullanıcı onayıyla 11.9 sırasıyla kodlandı (270 test, örnekler 65 pytest 
   Örnek projede CONTROL ve SER2'ye `Framing(stream=LengthSplitter(length_at=12, ...))` eklendi.
 - Örnekler: `examples/usage` bölüm 11 (pytest) / 6 (unittest), `MixedBench` (HttpCom + UDP, 127.0.0.1).
 
-### 11.12 İstasyon dosyası ve kanalda `link` (kullanıcı, 2026-12-09; UYGULANDI, bench-dev 4b0…e541b21)
+### 11.12 İstasyon dosyası ve kanalda `link` (kullanıcı, 2026-12-09; UYGULANDI, bench-dev e541b21)
 
 Kullanıcı önerisi: kanal tanımında port tutulmasın, yalnızca mantıksal arayüz tutulsun ("CONTROL: seri, arayüz 1");
 "seri 1 hangi COM portu" istasyondan bulunsun (CANoe'daki CAN1 gibi). Bu, 11.1'deki "eşleme bench kodunda, adaptör
