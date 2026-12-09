@@ -1,0 +1,5 @@
+# local.toml: bu bilgisayara özel değerler; seçilen istasyon dosyasının üstüne yazılır, repoya girmez.
+# local.toml adıyla kopyalayın, yalnızca değişen anahtarları yazın.
+
+[interfaces]
+"rs422.p1" = { com = "COM7" }       # bu bilgisayarda RS422 kartının portu

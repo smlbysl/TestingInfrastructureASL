@@ -41,6 +41,7 @@ class RunReport:
         self.folder = (Path(root) / stamp).resolve()
         self.folder.mkdir(parents=True, exist_ok=True)
         self.bench = bench
+        self.variant = ""                                   # variant of the DUT (bench.variant), if any
         self.revisions = revisions or {}                    # requirement id -> current revision (export)
         self.tests: list[dict] = []
 
@@ -100,6 +101,7 @@ class RunReport:
         out = {
             "run": {
                 "bench": self.bench,
+                **({"variant": self.variant} if self.variant else {}),
                 "started": datetime.fromtimestamp(self.started).astimezone().isoformat(timespec="seconds"),
                 "duration_s": round(time.time() - self.started, 3),
                 "summary": summary,

@@ -59,3 +59,25 @@ class BenchProjectTests(unittest.TestCase):
                 done = run("-c", f"from asl_testing.station import Station; s = Station.load({name!r}); "
                                  f"s.check(s.channels())", cwd=BENCH_PROJECT)
                 self.assertEqual(done.returncode, 0, done.stderr)
+
+
+SIGNALS_PROJECT = BENCH_PROJECT.parent / "signals_project"
+
+
+class SignalsProjectTests(unittest.TestCase):
+    """examples/signals_project: the same tests on variant A (RS422) and variant B (MIL-1553, split messages)."""
+
+    def test_pytest_on_both_variants(self):
+        for station in ("sim_a", "sim_b"):
+            with self.subTest(station):
+                done = run("-m", "pytest", "-q", "-p", "no:cacheprovider", "--no-asl-report",
+                           f"--station={station}", cwd=SIGNALS_PROJECT)
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def test_lab_stations_fit_the_project(self):
+        for name in ("lab_a", "lab_b"):
+            with self.subTest(name):
+                done = run("-c", f"from asl_testing import Bench; b = Bench.for_station({name!r}); "
+                                 f"b.station = b._load_station(); b.projects = b.station.projects(); "
+                                 f"b._select_variant(); b.station.check(b.project_channels())", cwd=SIGNALS_PROJECT)
+                self.assertEqual(done.returncode, 0, done.stderr)

@@ -1,0 +1,10 @@
+# sim_b: donanım yok, variant B. Aynı testler 1553 üzerinden (sahte HttpCom'un mil1553 hattı).
+#   pytest --station=sim_b          unittest: ASL_STATION=sim_b
+
+variant = "B"
+
+[interfaces]
+"mil1553.1" = { via = "sim" }
+
+[manual]
+auto = true

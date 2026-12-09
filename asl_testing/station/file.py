@@ -50,7 +50,7 @@ from asl_testing.station.errors import StationError
 from asl_testing.station.via import VIAS, httpcom_config, httpcom_number
 
 LINKS = [link.value for link in Link]
-TOP_KEYS = {"project", "channels", "bench", "httpcom", "interfaces", "power", "manual"}
+TOP_KEYS = {"project", "channels", "bench", "httpcom", "interfaces", "power", "manual", "signals", "variant"}
 
 
 # ---------------------------------------------------------------- where
@@ -145,7 +145,7 @@ class Station:
         local = path.parent / "local.toml"
         if local.is_file() and local != path:
             data = merge(data, read_toml(local))
-        defaults = {k: v for k, v in tool_settings(root).items() if k in ("project", "channels", "bench")}
+        defaults = {k: v for k, v in tool_settings(root).items() if k in ("project", "channels", "bench", "signals", "variant")}
         return cls(path.stem, {**defaults, **data}, path, root)
 
     # ---------------------------------------------------------------- what the file says

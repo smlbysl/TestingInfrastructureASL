@@ -170,6 +170,8 @@ def bench(request):
     report = request.config.stash.get(_REPORT, None)
     if report is not None and not request.config.getoption("--no-asl-traffic"):
         opened.service(CommLogger(opened.comm, str(report.folder / "traffic.csv")))
+    if report is not None and opened.variant:
+        report.variant = opened.variant
     return opened
 
 
@@ -238,8 +240,16 @@ def _asl_marks(request, _asl_record):
     ask for it. unittest classes apply them themselves (tests/base.py)."""
     if isinstance(request.instance, unittest.TestCase) or "comm" in request.fixturenames:
         return
-    if any(marks.of(request.function, request.cls)):
+    if any(marks.of(request.function, request.cls)) or marks.variants_of(request.function, request.cls):
         request.getfixturevalue("comm")
+
+
+@pytest.fixture
+def signals(bench, comm):
+    """bench.signals of the selected variant (skipped if the project has none): signals.status.wait(mode=2)."""
+    if bench.signals is None:
+        pytest.skip(f"bench {bench.name} has no signals ([tool.asl] signals = \"module:Name\")")
+    return bench.signals
 
 
 @pytest.fixture

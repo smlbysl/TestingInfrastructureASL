@@ -102,7 +102,8 @@ from asl_testing.rules import Integrity, LinkOk, NoUnknown, Rule, RuleEngine
 from asl_testing.adapter.base import Adapter
 from asl_testing.adapter.set import AdapterSet
 from asl_testing.station import Station, StationError, channels_of, ready
-from asl_testing.station.file import default_station
+from asl_testing.station.file import default_station, import_object
+from asl_testing.signals import Signals
 from asl_testing.comm import Comm
 from asl_testing.message.base import BaseMessageStructure
 
@@ -114,6 +115,8 @@ class Bench:
     channels = None                                         # ChannelSet of the projects (default: from messages)
     station = ""                                            # station file when none is selected (default only)
     check_station = True                                    # open(): stop if the station is not ready
+    signals = None                                          # Interface (or "module:Name") of bench.signals
+    variant = ""                                            # variant of the DUT (the station's variant = wins)
 
     _registry: dict[str, type["Bench"]] = {}
 
@@ -157,6 +160,9 @@ class Bench:
         self._nodes: dict[str, Node] = {}                   # simulated units by name (asl_testing/node.py)
         self._kept: dict[int, object] = {}                  # messages kept between tests (keep_message)
         self._sending: dict[int, object] = {}               # periodic sends of the whole run (keep_sending)
+        self._interface = None                              # Interface of the signals (asl_testing/signals/)
+        self.signals: Optional[Signals] = None              # the variant's signals after open() (bench.signals)
+        self.variant: str = type(self).variant              # the selected variant after open()
 
     # ---------------------------------------------------------------- to be written by a bench
 
@@ -189,10 +195,15 @@ class Bench:
         """Channels of the projects: Bench.channels, the station's channels = ..., or the channels their
         message classes name."""
         if self.channels is not None:
-            return list(self.channels.all()) if hasattr(self.channels, "all") else list(self.channels)
-        if self.station is not None and self.station.data.get("channels"):
-            return self.station.channels()
-        return channels_of(self.projects)
+            found = list(self.channels.all()) if hasattr(self.channels, "all") else list(self.channels)
+        elif self.station is not None and self.station.data.get("channels"):
+            found = self.station.channels()
+        else:
+            found = channels_of(self.projects)
+        if self._interface is not None:                     # the other variants' lines are not on this station
+            foreign = self._interface.foreign_channels(self.variant)
+            found = [ch for ch in found if ch not in foreign]
+        return found
 
     def default_rules(self) -> list[Rule]:
         """Rules of every test on this bench (default: no invalid / unknown packet, link OK)."""
@@ -249,6 +260,8 @@ class Bench:
         if self.station is not None:
             if not self.projects:
                 self.projects = self.station.projects()     # project = "module:Class" of the file
+        self._select_variant()
+        if self.station is not None:
             self.station.check(self.project_channels())     # before anything is opened
             if self.check_station and _run["check"] and os.environ.get("ASL_STATION_CHECK", "1") != "0":
                 problems = ready(self.station)
@@ -274,6 +287,8 @@ class Bench:
         self.rules.on_violation.append(trace.on_violation)
         self._own.add(comm.subscribe(object, self.rules.on_event))
         self.manual = self.create_manual()
+        if self._interface is not None:
+            self.signals = Signals(self._interface, self.variant, self)
         self.on_open()
         self.power = self.create_power()
         for node in self.nodes():
@@ -282,8 +297,36 @@ class Bench:
         self.dut = self.create_dut()
         if self.dut is not None:
             self.dut.attach()
+        if isinstance(self.signals, Signals):
+            self.signals.opened()
         self.log.info("bench %s opened: %s", self.name or type(self).__name__, ", ".join(self.adapters_by_name))
         return self
+
+    def _select_variant(self) -> None:
+        """Interface and variant of bench.signals: [tool.asl] / station signals = "module:Name", variant = "B"
+        (the class attributes are the defaults). Adds the projects of the variant's messages."""
+        data = self.station.data if self.station is not None else {}
+        spec = data.get("signals") or type(self).signals
+        if spec is None:
+            self.signals = None
+            return
+        iface = import_object(spec, self.station.root if self.station is not None else None) \
+            if isinstance(spec, str) else spec
+        variant = data.get("variant") or type(self).variant or ""
+        if not variant:
+            if len(iface.variants) != 1:
+                raise StationError(f"bench {self.name or type(self).__name__}: give variant = one of "
+                                   f"{', '.join(iface.variants)} (station file, [tool.asl] or Bench.variant)")
+            variant = next(iter(iface.variants))
+        iface.variant(variant)                              # unknown name: SignalsError
+        iface.plans(variant)                                # mapping problems before anything is opened
+        self._interface, self.variant = iface, variant
+        projects = list(self.projects)
+        for cls in iface.variant(variant).messages():
+            root = next((k for k in cls.__mro__ if "_families" in k.__dict__), None)
+            if root is not None and root not in projects:
+                projects.append(root)
+        self.projects = projects
 
     def _load_station(self) -> Optional[Station]:
         choice = self._station_choice
@@ -309,6 +352,8 @@ class Bench:
         self._nodes.clear()
         self._kept.clear()
         self._sending.clear()
+        if isinstance(self.signals, Signals):
+            self.signals.close()
         self.comm.stop_all()
         self.comm.close()
         self.comm = None
@@ -351,6 +396,8 @@ class Bench:
         comm.rx.reset()
         if self.power is not None:
             self.power.reset()                              # supply values back to the station file
+        if isinstance(self.signals, Signals):
+            self.signals.reset()                            # outputs back to their values at open()
         self.on_reset()
         self.begin_test()
 
@@ -360,6 +407,8 @@ class Bench:
         self.rules.begin()
         if self.power is not None:
             self.power.begin_test()
+        if isinstance(self.signals, Signals):
+            self.signals.begin_test()
         self._before_test = set(self.comm.bus.subscribers())
         self._sends_before = {id(m) for m in self.comm.tx.running()}
 
@@ -375,6 +424,8 @@ class Bench:
             node.reset()
         if self.power is not None:
             self.power.end_test()                           # values the test changed go back
+        if isinstance(self.signals, Signals):
+            self.signals.end_test()                         # outputs back, periodics of the test stop
         bus = self.comm.bus
         for sub in bus.subscribers():
             if sub not in self._before_test and sub not in self._own:

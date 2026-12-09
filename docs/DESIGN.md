@@ -2038,7 +2038,7 @@ bitince geri gelmeli.
   - Bench üç yoldan kurulur: `DevBench` (istasyon dosyasını genişletir), `build_bench.py` (Python'dan kurar,
     terminal karşılıkları yorumda) ve `hand_benches.py` (toml'suz, elle).
 
-## Tasarım 13: Variant'tan bağımsız arayüz: Signals (kullanıcı, 2026-12-09; TASARIM, kod yok)
+## Tasarım 13: Variant'tan bağımsız arayüz: Signals (kullanıcı, 2026-12-09; UYGULANDI)
 
 Katmanın adı **Signals** (kullanıcı kararı): testte `bench.signals`, altyapıda `asl_testing/signals/`.
 
@@ -2333,3 +2333,24 @@ A'da tek mesaj olduğundan `sync` anlamsızdır, her kayıt zaten tutarlıdır.
 Örnek (`examples/bench_project`): `dev/signals/` (model, variant_a, variant_b), `stations/sim_a.toml` ve `sim_b.toml`
 (B'de `mil1553.1` sim satırı), tek yazılmış simüle DUT, iki istasyonda da koşan `tests/test_variants.py` (pytest) ve
 unittest karşılığı, bir `@variant("B")` testi. Bu örnek koşabilmesi için yukarıdaki kodu gerektirir.
+
+### 13.11 Uygulandı (2026-12-09, kullanıcı onayı)
+
+- `asl_testing/signals/`: `model.py` (`Group`, yollar, düzen), `mapping.py` (`Variant`, `From`, `To`, `Window`,
+  `Key`, `Last`, `Interface`, `Plan`, `check_signals`), `view.py` (`Signals`, `InView`, `OutView`,
+  `SignalRecord`, `SignalHistory`, `Encoder`, `Decoder`).
+- Tasarımdan farklar ve ekler:
+  - Simüle cihaz için `variant.encode(...)` yerine `bench.signals.encoder("status").encode(model, key=n)` ve
+    ters yönü `bench.signals.decoder("command").feed(mesaj)`.
+  - `signals.<grup>.message(cls)`: bench'in ham mesaj nesnesi. Testte aynı mesajı yeniden yaratmak Signals'ın
+    nesnesinin yerine geçer; ham erişim bununla yapılır.
+  - `history.values("yol")`; pytest'te `signals` fixture'ı.
+  - `Key` senkronizasyonunda, bench reset edildiğinde yarım kalmış gruplar unutulur. Daha yeni bir grup tamamlanınca
+    eski eksik gruplar `complete=False` olarak kaydedilir (`incomplete="drop"` ile atılır).
+  - `Window` süresinin dolduğu bir sonraki parça geldiğinde anlaşılır.
+- Bench: `signals` / `variant` sınıf nitelikleri; istasyon dosyasında ve `[tool.asl]` içinde `signals` /
+  `variant` anahtarları; açılışta variant'ın mesaj tabanları eklenir, diğer variant'ların hatları düşer;
+  `reset` / `begin_test` / `end_test` / `close` kancaları; report.json'da `run.variant`.
+- `@variant` (`marks.py`): `unittest.SkipTest`, pytest'te de SKIP.
+- Örnek proje: `examples/signals_project` (A RS422, B MIL-1553 6 + 4 mesaj, sim_a / sim_b / lab_a / lab_b,
+  pytest ve unittest, Türkçe README). Testler: `tests/test_signals.py`, `tests/test_station_project.py`.

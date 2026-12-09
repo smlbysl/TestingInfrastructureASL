@@ -1,0 +1,21 @@
+# lab_b: variant B'li DUT, MIL-1553 hattı HttpCom'da (bench BC, DUT RT 5), güç operatörde (popup).
+#
+#   asl-station apply lab_b
+#   pytest --station=lab_b
+
+variant = "B"
+
+[httpcom]
+url = "http://127.0.0.1:8080"
+ini = "C:/HttpCom/config/httpcom.ini"
+ini_format = "dev.station_tools:LabIni"
+start = "C:/HttpCom/HttpCom.exe"
+stop = "taskkill /IM HttpCom.exe /F"
+client = "dev.station_tools:make_client"
+
+[interfaces]
+"mil1553.1" = { via = "httpcom", card = 0 }
+
+[manual]
+ask = "dev.popups:ask"
+confirm = "dev.popups:confirm"

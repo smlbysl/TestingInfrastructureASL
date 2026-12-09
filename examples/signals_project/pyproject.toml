@@ -1,0 +1,28 @@
+# Signals örnek projesi: iki variant'lı bir DUT, aynı testler iki variant'ta da koşar.
+#
+#   variant A   dış arayüz RS422 (rs422.p1): 1 TX + 1 RX mesaj, gövde ~236 bayt
+#   variant B   aynı arayüz MIL-1553 (mil1553.1): durum 6 mesaja, komut 4 mesaja bölünmüş
+#
+#   pytest                                  sim_a (donanım yok; [tool.asl] station)
+#   pytest --station=sim_b                  aynı testler, variant B (simüle 1553)
+#   pytest --station=lab_a                  HttpCom, RS422, variant A
+#   pytest --station=lab_b                  HttpCom, MIL-1553, variant B
+#   python -m unittest discover -s tests    unittest (ASL_STATION=sim_b ...)
+
+[project]
+name = "signals-project"
+version = "0.1.0"
+dependencies = ["asl-testing"]
+
+[tool.asl]
+project = "dev.project:DevProject"          # RS422 mesaj tabanı; 1553 tabanını bench variant'tan ekler
+channels = "dev.channels:DevChannels"       # iki variant'ın hatları; istasyonda olmayan variant'ınkiler düşer
+signals = "dev.signals:DevSignals"          # ortak model + variant eşlemeleri (bench.signals)
+bench = "dev.benches:DevBench"              # DUT ve (sim'de) simüle DUT
+station = "sim_a"
+
+[tool.pytest.ini_options]
+addopts = "-p asl_testing.pytest_plugin"
+asl_benches = ["dev.benches"]
+testpaths = ["tests"]
+pythonpath = ["."]

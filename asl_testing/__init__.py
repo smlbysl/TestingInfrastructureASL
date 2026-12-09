@@ -9,7 +9,8 @@ Sub-packages (each uses only the ones below it):
     bench.py     Bench: a test station (projects, adapters), opened once, reset between tests
     power.py     power of the DUT (PsuPower, ManualPower, SwitchPower); manual.py: operator steps (popups)
     node.py      simulated units of a bench (Node, @on)
-    marks.py     @use_rules, @allow, @precondition (pytest and unittest)
+    marks.py     @use_rules, @allow, @precondition, @variant (pytest and unittest)
+    signals/     bench.signals: one model of the DUT's interface over every variant's messages
     dut.py       device under test: state machine (OFF .. OPERATIONAL), heartbeat, BIT, ensure, phases
     rules.py     rules checked in the background of a test (RuleEngine, Counter, Periodic ...)
     trace.py     what a test did (sends, waits, checks, errors), optional step(); spec.py: @spec
@@ -31,11 +32,13 @@ from asl_testing.comm import Comm
 from asl_testing.bench import Bench
 from asl_testing import marks, rules, trace
 from asl_testing.manual import Manual
-from asl_testing.marks import PreconditionFailed, allow, precondition, use_rules
+from asl_testing.marks import PreconditionFailed, allow, precondition, use_rules, variant
 from asl_testing.node import Node, on
 from asl_testing.power import ManualPower, Power, PsuPower, SwitchPower
 from asl_testing.psu import Cpx400dp, Psu, PsuError, SimPsu, make_psu
 from asl_testing.rules import rule
+from asl_testing.signals import (From, Group, Interface, Key, Last, NotInVariant, Signals, SignalsError, To,
+                                 Variant, Window, check_signals)
 from asl_testing.trace import step
 from asl_testing.spec import Change, Kind, Level, Priority, Spec, Technique, spec
 
