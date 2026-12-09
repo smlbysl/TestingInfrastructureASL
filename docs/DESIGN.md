@@ -1665,7 +1665,7 @@ kullanılmaz; zorunlu değil.
   sınıf kapsamlı reset (10.2).
 - Düğüm başına trace: çıkarıldı; trace tek, kayıtta kaynak (`source`) alanı.
 
-## Tasarım 11: Birden fazla adaptör, HttpCom olmadan seri (Moxa USB) ve UDP Ethernet (tasarım, uygulanmadı)
+## Tasarım 11: Birden fazla adaptör, HttpCom olmadan seri (Moxa USB) ve UDP Ethernet
 
 Hedef (kullanıcı, 2026-12-08): HttpCom devrede değilken DUT ile doğrudan konuşmak. Seri hatlar USB'ye takılan
 Moxa adaptörü üzerinden, Ethernet hatları doğrudan PC'nin ağ kartından UDP ile. Aynı bench'te ikisi birlikte,
@@ -1869,6 +1869,34 @@ thread'leri. Adaptör başına ek thread yok.
 3. `AdapterSet` + bench'te otomatik kurulum; iki fake ile testler.
 4. `SerialAdapter` (Moxa USB, COM portu) + `loop://` testleri.
 5. Yazılımsal filtre, karışık sette saat çevirme, `benches/lab2.py`.
+
+### 11.11 Uygulandı (2026-12-09, bench-dev 1f50d86..f5877ab)
+
+Kullanıcı onayıyla 11.9 sırasıyla kodlandı (270 test, örnekler 65 pytest / 26 unittest):
+- `channel/framing.py`: `StreamSplitter` (durumlu, `reset`, `pending`), `LengthSplitter(length_at, length_size=2,
+  endian, length_adds=0, sync=b"", max_length)`, `LengthSplitter.from_message(cls, field="messageLength", offset)`,
+  `FixedSplitter(size, sync)`. Tasarımdan fark: akış splitter'ı ayrı bir alanda, **`Framing(stream=...)`**; onu bayt
+  akışı okuyan adaptör (hat adaptörü) yazılımsal filtreden önce uygular. `Framing.splitter` (okuma başına, durumsuz,
+  frame'de) aynen kalır; böylece bir akış iki kez bölünmez. HttpCom tam paket verdiği için `stream`'i kullanmaz.
+  Atlanan / bozuk baytlar ayrı bir paket olarak verilir (frame'de bilinmeyen paket).
+- `adapter/filters.py` (HttpCom'dan taşındı): `signature_filter`, `matches`, `passes`, `KINDS` (NONE / INCLUSIVE /
+  EXCLUSIVE). `Adapter` tabanı filtre API'sinin tamamını yazar, kanal başına filtreyi tutar, `apply_filter(channel,
+  kind, groups)` kancasını çağırır. Tasarımdan fark: varsayılan `apply_filter` **"not supported"** verir; filtreyi
+  kendisi uygulayan adaptör onu yazar (HttpCom: donanıma `write_filter`, `get_filter` donanımdan okur; LinkAdapter:
+  sadece saklar, okuma thread'i `passes` ile süzer, `filtered(ch)` atılanları sayar).
+- `adapter/link/`: `LinkAdapter` (port tablosu `{kanal: ayar}`, `port_key`, `connect/read/write/disconnect/drain/route`
+  kancaları, port başına `Link-<kanal>` thread'i, okuma 50 ms, kayıp port `sink.fail` + 1 s arayla yeniden açma,
+  `send` host zamanı, `receive` → AdapterError, `host_clock = True`); `UdpAdapter` + `Udp(local, remote)` (ortak yerel
+  port: gönderen adresine göre kanal, `bound(ch)`); `SerialAdapter` + `SerialPort(port, baudrate, bytesize, parity,
+  stopbits)`, `SerialPort.find(serial, index)` (her açılışta aranır), `get_config/set_config` hat ayarları. pyserial
+  isteğe bağlı.
+- `adapter/set.py`: `AdapterSet` (`routes`, `adapter_of`, `name_of`, açılışta geri alma, ters sırada kapama,
+  config / filtre yönlendirme, `manual` = herhangi biri, `manual_for(ch)`; kendi saati olan adaptörün zamanı host
+  zamanına çevrilir: en küçük `host - adaptör` ofseti, büyüyen ofseti yavaşça izler). `Adapter.host_clock`,
+  `Adapter.manual_for(ch)` tabana eklendi; RX zaman aşımı denetimi `manual_for` kullanır (Comm değişmedi).
+- `Bench.open()`: birden fazla adaptörde `AdapterSet` kurar. `benches/lab2.py` (Moxa COM5/COM6 + UDP).
+  Örnek projede CONTROL ve SER2'ye `Framing(stream=LengthSplitter(length_at=12, ...))` eklendi.
+- Örnekler: `examples/usage` bölüm 11 (pytest) / 6 (unittest), `MixedBench` (HttpCom + UDP, 127.0.0.1).
 
 ### 11.10 Kalan sorular
 
