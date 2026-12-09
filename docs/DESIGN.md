@@ -2037,3 +2037,269 @@ bitince geri gelmeli.
     `SensorNode` (cevap veren düğüm), `ClockNode` (periyodik düğüm), `SimDut`.
   - Bench üç yoldan kurulur: `DevBench` (istasyon dosyasını genişletir), `build_bench.py` (Python'dan kurar,
     terminal karşılıkları yorumda) ve `hand_benches.py` (toml'suz, elle).
+
+## Tasarım 13: Variant'tan bağımsız arayüz (kullanıcı, 2026-12-09; TASARIM, kod yok)
+
+İstek: bir projenin iki variant'ı var. Ortak gereksinimler için **aynı test** iki variant'ta da koşmalı.
+
+- Variant A: dış arayüz RS422, 1 TX + 1 RX mesaj, her biri ~256 bayt, içinde çok sayıda alan (iç içe yapılar, diziler).
+- Variant B: aynı arayüz MIL-1553 üzerinden, yönü başına ~6 mesaja bölünmüş; içerik büyük oranda A ile aynı.
+- Testte geçmişe bakılacak: "mode ilk ne zaman 1 oldu", "geçmişte 2 görünene kadar bekle". Bunlar tek alan değil, bir
+  sürü alan.
+
+Sorular ve kısa cevaplar:
+
+| Soru | Cevap |
+|---|---|
+| Altyapı değişecek mi? | Evet, ama yalnızca **eklenir**: yeni paket `asl_testing/iface/` ve Bench'e birkaç kanca. Comm, mesaj, kanal, adaptör, runtime **değişmez**; eski testler olduğu gibi koşar. |
+| Bu arayüz nerede olacak? | Genel mekanizma altyapıda (`asl_testing/iface/`). Projeye ait olan her şey projede: ortak model (`dev/iface/model.py`), variant başına mesajlar ve eşleme (`dev/iface/variant_a.py`, `variant_b.py`). |
+| Alan alan mı eşleyeceğim? | Hayır. Aynı adlı alanlar (iç içe yapılar ve diziler dahil) **otomatik** eşlenir. Yalnızca farklı olanlar yazılır: adı farklı (`rename`), birimi farklı (`convert`), bir variant'ta yok (`absent`), modelde karşılığı yok (`ignore`). |
+| Test nasıl yazılır? | Mesaja değil modele: `bench.io.status.wait(mode=2)`, `bench.io.status.history.first(mode=1)`, `bench.io.command.set(...)`. Aynı test iki variant'ta koşar; variant'ı istasyon dosyası seçer. |
+
+### 13.1 Fikir: mesaj değil, ortak bir model
+
+Test, telden gelen mesajları değil **mantıksal arayüzü** görür. Mantıksal arayüz birkaç gruptan oluşur (ör. `status`
+RX, `command` TX). Her grup tek bir ctypes yapısıdır (iç içe yapı ve dizi olabilir) ve A'nın 256 baytlık gövdesiyle
+aynıdır: A için model = gövde, B için model = 6 mesajın birleşimi.
+
+```
+             variant A (rs422.p1)                         variant B (mil1553.1)
+  status_a = [başlık | Status gövdesi | crc]   status_b1 .. status_b6 = [Status'un parçaları]
+                         │ tek kopya                          │ derlenmiş kopya planı
+                         ▼                                    ▼
+                bench.io.status  ── son değer, geçmiş (kayıt = o anki tam model), wait/first/changes
+                bench.io.command ── set / send / start / stop ──► command_a  |  command_b1 .. b6
+```
+
+Model bir ctypes yapısı olduğu için:
+
+- iç içe erişim doğal: `s.nav.speed`, `s.temps[3]`;
+- kayıt = modelin bayt görüntüsü (~256 bayt); geçmiş mevcut `MessageHistory` ile tutulur (`mark`, `since`, `between`,
+  `wait_for` aynen);
+- A'da gövde ile model aynı düzende olduğundan eşleme tek `memmove`'dur.
+
+### 13.2 Projede: model, variant'lar, eşleme
+
+```python
+# dev/iface/model.py — variant'tan bağımsız; A'nın gövdesi
+from ctypes import c_int16, c_int32, c_uint8, c_uint16, c_uint32
+from asl_testing.iface import Group                    # _pack_=1 + proje endian'ı olan yapı tabanı
+from dev.settings import ENDIAN
+
+class Body(Group, endian=ENDIAN): pass
+
+class Nav(Body):
+    _fields_ = [("lat", c_int32), ("lon", c_int32), ("alt", c_int16), ("speed", c_uint16)]
+
+class Status(Body):                                    # ~250 bayt, onlarca alan
+    _fields_ = [("mode", c_uint8), ("pbit", c_uint8), ("ibit", c_uint8), ("spare", c_uint8),
+                ("faults", c_uint32), ("nav", Nav), ("temps", c_int16 * 8),
+                ("voltages", c_uint16 * 16), ("counters", c_uint32 * 32), ...]
+
+class Command(Body):
+    _fields_ = [("command", c_uint8), ("mode_req", c_uint8), ("nav_ref", Nav), ...]
+```
+
+```python
+# dev/iface/variant_a.py — rs422, model = gövde
+class status_a(DevProject):
+    _id, _source, _destination = 0x0102, DUT, HOST
+    _fields_ = [("body", Status), ("crc", Crc16)]
+
+class command_a(DevProject):
+    _id, _source, _destination = 0x0101, HOST, DUT
+    _direction = Direction.TX
+    _fields_ = [("body", Command), ("crc", Crc16)]
+
+VARIANT_A = Variant("A",
+    status=From(status_a, at="body"),                  # tek memmove
+    command=To(command_a, at="body"))
+```
+
+```python
+# dev/iface/variant_b.py — 1553, yön başına 6 mesaj; adı aynı alanlar otomatik
+class status_b1(Dev1553):                              # alt adres 1
+    _fields_ = [("mode", c_uint8), ("pbit", c_uint8), ("ibit", c_uint8), ("spare", c_uint8),
+                ("faults", c_uint32), ("nav", Nav)]
+class status_b2(Dev1553):
+    _fields_ = [("temp", c_int16 * 8), ("volt_lo", c_uint16 * 8)]
+class status_b3(Dev1553):
+    _fields_ = [("volt_hi", c_uint16 * 8), ...]
+...                                                    # status_b4..b6, command_b1..b6
+
+VARIANT_B = Variant("B",
+    status=From(status_b1, status_b2, status_b3, status_b4, status_b5, status_b6,
+                rename={"temp": "temps",               # B adı -> model yolu
+                        "volt_lo": "voltages[0:8]", "volt_hi": "voltages[8:16]"},
+                convert={"nav.speed": (lambda raw: raw * 2, lambda v: v // 2)},   # B'de 2 birim/LSB
+                absent=["counters[16:32]"],            # B'de yok; okununca hata
+                update="cycle", last=status_b6),       # 13.4
+    command=To(command_b1, command_b2, command_b3, command_b4, command_b5, command_b6,
+               send="changed"))
+```
+
+```python
+# dev/iface/__init__.py
+DevIface = Interface(inputs={"status": Status}, outputs={"command": Command},
+                     variants=[VARIANT_A, VARIANT_B])
+```
+
+```toml
+# pyproject.toml
+[tool.asl]
+iface = "dev.iface:DevIface"
+```
+
+Eşleme kuralları:
+
+- **Otomatik**: kaynak mesajın üst düzey alanı modelde aynı adla varsa, bütün alt ağaç (yapı, dizi) eşlenir. Tip ve
+  bayt düzeni aynıysa bayt kopyası, değilse yaprak yaprak değer kopyası yapılır. Endian farkı (1553 kelimeleri gibi)
+  bu yüzden sorun değildir.
+- **rename**: `"kaynak_adı": "model.yolu"`. Yol noktalı ve dilimli olabilir: `nav.lat`, `voltages[0:8]`. Düz bir
+  B alanı modelde iç içe bir alana gidebilir.
+- **convert**: `"model.yolu": (okurken, yazarken)`. Yalnızca birim / ölçek / kodlama farkı olan alanlar için; bu
+  alanlar hızlı kopyadan çıkar.
+- **absent**: modelin bu variant'ta olmayan kısmı. Okunursa `NotInVariant`; bu alanı kullanan test `@variant` ile
+  işaretlenir (13.6).
+- **ignore**: mesajın modelde karşılığı olmayan alanı (spare, başlık, crc). Başlık, sayaç, uzunluk ve CRC gibi özel
+  alanlar zaten mesajın kendisine aittir, otomatik atlanır.
+- **Denetim**: bench açılırken ve projede tek satırlık testte (`check_iface(DevIface)`), donanım olmadan. Modelin her
+  yaprağı ya tam bir kaynaktan gelmeli ya da `absent` olmalı; mesajın her alanı ya eşlenmeli ya da `ignore` olmalı.
+  Eksik, fazla ya da iki kez eşlenen alanlar tek hata mesajında listelenir. 256 baytlık arayüzde eşlemeyi göz kararı
+  yazmak gerekmez; denetim neyin kaldığını söyler.
+
+### 13.3 Testte: `bench.io`
+
+```python
+def test_mode_reaches_operational(bench):
+    io = bench.io
+    io.command.set(command=2)                          # A: command_a, B: ilgili 1553 mesaj(lar)ı gider
+    rec = io.status.wait(mode=2, timeout=5)            # bundan sonra mode == 2 gelen ilk kayıt
+    assert rec, "mode 2 olmadı"
+    first1 = io.status.history.first(mode=1)           # test başından beri mode == 1 olan ilk kayıt
+    assert first1 and first1.timestamp < rec.timestamp
+    s = rec.value                                      # o anki tam model (bütün alanlar aynı anda)
+    assert s.pbit == 1 and s.nav.speed == 0 and max(s.temps) < 85
+
+def test_history(bench):
+    st = bench.io.status
+    st.wait(mode=2, since="test", timeout=5)           # geçmişte zaten geldiyse hemen döner
+    for t, old, new in st.history.changes("mode"):     # test boyunca mode geçişleri
+        print(t, old, "->", new)
+    hot = st.history.where(lambda s: max(s.temps) > 80)
+
+@variant("B")
+def test_b_only_bus_counters(bench):                   # A'da koşmaz: SKIP "variant A"
+    ...
+```
+
+`bench.io.<giriş>` (InView):
+
+| Öğe | Amaç |
+|---|---|
+| `value` | Son tam model (kopya); hiç gelmediyse `None`. |
+| `wait(pred=None, timeout=1.0, since="now", **alanlar)` | Koşulu sağlayan ilk kaydı bekler, `Record` ya da `None`. `since`: `"now"` (çağrıdan sonra), `"test"` (test başından, geçmiş dahil), ya da `mark()` değeri. Alanlar eşitlik (`mode=2`), daha fazlası için `pred` (`lambda s: s.nav.speed > 10`). |
+| `history` | `MessageHistory` (`mark`, `since`, `between`, `last`, `wait_for`) ve ek olarak `first(...)`, `where(...)`, `changes("yol")`. `first` / `where` / `changes` varsayılan olarak test penceresine bakar (`since="test"`). |
+| `mark()` | Konum; `history.since(m)` ile birlikte. |
+| `on_update(fn)` | Her yeni kayıtta çağrılır (düğüm, kural, DUT için); test bitince kalkar. |
+
+`Record` mevcut kayıttır; ek alanları: `value` (= `snapshot()`), `source` (kaydı tetikleyen mesajın adı), `complete`
+(bütün parçalar en az bir kez geldi mi).
+
+`bench.io.<çıkış>` (OutView):
+
+| Öğe | Amaç |
+|---|---|
+| `set(**alanlar)` | Modeli değiştirir, etkilenen mesajlara yazar ve gönderir (`send=False` ile yalnızca yazar). İç içe: `set(nav_ref={"lat": 1})` ya da `set(**{"nav_ref.lat": 1})`. |
+| `send()` | Bütün parçaları (A'da tek mesaj) eşleme sırasıyla gönderir. |
+| `start(period)` / `stop()` | Parçaları periyodik gönderir (`keep_sending` gibi); test bitince durur. |
+| `value` | Şu anki model. |
+
+Reset ve test penceresi mevcut kurallara uyar: `end_test` çıkış modelini testin başındaki değerine döndürür ve testte
+başlatılan periyodikleri durdurur; `reset` modeli proje varsayılanlarına döndürür; giriş geçmişi `"test"` penceresi
+her testte yeniden başlar (kayıtlar silinmez).
+
+Ham mesajlar kullanılabilir kalır: `status_a`, `status_b3` normal mesajlardır; `comm`, `rx_history`, kurallar
+eskisi gibi çalışır. Variant'a özgü bir ayrıntı test ediliyorsa (ör. B'nin 1553 durum kelimesi) mesaj doğrudan
+kullanılır ve test `@variant("B")` ile işaretlenir.
+
+### 13.4 Bölünmüş mesajlar: birleşik anlık görüntü
+
+B'de model 6 parçadan oluşur. Bench her parçayı modelin kendi dilimine yazar ve bir kayıt ekler. Sorun: kayıt farklı
+çevrimlerden gelen parçaları karıştırabilir. `From(..., update=...)` bunu seçtirir:
+
+- `update="each"` (varsayılan): her parça bir kayıt ekler; kayıt o ana kadarki birleşik modeldir. "mode ilk ne zaman
+  1" gibi tek parçadaki alanlarda zaman en doğru budur (mode'u taşıyan parçanın zamanı).
+- `update="cycle", last=status_b6`: kayıt yalnızca çevrimi kapatan parça gelince eklenir; böylece her kayıt aynı
+  çevrimin parçalarıdır. `window=0.02` verilirse, `last` gelince diğer parçaların son `window` saniye içinde gelmiş
+  olması denetlenir; değilse kayıt `complete=False` işaretlenir ve log'a uyarı düşer. 1553'te BC çevrimi belli olduğu
+  için önerilen budur.
+
+TX tarafında bölünmüş komut atomik değildir: `set` birden fazla parçaya dokunuyorsa parçalar eşleme sırasıyla gider.
+DUT'un komutu belirli bir parça gelince işlediği durumda (tetik kelimesi) o parça `To(..., last=command_b6)` ile
+sona konur. `send="changed"` yalnızca değişen parçaları, `send="all"` hepsini gönderir.
+
+### 13.5 Variant seçimi
+
+- İstasyon dosyasında üst düzey anahtar: `variant = "B"`. Variant istasyondaki donanımın özelliğidir (hangi DUT bağlı,
+  hangi hat var), bu yüzden istasyonla gelir. Klasik yolda `Bench` alt sınıfında `variant = "A"`. `[tool.asl] variant`
+  varsayılandır.
+- Bench açılışta: variant'ın mesajlarını kaydeder (diğer variant'ınkiler kaydedilmez, bilinmeyen paket / imza
+  çakışması olmaz), eşlemeyi derler ve denetler, variant'ın kullandığı kanalların istasyonda satırı olduğunu denetler
+  (A `rs422.p1`, B `mil1553.1` ister).
+- Simülasyon için iki istasyon: `stations/sim_a.toml`, `stations/sim_b.toml`. Aynı test iki kez:
+  `pytest --station=sim_a` ve `pytest --station=sim_b`.
+- `bench.variant` adı verir; report.json her koşunun variant'ını yazar.
+
+### 13.6 Variant'a özgü testler
+
+`@variant("B")` (pytest ve unittest için aynı dekoratör, `marks.py`): bench başka variant'taysa test SKIP olur
+("variant A"). Sınıfa da konabilir. Bir alan bir variant'ta `absent` ise, o alanı okuyan test işaretlenmemişse
+`NotInVariant` hatası alır; sessizce geçmez.
+
+### 13.7 DUT, düğümler, kurallar, simülasyon
+
+- `DevDut.read_state` `bench.io.status.value.mode` okur; `dut.ensure(...)` iki variant'ta da aynıdır.
+- Düğüm ve kural `bench.io.status.on_update(fn)` ile modele abone olabilir; ham mesaja abone olmak da devam eder.
+- Simüle DUT tek yazılır: modeli doldurur, `variant.encode("status", model)` o variant'ın mesajlarını üretir (A'da
+  bir, B'de altı) ve adaptöre verir. Eşleme iki yönde de aynı tablodur.
+
+### 13.8 Performans ve büyüklük
+
+- Eşleme bench açılışında bir kez **derlenir**: ardışık alanlar birleştirilmiş `(kaynak_ofset, hedef_ofset, boy)`
+  listesi. A'da tek 256 baytlık `memmove`; B'de parça başına birkaç kopya. Yalnızca `convert` alanları Python'da tek
+  tek işlenir.
+- RX thread'inde parça başına iş: kilit + kopya + kaydın eklenmesi (mikrosaniyeler). Model nesnesi kayıtta tutulmaz,
+  yalnızca baytlar; `value` / `snapshot()` okununca oluşur (mevcut `Record` yaklaşımı).
+- `wait` koşulu yalnızca yeni kayıtlarda, her kayıtta bir kez çalışır (mevcut `MessageHistory.wait_for`).
+- Bellek: 256 bayt × kapasite. Varsayılan kapasite 2000 kayıt ≈ 0,5 MB. B'de `each` ile 6 parça × 50 Hz = 300
+  kayıt/s (~6 s geçmiş), `cycle` ile 50 kayıt/s (~40 s). Kapasite giriş başına `From(..., history=N)` ile ayarlanır;
+  dolunca mevcut "dropped" uyarısı verilir.
+- `changes` / `where` / `first` geçmişi taramaktır, en fazla kapasite kadar; test sonunda yapılan sorgular için
+  yeterli. Sürekli izleme gerekiyorsa `on_update` ya da kural kullanılır.
+
+### 13.9 Neden bu yol (değerlendirilen seçenekler)
+
+- **Alan başına sinyal (CANoe sinyal veritabanı gibi)**: her alanın kendi değeri ve geçmişi. 256 baytta yüzlerce
+  geçmiş, RX'te alan başına iş, ve en önemlisi alanlar arası tutarlılık kaybolur ("mode 2 olduğunda pbit neydi?"
+  sorusu zorlaşır). Reddedildi; alan bazlı sorgular (`changes("mode")`) grup geçmişinin üstünde verilir.
+- **Teste `if variant == "A"`**: her testte çift kod. Reddedildi; yalnızca gerçekten farklı olan testler `@variant`.
+- **B'yi adaptörde sahte bir A mesajına çevirmek**: Comm yoluna proje mantığı girer, TX'te ters bölme adaptöre düşer,
+  CRC / başlık uydurulur. Reddedildi; model mesaj değildir (başlık, CRC, kanal yok).
+- **Model ayrı bir şema (dataclass, YAML)**: ctypes ile çift tanım ve yavaş kopya. Reddedildi; model A'nın gövde
+  yapısıdır, iki variant da onu import eder.
+
+### 13.10 Altyapıda değişecekler (onaydan sonra)
+
+| Yer | Değişiklik |
+|---|---|
+| `asl_testing/iface/` (yeni) | `Group`, `Interface`, `Variant`, `From`, `To` (eşleme ve derleme, `check_iface`), `InView` / `OutView`, `NotInVariant`. |
+| `bench.py` | `io` niteliği; açılışta variant'ı seçip yalnızca onun mesajlarını kaydetme; `begin_test` / `end_test` / `reset` kancaları. |
+| `station/file.py` | Üst düzey `variant` anahtarı ve denetimi. |
+| `marks.py`, `pytest_plugin.py` | `@variant(...)`; pytest ve unittest'te SKIP. |
+| `report.py` | Koşunun variant'ı. |
+| Değişmeyen | Comm, `message/`, `channel/`, `adapter/`, `runtime/`, `rules.py`, mevcut testler ve örnekler. |
+
+Örnek (`examples/bench_project`): `dev/iface/` (model, variant_a, variant_b), `stations/sim_a.toml` ve `sim_b.toml`
+(B'de `mil1553.1` sim satırı), tek yazılmış simüle DUT, iki istasyonda da koşan `tests/test_variants.py` (pytest) ve
+unittest karşılığı, bir `@variant("B")` testi. Bu örnek koşabilmesi için yukarıdaki kodu gerektirir.
