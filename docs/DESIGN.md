@@ -1974,3 +1974,51 @@ unittest, INI ve config örneği), README.
 
 - 1553 HttpCom olmadan bu tasarımın dışında (ayrı kart / sürücü gerekir).
 - UDP'de port paylaşımı (bir portta birden fazla kanal) gerçekten gerekirse ikinci yol açılır; varsayılan kanal başına port.
+
+## Tasarım 12: Güç kaynağı, modelden bağımsız (kullanıcı, 2026-12-09; UYGULANDI)
+
+İstek: laboratuvardaki güç kaynaklarından biri CPX400DP (iki çıkış, 60 V / 20 A, LAN). Başka modeller de var, bu
+yüzden katman modele bağlı olmamalı: ortak bir arayüz, modelin istasyon dosyasında `type` ile seçilmesi, her modelin
+tek dosya olması. Gerilim ve akım değerleri istasyon dosyasında tanımlanmalı, testte değiştirilebilmeli ve test
+bitince geri gelmeli.
+
+- `asl_testing/psu/`:
+  - `base.py`: `Psu` arayüzü ve `@psu_type` kaydı. Arayüz şunları sağlar: `set_voltage`, `set_current`, `set_ovp`,
+    `output(on, n=None)`, `is_on`, `measure` (Reading), `settings` (Setting), `identify`, `close`. Taban çıkış
+    numarasını ve aralığı komut gitmeden denetler, ayarı geri okuyup doğrular. Ayrıca `make_psu([power])`,
+    `check_power` ve `switched`.
+  - `transport.py`: `TcpTransport` (LAN), `SerialTransport` (USB ya da RS-232), `VisaTransport` ve `@transport`
+    kaydı. Bağlantı türü bir ayardır (`transport = "tcp"`), modelden ayrıdır.
+  - `cpx400dp.py`: komutlar kılavuzdan alındı. Kullanılan komutlar: `V<N>`, `I<N>`, `OVP<N>`, `OP<N>`, `OPALL`,
+    `V<N>?`, `I<N>?`, `V<N>O?`, `I<N>O?`, `*IDN?`, `TRIPRST`. TCP portu 9221. **Gerçek cihazda denenmedi.**
+  - `sim.py`: `SimPsu` (`type = "sim"`) ve `CpxEmulator`. Emülatör CPX400DP komut setini bellekte ya da TCP
+    üzerinden cevaplar; sürücü testleri onunla yapılır.
+- İstasyon dosyası (`[psu]` bölümünün yerini alır):
+  ```toml
+  [power]
+  type = "cpx400dp"
+  host = "10.0.0.5"            # transport = "serial", com = "COM8" ile USB / RS-232
+  switch = [1, 2]              # bench.power.on() / off() bu çıkışları açar / kapatır
+  off_time = 2.0
+  [power.output.1]
+  voltage = 28.0
+  current = 1.5
+  ovp = 32.0
+  ```
+  Bölüm, istasyon denetiminde hiçbir şey açılmadan kontrol edilir. Denetlenenler: model, bağlantının gerekli
+  anahtarları, çıkış numarası ve aralık.
+- `PsuPower(psu, outputs, defaults, off_time)`:
+  - Açılışta `[power.output.N]` değerlerini yazar.
+  - `bench.power.set(voltage=, current=, ovp=, output=)` değerleri değiştirir. `output` verilmezse anahtarlanan
+    bütün çıkışlar değişir.
+  - `bench.power.measure()` ölçüm yapar, `bench.power.psu` cihazın kendisini verir.
+  - Test penceresine uyar: `begin_test` başlangıç değerlerini tutar, `end_test` testin değiştirdiğini geri alır,
+    `reset` dosyadaki değerlere döner. `reset = "class"` kullanıldığında `setUpClass` içinde verilen değerler
+    sınıfın testleri boyunca kalır.
+  - Çıkışlar sırayla açılır, ters sırayla kapanır.
+- `Bench.create_power()` varsayılanı: `[power]` varsa `PsuPower`, yoksa `ManualPower`. Klasik yolda bench
+  `PsuPower(Cpx400dp(transport=TcpTransport(...)), ...)` yazar.
+- `asl-station status` güç kaynağının cevap verip vermediğini ve değerleri gösterir. `apply` değerleri yazar,
+  çıkışları açıp kapatmaz.
+- Yeni model eklemek için `psu/<model>.py` dosyasına `@psu_type("ad")` ile tek bir sınıf yazılır ve
+  `psu/__init__.py` içinde import edilir.
