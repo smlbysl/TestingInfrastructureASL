@@ -2038,7 +2038,9 @@ bitince geri gelmeli.
   - Bench üç yoldan kurulur: `DevBench` (istasyon dosyasını genişletir), `build_bench.py` (Python'dan kurar,
     terminal karşılıkları yorumda) ve `hand_benches.py` (toml'suz, elle).
 
-## Tasarım 13: Variant'tan bağımsız arayüz (kullanıcı, 2026-12-09; TASARIM, kod yok)
+## Tasarım 13: Variant'tan bağımsız arayüz: Signals (kullanıcı, 2026-12-09; TASARIM, kod yok)
+
+Katmanın adı **Signals** (kullanıcı kararı): testte `bench.signals`, altyapıda `asl_testing/signals/`.
 
 İstek: bir projenin iki variant'ı var. Ortak gereksinimler için **aynı test** iki variant'ta da koşmalı.
 
@@ -2051,10 +2053,10 @@ Sorular ve kısa cevaplar:
 
 | Soru | Cevap |
 |---|---|
-| Altyapı değişecek mi? | Evet, ama yalnızca **eklenir**: yeni paket `asl_testing/iface/` ve Bench'e birkaç kanca. Comm, mesaj, kanal, adaptör, runtime **değişmez**; eski testler olduğu gibi koşar. |
-| Bu arayüz nerede olacak? | Genel mekanizma altyapıda (`asl_testing/iface/`). Projeye ait olan her şey projede: ortak model (`dev/iface/model.py`), variant başına mesajlar ve eşleme (`dev/iface/variant_a.py`, `variant_b.py`). |
+| Altyapı değişecek mi? | Evet, ama yalnızca **eklenir**: yeni paket `asl_testing/signals/` ve Bench'e birkaç kanca. Comm, mesaj, kanal, adaptör, runtime **değişmez**; eski testler olduğu gibi koşar. |
+| Bu arayüz nerede olacak? | Genel mekanizma altyapıda (`asl_testing/signals/`). Projeye ait olan her şey projede: ortak model (`dev/signals/model.py`), variant başına mesajlar ve eşleme (`dev/signals/variant_a.py`, `variant_b.py`). |
 | Alan alan mı eşleyeceğim? | Hayır. Aynı adlı alanlar (iç içe yapılar ve diziler dahil) **otomatik** eşlenir. Yalnızca farklı olanlar yazılır: adı farklı (`rename`), birimi farklı (`convert`), bir variant'ta yok (`absent`), modelde karşılığı yok (`ignore`). |
-| Test nasıl yazılır? | Mesaja değil modele: `bench.io.status.wait(mode=2)`, `bench.io.status.history.first(mode=1)`, `bench.io.command.set(...)`. Aynı test iki variant'ta koşar; variant'ı istasyon dosyası seçer. |
+| Test nasıl yazılır? | Mesaja değil modele: `bench.signals.status.wait(mode=2)`, `bench.signals.status.history.first(mode=1)`, `bench.signals.command.set(...)`. Aynı test iki variant'ta koşar; variant'ı istasyon dosyası seçer. |
 
 ### 13.1 Fikir: mesaj değil, ortak bir model
 
@@ -2067,8 +2069,8 @@ aynıdır: A için model = gövde, B için model = 6 mesajın birleşimi.
   status_a = [başlık | Status gövdesi | crc]   status_b1 .. status_b6 = [Status'un parçaları]
                          │ tek kopya                          │ derlenmiş kopya planı
                          ▼                                    ▼
-                bench.io.status  ── son değer, geçmiş (kayıt = o anki tam model), wait/first/changes
-                bench.io.command ── set / send / start / stop ──► command_a  |  command_b1 .. b6
+                bench.signals.status  ── son değer, geçmiş (kayıt = o anki tam model), wait/first/changes
+                bench.signals.command ── set / send / start / stop ──► command_a  |  command_b1 .. b6
 ```
 
 Model bir ctypes yapısı olduğu için:
@@ -2081,9 +2083,9 @@ Model bir ctypes yapısı olduğu için:
 ### 13.2 Projede: model, variant'lar, eşleme
 
 ```python
-# dev/iface/model.py — variant'tan bağımsız; A'nın gövdesi
+# dev/signals/model.py — variant'tan bağımsız; A'nın gövdesi
 from ctypes import c_int16, c_int32, c_uint8, c_uint16, c_uint32
-from asl_testing.iface import Group                    # _pack_=1 + proje endian'ı olan yapı tabanı
+from asl_testing.signals import Group                    # _pack_=1 + proje endian'ı olan yapı tabanı
 from dev.settings import ENDIAN
 
 class Body(Group, endian=ENDIAN): pass
@@ -2101,7 +2103,7 @@ class Command(Body):
 ```
 
 ```python
-# dev/iface/variant_a.py — rs422, model = gövde
+# dev/signals/variant_a.py — rs422, model = gövde
 class status_a(DevProject):
     _id, _source, _destination = 0x0102, DUT, HOST
     _fields_ = [("body", Status), ("crc", Crc16)]
@@ -2117,7 +2119,7 @@ VARIANT_A = Variant("A",
 ```
 
 ```python
-# dev/iface/variant_b.py — 1553, yön başına 6 mesaj; adı aynı alanlar otomatik
+# dev/signals/variant_b.py — 1553, yön başına 6 mesaj; adı aynı alanlar otomatik
 class status_b1(Dev1553):                              # alt adres 1
     _fields_ = [("mode", c_uint8), ("pbit", c_uint8), ("ibit", c_uint8), ("spare", c_uint8),
                 ("faults", c_uint32), ("nav", Nav)]
@@ -2133,21 +2135,21 @@ VARIANT_B = Variant("B",
                         "volt_lo": "voltages[0:8]", "volt_hi": "voltages[8:16]"},
                 convert={"nav.speed": (lambda raw: raw * 2, lambda v: v // 2)},   # B'de 2 birim/LSB
                 absent=["counters[16:32]"],            # B'de yok; okununca hata
-                update="cycle", last=status_b6),       # 13.4
+                sync=Key("cycleCounter")),             # 13.4
     command=To(command_b1, command_b2, command_b3, command_b4, command_b5, command_b6,
                send="changed"))
 ```
 
 ```python
-# dev/iface/__init__.py
-DevIface = Interface(inputs={"status": Status}, outputs={"command": Command},
+# dev/signals/__init__.py
+DevSignals = Interface(inputs={"status": Status}, outputs={"command": Command},
                      variants=[VARIANT_A, VARIANT_B])
 ```
 
 ```toml
 # pyproject.toml
 [tool.asl]
-iface = "dev.iface:DevIface"
+signals = "dev.signals:DevSignals"
 ```
 
 Eşleme kuralları:
@@ -2163,26 +2165,26 @@ Eşleme kuralları:
   işaretlenir (13.6).
 - **ignore**: mesajın modelde karşılığı olmayan alanı (spare, başlık, crc). Başlık, sayaç, uzunluk ve CRC gibi özel
   alanlar zaten mesajın kendisine aittir, otomatik atlanır.
-- **Denetim**: bench açılırken ve projede tek satırlık testte (`check_iface(DevIface)`), donanım olmadan. Modelin her
+- **Denetim**: bench açılırken ve projede tek satırlık testte (`check_signals(DevSignals)`), donanım olmadan. Modelin her
   yaprağı ya tam bir kaynaktan gelmeli ya da `absent` olmalı; mesajın her alanı ya eşlenmeli ya da `ignore` olmalı.
   Eksik, fazla ya da iki kez eşlenen alanlar tek hata mesajında listelenir. 256 baytlık arayüzde eşlemeyi göz kararı
   yazmak gerekmez; denetim neyin kaldığını söyler.
 
-### 13.3 Testte: `bench.io`
+### 13.3 Testte: `bench.signals`
 
 ```python
 def test_mode_reaches_operational(bench):
-    io = bench.io
-    io.command.set(command=2)                          # A: command_a, B: ilgili 1553 mesaj(lar)ı gider
-    rec = io.status.wait(mode=2, timeout=5)            # bundan sonra mode == 2 gelen ilk kayıt
+    sig = bench.signals
+    sig.command.set(command=2)                          # A: command_a, B: ilgili 1553 mesaj(lar)ı gider
+    rec = sig.status.wait(mode=2, timeout=5)            # bundan sonra mode == 2 gelen ilk kayıt
     assert rec, "mode 2 olmadı"
-    first1 = io.status.history.first(mode=1)           # test başından beri mode == 1 olan ilk kayıt
+    first1 = sig.status.history.first(mode=1)           # test başından beri mode == 1 olan ilk kayıt
     assert first1 and first1.timestamp < rec.timestamp
     s = rec.value                                      # o anki tam model (bütün alanlar aynı anda)
     assert s.pbit == 1 and s.nav.speed == 0 and max(s.temps) < 85
 
 def test_history(bench):
-    st = bench.io.status
+    st = bench.signals.status
     st.wait(mode=2, since="test", timeout=5)           # geçmişte zaten geldiyse hemen döner
     for t, old, new in st.history.changes("mode"):     # test boyunca mode geçişleri
         print(t, old, "->", new)
@@ -2193,7 +2195,7 @@ def test_b_only_bus_counters(bench):                   # A'da koşmaz: SKIP "var
     ...
 ```
 
-`bench.io.<giriş>` (InView):
+`bench.signals.<giriş>` (InView):
 
 | Öğe | Amaç |
 |---|---|
@@ -2203,10 +2205,9 @@ def test_b_only_bus_counters(bench):                   # A'da koşmaz: SKIP "var
 | `mark()` | Konum; `history.since(m)` ile birlikte. |
 | `on_update(fn)` | Her yeni kayıtta çağrılır (düğüm, kural, DUT için); test bitince kalkar. |
 
-`Record` mevcut kayıttır; ek alanları: `value` (= `snapshot()`), `source` (kaydı tetikleyen mesajın adı), `complete`
-(bütün parçalar en az bir kez geldi mi).
+`Record` mevcut kayıttır; ekleri: `value` (= `snapshot()`), `source(yol)`, `time(yol)`, `age(yol)`, `complete` (13.4).
 
-`bench.io.<çıkış>` (OutView):
+`bench.signals.<çıkış>` (OutView):
 
 | Öğe | Amaç |
 |---|---|
@@ -2223,21 +2224,50 @@ Ham mesajlar kullanılabilir kalır: `status_a`, `status_b3` normal mesajlardır
 eskisi gibi çalışır. Variant'a özgü bir ayrıntı test ediliyorsa (ör. B'nin 1553 durum kelimesi) mesaj doğrudan
 kullanılır ve test `@variant("B")` ile işaretlenir.
 
-### 13.4 Bölünmüş mesajlar: birleşik anlık görüntü
+### 13.4 Bölünmüş mesajlar: senkronizasyon (`sync`)
 
-B'de model 6 parçadan oluşur. Bench her parçayı modelin kendi dilimine yazar ve bir kayıt ekler. Sorun: kayıt farklı
-çevrimlerden gelen parçaları karıştırabilir. `From(..., update=...)` bunu seçtirir:
+Örnek: `status` modeli B'de iki (ya da altı) mesajın alanlarından oluşur. `status_b1` `mode` ve `pbit` alanlarını,
+`status_b2` ise `nav` ve `temps` alanlarını taşır. Parçalar farklı anlarda gelir. Bir kayıtta `mode` bu çevrimden,
+`nav` ise bir önceki çevrimden olabilir. Hangi davranışın isteneceği bloğa göre değişir, bu yüzden giriş başına
+`sync` seçilir. Senkronizasyonu tek bir yer yapar: bench'in RX tarafında, parçaları modele yazan kod. Test hangi
+yöntemin seçildiğini bilmek zorunda değildir; sonuç her zaman kayıt ve `value` olarak gelir.
 
-- `update="each"` (varsayılan): her parça bir kayıt ekler; kayıt o ana kadarki birleşik modeldir. "mode ilk ne zaman
-  1" gibi tek parçadaki alanlarda zaman en doğru budur (mode'u taşıyan parçanın zamanı).
-- `update="cycle", last=status_b6`: kayıt yalnızca çevrimi kapatan parça gelince eklenir; böylece her kayıt aynı
-  çevrimin parçalarıdır. `window=0.02` verilirse, `last` gelince diğer parçaların son `window` saniye içinde gelmiş
-  olması denetlenir; değilse kayıt `complete=False` işaretlenir ve log'a uyarı düşer. 1553'te BC çevrimi belli olduğu
-  için önerilen budur.
+| `sync` | Ne zaman kayıt oluşur | Ne zaman kullanılır |
+|---|---|---|
+| `"latest"` (varsayılan) | Her parça geldiğinde. O parçanın alanları hemen güncellenir, diğer alanlar son değerinde kalır. | Alanlar birbirinden bağımsızsa; "mode ilk ne zaman 1" gibi tek alana bakılıyorsa (zaman o alanın parçasının zamanıdır). |
+| `Window(0.05)` | Bütün parçalar ilk parçadan sonraki 0,05 s içinde gelince tek kayıt. Süre dolar ve parça eksik kalırsa kayıt `complete=False` olur (ya da `incomplete="drop"` ile atılır) ve log'a uyarı düşer. | Parçalar aynı çevrimde arka arkaya geliyorsa ve ortak bir sayaç yoksa. |
+| `Key("cycleCounter")` | Bu alanı aynı değerde olan parçalar tamamlanınca tek kayıt. Daha yeni bir anahtar gelince eski eksik grup `complete=False` olur ya da atılır. | DUT her parçaya ortak bir çevrim sayacı koyuyorsa. En güvenilir yöntem budur. |
+| `Last(status_b6)` | Çevrimi kapatan parça gelince, o çevrimde gelen parçalarla tek kayıt. | 1553'te BC çevriminin sırası belliyse. |
 
-TX tarafında bölünmüş komut atomik değildir: `set` birden fazla parçaya dokunuyorsa parçalar eşleme sırasıyla gider.
-DUT'un komutu belirli bir parça gelince işlediği durumda (tetik kelimesi) o parça `To(..., last=command_b6)` ile
-sona konur. `send="changed"` yalnızca değişen parçaları, `send="all"` hepsini gönderir.
+```python
+status=From(status_b1, status_b2, ..., sync=Key("cycleCounter"))    # ya da Window(0.05), Last(status_b6)
+```
+
+`Key` alanı her parçada bulunmalıdır (bench açılırken denetlenir); modelde karşılığı yoksa eşlemede kendiliğinden
+`ignore` sayılır.
+
+Her kayıtta alan bazında köken bilgisi tutulur (parça başına bir zaman, en fazla parça sayısı kadar):
+
+- `rec.source("nav.speed")` → `"status_b2"`: alanı hangi parça getirdi;
+- `rec.time("nav.speed")` → o parçanın zamanı; `rec.age("nav.speed")` → kaydın zamanından ne kadar eski;
+- `rec.complete` → kayıttaki bütün parçalar aynı gruptan mı (`latest`'te her parça en az bir kez geldiyse `True`).
+
+Bu bilgi testin senkronizasyonu kendisinin denetlemesine de yarar:
+`assert rec.age("nav") < 0.02`, `assert rec.source("mode") == "status_b1"`.
+
+`sync` değeri `"latest"` dışında bir şeyse kayıtlar yalnızca tamamlanmış grup olarak oluşur. Bu durumda `value`,
+`wait` ve `history` tutarlı görüntüleri görür. Parça parça güncellenen anlık görüntü gerekirse `partial` kullanılır:
+`bench.signals.status.partial.mode`.
+
+TX tarafında senkronizasyon:
+
+- Bölünmüş komut atomik değildir. `set` birden fazla parçaya dokunuyorsa parçalar eşleme sırasıyla gider.
+- `To(..., key="cycleCounter")` verilirse her `set` / `send` çağrısında sayaç bir artar ve aynı değer bütün
+  parçalara yazılır. Böylece DUT parçaları birleştirebilir.
+- `To(..., last=command_b6)` tetik parçasını sona koyar.
+- `send="changed"` yalnızca değişen parçaları, `send="all"` hepsini gönderir. Anahtar varken `"all"` önerilir.
+
+A'da tek mesaj olduğundan `sync` anlamsızdır, her kayıt zaten tutarlıdır.
 
 ### 13.5 Variant seçimi
 
@@ -2259,8 +2289,8 @@ sona konur. `send="changed"` yalnızca değişen parçaları, `send="all"` hepsi
 
 ### 13.7 DUT, düğümler, kurallar, simülasyon
 
-- `DevDut.read_state` `bench.io.status.value.mode` okur; `dut.ensure(...)` iki variant'ta da aynıdır.
-- Düğüm ve kural `bench.io.status.on_update(fn)` ile modele abone olabilir; ham mesaja abone olmak da devam eder.
+- `DevDut.read_state` `bench.signals.status.value.mode` okur; `dut.ensure(...)` iki variant'ta da aynıdır.
+- Düğüm ve kural `bench.signals.status.on_update(fn)` ile modele abone olabilir; ham mesaja abone olmak da devam eder.
 - Simüle DUT tek yazılır: modeli doldurur, `variant.encode("status", model)` o variant'ın mesajlarını üretir (A'da
   bir, B'de altı) ve adaptöre verir. Eşleme iki yönde de aynı tablodur.
 
@@ -2272,8 +2302,8 @@ sona konur. `send="changed"` yalnızca değişen parçaları, `send="all"` hepsi
 - RX thread'inde parça başına iş: kilit + kopya + kaydın eklenmesi (mikrosaniyeler). Model nesnesi kayıtta tutulmaz,
   yalnızca baytlar; `value` / `snapshot()` okununca oluşur (mevcut `Record` yaklaşımı).
 - `wait` koşulu yalnızca yeni kayıtlarda, her kayıtta bir kez çalışır (mevcut `MessageHistory.wait_for`).
-- Bellek: 256 bayt × kapasite. Varsayılan kapasite 2000 kayıt ≈ 0,5 MB. B'de `each` ile 6 parça × 50 Hz = 300
-  kayıt/s (~6 s geçmiş), `cycle` ile 50 kayıt/s (~40 s). Kapasite giriş başına `From(..., history=N)` ile ayarlanır;
+- Bellek: 256 bayt × kapasite. Varsayılan kapasite 2000 kayıt ≈ 0,5 MB. B'de `latest` ile 6 parça × 50 Hz = 300
+  kayıt/s (~6 s geçmiş), `Key` / `Window` / `Last` ile 50 kayıt/s (~40 s). Kapasite giriş başına `From(..., history=N)` ile ayarlanır;
   dolunca mevcut "dropped" uyarısı verilir.
 - `changes` / `where` / `first` geçmişi taramaktır, en fazla kapasite kadar; test sonunda yapılan sorgular için
   yeterli. Sürekli izleme gerekiyorsa `on_update` ya da kural kullanılır.
@@ -2293,13 +2323,13 @@ sona konur. `send="changed"` yalnızca değişen parçaları, `send="all"` hepsi
 
 | Yer | Değişiklik |
 |---|---|
-| `asl_testing/iface/` (yeni) | `Group`, `Interface`, `Variant`, `From`, `To` (eşleme ve derleme, `check_iface`), `InView` / `OutView`, `NotInVariant`. |
-| `bench.py` | `io` niteliği; açılışta variant'ı seçip yalnızca onun mesajlarını kaydetme; `begin_test` / `end_test` / `reset` kancaları. |
+| `asl_testing/signals/` (yeni) | `Group`, `Interface`, `Variant`, `From`, `To` (eşleme ve derleme, `check_signals`), `Window` / `Key` / `Last` (senkronizasyon), `InView` / `OutView`, `NotInVariant`. |
+| `bench.py` | `signals` niteliği; açılışta variant'ı seçip yalnızca onun mesajlarını kaydetme; `begin_test` / `end_test` / `reset` kancaları. |
 | `station/file.py` | Üst düzey `variant` anahtarı ve denetimi. |
 | `marks.py`, `pytest_plugin.py` | `@variant(...)`; pytest ve unittest'te SKIP. |
 | `report.py` | Koşunun variant'ı. |
 | Değişmeyen | Comm, `message/`, `channel/`, `adapter/`, `runtime/`, `rules.py`, mevcut testler ve örnekler. |
 
-Örnek (`examples/bench_project`): `dev/iface/` (model, variant_a, variant_b), `stations/sim_a.toml` ve `sim_b.toml`
+Örnek (`examples/bench_project`): `dev/signals/` (model, variant_a, variant_b), `stations/sim_a.toml` ve `sim_b.toml`
 (B'de `mil1553.1` sim satırı), tek yazılmış simüle DUT, iki istasyonda da koşan `tests/test_variants.py` (pytest) ve
 unittest karşılığı, bir `@variant("B")` testi. Bu örnek koşabilmesi için yukarıdaki kodu gerektirir.
