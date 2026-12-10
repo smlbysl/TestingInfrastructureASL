@@ -2419,3 +2419,5 @@ strict modda).
 - TX sırası: `_pack()` (callout, uzunluk/sayaç/CRC) → `apply_fault` → envelope → adaptör. Nesne değişmez; sayaç
   ilerler. `MessageSent.fault` = adı; traffic.csv yön `TX-FAULT`, yeni `note` sütunu.
 - CRC/uzunluk konumu değişken boylu mesajda gövdenin sonuna göre hesaplanır (`_span`).
+- Fazla bayt (K2, kullanıcı kararı): paket kabul edilir; `MessageReceived.extra`, traffic.csv `note`, varsayılan
+  kural `ExtraBytes` (warn). İki yönlü mesaj (B14): ayrı tampon yok, TX ve RX iki nesne ya da iki sınıf.

@@ -34,6 +34,7 @@ class MessageEvent:
 @dataclass(frozen=True)
 class MessageReceived(MessageEvent):
     timestamp: Optional[float] = None   # HttpCom time in seconds
+    extra: int = 0                      # bytes after the packet (accepted; rule ExtraBytes, traffic.csv note)
 
 
 @dataclass(frozen=True)

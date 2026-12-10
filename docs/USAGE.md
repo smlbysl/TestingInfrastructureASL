@@ -713,6 +713,12 @@ assert len(comm.unknown) == 0
 
 ---
 
+## Fazla baytlı paket
+
+İmzası uyan ama mesajdan uzun gelen paket kabul edilir ve takip edilir: `MessageReceived.extra` fazla bayt sayısıdır,
+traffic.csv'nin `note` sütununda `extra: N bytes` yazar, varsayılan `ExtraBytes()` kuralı raporda WARN verir.
+Testi düşürmek için bench'te `ExtraBytes(severity="fail")` (ya da `channel=` ile yalnızca bir kanal).
+
 ## Hata enjeksiyonu
 
 Mesajın sonraki gönderimi bilerek bozuk gider (sağlamlık testleri). Bozma `pack()`'ten sonra (uzunluk, sayaç, CRC

@@ -42,7 +42,9 @@ Durum: **Açık**, **Karar bekliyor**, **Doğrulandı** (ölçümle ya da testle
   hâlâ alınıyor). Düzeltme geri çekildiğinde bu testler kırılıyor.
 
 ### K2 — Paketin sonundaki fazla baytlar kabul ediliyor
-- **Önem:** Orta — **Durum:** Karar bekliyor
+- **Önem:** Orta — **Durum:** Çözüldü (kullanıcı kararı 2026-12-10: kabul edilsin ama takip edilsin)
+- **Çözüm:** `MessageReceived.extra` fazla bayt sayısı; traffic.csv `note` sütunu `extra: N bytes`; varsayılan kural
+  `ExtraBytes()` (WARN, raporda görünür; `ExtraBytes(severity="fail")` ile FAIL, `channel=` ile tek kanal).
 - **Nerede:** `validate()` yalnızca `len(raw) < beklenen` kontrol ediyor.
 - **Ne oluyor:** Sabit boylu mesajda paketin sonuna eklenen baytlar, değişken boylu mesajda uzunluk alanından
   uzun paket kabul ediliyor.

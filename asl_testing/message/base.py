@@ -306,6 +306,7 @@ class BaseMessageStructure(Structure, metaclass=EndianMeta):
             self._rx.on_receive(timestamp)
             self._rx.history.push(Record(next_seq(), timestamp, time.time(), image, type(self)))
         self._last_rx_image = image                     # MessageReceived carries these bytes
+        self._last_rx_extra = len(raw) - self._rx_size(raw)    # bytes after the packet (accepted, reported)
         for callout in self._on_receive:
             callout(self)
         return True

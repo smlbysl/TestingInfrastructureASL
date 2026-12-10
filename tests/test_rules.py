@@ -44,7 +44,7 @@ class RuleTests(CommTestCase):
         self.settle(rx, 4)
         result = self.rules.finish()
         self.assertEqual(result.failures, ["rule counter: comut.messageCounter: 0 -> 2, expected 1"])
-        self.assertEqual(result.active, ["integrity", "nounknown", "linkok", "counter"])
+        self.assertEqual(result.active, ["integrity", "extrabytes", "nounknown", "linkok", "counter"])
 
     def test_suspended_rule_sees_nothing_and_starts_again(self):
         rx = comut(DEST, SRC, 0x20)

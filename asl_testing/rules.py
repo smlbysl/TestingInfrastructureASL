@@ -7,7 +7,7 @@ test; the violations are collected and decide the result at the end of the test:
     severity "error"    the test is an ERROR (environment: the link broke)
     severity "warn"     only in the report
 
-    engine = RuleEngine(comm.bus, defaults=[Integrity(), NoUnknown(), LinkOk()])
+    engine = RuleEngine(comm.bus, defaults=[Integrity(), ExtraBytes(), NoUnknown(), LinkOk()])
     comm.subscribe(object, engine.on_event)          # the bench does this once
     engine.begin()                                   # test starts (bench.reset)
     engine.add(Counter(status, "counter", wrap=256), Periodic(status, 0.1))
@@ -139,6 +139,24 @@ class Integrity(Rule):
     def on_event(self, event):
         if _on(self.channel, event):
             return f"invalid {type(event.message).__name__} on {event.channel}: {event.raw.hex(' ')}"
+
+
+class ExtraBytes(Rule):
+    """A packet accepted with bytes after it (its signature matched, the packet is longer than the message).
+
+    Default severity "warn": the packet is used, the report shows it; ExtraBytes(severity="fail") fails the test.
+    """
+    severity = "warn"
+    events = (MessageReceived,)
+
+    def __init__(self, channel=None, **kw):
+        super().__init__(**kw)
+        self.channel = channel
+
+    def on_event(self, event):
+        if event.extra and _on(self.channel, event):
+            return (f"{type(event.message).__name__} on {event.channel}: {event.extra} extra bytes after the "
+                    f"packet ({event.raw[-event.extra:].hex(' ')})")
 
 
 class NoUnknown(Rule):

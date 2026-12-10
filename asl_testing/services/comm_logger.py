@@ -99,9 +99,12 @@ class CommLogger:
 
 
 def _note(event) -> str:
-    """Remarks on the packet: the injected fault of a TX."""
+    """Remarks on the packet: the injected fault of a TX, the extra bytes of an RX."""
     fault = getattr(event, "fault", None)
-    return f"fault: {fault}" if fault else ""
+    if fault:
+        return f"fault: {fault}"
+    extra = getattr(event, "extra", 0)
+    return f"extra: {extra} bytes" if extra else ""
 
 
 def _host_time(t: float) -> str:

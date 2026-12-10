@@ -98,7 +98,7 @@ from asl_testing.manual import Manual
 from asl_testing.node import Node
 from asl_testing.power import ManualPower, Power, PsuPower
 from asl_testing.psu import defaults as psu_defaults, make_psu, switched
-from asl_testing.rules import Integrity, LinkOk, NoUnknown, Rule, RuleEngine
+from asl_testing.rules import ExtraBytes, Integrity, LinkOk, NoUnknown, Rule, RuleEngine
 from asl_testing.adapter.base import Adapter
 from asl_testing.adapter.set import AdapterSet
 from asl_testing.station import Station, StationError, channels_of, ready
@@ -209,8 +209,8 @@ class Bench:
         return found
 
     def default_rules(self) -> list[Rule]:
-        """Rules of every test on this bench (default: no invalid / unknown packet, link OK)."""
-        return [Integrity(), NoUnknown(), LinkOk()]
+        """Rules of every test on this bench (default: no invalid / unknown packet, extra bytes warned, link OK)."""
+        return [Integrity(), ExtraBytes(), NoUnknown(), LinkOk()]
 
     def baseline(self) -> dict:
         """What the report's baseline adds for this bench, after it is opened: e.g. {"sut_id": "DEV 1.4.2",

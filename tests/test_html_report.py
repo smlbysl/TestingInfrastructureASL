@@ -63,7 +63,7 @@ class BenchInfoTests(unittest.TestCase):
         self.assertEqual(info["class"], "benches.demo.DemoBench")
         self.assertIn("motor", info["nodes"])
         self.assertTrue(info["channels"] and all(c["adapter"] in info["adapters"] for c in info["channels"]))
-        self.assertEqual(info["rules"], ["integrity", "nounknown", "linkok"])
+        self.assertEqual(info["rules"], ["integrity", "extrabytes", "nounknown", "linkok"])
         report = RunReport(tempfile.mkdtemp(), run_name="run")
         report.bench_info = info
         self.assertEqual(report.as_dict()["run"]["bench_info"]["nodes"], info["nodes"])

@@ -38,7 +38,11 @@ class Dispatcher:
             self.bus.publish(InvalidReceived(msg, frame.data, frame.host_time, b"", frame.timestamp))
             return None
         self.log.debug("RX %s on %s (%d bytes)", type(msg).__name__, frame.channel, len(frame.data))
-        self.bus.publish(MessageReceived(msg, frame.data, frame.host_time, msg._last_rx_image, frame.timestamp))
+        extra = msg.__dict__.get("_last_rx_extra", 0)
+        if extra:
+            self.log.info("%s on %s has %d extra bytes after the packet", type(msg).__name__, frame.channel, extra)
+        self.bus.publish(MessageReceived(msg, frame.data, frame.host_time, msg._last_rx_image, frame.timestamp,
+                                         extra))
         return msg
 
     def _lookup(self, frame: RxFrame) -> Optional[BaseMessageStructure]:
