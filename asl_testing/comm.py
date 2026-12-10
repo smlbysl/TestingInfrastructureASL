@@ -37,14 +37,13 @@ from asl_testing.message.history import Record
 from asl_testing.channel.channel import Channel
 
 
-def _wait(check: Callable[[], int], timeout: float, interval: float) -> int:
-    """Calls check() until it returns non-zero or the timeout passes."""
-    deadline = time.monotonic() + timeout
-    while True:
-        new = check()
-        if new or time.monotonic() >= deadline:
-            return new
-        time.sleep(interval)
+def _wait_state(state, method: str, timeout: float) -> int:
+    """state.wait_new / wait_sent (woken by the RX / TX thread, no polling); a message without that direction
+    waits the timeout and gives 0. (interval= of wait_new / wait_sent is kept for old calls, not used.)"""
+    if state is None:
+        time.sleep(max(0.0, timeout))
+        return 0
+    return getattr(state, method)(timeout)
 
 
 class Comm:
@@ -164,7 +163,7 @@ class Comm:
         Call msg.has_new() before the request, so an earlier packet is not taken as the answer.
         """
         started = time.monotonic()
-        count = _wait(msg.has_new, timeout, interval)
+        count = _wait_state(msg.rx_state, "wait_new", timeout)
         self._action("wait_new", msg, timeout=timeout, found=bool(count), elapsed=time.monotonic() - started)
         return count
 
@@ -191,7 +190,7 @@ class Comm:
     def wait_sent(self, msg: BaseMessageStructure, timeout: float = 1.0, interval: float = 0.005) -> int:
         """Waits for a successful send of msg since its last has_sent(); returns the count (cleared) or 0."""
         started = time.monotonic()
-        count = _wait(msg.has_sent, timeout, interval)
+        count = _wait_state(msg.tx_state, "wait_sent", timeout)
         self._action("wait_sent", msg, timeout=timeout, found=bool(count), elapsed=time.monotonic() - started)
         return count
 

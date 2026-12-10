@@ -1,11 +1,12 @@
 """RX / TX state of a message object: the values that change while it is used.
 
-count is written only by the RX (or TX) thread and read once by check_new / check_sent,
-so no packet is lost between two checks and no lock is needed.
+count is written only by the RX (or TX) thread and read once by check_new / check_sent, so no packet is lost
+between two checks. A Condition wakes the waiters (wait_new / wait_sent) as soon as the count grows: no polling.
 """
 
 __author__ = "İsmail Baysal"
 
+import threading
 import time
 from dataclasses import dataclass, field
 from typing import Optional
@@ -25,12 +26,21 @@ class RxState:
     created: float = field(default_factory=time.monotonic)
     history: Optional[MessageHistory] = None
     _seen: int = 0                       # count at the last check_new()
+    _cond: threading.Condition = field(default_factory=threading.Condition, repr=False, compare=False)
 
     def on_receive(self, timestamp: Optional[float] = None) -> None:
-        self.timestamp = timestamp
-        self.last_time = time.monotonic()
-        self.host_time = time.time()
-        self.count += 1
+        with self._cond:
+            self.timestamp = timestamp
+            self.last_time = time.monotonic()
+            self.host_time = time.time()
+            self.count += 1
+            self._cond.notify_all()
+
+    def wait_new(self, timeout: float) -> int:
+        """Waits until a packet came since the last check_new() (at most timeout s); returns check_new()."""
+        with self._cond:
+            self._cond.wait_for(lambda: self.count > self._seen, timeout)
+            return self.check_new()
 
     def check_new(self) -> int:
         """Valid packets since the last call; clears the count."""
@@ -60,11 +70,20 @@ class TxState:
     host_time: Optional[float] = None    # host time of the last successful send (time.time)
     count: int = 0                       # successful sends
     _seen: int = 0                       # count at the last check_sent()
+    _cond: threading.Condition = field(default_factory=threading.Condition, repr=False, compare=False)
 
     def on_send(self) -> None:
-        self.last_time = time.monotonic()
-        self.host_time = time.time()
-        self.count += 1
+        with self._cond:
+            self.last_time = time.monotonic()
+            self.host_time = time.time()
+            self.count += 1
+            self._cond.notify_all()
+
+    def wait_sent(self, timeout: float) -> int:
+        """Waits until a send happened since the last check_sent() (at most timeout s); returns check_sent()."""
+        with self._cond:
+            self._cond.wait_for(lambda: self.count > self._seen, timeout)
+            return self.check_sent()
 
     def check_sent(self) -> int:
         """Successful sends since the last call; clears the count."""
