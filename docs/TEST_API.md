@@ -2,6 +2,9 @@
 
 Yazar: İsmail Baysal
 
+> 2026-12-10'da koda göre düzeltildi. Bench, istasyon dosyası, kurallar, DUT, Signals ve checks için güncel kaynak:
+> kullanım kılavuzu (`guide/Bench_Kullanim_Kilavuzu.docx`) ve `docs/DESIGN.md` Tasarım 8–14.
+
 Bu belge arayüzlerin referansı ve açık tasarım soruları. Nasıl kullanılacağı için `docs/USAGE.md`'ye bak.
 
 Bu belge test yazan kişinin kullanabileceği yüzeyi listeler. Her madde için iki şeye bakıldı:
@@ -18,7 +21,7 @@ Test kodunun başlıca konuştuğu nesne. Tek başına katmanları kurar ve bağ
 
 | Erişim | Ne yapar | Anlamlı mı | Tasarım |
 |---|---|---|---|
-| `Comm(adapter, projects, poll_interval, channels, logger)` | Kurulum | Evet | Evet |
+| `Comm(adapter, projects, poll_interval, channels, logger)` | Kurulum; `poll_interval` artık yalnızca RX zaman aşımı denetiminin aralığı (okumayı adaptör yapar) | Evet | Evet |
 | `open()` / `close()` / `with Comm(...)` | Thread'leri başlatır / durdurur (kanal başına RX thread'i ve denetçi; periyodik mesajı olan kanal başına TX thread'i); Windows'ta açıkken 1 ms zamanlayıcı | Evet | Evet |
 | `send(msg) -> bool` | Tek gönderim, başarısızsa `False` | Evet | Evet |
 | `start(msg)` / `stop(msg)` | Periyodik gönderim; zamanlar sabit takvim (`önceki planlanan + periyot`), geç kalan telafi edilir | Evet | Evet |
@@ -67,7 +70,8 @@ Test, mesajın değerlerini ve durumunu bu nesne üzerinden okur ve yazar.
 |---|---|---|---|
 | `msg.has_sent()` | Başarılı gönderim sayısı, sayacı sıfırlar | Evet | Evet |
 | `msg.peek_sent()` | Aynısı, sıfırlamadan | Evet | Evet |
-| `msg.tx_state` | `TxState` (count, last_time, timing) | Sınırlı | Evet |
+| `msg.tx_state` | `TxState` (count, last_time, host_time, timing) | Sınırlı | Evet |
+| `msg.tx_host_time` | Son başarılı gönderimin host zamanı (`time.time()`); `verify(..., since=msg)` bunu kullanır | Evet | Evet |
 
 ### Kancalar (callout)
 | Erişim | Ne yapar | Anlamlı mı | Tasarım |
@@ -104,13 +108,14 @@ Test, mesajın değerlerini ve durumunu bu nesne üzerinden okur ve yazar.
 
 | Erişim | Ne yapar | Anlamlı mı | Tasarım |
 |---|---|---|---|
-| `ch.name`, `ch.interface` | Kimlik | Evet | Evet |
-| `ch.protocol` | Kanalın protokol adı (`"ethernet"`, `"rs422"`, `"mil1553"`); tanımı `HttpComAdapter`'da | Evet | Evet |
-| `ch.key` | Interface: `(protocol, interface)` | Sınırlı | Evet |
+| `Channel("rs422.p1")` | Kanal: mantıksal ad = hat türü + port; sürücüsü istasyon dosyasında | Evet | Evet |
+| `ch.name`, `ch.interface` | Kimlik; `interface` port adındaki rakamlar (HttpCom interface no) ya da istasyonda `interface = N` | Evet | Evet |
+| `ch.link` | Hat türü (`Link.ETHERNET`, `RS232`, `RS422`, `RS485`, `MIL1553`); HttpCom adaptörü protokolüne eşler | Evet | Evet |
+| `ch.key` | Kanalın anahtarı (`"rs422.p1"`) | Sınırlı | Evet |
 | `ch.framing` | Splitter ve envelope | Evet (özel çerçeve için) | Evet |
 | `ChannelSet.all()` | Projedeki tüm kanallar | Evet | Evet |
 | `ChannelSet` kuralı (`check_channels`) | Bir interface, bir kanal; tanım sırasında kontrol | Evet (hata mesajı) | Evet |
-| `EthernetChannel`, `Rs422Channel`, `Mil1553Channel` | Kanal tipleri (protokole göre) | Evet (proje tanımı) | Evet |
+| `EthernetChannel(1)`, `Rs422Channel(0)`, `Mil1553Channel(...)` | Eski yazım (`"ethernet.1"`, `"rs422.0"`); 1553'te `byte_order` için `Mil1553Channel` | Evet (proje tanımı) | Evet |
 
 ### Protokoller
 
@@ -166,7 +171,10 @@ Abonelik: `comm.subscribe(Tip, handler, where=msg)`; `where` belirli bir mesajla
 | `comm.adapter.add_filter(msg)` / `remove_filter(msg)` | Mesajın imzasını filtreye ekler / çıkarır | Evet | Evet |
 | `comm.adapter.get_filter / set_filter / clear_filter` | Ham filtre yönetimi | Sınırlı | Evet |
 | `AdapterError` | HttpCom hata tipi | Evet | Evet |
-| `read_config` / `write_config` / `read_filter` / `write_filter` | Gerçek adaptörün yazacağı config ve filtre istekleri; yazılmamışsa `NotImplementedError` | Evet (gerçek adaptör) | Evet |
+| `read_config` / `write_config` / `read_filter` / `write_filter` | Gerçek adaptörün config ve filtre istekleri (`RealHttpComAdapter` wrapper ile yazar); yazılmamışsa `NotImplementedError` | Evet (gerçek adaptör) | Evet |
+| `HttpComAdapter(config_check="apply" \| "verify" \| "none", ready_timeout=30)` | Açılışta config yaz + geri oku / yalnızca karşılaştır / yalnızca yaz; INIT (503) bekleme süresi | Evet | Evet |
+| `adapter.begin_test()` / `end_test()` | Bench çağırır: testin değiştirdiği config ve filtreler test sonunda geri alınır | Hayır (otomatik) | Evet |
+| `RealHttpComAdapter(wrapper, channels=..., configs=...)` | Gerçek HttpCom: eldeki `HttpClient` constructor'da verilir | Evet | Evet |
 | `Adapter` | Çekirdeğin gördüğü sözleşme (`send`, `receive`); config ve filtre yoksa `AdapterError` | Sınırlı (yeni adaptör yazarken) | Evet |
 
 ## 8. Servisler
@@ -175,7 +183,7 @@ Abonelik: `comm.subscribe(Tip, handler, where=msg)`; `where` belirli bir mesajla
 |---|---|---|---|
 | `CommLogger(comm, path)` | Paketleri CSV'ye yazar | Evet | Evet |
 | `ErrorLog` | Hataları olay olarak toplar | Evet | Evet |
-| `MonitorService(comm, projects, port)` | Tarayıcıda canlı / CSV izleme | Evet | Evet |
+| `MonitorService(comm, projects, port, capacity=200_000)` | Tarayıcıda canlı / CSV izleme; akış başına en çok `capacity` paket | Evet | Evet |
 | Simülasyon kalıbı (`examples/simulation.py`) | `comm.on_receive` + `RxTimeout` aboneliği + `msg.on_send` kancası + `comm.start`: hattan gelene göre cevap veren düğüm | Evet | Evet |
 
 ## 9. Zamanlama ve yön
@@ -185,16 +193,16 @@ Abonelik: `comm.subscribe(Tip, handler, where=msg)`; `where` belirli bir mesajla
 | `Timing(period, tolerance)` | Periyot ve tolerans | Evet | Evet |
 | `Direction.RX / TX / BOTH` | Yön | Evet | Evet |
 | `Signature(offset, mask, endian)` | Mesaj imzası | Evet | Evet |
-| `Comm(..., poll_interval=)` | RX yoklama aralığı (varsayılan 0,01 s); HttpCom tamponu taşıyorsa küçült | Evet | Evet |
+| `Comm(..., poll_interval=)` | RX zaman aşımı denetiminin aralığı; okuma aralığı adaptörde (`HttpComAdapter(poll_interval=0.005)`), tampon taşıyorsa onu küçült | Evet | Evet |
 | Windows zamanlayıcısı (`runtime/timer.py`) | `Comm` açıkken 1 ms; TX zamanı `perf_counter` | Hayır (otomatik) | İç |
 
 ---
 
-## Test tabanı (`tests/base.py`)
+## Test tabanı (`asl_testing.BenchTestCase`; repo testleri `tests/base.py` `CommTestCase`)
 
 | API | Ne yapar | Bulamazsa | Durum |
 |---|---|---|---|
-| `CommTestCase` / `HardwareTestCase` | Her testte temiz registry, yeni adaptör, açık `Comm`; test sonunda kapanış (`HardwareTestCase` sadece `ASL_HARDWARE=1`) | — | Evet |
+| `BenchTestCase` / `HardwareTestCase` | Koşunun bench'i (`open_bench()`); her test `bench.reset()` ile başlar, kurallar / `@precondition` / `@variant` uygulanır, başarısız check gövde sonunda FAIL (`HardwareTestCase` sadece `ASL_HARDWARE=1`) | — | Evet |
 | `send(msg)` / `start(msg)` / `device_sends(msg)` | Gönder / periyodik başlat (test sonunda durur) / simülasyonda cihaz gibi | Başarısız gönderim test hatası | Evet |
 | `mark(msg)` | Geçmişteki konum (`after=` için) | — | Evet |
 | `wait_new` / `wait_sent` | Yeni paket / gönderim sayısı | `0` | Evet |
@@ -204,6 +212,16 @@ Abonelik: `comm.subscribe(Tip, handler, where=msg)`; `where` belirli bir mesajla
 | `send_and_wait(istek, cevap, koşul, timeout, retries)` | İşaret → gönder → cevap | `None` | Evet |
 | `expect_new` / `expect_sent` / `expect_value` / `expect_in_history` / `send_and_expect` | Doğrulayan halleri; `show=alan` ile gelen değerler hata mesajında | Test başarısız | Evet |
 | `expect_no_value(msg, koşul, duration)` / `expect_silence(msg, duration)` / `expect_not_sent(msg, duration)` | Süre boyunca gelmesin / hiç paket gelmesin / gönderilmesin | İlk ihlalde test başarısız | Evet |
+
+## Kontroller (`asl_testing.checks`)
+
+| API | Ne yapar | Durum |
+|---|---|---|
+| `check(what, expected, actual, logic=Logic.IS_EQUAL, tolerance, fatal)` | Kayıtlı karşılaştırma, sıkı tip, yumuşak | Evet |
+| `expect(...)` / `require(...)` | Anlık değer, yumuşak / ön koşul, sağlanmazsa test ERROR | Evet |
+| `verify(what, msg, field, expected, logic, within, since)` | Süre içinde beklenen değer; `since=None \| THIS_CASE \| mesaj \| float zaman \| int işaret` | Evet |
+| `measure(what, value, low, high, unit)` | Ölçüm ve limit rapora | Evet |
+| `step(title, requirements)` | Adım; gereksinimler @spec'inkilerin alt kümesi | Evet |
 
 ## Açık tasarım soruları
 

@@ -33,9 +33,10 @@ log = logging.getLogger(__name__)
 
 
 class MonitorService:
-    def __init__(self, comm=None, projects: Sequence[type] = (), port: int = 8050, host: str = "127.0.0.1"):
+    def __init__(self, comm=None, projects: Sequence[type] = (), port: int = 8050, host: str = "127.0.0.1",
+                 capacity: int = 200_000):
         self.comm = comm
-        self.recorder = Recorder(projects)
+        self.recorder = Recorder(projects, capacity)                # packets kept per stream
         self.host, self.port = host, port
         self._subs: list = []
         self._server: Optional[ThreadingHTTPServer] = None

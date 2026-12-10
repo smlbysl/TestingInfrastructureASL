@@ -2399,3 +2399,14 @@ strict modda).
   `DEV_MODES-TC002_OFF_1__204512`. Aynı ad tekrar: `_2`. Koşumun toplu dosyaları (report.json, results.jsonl,
   trace_matrix.csv, test.log, traffic.csv) koşum klasöründe kalır. Raporlar pytest ile üretilir (unittest
   sınıfları da pytest ile koşulunca); düz `python -m unittest` rapor klasörü üretmez.
+- checks sarmalları (kullanıcı, 2026-12-10): `expect` (anlık, yumuşak), `require` (ön koşul: `PreconditionFailed`,
+  test ERROR; pytest raporunda outcome "error"), `verify(what, msg, field, expected, logic, within, since)`
+  (süre içinde bekler; since: None = çağrıdan sonra, `THIS_CASE` = test durumunun başından, mesaj = son
+  gönderiminden (`TxState.host_time`), float = host zamanı, int = geçmiş işareti; actual = eşleşen ya da son
+  görülen değer, hiç yoksa "no new <mesaj> packet (last before: X)"), `measure(what, value, low, high, unit)`.
+  result.json: spec alanları düz (tc_id, title, description, requirements, level, technique, kinds, priority,
+  preconditions ...) + verdict + steps.
+- Açık noktalar kapanışı (2026-12-10): `asl_testing.testcase.BenchTestCase` (unittest tabanı kütüphanede);
+  HttpCom `config_check` (apply / verify / none), test sonunda config ve filtre geri alma (`Adapter.begin_test /
+  end_test`, bench çağırır), INIT (503) `ready_timeout`, filtre kilidi; Monitor `capacity`. `comm.unsubscribe`
+  eklenmedi (Comm değişmez).
