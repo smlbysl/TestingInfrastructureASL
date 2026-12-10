@@ -2392,3 +2392,10 @@ strict modda).
 - Dışa aktarım CSV'si: `id` sütunu zorunlu, `revision` isteğe bağlı.
 - Alınmayanlar: SUT baseline uyuşmazlığında koşumu iptal etme (proje `Bench.baseline()` / oturum fixture'ı ile
   yapabilir), çıplak `assert` yasağı (denetlenmiyor), test sınıfı yasağı.
+- Çıktı klasörleri (kullanıcı, 2026-12-10): bir testin her şeyi tek klasörde:
+  `results/<koşum>/<tc_id ya da test adı>_<HHMMSS>/` → `log.txt`, `trace.json`, `traffic.csv` (yalnızca o testin
+  paketleri; bench'in CommLogger'ı `test_file` ile), `result.json` (report.json'daki girişi, trace hariç).
+  Sınıfın testleri `results/<koşum>/<Sınıf>_<HHMMSS>/` altında (sınıfın ilk testinin saati). Parametreli test:
+  `DEV_MODES-TC002_OFF_1__204512`. Aynı ad tekrar: `_2`. Koşumun toplu dosyaları (report.json, results.jsonl,
+  trace_matrix.csv, test.log, traffic.csv) koşum klasöründe kalır. Raporlar pytest ile üretilir (unittest
+  sınıfları da pytest ile koşulunca); düz `python -m unittest` rapor klasörü üretmez.

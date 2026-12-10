@@ -1,7 +1,10 @@
 """Report of a test run: results/<run>/report.json, results.jsonl, trace_matrix.csv and a folder per test.
 
     report = RunReport("results", bench="sim")
-    folder = report.test_folder("tests/test_motor.py::test_mode")      # results/<run>/test_motor__test_mode/
+    folder = report.test_folder("tests/test_motor.py::test_tc001_mode", name="MOTOR-TC001")
+                                                                       # results/<run>/MOTOR-TC001_204512/
+    folder = report.test_folder("...::TestPower::test_on", name="test_on", group="TestPower")
+                                                                       # results/<run>/TestPower_204513/test_on_204513/
     report.add_test(id=..., outcome="passed", duration_s=0.4, spec=spec.as_dict(), trace=records, ...)
     report.write()                                                     # report.json (also after every test)
 
@@ -22,6 +25,10 @@ report.json:
 results.jsonl     one line per test (written when the test ends): nodeid, phase, verdict (PASS / FAIL / ERROR /
                   SKIP), duration_s, tc_id, description, requirements, preconditions, level, techniques, steps
 trace_matrix.csv  Gereksinim; Test durumları; Normal; Sağlamlık; Durum (one row per requirement)
+
+Folder of a test (everything of that test in one place): log.txt, trace.json, traffic.csv (its packets, by
+the bench's CommLogger), result.json (its entry of report.json without the trace). Name: test case id (or test
+name) + start time HHMMSS; the tests of a class under a folder of the class (class name + time of its first test).
 
 This module does not know pytest.
 """
@@ -59,6 +66,7 @@ class RunReport:
         self.revisions = revisions or {}                    # requirement id -> current revision (export)
         self.baseline: dict = {}                            # what the run was made with (collect_baseline)
         self.tests: list[dict] = []
+        self._groups: dict[str, Path] = {}
 
     @property
     def path(self) -> Path:
@@ -72,11 +80,16 @@ class RunReport:
     def matrix_path(self) -> Path:
         return self.folder / "trace_matrix.csv"
 
-    def test_folder(self, test_id: str) -> Path:
-        """Folder of a test (created): its log and trace.json."""
-        folder = self.folder / _safe(test_id)
-        folder.mkdir(parents=True, exist_ok=True)
-        return folder
+    def test_folder(self, test_id: str, name: str = "", group: str = "") -> Path:
+        """Folder of a test (created): <name>_<HHMMSS>, under <group>_<HHMMSS> of its class if group is given.
+        name: test case id or test name (default: from test_id)."""
+        stamp = datetime.now().strftime("%H%M%S")
+        base = self.folder
+        if group:
+            if group not in self._groups:
+                self._groups[group] = _new_folder(self.folder, f"{_safe_name(group)}_{stamp}")
+            base = self._groups[group]
+        return _new_folder(base, f"{_safe_name(name) if name else _safe(test_id)}_{stamp}")
 
     def add_test(self, id: str, outcome: str, duration_s: float, spec: Optional[dict] = None,
                  message: str = "", trace: Optional[list] = None, folder: Optional[Path] = None,
@@ -98,6 +111,8 @@ class RunReport:
             entry["folder"] = str(folder)
             (folder / "trace.json").write_text(json.dumps(entry["trace"], ensure_ascii=False, indent=2),
                                                encoding="utf-8")
+            result = {k: v for k, v in entry.items() if k != "trace"}
+            (folder / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
         self.tests.append(entry)
         with open(self.results_path, "a", encoding="utf-8") as f:
             f.write(json.dumps(result_line(entry), ensure_ascii=False) + "\n")
@@ -270,6 +285,21 @@ def _followed_revisions(info: dict) -> dict[str, str]:
         if rev:
             out[rev[0]] = rev[1]
     return out
+
+
+def _safe_name(name: str, limit: int = 100) -> str:
+    """A name usable as a folder name: DEV_MODES-TC002[OFF 1] -> DEV_MODES-TC002_OFF_1_"""
+    return re.sub(r"[^\w.-]", "_", name)[:limit]
+
+
+def _new_folder(parent: Path, name: str) -> Path:
+    """parent/name created; name_2, name_3 ... if it is taken (the same test twice in a second)."""
+    folder, n = parent / name, 1
+    while folder.exists():
+        n += 1
+        folder = parent / f"{name}_{n}"
+    folder.mkdir(parents=True)
+    return folder
 
 
 def _safe(test_id: str, limit: int = 120) -> str:

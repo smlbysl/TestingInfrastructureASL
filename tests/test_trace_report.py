@@ -150,8 +150,13 @@ class SpecTests(unittest.TestCase):
 class ReportTests(unittest.TestCase):
     def test_report_json_and_requirements(self):
         report = RunReport(tempfile.mkdtemp(), bench="sim", run_name="run")
-        folder = report.test_folder("tests/test_a.py::Cls::test_b[1]")
-        self.assertEqual(folder.name, "test_a__Cls__test_b_1_")
+        folder = report.test_folder("tests/test_a.py::Cls::test_b[1]", name="test_b[1]", group="Cls")
+        self.assertRegex(folder.name, r"^test_b_1__\d{6}$")
+        self.assertRegex(folder.parent.name, r"^Cls_\d{6}$")                  # tests of a class together
+        other = report.test_folder("tests/test_a.py::Cls::test_b[1]", name="test_b[1]", group="Cls")
+        self.assertEqual(other.parent, folder.parent)
+        self.assertNotEqual(other, folder)                                     # the same name again: _2
+        self.assertRegex(report.test_folder("tests/test_a.py::test_c", name="A-TC001").name, r"^A-TC001_\d{6}$")
         report.add_test("tests/test_a.py::Cls::test_b[1]", "passed", 0.5, spec={"id": "TC-1", "requirements": ["SRS-1"],
                         "kinds": ["NORMAL"], "suite": "S", "history": [{"requirement": "SRS-1 rev A"}]},
                         trace=[{"kind": "send"}], folder=folder)
@@ -170,6 +175,7 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(data["suites"]["S"], ["tests/test_a.py::Cls::test_b[1]", "tests/test_a.py::test_c"])
         self.assertNotIn("impact", data)                        # no requirement export
         self.assertEqual(json.loads((folder / "trace.json").read_text(encoding="utf-8")), [{"kind": "send"}])
+        self.assertEqual(json.loads((folder / "result.json").read_text(encoding="utf-8"))["tc_id"], "TC-1")
         with self.assertRaises(ValueError):
             report.add_test("x", "broken", 0)
 

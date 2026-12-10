@@ -42,8 +42,9 @@ pytest --phase=powerup runs one phase. A failed powerup test makes the dut tests
 Rules: the bench's default_rules() in every test that uses comm. After the body a "fail" violation FAILs the
 test, an "error" violation (LinkOk) makes it an ERROR; report.json lists the rules of every test.
 
-Every test (also unittest classes) gets a trace (asl_testing/trace.py) and a folder in
-results/<run>/<test>/ (log.txt, trace.json); results/<run>/report.json collects them with the @spec of
+Every test (also unittest classes) gets a trace (asl_testing/trace.py) and a folder with everything of it:
+results/<run>/<tc id or test name>_<HHMMSS>/ (log.txt, trace.json, traffic.csv: its packets, result.json); the
+tests of a class under results/<run>/<class>_<HHMMSS>/; results/<run>/report.json collects them with the @spec of
 each test and a requirement -> tests table; results.jsonl (one line per test), trace_matrix.csv
 (requirement -> test cases, COVERED / NORMAL_ONLY / ROBUSTNESS_ONLY / NOT_COVERED) and test.log (log of the
 run) beside it. --junitxml gets tc_id, description, requirements, level, technique and steps of every test as
@@ -80,6 +81,12 @@ _GATE = pytest.StashKey[str]()                  # first failed powerup test
 _TC_ID = pytest.StashKey[str]()
 _EXPORT = pytest.StashKey[dict]()               # requirement export: id -> revision
 LOG_FORMAT = "%(asctime)s.%(msecs)03d %(levelname)-7s %(name)s: %(message)s"
+_test_folder = None                             # folder of the running test (CommLogger writes its traffic.csv)
+_loggers: list = []
+
+
+def _test_traffic():
+    return str(_test_folder / "traffic.csv") if _test_folder is not None else None
 
 
 def pytest_addoption(parser):
@@ -229,7 +236,8 @@ def bench(request):
         report.baseline.update({"bench": opened.name or type(opened).__name__,
                                 **({"variant": opened.variant} if opened.variant else {}), **opened.baseline()})
     if report is not None and not request.config.getoption("--no-asl-traffic"):
-        opened.service(CommLogger(opened.comm, str(report.folder / "traffic.csv")))
+        _loggers.append(opened.service(CommLogger(opened.comm, str(report.folder / "traffic.csv"),
+                                                  test_file=_test_traffic)))
     if report is not None and opened.variant:
         report.variant = opened.variant
     return opened
@@ -321,8 +329,17 @@ def adapter(bench):
 @pytest.fixture(autouse=True)
 def _asl_record(request):
     """Trace and log of every test; written to the report after the test."""
+    global _test_folder
     report = request.config.stash.get(_REPORT, None)
-    folder = report.test_folder(request.node.nodeid) if report is not None else None
+    folder = None
+    if report is not None:
+        name = request.node.stash.get(_TC_ID, "")
+        if name == request.node.nodeid:                     # no test case id: the test name
+            name = _name(request.node)
+        params = request.node.name[len(_name(request.node)):]  # [OFF_1] of a parametrized test
+        cls = getattr(request.node, "cls", None)
+        folder = report.test_folder(request.node.nodeid, name + params, cls.__name__ if cls is not None else "")
+    _test_folder = folder
     handler = None
     if folder is not None:
         handler = logging.FileHandler(folder / "log.txt", encoding="utf-8")
@@ -336,7 +353,10 @@ def _asl_record(request):
     finally:
         bench = opened_bench()
         if bench is not None:
-            bench.flush()                       # events of the test reach the trace first
+            bench.flush()                       # events of the test reach the trace (and its traffic.csv) first
+        _test_folder = None
+        for logger in _loggers:
+            logger.end_test()
         request.node.stash.setdefault(_RESULT, {}).update(trace=trace.end(), folder=folder)
         if handler is not None:
             logging.getLogger().removeHandler(handler)
@@ -425,6 +445,7 @@ def pytest_sessionfinish(session):
     if report is not None and report.tests:
         report.write()
     close_shared_bench()
+    _loggers.clear()
 
 
 def pytest_terminal_summary(terminalreporter, config):

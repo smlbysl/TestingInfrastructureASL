@@ -82,6 +82,12 @@ class PluginTests(unittest.TestCase):
         self.assertEqual([r["kind"] for r in send["trace"]], ["step", "send", "step_end"])
         self.assertTrue((Path(send["folder"]) / "trace.json").exists())
         self.assertTrue((Path(send["folder"]) / "log.txt").exists())
+        self.assertRegex(Path(send["folder"]).name, r"^TC-1_\d{6}$")                # test case id + time
+        traffic = (Path(send["folder"]) / "traffic.csv").read_text(encoding="utf-8").splitlines()
+        self.assertEqual([line.split(",")[2] for line in traffic[1:]], ["TX"])       # only this test's packet
+        self.assertEqual(json.loads((Path(send["folder"]) / "result.json").read_text(encoding="utf-8"))["outcome"],
+                         "passed")
+        self.assertRegex(Path(tests["test_without_spec"]["folder"]).name, r"^test_without_spec_\d{6}$")
         failed = tests["test_no_answer"]
         self.assertEqual(failed["outcome"], "failed")
         self.assertIn("no comut", failed["message"])
