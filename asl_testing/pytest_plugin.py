@@ -238,6 +238,8 @@ def bench(request):
     if report is not None:
         report.baseline.update({"bench": opened.name or type(opened).__name__,
                                 **({"variant": opened.variant} if opened.variant else {}), **opened.baseline()})
+        if not report.bench_info:
+            report.bench_info = opened.describe()
     if report is not None and not request.config.getoption("--no-asl-traffic"):
         _loggers.append(opened.service(CommLogger(opened.comm, str(report.folder / "traffic.csv"),
                                                   test_file=_test_traffic)))

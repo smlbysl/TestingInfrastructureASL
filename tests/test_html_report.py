@@ -1,4 +1,4 @@
-"""report.html: the page over report.json (asl_testing/html_report.py)."""
+"""report.html: the page over report.json (asl_testing/html_report.py); Bench.describe() in the report."""
 
 __author__ = "İsmail Baysal"
 
@@ -52,3 +52,23 @@ class HtmlReportTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BenchInfoTests(unittest.TestCase):
+    def test_describe_in_the_report(self):
+        from benches.demo import DemoBench
+        bench = DemoBench().open()
+        self.addCleanup(bench.close)
+        info = bench.describe()
+        self.assertEqual(info["class"], "benches.demo.DemoBench")
+        self.assertIn("motor", info["nodes"])
+        self.assertTrue(info["channels"] and all(c["adapter"] in info["adapters"] for c in info["channels"]))
+        self.assertEqual(info["rules"], ["integrity", "nounknown", "linkok"])
+        report = RunReport(tempfile.mkdtemp(), run_name="run")
+        report.bench_info = info
+        self.assertEqual(report.as_dict()["run"]["bench_info"]["nodes"], info["nodes"])
+
+    def test_secrets_of_the_station_are_left_out(self):
+        from asl_testing.bench import _public
+        self.assertEqual(_public({"url": "http://h", "password": "x", "api_key": "y"}),
+                         {"url": "http://h", "password": "***", "api_key": "***"})

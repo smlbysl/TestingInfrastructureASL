@@ -14,7 +14,8 @@ The page (no internet, no server; data inside the file):
     Testler        filter (verdict, priority, kind) and search (id, title, requirement, message); a test: @spec,
                    steps with their checks (what, logic, expected, actual), rules, trace, files of its folder
     Gereksinimler  requirement -> tests, their verdicts, Normal / Sağlamlık, status; verdict of the requirement
-    Ortam          baseline (commit, versions, station, SUT ...), skipped tests and why, changed requirements
+    Ortam          baseline (commit, versions, station, SUT ...), the bench (Bench.describe(): station, channels
+                   and their adapters and lines, power, DUT, nodes), skipped tests and why, changed requirements
 Links: report.html#test=<tc id>, #tab=req ...
 """
 

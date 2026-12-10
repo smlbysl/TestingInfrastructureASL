@@ -217,6 +217,56 @@ class Bench:
         "icd": "ICD-7 rev C", "rig": "LAB-1"} (read from the DUT). Default: nothing."""
         return {}
 
+    def describe(self) -> dict:
+        """What the bench is made of, for the report (report.json run.bench_info, Ortam of report.html): class,
+        station file, variant, projects, channels with their adapter and line, adapters, power, DUT, nodes,
+        operator, rules. Secrets of the station file (password, token ...) are left out."""
+        def kind(obj) -> str:
+            return type(obj).__name__ if obj is not None else ""
+
+        out = {"class": f"{type(self).__module__}.{type(self).__qualname__}", "name": self.name}
+        if self.variant:
+            out["variant"] = self.variant
+        if self._interface is not None:
+            out["signals"] = getattr(self._interface, "name", "") or kind(self._interface)
+        if self.station is not None:
+            out["station"] = {"name": self.station.name, **({"file": str(self.station.path)} if self.station.path
+                                                              else {})}
+        out["projects"] = [p.__name__ for p in self.projects]
+        adapter = self.comm.adapter if self.comm is not None else None
+        channels = []
+        for ch in self.project_channels():
+            entry = {"name": ch.name or str(ch), "interface": ch.key, "link": str(ch.link) if ch.link else ""}
+            if isinstance(adapter, AdapterSet):
+                try:
+                    entry["adapter"] = adapter.name_of(ch)
+                except Exception:                           # a channel no adapter carries
+                    entry["adapter"] = ""
+            elif self.adapters_by_name:
+                entry["adapter"] = next(iter(self.adapters_by_name))
+            if self.station is not None and ch.key in getattr(self.station, "lines", {}):
+                entry["line"] = _public(self.station.lines[ch.key])
+            channels.append(entry)
+        out["channels"] = channels
+        out["adapters"] = {name: kind(a) for name, a in self.adapters_by_name.items()}
+        if self.power is not None:
+            power = {"type": kind(self.power)}
+            if isinstance(self.power, PsuPower):
+                power["psu"] = kind(self.power.psu)
+                if self.power.outputs:
+                    power["outputs"] = list(self.power.outputs)
+            if self.station is not None and self.station.power:
+                power["settings"] = _public({k: v for k, v in self.station.power.items() if not isinstance(v, dict)})
+            out["power"] = power
+        if self.dut is not None:
+            out["dut"] = {"type": kind(self.dut)}
+        out["nodes"] = {name: kind(node) for name, node in self._nodes.items()}
+        if self.manual is not None:
+            out["manual"] = kind(self.manual)
+        if self.rules is not None:
+            out["rules"] = [r.name for r in self.rules.defaults]
+        return out
+
     def create_dut(self) -> Optional[Dut]:
         """The DUT of the station (e.g. MyDut(self)), or None (default: no DUT)."""
         return None
@@ -568,3 +618,10 @@ def close_shared_bench() -> None:
         _shared.close()
         _shared = None
 
+
+_SECRET = ("password", "passwd", "token", "secret", "api_key")
+
+
+def _public(settings: dict) -> dict:
+    """Settings without secrets (report)."""
+    return {k: ("***" if any(w in str(k).lower() for w in _SECRET) else v) for k, v in settings.items()}

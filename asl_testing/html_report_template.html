@@ -515,6 +515,7 @@ function renderEnv() {
       `<dt>${esc(labels[k] || k)}</dt><dd class="${/sha|commit/.test(k) ? "mono" : ""}">${esc(typeof B[k] === "boolean" ? (B[k] ? "evet" : "hayır") : val(B[k]))}</dd>`).join("")}</dl>`
       : `<p class="muted">Baseline yok</p>`}</div>
   </div>
+  ${benchHtml()}
   <div class="card"><h2>Atlanan testler</h2>${(RUN.skipped || []).length ? `<table><thead><tr><th>Test</th><th>Gerekçe</th></tr></thead><tbody>
     ${RUN.skipped.map(s => `<tr class="click" data-go="test=${encodeURIComponent(s.test)}"><td><b>${esc(s.tc_id)}</b></td><td>${esc(s.reason)}</td></tr>`).join("")}</tbody></table>`
     : `<p class="muted">Atlanan test yok</p>`}</div>
@@ -525,6 +526,38 @@ function renderEnv() {
     ${Object.entries(D.suites).map(([s, ids]) => { const ts = TESTS.filter(t => ids.includes(t.id)), c = counts(ts);
       return `<tr><td>${esc(s)}</td><td class="num">${ids.length}</td><td style="width:40%">${stackBar(c, ts.length || 1)}</td></tr>`; }).join("")}</tbody></table></div>` : ""}`;
   bindGo(el("tab-env"));
+}
+
+function benchHtml() {
+  const b = RUN.bench_info;
+  if (!b) return `<div class="card"><h2>Bench</h2><p class="muted">Bu koşumda bench bilgisi yok (bench kullanmayan testler).</p></div>`;
+  const tags = a => (a || []).map(x => `<span class="tag">${esc(x)}</span>`).join("") || "–";
+  const p = b.power, st = b.station || {};
+  const lineText = l => l ? Object.entries(l).map(([k, x]) => `${k}=${val(x)}`).join("  ") : "";
+  const adapterType = n => (b.adapters || {})[n] || "";
+  return `<div class="card"><h2>Bench</h2><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">
+    <dl class="kv">
+      <dt>Bench</dt><dd><b>${esc(b.name || "")}</b> <span class="mono muted">${esc(b.class || "")}</span></dd>
+      ${st.name ? `<dt>İstasyon</dt><dd><b>${esc(st.name)}</b>${st.file ? ` <span class="mono muted">${esc(st.file)}</span>` : ""}</dd>` : `<dt>İstasyon</dt><dd class="muted">dosya yok (bench Python'da kurulu)</dd>`}
+      ${b.variant ? `<dt>Variant</dt><dd>${esc(b.variant)}</dd>` : ""}
+      ${b.signals ? `<dt>Signals</dt><dd>${esc(b.signals)}</dd>` : ""}
+      <dt>Projeler</dt><dd>${tags(b.projects)}</dd>
+      <dt>Kurallar</dt><dd>${tags(b.rules)}</dd>
+    </dl>
+    <dl class="kv">
+      <dt>Güç</dt><dd>${p ? esc(p.type) + (p.psu ? ` · kaynak: <b>${esc(p.psu)}</b>` : "") + (p.outputs ? ` · çıkışlar: ${esc(p.outputs.join(", "))}` : "")
+        + (p.settings ? `<div class="mono muted">${esc(lineText(p.settings))}</div>` : "") : "–"}</dd>
+      <dt>DUT</dt><dd>${b.dut ? esc(b.dut.type) : "–"}</dd>
+      <dt>Node'lar</dt><dd>${Object.entries(b.nodes || {}).map(([n, t]) => `<span class="tag">${esc(n)}${n !== t ? " · " + esc(t) : ""}</span>`).join("") || "–"}</dd>
+      <dt>Operatör</dt><dd>${esc(b.manual || "–")}</dd>
+      <dt>Adaptörler</dt><dd>${Object.entries(b.adapters || {}).map(([n, t]) => `<span class="tag">${esc(n)} · ${esc(t)}</span>`).join("") || "–"}</dd>
+    </dl></div>
+    <h3>Kanallar</h3>
+    ${(b.channels || []).length ? `<table><thead><tr><th>Kanal</th><th>Arayüz</th><th>Link</th><th>Adaptör</th><th>Hat (istasyon dosyası)</th></tr></thead><tbody>
+      ${b.channels.map(c => `<tr><td><b>${esc(c.name)}</b></td><td class="mono">${esc(c.interface)}</td><td>${esc(c.link)}</td>
+        <td>${esc(c.adapter || "")}${adapterType(c.adapter) ? ` <span class="muted">(${esc(adapterType(c.adapter))})</span>` : ""}</td>
+        <td class="mono">${esc(lineText(c.line))}</td></tr>`).join("")}</tbody></table>` : `<p class="muted">Kanal yok</p>`}
+  </div>`;
 }
 
 // ------------------------------------------------------------------ navigation: #tab=tests&test=<id>&q=...
