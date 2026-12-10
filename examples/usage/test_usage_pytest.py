@@ -15,6 +15,7 @@ Bölümler:
                             test durumu kimliği (USAGE_PYTEST-TC001)
     10 Sınıf kapsamlı reset reset = "class"
     11 Kanal → adaptör      istasyon: hangi arayüz hangi sürücüden (AdapterSet)
+    12 Hata enjeksiyonu     msg.inject(Fault...): bozuk CRC, yanlış uzunluk, bit
 
 Fixture'lar (asl_testing eklentisi): bench, comm (her test temiz başlar), adapter, rules, dut.
 """
@@ -23,7 +24,7 @@ import time
 
 import pytest
 
-from asl_testing import (THIS_CASE, Direction, EthernetConfig, InvalidReceived, Kind, Level, Logic, MessageReceived,
+from asl_testing import (THIS_CASE, Direction, EthernetConfig, Fault, InvalidReceived, Kind, Level, Logic, MessageReceived,
                          MessageSent, RxTimeout, Technique, Timing, allow, check, measure, precondition, require, rule,
                          spec, step, use_rules, verify)
 from asl_testing.dut import State
@@ -469,3 +470,23 @@ def test_message_goes_through_its_channels_adapter(mixed):
                        bench.adapters_by_name["udp"].bound(MyChannels.DIAG))
     assert bench.comm.wait_new(answer, timeout=1.0) == 1            # UDP'den gelen paket aynı Comm'da
     bench.end_test()
+
+
+# ====================================================================== 12 Hata enjeksiyonu
+
+def test_fault_bad_checksum(comm, adapter):
+    cmd = motor_cmd(HOST, DEVICE, CMD_ID, direction=Direction.TX, speed=10)
+    cmd.inject(Fault.bad_checksum())                                # yalnızca sonraki gönderim
+    comm.send(cmd)
+    bad = bytes(adapter.posted[-1][2]["message"])
+    assert not motor_cmd(HOST, DEVICE, CMD_ID).validate(bad)        # karşı taraf reddetmeli
+    comm.send(cmd)                                                  # times=1: artık doğru
+    assert motor_cmd(HOST, DEVICE, CMD_ID).validate(bytes(adapter.posted[-1][2]["message"]))
+
+
+def test_fault_combined_and_until_removed(comm, adapter):
+    cmd = motor_cmd(HOST, DEVICE, CMD_ID, direction=Direction.TX)
+    cmd.inject(Fault.bad_length(+2) + Fault.extra(b"\x00", times=None))   # kaldırılana kadar
+    comm.send(cmd)
+    comm.send(cmd)
+    cmd.inject(None)

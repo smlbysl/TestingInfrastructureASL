@@ -39,6 +39,7 @@ class MessageReceived(MessageEvent):
 @dataclass(frozen=True)
 class MessageSent(MessageEvent):
     timestamp: Optional[float] = None   # adapter (HttpCom) time of the send in seconds, if it reports one
+    fault: Optional[str] = None         # name of the injected Fault (msg.inject), if the bytes were changed
 
 
 @dataclass(frozen=True)

@@ -125,6 +125,16 @@ req = request(SRC, DEST, 0x10, direction=Direction.TX)
 comm.send(req)                  # bir kez; başarılıysa True
 ```
 
+İki yönlü mesaj (aynı yapı hem gönderilir hem alınır): `Direction.BOTH` ile tek nesne yerine iki nesne
+oluşturun; adları siz seçersiniz. Gelen paket yalnızca RX nesnesine yazılır, gönderilecek değerler bozulmaz.
+
+```python
+cmd  = comut(SRC, DEST, 0x21, direction=Direction.TX)   # gönderdiğimiz
+echo = comut(SRC, DEST, 0x21)                           # cihazdan gelen (varsayılan RX)
+```
+
+RX ve TX'in alanları farklıysa iki ayrı sınıf tanımlayın (ör. `config_set` ve `config_report`).
+
 Periyodik gönderim:
 
 ```python
@@ -703,9 +713,34 @@ assert len(comm.unknown) == 0
 
 ---
 
+## Hata enjeksiyonu
+
+Mesajın sonraki gönderimi bilerek bozuk gider (sağlamlık testleri). Bozma `pack()`'ten sonra (uzunluk, sayaç, CRC
+hesaplandıktan sonra), envelope'tan önce yapılır: başlık doğru kalır, yalnızca mesaj bozuktur. Nesnedeki değerler
+değişmez. `comm.send` ve periyodik gönderimde çalışır.
+
+```python
+from asl_testing import Fault
+
+cmd.inject(Fault.bad_checksum())                  # sonraki gönderim: CRC baytları ters
+cmd.inject(Fault.bad_length(+2))                  # uzunluk alanı 2 fazla (value=3: doğrudan 3)
+cmd.inject(Fault.resize(10))                      # ilk 10 bayt gider (uzunsa sıfırla doldurulur)
+cmd.inject(Fault.flip(13))                        # 13. bit ters (bit 0: 0. baytın en düşük biti)
+cmd.inject(Fault.corrupt(4, 0xFF))                # 4. bayt 0xFF (eksi: sondan)
+cmd.inject(Fault.extra(b"\x00\x00"))              # paketin arkasına bayt
+cmd.inject(Fault.raw(b"\x01\x02"))                # paket yerine bu baytlar
+cmd.inject(Fault.bad_checksum(times=3))           # sonraki 3 gönderim; times=None: kaldırılana kadar
+cmd.inject(Fault.flip(0) + Fault.bad_length(-1))  # birlikte (times: büyüğü; biri None ise None)
+cmd.inject(None)                                  # kaldır
+```
+
+Metot (`inject`), çünkü mesajda `fault` adlı bir alan olabilir. CRC / uzunluk alanı olmayan mesajda
+`bad_checksum` / `bad_length` `inject` anında ValueError verir. `MessageSent.fault` bozmanın adını taşır;
+traffic.csv'de yön `TX-FAULT`, `note` sütununda adı görünür. Kullanılan sayısı: `fault.applied`.
+
 ## Henüz olmayanlar
 
-- **Hata enjeksiyonu** (CRC, uzunluk, bit bozma): tasarlandı, henüz eklenmedi. Önerilen yapı: mesaja bağlı `msg.fault` ve `Fault.corrupt / resize / flip / raw`. Gönderim sırası `pack()` → fault → envelope → HttpCom.
+- ~~Hata enjeksiyonu~~: eklendi, `msg.inject(Fault...)` (bkz. "Hata enjeksiyonu").
 - **1553 RX etkinleştirme**: periyodik olmayan 1553 RX mesajı için HttpCom'a önce bir kez `[rt, subnet, wordCount]` gönderilmesi. Tasarlandı (DESIGN.md, Tasarım 4), henüz eklenmedi.
 - ~~`comm.unsubscribe` kısayolu~~: eklendi, `comm.unsubscribe(sub)`.
 - **Gerçek HttpCom adaptörü:** yazıldı (`RealHttpComAdapter`, `HttpClient` constructor'da verilir), gerçek HttpCom'da

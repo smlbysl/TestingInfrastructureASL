@@ -334,6 +334,17 @@ class BaseMessageStructure(Structure, metaclass=EndianMeta):
         self._write_special_fields(image, before)
         return image[:copy.body_size()] + image[copy._trailer_offset():], image
 
+    def inject(self, fault) -> None:
+        """The next send(s) go out with this Fault (asl_testing.message.fault); None removes it."""
+        if fault is None:
+            self.__dict__.pop("_fault", None)
+        else:
+            from asl_testing.message.fault import Fault
+            if not isinstance(fault, Fault):
+                raise TypeError(f"inject: a Fault or None, not {type(fault).__name__}")
+            fault.check(self)
+            self.__dict__["_fault"] = fault
+
     def _sent(self) -> None:
         """Called by the TX layer after a successful send: counts it, runs after_send."""
         if self._tx is not None:

@@ -654,7 +654,7 @@ artı testler ve dokümanlar.
 3. Periyodik 1553 RX mesajlarında gerekiyor mu, yoksa sadece periyodik olmayanlarda mı?
 4. Anahtar (rt, subnet) mi, word count da dahil mi?
 
-## Tasarım 5: `wait_new` / `wait_sent` için Condition (tasarım aşamasında, uygulanmadı)
+## Tasarım 5: `wait_new` / `wait_sent` için Condition (UYGULANDI 2026-12-10)
 
 **Bugün:** `comm.wait_new(msg)` ve `comm.wait_sent(msg)` sayaca yoklamayla bakıyor (`comm.py`, `_wait`):
 
@@ -2410,3 +2410,12 @@ strict modda).
   HttpCom `config_check` (apply / verify / none), test sonunda config ve filtre geri alma (`Adapter.begin_test /
   end_test`, bench çağırır), INIT (503) `ready_timeout`, filtre kilidi; Monitor `capacity`. `comm.unsubscribe`
   eklenmedi (Comm değişmez).
+
+## Tasarım 15: Hata enjeksiyonu (kullanıcı, 2026-12-10; UYGULANDI)
+
+- `msg.inject(Fault...)` / `msg.inject(None)`; alan adıyla çakışmasın diye öznitelik değil metot (`_fault`).
+- `asl_testing/message/fault.py`: `Fault(name, change, times=1, needs=())`; türler bad_checksum, bad_length(delta |
+  value), resize, flip(bit), corrupt(offset, value), extra(data), raw(data); `+` ile birleşir; `times=None` sürekli.
+- TX sırası: `_pack()` (callout, uzunluk/sayaç/CRC) → `apply_fault` → envelope → adaptör. Nesne değişmez; sayaç
+  ilerler. `MessageSent.fault` = adı; traffic.csv yön `TX-FAULT`, yeni `note` sütunu.
+- CRC/uzunluk konumu değişken boylu mesajda gövdenin sonuna göre hesaplanır (`_span`).

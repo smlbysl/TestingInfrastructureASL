@@ -18,7 +18,7 @@ from typing import Callable, Optional
 from asl_testing.comm import Comm
 from asl_testing.events.types import InvalidReceived, MessageReceived, MessageSent, UnknownReceived
 
-HEADER = ["host_time", "httpcom_time", "direction", "channel", "message", "signature", "length", "data"]
+HEADER = ["host_time", "httpcom_time", "direction", "channel", "message", "signature", "length", "data", "note"]
 DIRECTIONS = {
     MessageReceived: "RX",
     MessageSent: "TX",
@@ -48,6 +48,8 @@ class CommLogger:
         direction = DIRECTIONS.get(type(event))
         if direction is None:
             return
+        if getattr(event, "fault", None):
+            direction = "TX-FAULT"
         msg = getattr(event, "message", None)
         row = [
             _host_time(event.host_time),
@@ -58,6 +60,7 @@ class CommLogger:
             f"0x{msg._signature_id:X}" if msg is not None and msg._signature_id is not None else "",
             len(event.raw),
             event.raw.hex(" "),
+            _note(event),
         ]
         self._writer.writerow(row)
         self._file.flush()
@@ -93,6 +96,12 @@ class CommLogger:
         """Call after comm.close(), so queued events are written first."""
         self.end_test()
         self._file.close()
+
+
+def _note(event) -> str:
+    """Remarks on the packet: the injected fault of a TX."""
+    fault = getattr(event, "fault", None)
+    return f"fault: {fault}" if fault else ""
 
 
 def _host_time(t: float) -> str:

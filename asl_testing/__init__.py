@@ -49,6 +49,7 @@ from asl_testing.spec import Change, Kind, Level, Priority, Spec, Technique, spe
 
 # message model
 from asl_testing.message.base import BaseMessageStructure
+from asl_testing.message.fault import Fault
 from asl_testing.message.fields import (AsciiType, ChecksumType, CounterType, FieldType, LengthType)
 from asl_testing.message.history import MessageHistory, Record
 from asl_testing.message.signature import Signature
@@ -90,7 +91,7 @@ __all__ = [
     "Mil1553Channel",
     "Framing", "Envelope", "Splitter", "StreamSplitter", "LengthSplitter", "FixedSplitter", "Protocol", "Received", "EthernetProtocol", "Rs422Protocol", "Mil1553Protocol",
     "InterfaceConfig", "EthernetConfig", "Rs422Config", "Mil1553Config",
-    "EventBus", "Subscriber", "MessageEvent", "MessageReceived", "MessageSent", "InvalidReceived",
+    "Fault", "EventBus", "Subscriber", "MessageEvent", "MessageReceived", "MessageSent", "InvalidReceived",
     "UnknownReceived", "RxTimeout", "RxRestored", "RxOverflow", "LinkError", "WireReceived", "WireSent",
     "Adapter", "AdapterError", "Polled", "HttpComAdapter", "FakeHttpComAdapter", "RealHttpComAdapter",
     "AdapterSet", "Station", "StationError", "LinkAdapter", "SerialAdapter", "SerialPort", "UdpAdapter", "Udp",

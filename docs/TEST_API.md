@@ -95,9 +95,9 @@ Test, mesajın değerlerini ve durumunu bu nesne üzerinden okur ve yazar.
 | Bit alanları | `msg.cmd.startReq` gibi | Evet |
 | Özel tip karşılaştırma | `s.messageCounter == 4`, `int(s.messageCounter)` (`.val` üzerinden); tek değeri olmayan tip sayıya eşit sayılmaz | Evet | Evet |
 | `FieldType.val` | Özel tiplerin değeri | Evet |
-| `LengthType` | Paketlemede otomatik hesaplanır; test yanlış boy üretmek isterse el ile yazamaz | Evet, ama fault için yetersiz |
+| `LengthType` | Paketlemede otomatik hesaplanır; test yanlış boy üretmek isterse el ile yazamaz | Evet; yanlış uzunluk: `msg.inject(Fault.bad_length(...))` |
 | `CounterType` | Gönderimde artar; test değeri set edebilir | Evet |
-| `ChecksumType` | Paketlemede hesaplanır | Evet, ama bozuk CRC için fault gerekir |
+| `ChecksumType` | Paketlemede hesaplanır | Evet; bozuk CRC: `msg.inject(Fault.bad_checksum())` |
 | `AsciiType` | Metin alanı | Evet |
 | `CmdByte` (örnek) | `on_init` + `after_send` ile tek seferlik bit | Evet, tasarım örneği |
 | `class X(CounterType, endian=ENDIAN)` / `class P(BaseMessageStructure, endian=ENDIAN)` | Bayt sırası; değer projenin `settings.py`'sinde, varsayılan little; uyuşmazlık `TypeError` | Evet |
@@ -157,7 +157,7 @@ Test, paket akışını olaylardan izleyebilir.
 | `LinkError` | HttpCom hatası (gönderim veya alım) | Evet | Evet |
 | `event.snapshot()` | Olayın görüntüsünü kopyalar | Sınırlı | Evet |
 
-Abonelik: `comm.subscribe(Tip, handler, where=msg)`; `where` belirli bir mesajla sınırlar. Abonelik `comm.bus.unsubscribe(sub)` ile biter.
+Abonelik: `comm.subscribe(Tip, handler, where=msg)`; `where` belirli bir mesajla sınırlar. Abonelik `comm.unsubscribe(sub)` ile biter.
 
 ## 7. HttpCom
 
@@ -225,7 +225,7 @@ Abonelik: `comm.subscribe(Tip, handler, where=msg)`; `where` belirli bir mesajla
 
 ## Açık tasarım soruları
 
-- **Fault enjeksiyonu** henüz yok. Önerilen yapı: mesaja bağlı `msg.fault` ve `Fault.corrupt / resize / flip / raw`. Bozuk CRC ve uzunluk için alan değeri set etmek yetmediği için gerekli.
+- **Fault enjeksiyonu** eklendi: `msg.inject(Fault...)` (USAGE "Hata enjeksiyonu"); `pack()` → fault → envelope → adaptör.
 - **`CommLogger` ve `Comm.log`** ayrımı: logger seçimi test tarafına bırakıldı.
 - **Frame tipleri:** `RxFrame` iç tip. Testlerin olay (`WireReceived`) üzerinden çalışması önerilir.
 - **Üst düzey dışa aktarım:** Çözüldü. Test kodu ve proje tanımları her şeyi `from asl_testing import ...` ile alır (`asl_testing/__init__.py`, `__all__`). Dahili tipler (`RxFrame`, `Transport`, `Dispatcher`, `RxPoller`, `TxScheduler`) dışa açılmadı.

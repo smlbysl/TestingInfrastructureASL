@@ -99,7 +99,7 @@ Durum: **Açık**, **Karar bekliyor**, **Doğrulandı** (ölçümle ya da testle
 | B11 | `MessageSent.image` ile `raw` farklı olabiliyordu | Düşük | Çözüldü | `TxScheduler.send` ikisini tek `msg._pack()` çağrısından alıyor. |
 | B12 | Periyodik gönderimde `after_send` yarışı | Orta | Çözüldü (`locked_update`) | Bit `with msg.locked_update():` içinde yazılınca kaybolmaz; düz yazmada risk sürer. Ayrıntı aşağıda. |
 | B13 | Koruma GIL'e bağlı | Sınırlama | Açık | Free-threaded Python'da import sırasında hata verilsin. |
-| B14 | İki yönlü mesajda RX, TX için yazılan değerlerin üzerine yazar | Tasarım | Karar bekliyor | Seçenekler: RX'i history'den okumak / ayrı nesne / dokümante etmek. |
+| B14 | İki yönlü mesajda RX, TX için yazılan değerlerin üzerine yazar | Tasarım | Kural | Kullanıcı kararı (2026-12-10): ayrı tampon yok; `Direction.BOTH` yerine iki nesne (TX ve RX) ya da iki sınıf. USAGE bölüm 2. |
 | B15 | `snapshot()` nesnesinde metadata yok | Düşük | Kural | Snapshot sadece alan değerleri içindir; zaman kayıttan (`rec.timestamp`, `rec.host_time`), kanal canlı nesneden okunur. Dokümante edildi. |
 
 ---
@@ -137,7 +137,7 @@ Durum: **Açık**, **Karar bekliyor**, **Doğrulandı** (ölçümle ya da testle
 | HttpCom config yazıldı mı bilinmiyordu, test config'i sonrakine sızıyordu | Orta | Çözüldü | `config_check` (apply: yaz + geri oku), test sonunda config ve filtre geri alınır (2026-12-10). |
 | HttpCom INIT modu (503) açılışı düşürüyordu | Orta | Çözüldü | Açılış `ready_timeout` (30 s) bekler. |
 | Eşzamanlı `add_filter` birini kaybedebiliyordu | Düşük | Çözüldü | Filtre değişiklikleri adaptör kilidinde. |
-| Hata enjeksiyonu yok | Özellik | Tasarlandı | `msg.fault` + `Fault.corrupt / resize / flip / raw`; gönderim sırası `pack()` → fault → envelope → HttpCom. |
+| ~~Hata enjeksiyonu yok~~ | Özellik | Çözüldü | `msg.inject(Fault.bad_checksum() / bad_length / resize / flip / corrupt / extra / raw)`; `pack()` → fault → envelope → adaptör (2026-12-10). |
 | ~~`comm.unsubscribe` kısayolu yok~~ | Düşük | Çözüldü | `comm.unsubscribe(sub)` (kullanıcı onayı, 2026-12-10). |
 | ~~Monitor kayıtları bellekte sınırsız~~ | Orta | Çözüldü | Akış başına `capacity` (200 000) paket; dolunca en eski onda biri atılır. |
 | Monitor zaman ekseni host saati | Düşük | Açık | HttpCom zamanı değil. |

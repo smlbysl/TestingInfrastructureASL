@@ -21,6 +21,7 @@ from typing import Optional
 from asl_testing.runtime.transport import Transport
 from asl_testing.events.bus import EventBus
 from asl_testing.events.types import LinkError, MessageSent, WireSent
+from asl_testing.message.fault import apply_fault
 from asl_testing.message.base import BaseMessageStructure
 from asl_testing.channel.channel import Channel
 
@@ -59,6 +60,9 @@ class TxScheduler:
         """Sends a message once; False if the HttpCom request failed (LinkError is published)."""
         with msg._lock:
             raw, image = msg._pack()
+            raw, fault = apply_fault(msg, raw)
+            if fault is not None:
+                self.log.info("TX %s on %s with fault %s", type(msg).__name__, msg._channel, fault)
             try:
                 wire, sent_time = self.transport.send(msg._channel, raw)
             except Exception as error:
@@ -69,7 +73,7 @@ class TxScheduler:
         self.log.debug("TX %s on %s (%d bytes)", type(msg).__name__, msg._channel, len(raw))
         now = time.time()
         self.bus.publish(WireSent(msg._channel, msg, wire, now))
-        self.bus.publish(MessageSent(msg, raw, now, image, sent_time))
+        self.bus.publish(MessageSent(msg, raw, now, image, sent_time, fault))
         return True
 
     # ---------------------------------------------------------------- periodic
