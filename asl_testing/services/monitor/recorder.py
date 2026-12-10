@@ -2,6 +2,10 @@
 
 A stream is (direction, class name, channel, signature id). Sources: live events of a Comm, or a
 CommLogger CSV (the class is found by name). Times are host time; the page shows them from the first packet.
+
+Memory: at most `capacity` packets per stream (Recorder(projects, capacity=200_000)); when full the oldest tenth
+is dropped. Indexes (series since_index / next) count every packet ever kept, so a page reading on is not
+confused by the drop.
 """
 
 __author__ = "İsmail Baysal"
@@ -25,6 +29,7 @@ class Stream:
     cls: type
     times: list[float] = field(default_factory=list)
     images: list[bytes] = field(default_factory=list)
+    dropped: int = 0                    # oldest packets dropped (capacity)
 
     @property
     def id(self) -> str:
@@ -32,7 +37,10 @@ class Stream:
 
 
 class Recorder:
-    def __init__(self, projects: Sequence[type]):
+    def __init__(self, projects: Sequence[type], capacity: int = 200_000):
+        if capacity < 10:
+            raise ValueError("capacity: at least 10 packets per stream")
+        self.capacity = capacity
         self.projects = list(projects)
         self.classes = _message_classes(projects)          # class name -> class
         self.streams: dict[StreamKey, Stream] = {}
@@ -79,6 +87,10 @@ class Recorder:
                 stream = self.streams[key] = Stream(key, cls)
             stream.times.append(t)
             stream.images.append(image)
+            if len(stream.times) > self.capacity:
+                cut = self.capacity // 10
+                del stream.times[:cut], stream.images[:cut]
+                stream.dropped += cut
 
     # ---------------------------------------------------------------- output
 
@@ -91,7 +103,7 @@ class Recorder:
         with self._lock:
             streams = list(self.streams.values())
         return [{"id": s.id, "direction": s.key[0], "name": s.key[1], "channel": s.key[2],
-                 "signature": s.key[3], "count": len(s.times)} for s in streams]
+                 "signature": s.key[3], "count": len(s.times), "dropped": s.dropped} for s in streams]
 
     def fields(self, stream_id: str) -> list[dict]:
         """Every signal of a stream with its latest value."""
@@ -110,10 +122,12 @@ class Recorder:
         stream = self._stream(stream_id)
         get = dict(self._signal_paths(stream.cls))[path]
         with self._lock:
-            times = stream.times[since_index:]
-            images = stream.images[since_index:]
+            start = max(0, since_index - stream.dropped)
+            times = stream.times[start:]
+            images = stream.images[start:]
+            first = stream.dropped + start
         values = [_safe(get, stream.cls.from_buffer_copy(img)) for img in images]
-        return times, values, since_index + len(times)
+        return times, values, first + len(times)
 
     def _stream(self, stream_id: str) -> Stream:
         with self._lock:

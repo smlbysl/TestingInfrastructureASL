@@ -133,12 +133,15 @@ Durum: **Açık**, **Karar bekliyor**, **Doğrulandı** (ölçümle ya da testle
 
 | Konu | Önem | Durum | Not |
 |---|---|---|---|
-| ~~Gerçek HttpCom adaptörü yok~~ | Yüksek | Çözüldü | Kullanıcı projesinde `HttpComAdapter` alt sınıfı olarak HTTP adaptörü yazıldı (`post` / `get` mevcut script nesnesine bağlı). Not: `post` / `get` TX ve RX thread'lerinden aynı anda çağrılır. |
+| ~~Gerçek HttpCom adaptörü yok~~ | Yüksek | Çözüldü | `RealHttpComAdapter` (bench-dev dd042a3): `HttpClient` constructor'da, istekler tek kilitte. Gerçek HttpCom'da denenmedi. |
+| HttpCom config yazıldı mı bilinmiyordu, test config'i sonrakine sızıyordu | Orta | Çözüldü | `config_check` (apply: yaz + geri oku), test sonunda config ve filtre geri alınır (2026-12-10). |
+| HttpCom INIT modu (503) açılışı düşürüyordu | Orta | Çözüldü | Açılış `ready_timeout` (30 s) bekler. |
+| Eşzamanlı `add_filter` birini kaybedebiliyordu | Düşük | Çözüldü | Filtre değişiklikleri adaptör kilidinde. |
 | Hata enjeksiyonu yok | Özellik | Tasarlandı | `msg.fault` + `Fault.corrupt / resize / flip / raw`; gönderim sırası `pack()` → fault → envelope → HttpCom. |
-| `comm.unsubscribe` kısayolu yok | Düşük | Açık | Şimdilik `comm.bus.unsubscribe(sub)`. |
-| Monitor kayıtları bellekte sınırsız | Orta | Açık | Uzun koşularda üst sınır gerekir. |
+| `comm.unsubscribe` kısayolu yok | Düşük | Karar bekliyor | Comm değiştirilmiyor (kullanıcı ilkesi); `comm.bus.unsubscribe(sub)`. Bench testin abonelerini zaten test sonunda kaldırır. |
+| ~~Monitor kayıtları bellekte sınırsız~~ | Orta | Çözüldü | Akış başına `capacity` (200 000) paket; dolunca en eski onda biri atılır. |
 | Monitor zaman ekseni host saati | Düşük | Açık | HttpCom zamanı değil. |
 | ~~Aynı adreste birden fazla envelope'lu kanalın sırası~~ | Orta | Geçersiz | Her kanal tek bir HttpCom interface'i (karar); her kanalın kendi RX thread'i var. Aynı interface'e iki kanal tanımlanmıyor. |
-| HttpCom alım tamponu taşması (yüksek hızlı RX) | Orta | Açık | Varsayılan 10 paket; 200 Hz'de ~50 ms pay. `poll_interval` küçültülür ya da tampon büyütülür; kalıcı çözüm Tasarım 7 (yoklama adaptörde). |
+| HttpCom alım tamponu taşması (yüksek hızlı RX) | Orta | Açık | Okuma adaptörde (Tasarım 7, kanal başına thread, `poll_interval=0.005`); taşarsa `poll_interval` küçültülür ya da `EthernetConfig(buffersize=...)` büyütülür. Gerçek HttpCom'da ölçülmedi. |
 | Pure-Python CRC yavaş | Düşük | Açık | 46 bayt ~33 µs; `binascii.crc_hqx` ~0,18 µs. |
-| `tests/conftest.py` pytest ile koşulmadı | Düşük | Açık | Ortamda pytest kurulamıyor; ilk pytest koşusunda doğrulanmalı. |
+| ~~`tests/conftest.py` pytest ile koşulmadı~~ | Düşük | Çözüldü | Repo testleri pytest ve unittest ile koşuluyor. |

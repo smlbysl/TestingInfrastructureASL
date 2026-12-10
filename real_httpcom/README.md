@@ -84,7 +84,7 @@ Belirsiz bir şey varsa (URL, alan adı, hata biçimi) **tahmin etme**: listeye 
 
 ```python
 class RealHttpComAdapter(HttpComAdapter):
-    def __init__(self, wrapper, *, channels, manual=False, poll_interval=0.005,
+    def __init__(self, wrapper, *, channels, manual=False, poll_interval=0.005,       # + config_check, ready_timeout
                  time_unit=1e-6, timeout=None, log=None):
         super().__init__(time_unit, timeout, log, channels=channels, manual=manual, poll_interval=poll_interval)
         self.wrapper = wrapper                       # HttpClient örneği (dışarıdan verilir, import edilmez)
@@ -156,7 +156,8 @@ def post(self, path, interface, body, timeout):
   okunmadan atılır).
 - Wrapper: `delete_message(interfaceNo)` → `(resStatusCode, resHeader, resJson)`. Başarı: 200, `"Messages deleted"`.
   Hata: 404 geçersiz interface no, 503 HttpCom INIT (init mode) modunda.
-- Aynı kalıp: `self.answer(status, answer)` (404 / 503 → `AdapterError`, `open()` durur); zaman aşımı / bağlantı
+- Aynı kalıp: `self.answer(status, answer)` (404 → `AdapterError`, `open()` durur; 503 INIT → `open()`
+  `ready_timeout` saniye (30) tekrar dener, sonra durur); zaman aşımı / bağlantı
   hatası → `AdapterError`.
 - **Tamponlar protokol başına ayrı** (kullanıcı): aynı numaralı seri ve Ethernet interface'lerinin tamponları
   farklıdır. Bu yüzden silme `path`'e göre doğru protokolün tamponuna gitmeli; yalnızca interface no ile başka
@@ -245,7 +246,7 @@ Testlerin sınadığı:
      gerçeğine göre ayarlanabilir; değiştirdiysen nedenini rapora yaz.
 3. Ölçüm satırlarını (`-s` çıktısı) değerlendir: ilk cevap süresi, GET süreleri (ortalama / p95 / en büyük), yük
    testindeki kayıp ve overflow. 5 ms okuma aralığına göre yeterli mi, yorumla.
-4. `python -m pytest -q`: mevcut 158 test de geçmeli.
+4. `python -m pytest -q`: repodaki testlerin hepsi de geçmeli (2026-12-10: 355).
 
 Takıldığın ve ancak kullanıcının cevaplayabileceği bir şey olursa (ör. hiç loopback yok, HttpCom'a erişim yok), işi
 durdurma: o testi raporda "koşulamadı" diye işaretle, sebebini yaz, diğerleriyle devam et.

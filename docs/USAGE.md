@@ -2,6 +2,9 @@
 
 Yazar: İsmail Baysal
 
+> Güncel ve tam kullanım kılavuzu: `Bench_Kullanim_Kilavuzu.docx` (proje dosyaları, `guide/`) ve çalışan örnekler
+> `examples/usage/`, `examples/*_project/`. Bu belge kısa başvuru içindir; 2026-12-10'da koda göre düzeltildi.
+
 Bu belge nasıl yazılacağını gösterir. Her arayüzün ayrıntılı listesi, test için anlamlı olup olmadığı ve açık tasarım soruları için `docs/TEST_API.md`'ye bak.
 
 Test yazarken bütün isimler tek bir yerden gelir:
@@ -47,7 +50,7 @@ Adaptör ve `Comm` kurulumu bir istasyon sınıfında bir kez yazılır; testler
 class SimBench(Bench):
     name = "sim"
     projects = [ProjectBase]
-    def adapters(self):
+    def create_adapters(self):
         return {"httpcom": FakeHttpComAdapter(channels=MyChannels)}   # gerçekte RealHttpComAdapter(wrapper, channels=...)
     def on_reset(self):
         self.adapter.reset()                                  # test başına ek temizlik (isteğe bağlı)
@@ -58,8 +61,10 @@ with SimBench() as bench:          # open(): adaptör + Comm
     bench.rules.violations()       # son reset'ten beri kural ihlalleri (LinkError, geçersiz paket ...)
 ```
 
-Testler (`CommTestCase`, pytest `comm` fixture'ı) `tests/settings.make_bench()`'in verdiği bench'i koşu başına bir kez
-açar, her testten önce `reset()` çağırır. Kendi Comm'u gereken test `self.own_comm(adapter)` kullanır.
+Testler (unittest: `asl_testing.BenchTestCase`, pytest: `comm` fixture'ı) koşunun bench'ini bir kez açar
+(`--station` / `ASL_STATION`, `--bench` / `ASL_BENCH`, `[tool.asl] station`), her testten önce `reset()` çağırır.
+İstasyon dosyasıyla (stations/<ad>.toml) bench sınıfı yazmadan da kurulur. Kendi Comm'u gereken test
+`self.own_comm(adapter)` kullanır.
 
 ### pytest ile koşu: istasyon, `@spec`, rapor
 
@@ -77,34 +82,36 @@ pytest --bench=lab1        # gerçek HttpCom istasyonu; testler aynı
 pytest -k SRS-123          # bu gereksinimi doğrulayan testler
 pytest -m requirement      # @spec'li testler
 ```
-unittest'te istasyon `ASL_BENCH=lab1` ile seçilir (varsayılan `tests/settings.BENCH`).
+unittest'te istasyon `ASL_STATION=lab1` (ya da `ASL_BENCH=lab1`) ile seçilir.
 
 ```python
-from asl_testing import Change, Kind, Level, Technique, spec, step
+from asl_testing import Change, Kind, Level, Technique, spec, step, verify
 
-@spec(id="TC-12", title="Motor mod komutu",
-      description="Mod 2 komutu gönderildiğinde cihaz 100 ms içinde mode=2 bildirir.",
-      requirements=["SRS-123", "SRS-124"],
+@spec(title="Motor mod komutu",                    # kimlik yazılmaz: test_motor.py + tc012 -> MOTOR-TC012
+      description="This test case verifies that; the device reports mode 2 within 100 ms after the mode command.",
+      requirements=["SRS-123", "SRS-124"], preconditions=["DUT is OPERATIONAL"],
       level=Level.HSI, technique=[Technique.EP], kinds=[Kind.NORMAL], suite="Motor", version="1.1",
       history=[Change("1.0", "2026-10-02", "İlk sürüm"),
                Change("1.1", "2026-11-15", "Süre 100 ms", requirement="SRS-123 rev B")])
-def test_motor_mode(comm):                         # comm: pytest verir (açık, temizlenmiş)
-    with step("Motor mod 2'ye alınır"):            # isteğe bağlı başlık
+def test_tc012_motor_mode(comm):                   # comm: pytest verir (açık, temizlenmiş)
+    with step("Motor mod 2'ye alınır", requirements=["SRS-123"]):
         comm.send(cmd)
-    assert comm.wait_for(status, lambda s: s.mode == 2, timeout=0.1)
+        verify(what="Motor Mode", msg=status, field="mode", expected=2, within=0.1, since=cmd)
 ```
 
 Testte ek kod olmadan kaydedilenler: gönderimler (değerleriyle), periyodik başlat / durdur, beklemeler (bulundu /
-zaman aşımı, süre), `expect_*` kontrolleri, LinkError / RxTimeout / geçersiz paket. Çıktı:
+zaman aşımı, süre), `check` / `expect` / `verify` / `measure` / `expect_*` kontrolleri, LinkError / RxTimeout /
+geçersiz paket. Çıktı:
 
 ```
 results/2026-12-07_013000/
-    report.json                          # koşu özeti, test başına sonuç + spec + trace, gereksinim tablosu,
-                                         # normal / sağlamlık kapsamı, suite'ler, (--asl-requirements) etki analizi
-    traffic.csv                          # koşunun bütün paketleri (--no-asl-traffic ile yazılmaz)
-    test_motor__test_motor_mode/
-        log.txt                          # o testin logu
-        trace.json                       # o testin kayıtları
+    report.json                          # koşu özeti + baseline, test başına sonuç + spec + adımlar + trace,
+                                         # gereksinim tablosu, kapsam, suite'ler, (--asl-requirements) etki analizi
+    results.jsonl                        # test başına bir satır
+    trace_matrix.csv                     # gereksinim -> test durumları, COVERED / NORMAL_ONLY / ...
+    test.log, traffic.csv                # koşunun logu, bütün paketleri (--no-asl-traffic ile yazılmaz)
+    MOTOR-TC012_013002/                  # test kimliği (ya da adı) + saat; sınıf testleri <Sınıf>_<saat>/ altında
+        log.txt, trace.json, traffic.csv, result.json
 ```
 
 ---
@@ -462,6 +469,12 @@ comm.adapter.clear_filter(channel)
 
 Hedef olarak kanal ya da mesaj verilebilir.
 
+**Açılışta denetim ve test sonunda geri alma.** `config_check` (adaptör parametresi ya da istasyon dosyasında
+`[httpcom] config_check`): `"apply"` (varsayılan) yazar, geri okur, tutmayan anahtarları `AdapterError` ile listeler;
+`"verify"` yazmadan karşılaştırır; `"none"` yalnızca yazar. Bir testin değiştirdiği config anahtarları ve filtreler
+test bitince eski değerine döner (bench `end_test`). HttpCom INIT modundaysa (503) açılış `ready_timeout` saniye
+(varsayılan 30) bekler.
+
 **İstek timeout'u.** Her HttpCom isteği cevabı sınırlı süre bekler: Ethernet ve 1553'te 2 sn, RS422'de 3 sn (GET için
 de aynı). Süre dolarsa istek başarısız sayılır (`AdapterError`); tekrar denenmez. Gönderimde `comm.send` `False` döner ve
 `LinkError` yayınlanır. Hepsi için tek değer vermek istersen:
@@ -529,16 +542,19 @@ Bu bölüm proje tanımında kullanılır, test kodunda değil.
 
 ### Kanal tanımı
 
-Kanal, HttpCom'daki bir interface'tir. Her protokolün kendi kanal sınıfı vardır:
+Kanal mantıksal bir arayüzdür: hat türü (link) + port adı. Hangi sürücüden (HttpCom, seri, UDP) gittiği istasyon
+dosyasında yazılır (`stations/<ad>.toml`, `[interfaces] "rs422.p1" = { via = "httpcom", ... }`):
 
 ```python
-from asl_testing import ChannelSet, EthernetChannel, Rs422Channel, Mil1553Channel, Framing
+from asl_testing import Channel, ChannelSet, Framing, Mil1553Channel
 
 class MyChannels(ChannelSet):
-    CONTROL = Rs422Channel(0)                                   # RS422, interface 0
-    DIAG    = EthernetChannel(1, Framing(envelope=EthHeader()))  # Ethernet 1, 8 baytlık başlıkla
-    BUS_A   = Mil1553Channel(1)                                 # 1553, interface 1
+    CONTROL = Channel("rs422.0")                                 # RS422; HttpCom interface = port adının rakamları
+    DIAG    = Channel("ethernet.1", Framing(envelope=EthHeader()))  # 8 baytlık başlıkla
+    BUS_A   = Mil1553Channel("mil1553.1", byte_order="big")      # 1553, kelime sırasıyla
 ```
+
+Eski yazım (`Rs422Channel(0)`, `EthernetChannel(1)`) hâlâ çalışır ve `"rs422.0"`, `"ethernet.1"` adını verir.
 
 - Bir interface'in tek kanalı vardır. Aynı interface iki kez tanımlanırsa `ChannelSet` tanımlanırken hata verir.
   Farklı protokollerde aynı numara (Ethernet 1, 1553 1) farklı interface'tir.
@@ -546,7 +562,8 @@ class MyChannels(ChannelSet):
 
 ### Protokol: HttpCom'a ne gider
 
-Kanal sadece protokolünün adını taşır (`ch.protocol`: `"ethernet"`, `"rs422"`, `"mil1553"`). O protokolün HttpCom'da
+Kanal yalnızca hat türünü taşır (`ch.link`: ethernet, rs232, rs422, rs485, mil1553); HttpCom adaptörü onu kendi
+protokolüne eşler (seri hatların hepsi `"rs422"`). O protokolün HttpCom'da
 nasıl yazıldığı `HttpComAdapter`'daki tanımdadır: hattaki baytları HttpCom isteğine çevirir, HttpCom'dan geleni geri baytlara çevirir.
 Test kodu bunu görmez; `comm.send` / `comm.start` / `wait_for` her protokolde aynıdır.
 
@@ -690,6 +707,7 @@ assert len(comm.unknown) == 0
 
 - **Hata enjeksiyonu** (CRC, uzunluk, bit bozma): tasarlandı, henüz eklenmedi. Önerilen yapı: mesaja bağlı `msg.fault` ve `Fault.corrupt / resize / flip / raw`. Gönderim sırası `pack()` → fault → envelope → HttpCom.
 - **1553 RX etkinleştirme**: periyodik olmayan 1553 RX mesajı için HttpCom'a önce bir kez `[rt, subnet, wordCount]` gönderilmesi. Tasarlandı (DESIGN.md, Tasarım 4), henüz eklenmedi.
-- **`comm.unsubscribe`** kısayolu: şimdilik `comm.bus.unsubscribe(sub)`.
-- **Gerçek HttpCom adaptörü:** `HttpComAdapter`'ın alt sınıfı olarak yazılacak (`post` / `get` eldeki `HttpClient` ile).
+- **`comm.unsubscribe`** kısayolu: şimdilik `comm.bus.unsubscribe(sub)` (Comm değiştirilmiyor).
+- **Gerçek HttpCom adaptörü:** yazıldı (`RealHttpComAdapter`, `HttpClient` constructor'da verilir), gerçek HttpCom'da
+  denenmedi.
 - **CAN:** kanal sınıfı ve protokol tanımı yok.
