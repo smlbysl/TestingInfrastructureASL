@@ -4,3 +4,4 @@ __pycache__/
 *.log
 results/
 stations/local.toml
+*.egg-info/
