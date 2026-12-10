@@ -10,6 +10,7 @@
     ini    = "C:/HttpCom/config/httpcom.ini"
     start  = "C:/HttpCom/HttpCom.exe"
     client = "dev.station_tools:make_client"     # HttpClient of the lab for the adapter and the tool
+    config_check = "apply"                       # open: write + read back the configs ("verify": only compare)
 
     [interfaces]
     "rs422.p1"    = { via = "httpcom", com = "COM3", baudrate = 115200, config = { buffersize = 500 } }

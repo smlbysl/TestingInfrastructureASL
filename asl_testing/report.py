@@ -111,7 +111,7 @@ class RunReport:
             entry["folder"] = str(folder)
             (folder / "trace.json").write_text(json.dumps(entry["trace"], ensure_ascii=False, indent=2),
                                                encoding="utf-8")
-            result = {k: v for k, v in entry.items() if k != "trace"}
+            result = test_result(entry)
             (folder / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
         self.tests.append(entry)
         with open(self.results_path, "a", encoding="utf-8") as f:
@@ -229,6 +229,22 @@ def steps_of(records: list, requirements=()) -> list[dict]:
             owner["checks"].append(item)
             owner["passed"] = owner["passed"] and item["passed"]
     return steps
+
+
+def test_result(test: dict) -> dict:
+    """result.json of a test: who it is and what it verifies (@spec: id, title, description, requirements, level,
+    technique, kinds, priority, preconditions ...), then the verdict, its steps with their checks, rules."""
+    info = dict(test.get("spec") or {})
+    info.pop("id", None)
+    out = {"tc_id": test.get("tc_id", test["id"]), "nodeid": test["id"],
+           "title": info.pop("title", ""), "description": info.pop("description", ""),
+           "requirements": info.pop("requirements", [])}
+    out.update(info)                                        # level, technique, kinds, priority, preconditions ...
+    out.update({"outcome": test["outcome"], "verdict": VERDICTS[test["outcome"]], "duration_s": test["duration_s"]})
+    for key in ("message", "steps", "rules", "folder"):
+        if test.get(key):
+            out[key] = test[key]
+    return out
 
 
 def result_line(test: dict) -> dict:

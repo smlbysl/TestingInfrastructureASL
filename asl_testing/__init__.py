@@ -41,8 +41,10 @@ from asl_testing.rules import rule
 from asl_testing.signals import (From, Group, Interface, Key, Last, NotInVariant, Signals, SignalsError, To,
                                  Variant, Window, check_signals)
 from asl_testing.trace import step
-from asl_testing.checks import CheckedTestCase, CheckError, CheckFailed, Logic, check
+from asl_testing.checks import (THIS_CASE, CheckedTestCase, CheckError, CheckFailed, Logic, check, expect,
+                                measure, require, verify)
 from asl_testing import strict
+from asl_testing.testcase import BenchTestCase, HardwareTestCase
 from asl_testing.spec import Change, Kind, Level, Priority, Spec, Technique, spec
 
 # message model
@@ -82,7 +84,7 @@ from asl_testing.services.monitor import MonitorService
 
 __all__ = [
     "Comm", "Bench", "rules", "rule", "marks", "use_rules", "allow", "precondition", "PreconditionFailed",
-    "Manual", "Power", "PsuPower", "ManualPower", "SwitchPower", "Psu", "PsuError", "Cpx400dp", "SimPsu", "make_psu", "Node", "on", "trace", "step", "check", "Logic", "CheckError", "CheckFailed", "CheckedTestCase", "strict", "spec", "Spec", "Change", "Kind", "Level", "Priority", "Technique", "BaseMessageStructure", "Signature", "Timing", "Direction",
+    "Manual", "Power", "PsuPower", "ManualPower", "SwitchPower", "Psu", "PsuError", "Cpx400dp", "SimPsu", "make_psu", "Node", "on", "trace", "step", "check", "expect", "require", "verify", "measure", "THIS_CASE", "Logic", "CheckError", "CheckFailed", "CheckedTestCase", "BenchTestCase", "HardwareTestCase", "strict", "spec", "Spec", "Change", "Kind", "Level", "Priority", "Technique", "BaseMessageStructure", "Signature", "Timing", "Direction",
     "FieldType", "LengthType", "CounterType", "ChecksumType", "AsciiType", "MessageHistory", "Record",
     "Channel", "ChannelSet", "Link", "EthernetChannel", "Rs232Channel", "Rs422Channel", "Rs485Channel",
     "Mil1553Channel",

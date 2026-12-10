@@ -7,25 +7,17 @@
 import time
 import unittest
 
-from asl_testing import NotInVariant, marks, variant
-from asl_testing.bench import shared_bench
+from asl_testing import BenchTestCase, NotInVariant, variant
 from asl_testing.dut import State
 
 
-class SignalsTestCase(unittest.TestCase):
-    """Bench koşu boyunca bir kez açılır; her test reset ile başlar, end_test ile biter.
-    @variant'ı marks.apply uygular (başka variant: SKIP)."""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.bench = shared_bench()
-        cls.signals = cls.bench.signals
-        cls.dut = cls.bench.dut
+class SignalsTestCase(BenchTestCase):
+    """Kütüphanenin tabanı: bench bir kez açılır; her test reset ile başlar, end_test ile biter; @variant
+    (başka variant: SKIP), kurallar ve @precondition uygulanır."""
 
     def setUp(self):
-        self.bench.reset()
-        self.addCleanup(self.bench.end_test)
-        marks.apply(self.bench, getattr(self, self._testMethodName), type(self))
+        super().setUp()
+        self.signals = self.bench.signals
         self.dut.ensure(State.OPERATIONAL)
 
 

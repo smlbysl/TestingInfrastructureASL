@@ -97,6 +97,75 @@ class ChannelConfigTests(unittest.TestCase):
             self.httpcom.set_config(ConfiguredChannels.DIAG, Rs422Config())
 
 
+class StuckConfig(FakeHttpComAdapter):
+    """HttpCom that does not take buffersize (it reports 100 whatever is written) and answers numbers as text."""
+
+    def read_config(self, path, interface):
+        read = {k: str(v) for k, v in super().read_config(path, interface).items()}
+        if "buffersize" in read:
+            read["buffersize"] = "100"
+        return read
+
+
+class ConfigCheckTests(unittest.TestCase):
+    def test_apply_reads_back_and_reports_what_did_not_take(self):
+        configs = {ConfiguredChannels.DIAG: EthernetConfig(buffersize=2000)}
+        ok = FakeHttpComAdapter(channels=[ConfiguredChannels.DIAG], configs=configs, manual=True)
+        ok.open(sink=None)                                      # written and read back the same
+        ok.close()
+        stuck = StuckConfig(channels=[ConfiguredChannels.DIAG], configs=configs, manual=True)
+        with self.assertRaises(AdapterError) as ctx:
+            stuck.open(sink=None)
+        self.assertIn("buffersize: expected 2000, HttpCom has '100'", str(ctx.exception))
+        self.assertNotIn("timeoutAsMs", str(ctx.exception))     # "10" read back as text equals 10
+
+    def test_verify_does_not_write(self):
+        configs = {ConfiguredChannels.DIAG: EthernetConfig(buffersize=2000)}
+        httpcom = FakeHttpComAdapter(channels=[ConfiguredChannels.DIAG], configs=configs, manual=True,
+                                     config_check="verify")
+        with self.assertRaises(AdapterError) as ctx:
+            httpcom.open(sink=None)
+        self.assertIn("<missing>", str(ctx.exception))
+        self.assertFalse(any(httpcom.written.values()))          # nothing written
+        with self.assertRaises(ValueError):
+            FakeHttpComAdapter(channels=[ConfiguredChannels.DIAG], config_check="maybe")
+
+    def test_config_and_filter_of_a_test_go_back(self):
+        configs = {ConfiguredChannels.DIAG: EthernetConfig(buffersize=2000)}
+        httpcom = FakeHttpComAdapter(channels=[ConfiguredChannels.DIAG, ConfiguredChannels.CONTROL],
+                                     configs=configs, manual=True)
+        httpcom.open(sink=None)
+        self.addCleanup(httpcom.close)
+        httpcom.set_filter(ConfiguredChannels.CONTROL, [[(4, 1)]])     # the bench's filter, before the test
+        httpcom.begin_test()
+        httpcom.set_config(ConfiguredChannels.DIAG, buffersize=50, timeoutAsMs=99)
+        httpcom.set_config(ConfiguredChannels.DIAG, buffersize=60)
+        httpcom.set_filter(ConfiguredChannels.CONTROL, [[(4, 2)]])
+        httpcom.set_filter(ConfiguredChannels.DIAG, [[(8, 7)]])
+        httpcom.end_test()
+        self.assertEqual((httpcom.written[("ethernet", 1)]["buffersize"], httpcom.written[("ethernet", 1)]["timeoutAsMs"]),
+                         (2000, 10))
+        self.assertEqual(httpcom.get_filter(ConfiguredChannels.CONTROL), ("INCLUSIVE", [[(4, 1)]]))
+        self.assertEqual(httpcom.get_filter(ConfiguredChannels.DIAG), ("NONE", []))
+
+
+class InitModeTests(unittest.TestCase):
+    def test_open_waits_while_httpcom_answers_503(self):
+        class Starting(FakeHttpComAdapter):
+            answers = [503, 503, 200]
+
+            def delete_messages(self, path, interface, timeout=0.0):
+                status = self.answers.pop(0) if self.answers else 200
+                if status == 503:
+                    raise AdapterError("INIT", status=503)
+                return super().delete_messages(path, interface, timeout)
+
+        httpcom = Starting(channels=[ConfiguredChannels.DIAG], manual=True, ready_timeout=5)
+        httpcom.open(sink=None)
+        httpcom.close()
+        self.assertEqual(Starting.answers, [])
+
+
 class StationConfigTests(unittest.TestCase):
     def test_configs_of_the_station_file_match_the_protocols(self):
         from asl_testing.station import Station

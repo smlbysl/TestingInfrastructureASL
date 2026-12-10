@@ -181,15 +181,18 @@ class Bench:
     def create_httpcom(self, channels: list, station: "Station") -> Adapter:
         """The HttpCom adapter for the lines with via = "httpcom". Default: RealHttpComAdapter with the client of
         [httpcom] client = "module:function" (function(settings) -> HttpClient), the configs and interface
-        numbers of the lines."""
+        numbers of the lines; [httpcom] config_check = "apply" | "verify" | "none", ready_timeout = 30 (s, INIT)."""
         spec = station.httpcom.get("client")
         if not spec:
             raise NotImplementedError(f"{type(self).__name__}.create_httpcom: give [httpcom] client = "
                                       f"\"module:function\" in the station file, or write create_httpcom")
         from asl_testing.adapter.httpcom.real import RealHttpComAdapter
-        return RealHttpComAdapter(station.import_(spec)(station.httpcom), channels=channels,
+        settings = station.httpcom
+        return RealHttpComAdapter(station.import_(spec)(settings), channels=channels,
                                   configs=station.httpcom_configs(channels),
-                                  interfaces=station.httpcom_interfaces(channels))
+                                  interfaces=station.httpcom_interfaces(channels),
+                                  config_check=settings.get("config_check", "apply"),
+                                  ready_timeout=float(settings.get("ready_timeout", 30)))
 
     def project_channels(self) -> list:
         """Channels of the projects: Bench.channels, the station's channels = ..., or the channels their
@@ -410,6 +413,7 @@ class Bench:
         """A test starts without a reset (reset = "class": the class was reset once): its rules begin, and what it
         starts from now on (subscribers, periodic sends) is taken back by end_test(); what is there stays."""
         self.rules.begin()
+        self.adapter.begin_test()                           # filters / config the test changes go back
         if self.power is not None:
             self.power.begin_test()
         if isinstance(self.signals, Signals):
@@ -427,6 +431,10 @@ class Bench:
                 self.comm.tx.stop(msg)
         for node in self._nodes.values():
             node.reset()
+        try:
+            self.adapter.end_test()                         # filters and config the test changed go back
+        except Exception as error:
+            self.log.error("adapter state of the test could not be taken back: %s", error)
         if self.power is not None:
             self.power.end_test()                           # values the test changed go back
         if isinstance(self.signals, Signals):

@@ -57,11 +57,13 @@ class RxState:
 class TxState:
     timing: Timing
     last_time: Optional[float] = None    # host time of the last successful send (time.monotonic)
+    host_time: Optional[float] = None    # host time of the last successful send (time.time)
     count: int = 0                       # successful sends
     _seen: int = 0                       # count at the last check_sent()
 
     def on_send(self) -> None:
         self.last_time = time.monotonic()
+        self.host_time = time.time()
         self.count += 1
 
     def check_sent(self) -> int:

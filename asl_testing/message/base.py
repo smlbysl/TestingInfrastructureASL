@@ -162,6 +162,11 @@ class BaseMessageStructure(Structure, metaclass=EndianMeta):
         return self._rx.host_time if self._rx is not None else None
 
     @property
+    def tx_host_time(self) -> Optional[float]:
+        """Host time (time.time) of the last successful send, or None."""
+        return self._tx.host_time if self._tx is not None else None
+
+    @property
     def rx_age(self) -> Optional[float]:
         """Seconds since the last valid packet on the host clock, or None."""
         return self._rx.age() if self._rx is not None else None

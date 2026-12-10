@@ -11,8 +11,8 @@ self.rules, self.dut, self.power, self.manual, self.node(ad). Dekoratörler pyte
 import time
 import unittest
 
-from asl_testing import (Direction, Level, Logic, MessageSent, Technique, Timing, allow, check, precondition, rule,
-                         spec, step, use_rules)
+from asl_testing import (THIS_CASE, Direction, Level, Logic, MessageSent, Technique, Timing, allow, check, measure,
+                         precondition, require, rule, spec, step, use_rules, verify)
 from asl_testing.bench import use_bench
 from asl_testing.dut import State
 from asl_testing.rules import Counter, Periodic, Range
@@ -204,6 +204,20 @@ class PowerAndDutExamples(CommTestCase):
     @precondition(dut_operational)                                  # olmazsa test ERROR
     def test_ibit(self):
         self.assertTrue(self.dut.run_ibit().passed)
+
+
+class CheckExamples(CommTestCase):
+    phase = "operational"
+
+    @spec(description="This test case verifies that; DUT reports mode 2 in its status message while it is "
+                      "OPERATIONAL.", requirements=["SRS-104"], level=Level.HSI, technique=Technique.EP,
+          preconditions=["DUT is OPERATIONAL"])
+    def test_tc002_dut_mode(self):                                  # kimlik: USAGE_UNITTEST-TC002
+        status = self.dut.msgs["status"]
+        with step(requirements=["SRS-104"]):
+            require(what="DUT State", expected="OPERATIONAL", actual=self.dut.state.name)
+            verify(what="DUT Mode", msg=status, field="mode", expected=2, within=1.0, since=THIS_CASE)
+            measure(what="Status Age", value=status.rx_age or 0.0, high=1.0, unit="s")
 
 
 class PowerUpExamples(CommTestCase):

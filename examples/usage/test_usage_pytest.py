@@ -11,7 +11,8 @@ Bölümler:
     6 Güç ve elle adımlar   bench.power, bench.manual
     7 Ön koşul              @precondition
     8 DUT                   ensure, wait_state, IBIT, fazlar
-    9 Rapor                 @spec, step(requirements), check(Logic), test durumu kimliği (USAGE_PYTEST-TC001)
+    9 Rapor                 @spec, step(requirements), check(Logic), expect / require / verify / measure,
+                            test durumu kimliği (USAGE_PYTEST-TC001)
     10 Sınıf kapsamlı reset reset = "class"
     11 Kanal → adaptör      istasyon: hangi arayüz hangi sürücüden (AdapterSet)
 
@@ -22,15 +23,15 @@ import time
 
 import pytest
 
-from asl_testing import (Direction, EthernetConfig, InvalidReceived, Kind, Level, Logic, MessageReceived,
-                         MessageSent, RxTimeout, Technique, Timing, allow, check, precondition, rule, spec, step,
-                         use_rules)
+from asl_testing import (THIS_CASE, Direction, EthernetConfig, InvalidReceived, Kind, Level, Logic, MessageReceived,
+                         MessageSent, RxTimeout, Technique, Timing, allow, check, measure, precondition, require, rule,
+                         spec, step, use_rules, verify)
 from asl_testing.dut import State
 from asl_testing.rules import Counter, InList, NotReceived, Range, Received, Sent, when
 from examples.usage.helpers import (CMD_ID, DEVICE, EXTRA_ID, HOST, MOTOR, STATUS_ID, MixedBench, UdpDevice,
                                     device_sends)
 from projects.example_project.channels import MyChannels
-from projects.example_project.messages import bambaşka, comut, dut_status, motor_cmd, request
+from projects.example_project.messages import bambaşka, comut, dut_cmd, dut_status, motor_cmd, request
 
 
 # ====================================================================== 1 Mesaj arayüzü
@@ -393,6 +394,23 @@ def test_tc002_motor_speed_out_of_range(speed):                     # parametrel
     with step(requirements=["SRS-103"]):
         check(what=f"Motor Speed Command for speed={speed}", expected=(-100, 100), actual=speed,
               logic=Logic.IS_NOT_BETWEEN)
+
+
+@spec(description="This test case verifies that; DUT reports mode 2 in its status message while it is OPERATIONAL.",
+      requirements=["SRS-104"], level=Level.HSI, technique=Technique.EP, preconditions=["DUT is OPERATIONAL"])
+@pytest.mark.phase("operational")
+def test_tc003_dut_mode_in_status(dut):
+    status = dut.msgs["status"]
+    with step("Durum mesajı", requirements=["SRS-104"]):
+        require(what="DUT State", expected="OPERATIONAL", actual=dut.state.name)      # olmazsa ERROR, test durur
+        verify(what="DUT Mode", msg=status, field="mode", expected=2, within=1.0,
+               since=THIS_CASE)                                     # test başından beri geçmişe de bakar
+        measure(what="Status Age", value=status.rx_age or 0.0, high=1.0, unit="s")      # rapora ölçüm + limit
+    with step("IBIT komutu", requirements=["SRS-104"]):
+        cmd = dut_cmd(HOST, DEVICE, 0x51, direction=Direction.TX, command=1)
+        dut.comm.send(cmd)
+        verify(what="IBIT Result", msg=status, field="ibit", expected=1, within=2.0,
+               since=cmd)                                           # yalnızca komuttan sonra gelenler
 
 
 # ====================================================================== 10 Sınıf kapsamlı reset

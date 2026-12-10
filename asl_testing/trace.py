@@ -42,6 +42,7 @@ class Trace:
 
     def __init__(self, name: str, tc_id: str = "", requirements=()):
         self.name = name
+        self.started = time.time()              # host time the test case began (since=THIS_CASE)
         self.tc_id = tc_id or name
         self.requirements = tuple(requirements)
         self.records: list[dict] = []

@@ -7,23 +7,14 @@
 
 import unittest
 
-from asl_testing.bench import shared_bench
+from asl_testing import BenchTestCase
 from asl_testing.dut import State
 from dev.messages import bus_poll, clock_ack, ctrl_command, ctrl_status, data_report, data_request
 
 
-class DevTestCase(unittest.TestCase):
-    """Bench koşu boyunca bir kez açılır; her test reset ile başlar, end_test ile biter."""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.bench = shared_bench()
-        cls.comm = cls.bench.comm
-        cls.dut = cls.bench.dut
-
-    def setUp(self):
-        self.bench.reset()
-        self.addCleanup(self.bench.end_test)
+class DevTestCase(BenchTestCase):
+    """Kütüphanenin tabanı: bench koşu boyunca bir kez açılır; her test reset ile başlar, end_test ile biter;
+    kurallar, @precondition ve check uygulanır. self.bench, self.comm, self.dut, self.node(ad) hazır."""
 
     def operational(self):
         """Ön koşul: DUT çalışıyor (gerekirse güç verir)."""

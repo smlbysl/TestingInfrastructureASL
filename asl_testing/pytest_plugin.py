@@ -405,7 +405,7 @@ def pytest_runtest_makereport(item, call):
     if rep.failed and rep.when == "call" and _phase_of(item) == "powerup":
         item.config.stash.setdefault(_GATE, item.nodeid)
     if rep.failed:
-        if rep.when == "call":
+        if rep.when == "call" and not (call.excinfo is not None and call.excinfo.errisinstance(marks.PreconditionFailed)):
             result.setdefault("outcome", "failed")
         else:
             result.setdefault("outcome", "error")

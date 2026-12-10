@@ -8,8 +8,7 @@ Klasik bench ile: use_bench(ClassicLab2Bench) (aşağıdaki satırı açın) ya 
 
 import unittest
 
-from asl_testing import Direction
-from asl_testing.bench import shared_bench
+from asl_testing import BenchTestCase, Direction
 from dev.project import DEVICE, HOST, command, status
 
 # from asl_testing.bench import use_bench
@@ -17,17 +16,9 @@ from dev.project import DEVICE, HOST, command, status
 # use_bench(ClassicLab2Bench)
 
 
-class DevTestCase(unittest.TestCase):
-    """Her test temiz başlar: bench bir kez açılır (istasyon: ASL_STATION ya da [tool.asl] station)."""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.bench = shared_bench()
-        cls.comm = cls.bench.comm
-
-    def setUp(self):
-        self.bench.reset()
-        self.addCleanup(self.bench.end_test)
+class DevTestCase(BenchTestCase):
+    """Kütüphanenin tabanı: her test temiz başlar (reset), kurallar / @precondition / check uygulanır; bench bir
+    kez açılır (istasyon: ASL_STATION ya da [tool.asl] station). self.bench, self.comm, self.dut, self.power hazır."""
 
     def device_sends(self, msg):
         if not hasattr(self.bench.adapter, "inject"):

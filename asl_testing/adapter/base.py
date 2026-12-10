@@ -31,6 +31,7 @@ device directly; AdapterSet (adapter/set.py) puts several adapters behind one.
 __author__ = "İsmail Baysal"
 
 import logging
+import threading
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Any, Optional
@@ -94,6 +95,26 @@ class Adapter(ABC):
     def close(self) -> None:
         """Stops reading. Default: nothing."""
 
+    # ---------------------------------------------------------------- between tests (the bench calls them)
+
+    def begin_test(self) -> None:
+        """A test starts: what it changes from now on (filters; HttpCom: config) is taken back by end_test()."""
+        self.__dict__["_filters_before"] = {ch: (k, [list(g) for g in gs]) for ch, (k, gs) in self._filter_table().items()}
+
+    def end_test(self) -> None:
+        """The filters the test changed go back to how they were at begin_test()."""
+        before = self.__dict__.pop("_filters_before", None)
+        if before is None:
+            return
+        with self._filter_guard():
+            for channel in set(before) | set(self._filter_table()):
+                was = before.get(channel, ("NONE", []))
+                if self._filter_table().get(channel, ("NONE", [])) != was:
+                    try:
+                        self.set_filter(channel, was[1], was[0])
+                    except Exception as error:
+                        _log(self).error("%s: filter of the test could not be taken back: %s", channel, error)
+
     # ---------------------------------------------------------------- config (optional)
 
     def get_config(self, target) -> dict[str, Any]:
@@ -122,11 +143,12 @@ class Adapter(ABC):
             raise ValueError(f"filter kind must be one of {KINDS}, not {kind!r}")
         channel = _channel_of(target)
         groups = [list(g) for g in groups]
-        self.apply_filter(channel, kind, groups)
-        if kind == "NONE":
-            self._filter_table().pop(channel, None)
-        else:
-            self._filter_table()[channel] = (kind, groups)
+        with self._filter_guard():
+            self.apply_filter(channel, kind, groups)
+            if kind == "NONE":
+                self._filter_table().pop(channel, None)
+            else:
+                self._filter_table()[channel] = (kind, groups)
         _log(self).info("%s: filter %s %s", channel, kind, groups)
 
     def clear_filter(self, target) -> None:
@@ -136,24 +158,33 @@ class Adapter(ABC):
     def add_filter(self, msg) -> None:
         """Adds the message's signature bytes to the filter of its channel. Adding twice changes nothing."""
         group = signature_filter(msg, msg.channel.framing.envelope.offset)
-        kind, groups = self.get_filter(msg)
-        if group in groups:
-            return
-        self.set_filter(msg, groups + [group], "INCLUSIVE")
+        with self._filter_guard():                          # read, change, write: one at a time
+            kind, groups = self.get_filter(msg)
+            if group in groups:
+                return
+            self.set_filter(msg, groups + [group], "INCLUSIVE")
 
     def remove_filter(self, msg) -> None:
         """Removes the message's group; with no group left the filter is removed."""
         group = signature_filter(msg, msg.channel.framing.envelope.offset)
-        kind, groups = self.get_filter(msg)
-        if group not in groups:
-            return
-        groups = [g for g in groups if g != group]
-        self.set_filter(msg, groups, "INCLUSIVE" if groups else "NONE")
+        with self._filter_guard():
+            kind, groups = self.get_filter(msg)
+            if group not in groups:
+                return
+            groups = [g for g in groups if g != group]
+            self.set_filter(msg, groups, "INCLUSIVE" if groups else "NONE")
 
     def passes(self, channel, wire: bytes) -> bool:
         """True if a packet passes the filter kept for the channel (software filter of an adapter)."""
         kind, groups = self._filter_table().get(channel, ("NONE", []))
         return passes(kind, groups, wire)
+
+    def _filter_guard(self) -> threading.RLock:
+        """Lock of the filter changes (add_filter from two threads must not lose one)."""
+        lock = self.__dict__.get("_filter_lock")
+        if lock is None:
+            lock = self.__dict__.setdefault("_filter_lock", threading.RLock())
+        return lock
 
     def _filter_table(self) -> dict:
         table = self.__dict__.get("_filters")

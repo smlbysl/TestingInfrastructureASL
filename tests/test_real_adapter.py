@@ -98,9 +98,13 @@ class RealAdapterTests(unittest.TestCase):
 
     def test_error_answer_and_exception(self):
         self.wrapper.status = 503
+        self.adapter.ready_timeout = 0.6                         # INIT (503): retried, then given up
+        started = time.monotonic()
         with self.assertRaises(AdapterError) as ctx:
             self.adapter.open(None)
         self.assertEqual(ctx.exception.status, 503)
+        self.assertIn("INIT mode", str(ctx.exception))
+        self.assertGreaterEqual(time.monotonic() - started, 0.5)
         self.wrapper.status, self.wrapper.fail = 200, ConnectionError("refused")
         with self.assertRaises(AdapterError) as ctx:
             self.adapter.receive(ETH)

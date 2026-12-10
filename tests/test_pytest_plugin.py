@@ -107,7 +107,7 @@ class PluginTests(unittest.TestCase):
 
 STANDARD_TESTS = '''
 import pytest
-from asl_testing import Kind, Level, Logic, Technique, check, spec, step
+from asl_testing import Kind, Level, Logic, Technique, check, measure, require, spec, step
 
 DESCRIPTION = "This test case verifies that; Motor Mode is the commanded mode after the mode command."
 
@@ -128,6 +128,14 @@ def test_tc001_mode_command(comm):
 def test_tc002_mode_out_of_range(mode):
     with step(requirements=["SRS-101"]):
         check(what=f"Motor Mode for mode={mode}", expected=[1, 2], actual=mode, logic=Logic.IS_NOT_IN_LIST)
+
+
+@spec(description=DESCRIPTION, requirements=["SRS-102"], level="HSI", technique="EP",
+      preconditions=["DUT is OPERATIONAL"])
+def test_tc003_needs_operational():
+    with step(requirements=["SRS-102"]):
+        measure(what="Supply Voltage", value=28.1, low=27, high=29, unit="V")
+        require(what="DUT State", expected="OPERATIONAL", actual="OFF")
 '''
 
 BAD_TESTS = '''
@@ -151,6 +159,9 @@ def test_tc001_again():
 '''
 
 
+DESCRIPTION_START = "This test case verifies that; "
+
+
 class StandardTests(unittest.TestCase):
     """Checks, steps, the reports of the standard and strict mode, through pytest."""
 
@@ -171,7 +182,7 @@ class StandardTests(unittest.TestCase):
     def test_checks_and_reports(self):
         folder = self.project(STANDARD_TESTS)
         result = self.run_in(folder, "--junitxml=junit.xml")
-        self.assertIn("1 failed, 2 passed", result.stdout, result.stdout + result.stderr)
+        self.assertIn("2 failed, 2 passed", result.stdout, result.stdout + result.stderr)
         self.assertIn("DEV_MODES-TC001: 1 check FAILED\n  [Mod 2] Motor Mode: expected=2 (IS_EQUAL) actual=1",
                       result.stdout)
         self.assertIn("requirements: 1 COVERED, 1 NORMAL_ONLY, 1 NOT_COVERED", result.stdout)
@@ -183,11 +194,18 @@ class StandardTests(unittest.TestCase):
         self.assertEqual([(s["title"], s["requirements"], s["passed"], len(s["checks"])) for s in first["steps"]],
                          [("Mod 2", ["SRS-101"], False, 2), ("", ["SRS-102"], True, 1)])
         self.assertEqual(first["steps"][1]["checks"][0]["logic"], "IS_APPROX_EQUAL(tol=0.5)")
-        self.assertEqual([x["tc_id"] for x in lines[1:]], ["DEV_MODES-TC002", "DEV_MODES-TC002"])
+        self.assertEqual([x["tc_id"] for x in lines[1:3]], ["DEV_MODES-TC002", "DEV_MODES-TC002"])
+        self.assertEqual((lines[3]["tc_id"], lines[3]["verdict"]), ("DEV_MODES-TC003", "ERROR"))   # require
+        self.assertIn("precondition not met: DUT State", lines[3]["message"])
+        self.assertEqual([c["what"] for c in lines[3]["steps"][0]["checks"]], ["Supply Voltage [V]", "DUT State"])
+        result_json = json.loads(next(run.glob("DEV_MODES-TC001_*/result.json")).read_text(encoding="utf-8"))
+        self.assertEqual((result_json["description"][:30], result_json["requirements"], result_json["level"],
+                          result_json["priority"], result_json["verdict"], len(result_json["steps"])),
+                         (DESCRIPTION_START, ["SRS-101", "SRS-102"], "HSI", "MEDIUM", "FAIL", 2))
         self.assertEqual((run / "trace_matrix.csv").read_text(encoding="utf-8").splitlines(), [
             "Gereksinim,Test durumları,Normal,Sağlamlık,Durum",
             "SRS-101,DEV_MODES-TC001; DEV_MODES-TC002,Y,Y,COVERED",
-            "SRS-102,DEV_MODES-TC001,Y,N,NORMAL_ONLY",
+            "SRS-102,DEV_MODES-TC001; DEV_MODES-TC003,Y,N,NORMAL_ONLY",
             "SRS-103,,N,N,NOT_COVERED"])
         data = json.loads((run / "report.json").read_text(encoding="utf-8"))
         baseline = data["run"]["baseline"]

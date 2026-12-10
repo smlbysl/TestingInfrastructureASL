@@ -175,7 +175,9 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(data["suites"]["S"], ["tests/test_a.py::Cls::test_b[1]", "tests/test_a.py::test_c"])
         self.assertNotIn("impact", data)                        # no requirement export
         self.assertEqual(json.loads((folder / "trace.json").read_text(encoding="utf-8")), [{"kind": "send"}])
-        self.assertEqual(json.loads((folder / "result.json").read_text(encoding="utf-8"))["tc_id"], "TC-1")
+        result = json.loads((folder / "result.json").read_text(encoding="utf-8"))
+        self.assertEqual((result["tc_id"], result["requirements"], result["kinds"], result["verdict"]),
+                         ("TC-1", ["SRS-1"], ["NORMAL"], "PASS"))
         with self.assertRaises(ValueError):
             report.add_test("x", "broken", 0)
 

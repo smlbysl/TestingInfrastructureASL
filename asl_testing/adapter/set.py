@@ -114,6 +114,14 @@ class AdapterSet(Adapter):
         while self._opened:
             self.adapters[self._opened.pop()].close()
 
+    def begin_test(self) -> None:
+        for adapter in self.adapters.values():
+            adapter.begin_test()
+
+    def end_test(self) -> None:
+        for adapter in self.adapters.values():
+            adapter.end_test()
+
     # ---------------------------------------------------------------- config and filters: the channel's adapter
 
     def get_config(self, target):

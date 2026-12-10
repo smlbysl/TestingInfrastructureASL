@@ -44,6 +44,16 @@ and gives the packets to the sink (the frame handles them in that thread). comm.
     manual=False    periodic read; the frame handles the packets in the reading thread
     manual=True     no read by itself; the test reads with comm.receive(channel) (one GET)
 
+Config on open (config_check=):
+    "apply"   (default) write configs, read them back, AdapterError listing every key that did not take
+    "verify"  do not write; read and compare, AdapterError on a difference (the station must be set up already)
+    "none"    write only (an HttpCom whose config cannot be read)
+Only the keys given are compared. A value read back as text ("2000") equals the number written (2000).
+
+Between tests (the bench calls begin_test / end_test): a config key or a filter a test changes goes back to its
+value before the test (the old value is read before the first change of a key; if it cannot be read, a
+warning). HttpCom in INIT mode (503) at open: retried every 0.5 s up to ready_timeout seconds (default 30).
+
 A channel that is not in channels is not read (the frame logs an error once). receive() makes one GET
 (comm.receive(), or the adapter used without Comm).
 
@@ -55,6 +65,7 @@ __author__ = "İsmail Baysal"
 
 import logging
 import threading
+import time
 from abc import abstractmethod
 from typing import Any, Iterable, Optional, Union
 
@@ -79,7 +90,8 @@ class HttpComAdapter(Adapter):
     def __init__(self, time_unit: float = 1e-6, timeout: Optional[float] = None, log=None, *,
                  channels: Iterable[Channel] = (), configs: Optional[dict[Channel, Any]] = None,
                  manual: bool = False, poll_interval: float = 0.005,
-                 interfaces: Optional[dict[Channel, int]] = None):
+                 interfaces: Optional[dict[Channel, int]] = None, config_check: str = "apply",
+                 ready_timeout: float = 30.0):
         # protocol name -> definition; time_unit: seconds per HttpCom time unit
         self.protocols: dict[str, Protocol] = {
             "ethernet": EthernetProtocol(time_unit),
@@ -100,6 +112,11 @@ class HttpComAdapter(Adapter):
         self._readers: list[threading.Thread] = []
         self._stop = threading.Event()
         self._open = False
+        if config_check not in CONFIG_CHECKS:
+            raise ValueError(f"config_check must be one of {CONFIG_CHECKS}, not {config_check!r}")
+        self.config_check = config_check
+        self.ready_timeout = ready_timeout      # seconds to wait for HttpCom to leave INIT mode (503) at open
+        self._config_before: Optional[dict[Channel, dict]] = None     # during a test: key -> value before it
 
     def protocol(self, channel) -> Protocol:
         """HttpCom protocol definition of the channel's link (LINK_PROTOCOLS: RS-232 / 422 / 485 -> serials)."""
@@ -161,10 +178,11 @@ class HttpComAdapter(Adapter):
             if where in seen:
                 raise ValueError(f"{seen[where]} and {channel} are the same HttpCom interface {where[0]}/{where[1]}")
             seen[where] = channel
-        for channel, config in self.configs.items():
+        for channel in self.configs:
             if channel not in self.channels:
                 raise ValueError(f"config given for {channel}, which is not in channels")
-            self.set_config(channel, config)
+        self._wait_ready()
+        self._open_configs()
         self.flush()
         self._stop.clear()
         self._open = True
@@ -176,6 +194,63 @@ class HttpComAdapter(Adapter):
                 reader.start()
         self.log.info("HttpCom adapter opened: %s; %s", ", ".join(map(str, self.channels)),
                       "manual read" if self.manual else f"periodic read every {self.poll_interval} s")
+
+    def _wait_ready(self) -> None:
+        """HttpCom answers 503 while it is in INIT mode: wait (DELETE of the first channel) up to ready_timeout."""
+        channel = self.channels[0]
+        protocol = self.protocol(channel)
+        deadline = time.monotonic() + self.ready_timeout
+        logged = False
+        while True:
+            try:
+                self.delete_messages(protocol.path, self.number(channel), self.timeout_of(protocol))
+                return
+            except AdapterError as error:
+                if error.status != 503 or time.monotonic() >= deadline:
+                    if error.status == 503:
+                        raise AdapterError(f"HttpCom still in INIT mode after {self.ready_timeout} s",
+                                           status=503, code=error.code) from error
+                    raise
+                if not logged:
+                    self.log.info("HttpCom in INIT mode (503): waiting up to %s s", self.ready_timeout)
+                    logged = True
+                time.sleep(0.5)
+
+    def _open_configs(self) -> None:
+        """configs of the channels by config_check: apply (write + read back), verify (read), none (write)."""
+        problems = []
+        for channel, config in self.configs.items():
+            expected = self._config_body(channel, config)
+            if self.config_check != "verify":
+                self.set_config(channel, config)
+            if self.config_check == "none":
+                continue
+            read = self.get_config(channel)
+            problems += [f"{channel} {key}: expected {value!r}, HttpCom has {read.get(key, '<missing>')!r}"
+                         for key, value in expected.items() if not _same_value(read.get(key, _MISSING), value)]
+        if problems:
+            raise AdapterError("HttpCom config differs (config_check=%r):\n  " % self.config_check
+                               + "\n  ".join(problems))
+
+    def begin_test(self) -> None:
+        """A test starts: config keys and filters it changes go back at end_test()."""
+        super().begin_test()
+        self._config_before = {}
+
+    def end_test(self) -> None:
+        """Config keys the test changed back to their values before it; then its filters (Adapter)."""
+        before, self._config_before = self._config_before, None
+        for channel, values in (before or {}).items():
+            known = {k: v for k, v in values.items() if v is not _MISSING}
+            if not known:
+                continue
+            try:
+                path, interface = self._interface(channel)
+                self.write_config(path, interface, known)
+                self.log.info("%s: config of the test taken back: %s", channel, known)
+            except Exception as error:
+                self.log.error("%s: config of the test could not be taken back: %s", channel, error)
+        super().end_test()
 
     def close(self) -> None:
         """Stops the periodic read (a running GET ends first, at most its timeout)."""
@@ -227,18 +302,39 @@ class HttpComAdapter(Adapter):
         return self.read_config(path, interface)
 
     def set_config(self, target: Target, config=None, **settings) -> None:
-        """Writes a config object of the protocol (EthernetConfig, ...) and/or single keys to the interface."""
+        """Writes a config object of the protocol (EthernetConfig, ...) and/or single keys to the interface.
+        During a test the old values are noted first (end_test writes them back)."""
         channel = _channel(target)
-        body = {}
-        if config is not None:
-            expected = self.protocol(channel).config_type
-            if not isinstance(config, expected):
-                raise TypeError(f"{channel}: config must be {expected.__name__}, not {type(config).__name__}")
-            body.update(config.to_body())
+        body = self._config_body(channel, config)
         body.update(settings)
         path, interface = self._interface(target)
+        if self._config_before is not None:
+            self._note_config(channel, body)
         self.write_config(path, interface, body)
         self.log.info("%s: config %s", channel, body)
+
+    def _config_body(self, channel: Channel, config) -> dict:
+        if config is None:
+            return {}
+        expected = self.protocol(channel).config_type
+        if not isinstance(config, expected):
+            raise TypeError(f"{channel}: config must be {expected.__name__}, not {type(config).__name__}")
+        return dict(config.to_body())
+
+    def _note_config(self, channel: Channel, body: dict) -> None:
+        """Values before the test of the keys about to change (read once per key)."""
+        noted = self._config_before.setdefault(channel, {})
+        new = [k for k in body if k not in noted]
+        if not new:
+            return
+        try:
+            current = self.get_config(channel)
+        except Exception as error:
+            self.log.warning("%s: config cannot be read (%s); %s will not be taken back after the test",
+                             channel, error, ", ".join(new))
+            current = {}
+        for key in new:
+            noted[key] = current.get(key, _MISSING)
 
     # ---------------------------------------------------------------- filters
     # The filter API (add_filter, remove_filter, set_filter, clear_filter) is in the Adapter base; HttpCom
@@ -298,6 +394,19 @@ class HttpComAdapter(Adapter):
     def write_filter(self, path: str, interface: int, kind: str, groups: FilterGroups) -> None:
         """kind "INCLUSIVE": only the groups pass; "NONE": no filter."""
         raise NotImplementedError(f"{type(self).__name__}.write_filter")
+
+
+CONFIG_CHECKS = ("apply", "verify", "none")
+_MISSING = object()
+
+
+def _same_value(read, written) -> bool:
+    """A value read back equals the one written (HttpCom may return numbers and booleans as text)."""
+    if read is _MISSING:
+        return False
+    if read == written:
+        return True
+    return str(read).strip().lower() == str(written).strip().lower()
 
 
 def _channel(target: Target) -> Channel:

@@ -3,12 +3,20 @@
 __author__ = "İsmail Baysal"
 
 import enum
+import threading
+import time
 import unittest
 
 from asl_testing import strict, trace
-from asl_testing.checks import CheckError, CheckedTestCase, CheckFailed, Logic, check, summary, take_failures, verdict
+from asl_testing import Direction
+from asl_testing.checks import (THIS_CASE, CheckError, CheckedTestCase, CheckFailed, Logic, check, expect, measure,
+                                require, summary, take_failures, verdict, verify)
+from asl_testing.marks import PreconditionFailed
 from asl_testing.spec import Level, Technique, spec
 from asl_testing.trace import StepError, step
+from projects.example_project.messages import comut, motor_cmd
+from tests.base import CommTestCase
+from tests.settings import DEST, SRC
 
 
 class Mode(enum.Enum):
@@ -130,3 +138,66 @@ class AttachTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WrapperTests(CommTestCase):
+    """expect / require / verify / measure on the bench (simulated device)."""
+
+    def device_sends(self, value, delay=0.0):
+        def run():
+            time.sleep(delay)
+            super(WrapperTests, self).device_sends(comut(DEST, SRC, 0x20, direction=Direction.TX, comut=(value, 0)))
+        if delay:
+            threading.Thread(target=run, daemon=True).start()
+        else:
+            run()
+
+    def failures(self):
+        return [f["what"] for f in take_failures()]
+
+    def test_expect_and_measure(self):
+        self.assertFalse(expect(what="a", expected=1, actual=2))
+        self.assertTrue(measure(what="Boot Time", value=1.2, high=3, unit="s"))
+        self.assertFalse(measure(what="Supply", value=30, low=24, high=29))
+        self.assertEqual(self.failures(), ["a", "Supply"])
+        with self.assertRaises(CheckError):
+            measure(what="x", value=1)
+
+    def test_require_is_an_error(self):
+        self.assertIsNone(require(what="DUT State", expected=1, actual=1))
+        with self.assertRaises(PreconditionFailed) as ctx:
+            require(what="DUT State", expected=1, actual=0)
+        self.assertIn("DUT State: expected=1 (IS_EQUAL) actual=0", str(ctx.exception))
+        self.assertEqual(take_failures(), [])                    # an ERROR, not a failed check
+
+    def test_verify_waits_for_a_new_packet(self):
+        status = comut(DEST, SRC, 0x20)
+        self.device_sends(5)                                    # before the call: not seen without since
+        self.device_sends(7, delay=0.05)
+        values = verify(what="Comut", msg=status, field=lambda s: s.comut[0], expected=7, within=1.0)
+        self.assertEqual(values.comut[0], 7)
+        self.assertIsNone(verify(what="Comut", msg=status, field=lambda s: s.comut[0], expected=5, within=0.05))
+        failed = take_failures()
+        self.assertEqual(failed[0]["actual"], "no new comut packet (last before: 7)")
+
+    def test_verify_since_this_case_and_a_send(self):
+        status = comut(DEST, SRC, 0x20)
+        self.device_sends(3)
+        time.sleep(0.05)
+        self.assertIsNotNone(verify(what="Comut", msg=status, field=lambda s: s.comut[0], expected=3,
+                                    since=THIS_CASE, within=0.05))
+        cmd = motor_cmd(SRC, DEST, 0x30, direction=Direction.TX)
+        self.comm.send(cmd)
+        self.assertIsNone(verify(what="Comut", msg=status, field=lambda s: s.comut[0], expected=3, since=cmd,
+                                 within=0.05))                  # 3 came before the command
+        self.device_sends(4)
+        self.assertIsNotNone(verify(what="Comut", msg=status, field=lambda s: s.comut[0], expected=(4, 9),
+                                    logic=Logic.IS_BETWEEN, since=cmd, within=0.5))
+        self.assertEqual(self.failures(), ["Comut"])
+        with self.assertRaises(CheckError):
+            verify(what="x", msg=status, field=lambda s: s.comut[0], expected=3.0, since=THIS_CASE, within=0.05)
+
+    def test_verify_without_any_packet(self):
+        status = comut(DEST, SRC, 0x20)
+        self.assertIsNone(verify(what="Comut", msg=status, field=lambda s: s.comut[0], expected=1, within=0.05))
+        self.assertEqual(take_failures()[0]["actual"], "no new comut packet")
