@@ -13,7 +13,8 @@ Sub-packages (each uses only the ones below it):
     signals/     bench.signals: one model of the DUT's interface over every variant's messages
     dut.py       device under test: state machine (OFF .. OPERATIONAL), heartbeat, BIT, ensure, phases
     rules.py     rules checked in the background of a test (RuleEngine, Counter, Periodic ...)
-    trace.py     what a test did (sends, waits, checks, errors), optional step(); spec.py: @spec
+    trace.py     what a test did (sends, waits, checks, errors), step(title, requirements); spec.py: @spec
+    checks.py    check(what, expected, actual, logic, tolerance, fatal): recorded, soft; strict.py: standard rules
     report.py    report.json of a run; pytest_plugin.py: the only module that knows pytest
     services/    CSV log, error log, monitor
     runtime/     transport, RX sink and watchdog, dispatcher, TX scheduler
@@ -40,6 +41,8 @@ from asl_testing.rules import rule
 from asl_testing.signals import (From, Group, Interface, Key, Last, NotInVariant, Signals, SignalsError, To,
                                  Variant, Window, check_signals)
 from asl_testing.trace import step
+from asl_testing.checks import CheckedTestCase, CheckError, CheckFailed, Logic, check
+from asl_testing import strict
 from asl_testing.spec import Change, Kind, Level, Priority, Spec, Technique, spec
 
 # message model
@@ -79,7 +82,7 @@ from asl_testing.services.monitor import MonitorService
 
 __all__ = [
     "Comm", "Bench", "rules", "rule", "marks", "use_rules", "allow", "precondition", "PreconditionFailed",
-    "Manual", "Power", "PsuPower", "ManualPower", "SwitchPower", "Psu", "PsuError", "Cpx400dp", "SimPsu", "make_psu", "Node", "on", "trace", "step", "spec", "Spec", "Change", "Kind", "Level", "Priority", "Technique", "BaseMessageStructure", "Signature", "Timing", "Direction",
+    "Manual", "Power", "PsuPower", "ManualPower", "SwitchPower", "Psu", "PsuError", "Cpx400dp", "SimPsu", "make_psu", "Node", "on", "trace", "step", "check", "Logic", "CheckError", "CheckFailed", "CheckedTestCase", "strict", "spec", "Spec", "Change", "Kind", "Level", "Priority", "Technique", "BaseMessageStructure", "Signature", "Timing", "Direction",
     "FieldType", "LengthType", "CounterType", "ChecksumType", "AsciiType", "MessageHistory", "Record",
     "Channel", "ChannelSet", "Link", "EthernetChannel", "Rs232Channel", "Rs422Channel", "Rs485Channel",
     "Mil1553Channel",

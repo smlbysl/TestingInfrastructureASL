@@ -1,4 +1,4 @@
-"""Report of a test run: results/<run>/report.json and a folder per test.
+"""Report of a test run: results/<run>/report.json, results.jsonl, trace_matrix.csv and a folder per test.
 
     report = RunReport("results", bench="sim")
     folder = report.test_folder("tests/test_motor.py::test_mode")      # results/<run>/test_motor__test_mode/
@@ -6,14 +6,22 @@
     report.write()                                                     # report.json (also after every test)
 
 report.json:
-    run           bench, start, duration, summary (passed / failed / skipped / error)
-    tests         one entry per test: id, outcome, duration_s, spec, message (why it failed / skipped),
-                  trace (records of asl_testing/trace.py), rules (active, allowed, suspended, violations), folder
+    run           bench, variant, start, duration, summary (passed / failed / skipped / error), skipped (test,
+                  reason), not_covered (count), baseline (git commit, versions, platform, station, export hash,
+                  Bench.baseline() of the project: SUT id ...)
+    tests         one entry per test: id, tc_id, outcome, duration_s, spec, message (why it failed / skipped),
+                  steps (title, requirements, checks, passed), trace (records of asl_testing/trace.py),
+                  rules (active, allowed, suspended, violations), folder
     requirements  requirement id -> the tests that verify it: outcome, level, kinds, technique
-    coverage      requirement id -> number of NORMAL / ROBUSTNESS test cases
+    coverage      requirement id -> NORMAL / ROBUSTNESS counts, tests, status (COVERED / NORMAL_ONLY /
+                  ROBUSTNESS_ONLY / NOT_COVERED: in the export but no test)
     suites        suite of @spec -> test ids
     impact        tests written for an older revision of a requirement (only with a requirement export:
                   RunReport(..., revisions=read_revisions("export.csv")))
+
+results.jsonl     one line per test (written when the test ends): nodeid, phase, verdict (PASS / FAIL / ERROR /
+                  SKIP), duration_s, tc_id, description, requirements, preconditions, level, techniques, steps
+trace_matrix.csv  Gereksinim; Test durumları; Normal; Sağlamlık; Durum (one row per requirement)
 
 This module does not know pytest.
 """
@@ -21,8 +29,12 @@ This module does not know pytest.
 __author__ = "İsmail Baysal"
 
 import csv
+import hashlib
 import json
+import platform
 import re
+import subprocess
+import sys
 import time
 from datetime import datetime
 from pathlib import Path
@@ -31,6 +43,8 @@ from typing import Optional
 from asl_testing.spec import parse_revision
 
 OUTCOMES = ("passed", "failed", "skipped", "error")
+VERDICTS = {"passed": "PASS", "failed": "FAIL", "error": "ERROR", "skipped": "SKIP"}
+MATRIX_COLUMNS = ("Gereksinim", "Test durumları", "Normal", "Sağlamlık", "Durum")
 
 
 class RunReport:
@@ -43,11 +57,20 @@ class RunReport:
         self.bench = bench
         self.variant = ""                                   # variant of the DUT (bench.variant), if any
         self.revisions = revisions or {}                    # requirement id -> current revision (export)
+        self.baseline: dict = {}                            # what the run was made with (collect_baseline)
         self.tests: list[dict] = []
 
     @property
     def path(self) -> Path:
         return self.folder / "report.json"
+
+    @property
+    def results_path(self) -> Path:
+        return self.folder / "results.jsonl"
+
+    @property
+    def matrix_path(self) -> Path:
+        return self.folder / "trace_matrix.csv"
 
     def test_folder(self, test_id: str) -> Path:
         """Folder of a test (created): its log and trace.json."""
@@ -57,10 +80,12 @@ class RunReport:
 
     def add_test(self, id: str, outcome: str, duration_s: float, spec: Optional[dict] = None,
                  message: str = "", trace: Optional[list] = None, folder: Optional[Path] = None,
-                 rules: Optional[dict] = None) -> dict:
+                 rules: Optional[dict] = None, tc_id: str = "") -> dict:
+        """One test; also its line in results.jsonl. tc_id: id of the test case (default: spec id, else id)."""
         if outcome not in OUTCOMES:
             raise ValueError(f"outcome {outcome!r}: one of {OUTCOMES}")
-        entry = {"id": id, "outcome": outcome, "duration_s": round(duration_s, 4)}
+        tc_id = tc_id or (spec or {}).get("id") or id
+        entry = {"id": id, "tc_id": tc_id, "outcome": outcome, "duration_s": round(duration_s, 4)}
         if spec:
             entry["spec"] = spec
         if message:
@@ -68,11 +93,14 @@ class RunReport:
         if rules:
             entry["rules"] = rules
         entry["trace"] = trace or []
+        entry["steps"] = steps_of(entry["trace"], (spec or {}).get("requirements", []))
         if folder is not None:
             entry["folder"] = str(folder)
             (folder / "trace.json").write_text(json.dumps(entry["trace"], ensure_ascii=False, indent=2),
                                                encoding="utf-8")
         self.tests.append(entry)
+        with open(self.results_path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(result_line(entry), ensure_ascii=False) + "\n")
         return entry
 
     def as_dict(self) -> dict:
@@ -85,19 +113,27 @@ class RunReport:
             summary[test["outcome"]] += 1
             info = test.get("spec") or {}
             for req in info.get("requirements", []):
-                entry = {"test": test["id"], "outcome": test["outcome"]}
+                entry = {"test": test["id"], "tc_id": test.get("tc_id", test["id"]), "outcome": test["outcome"]}
                 entry.update({k: info[k] for k in ("level", "kinds", "technique") if k in info})
                 requirements.setdefault(req, []).append(entry)
-                counts = coverage.setdefault(req, {"NORMAL": 0, "ROBUSTNESS": 0})
-                for kind in info.get("kinds", []):
+                counts = coverage.setdefault(req, {"NORMAL": 0, "ROBUSTNESS": 0, "tests": []})
+                for kind in info.get("kinds") or ["NORMAL"]:
                     counts[kind] += 1
+                if entry["tc_id"] not in counts["tests"]:
+                    counts["tests"].append(entry["tc_id"])
             if info.get("suite"):
                 suites.setdefault(info["suite"], []).append(test["id"])
             for req, rev in _followed_revisions(info).items():
                 current = self.revisions.get(req)
-                if current is not None and current != rev:
+                if current and current != rev:
                     impact.append({"test": test["id"], "requirement": req, "test_revision": rev,
                                    "current_revision": current})
+        for req in self.revisions:                          # requirements of the export with no test
+            coverage.setdefault(req, {"NORMAL": 0, "ROBUSTNESS": 0, "tests": []})
+        for counts in coverage.values():
+            counts["status"] = coverage_status(counts["NORMAL"], counts["ROBUSTNESS"])
+        skipped = [{"test": t["id"], "tc_id": t.get("tc_id", t["id"]), "reason": t.get("message", "")}
+                   for t in self.tests if t["outcome"] == "skipped"]
         out = {
             "run": {
                 "bench": self.bench,
@@ -105,6 +141,9 @@ class RunReport:
                 "started": datetime.fromtimestamp(self.started).astimezone().isoformat(timespec="seconds"),
                 "duration_s": round(time.time() - self.started, 3),
                 "summary": summary,
+                "skipped": skipped,
+                "not_covered": sum(1 for c in coverage.values() if c["status"] == "NOT_COVERED"),
+                **({"baseline": self.baseline} if self.baseline else {}),
             },
             "tests": self.tests,
             "requirements": requirements,
@@ -116,14 +155,111 @@ class RunReport:
         return out
 
     def write(self) -> Path:
-        self.path.write_text(json.dumps(self.as_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
+        data = self.as_dict()
+        self.path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        write_matrix(self.matrix_path, data["coverage"])
         return self.path
 
 
+def coverage_status(normal: int, robustness: int) -> str:
+    if normal and robustness:
+        return "COVERED"
+    if normal:
+        return "NORMAL_ONLY"
+    if robustness:
+        return "ROBUSTNESS_ONLY"
+    return "NOT_COVERED"
+
+
+def write_matrix(path: Path, coverage: dict) -> None:
+    """trace_matrix.csv: requirement -> test cases, normal / robustness (Y / N), status."""
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        out = csv.writer(f)
+        out.writerow(MATRIX_COLUMNS)
+        for req in sorted(coverage):
+            c = coverage[req]
+            out.writerow([req, "; ".join(c["tests"]), "Y" if c["NORMAL"] else "N", "Y" if c["ROBUSTNESS"] else "N",
+                          c["status"]])
+
+
+def steps_of(records: list, requirements=()) -> list[dict]:
+    """Steps of a test from its trace: title, requirements (empty: the test's), checks, passed.
+    Checks outside every step go to a step without a title."""
+    steps: list[dict] = []
+    by_no: dict = {}
+    loose: Optional[dict] = None
+    for r in records:
+        kind = r.get("kind")
+        if kind == "step":
+            entry = {"title": r.get("title", ""), "requirements": r.get("requirements") or list(requirements),
+                     "checks": [], "passed": True}
+            by_no[r.get("no")] = entry
+            steps.append(entry)
+        elif kind == "step_end" and r.get("result") == "fail" and r.get("no") in by_no:
+            by_no[r["no"]]["passed"] = False
+            by_no[r["no"]]["error"] = r.get("detail", "")
+        elif kind == "check":
+            item = {"what": r.get("what", ""), "passed": r.get("result") == "pass"}
+            for key in ("logic", "expected", "actual", "timestamp_utc"):
+                if key in r:
+                    item[key] = r[key]
+            if r.get("detail") and "logic" not in r:
+                item["detail"] = r["detail"]
+            owner = by_no.get(r.get("step_no"))
+            if owner is None:
+                if loose is None:
+                    loose = {"title": "", "requirements": list(requirements), "checks": [], "passed": True}
+                    steps.append(loose)
+                owner = loose
+            owner["checks"].append(item)
+            owner["passed"] = owner["passed"] and item["passed"]
+    return steps
+
+
+def result_line(test: dict) -> dict:
+    """The results.jsonl line of a test (report.json tests entry)."""
+    info = test.get("spec") or {}
+    line = {"nodeid": test["id"], "phase": "call", "verdict": VERDICTS[test["outcome"]],
+            "duration_s": test["duration_s"], "tc_id": test.get("tc_id", test["id"]),
+            "description": info.get("description", ""),
+            "requirements": ", ".join(info.get("requirements", [])),
+            "preconditions": " | ".join(info.get("preconditions", [])),
+            "level": info.get("level") or "", "techniques": ", ".join(info.get("technique", [])),
+            "steps": test.get("steps", [])}
+    if test.get("message"):
+        line["message"] = test["message"]
+    return line
+
+
+def collect_baseline(root: str = ".", export: Optional[str] = None, **more) -> dict:
+    """What the run is made with: git commit (and uncommitted changes), versions, platform, requirement export
+    file and its sha256; more: station, variant, SUT id of Bench.baseline() ..."""
+    from asl_testing import __version__
+    out = {"python": platform.python_version(), "asl_testing": __version__,
+           "platform": platform.platform(), "host": platform.node()}
+    try:
+        commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True, timeout=5)
+        if commit.returncode == 0:
+            dirty = subprocess.run(["git", "status", "--porcelain"], cwd=root, capture_output=True, text=True,
+                                   timeout=5)
+            out["git_commit"] = commit.stdout.strip()
+            out["git_dirty"] = bool(dirty.stdout.strip())
+    except (OSError, subprocess.SubprocessError):
+        pass
+    if "pytest" in sys.modules:
+        out["pytest"] = getattr(sys.modules["pytest"], "__version__", "")
+    if export:
+        out["requirements_export"] = str(export)
+        out["requirements_export_sha256"] = hashlib.sha256(Path(export).read_bytes()).hexdigest()
+    out.update({k: v for k, v in more.items() if v not in (None, "")})
+    return out
+
+
 def read_revisions(path: str) -> dict[str, str]:
-    """Requirement export (CSV with the columns id, revision) -> {id: revision}."""
+    """Requirement export (CSV with the column id, optional revision) -> {id: revision or ""}.
+    Its ids are the requirements of the project: NOT_COVERED in the matrix, unknown ids in strict mode."""
     with open(path, newline="", encoding="utf-8-sig") as f:
-        return {row["id"].strip(): row["revision"].strip() for row in csv.DictReader(f) if row.get("id")}
+        return {row["id"].strip(): (row.get("revision") or "").strip() for row in csv.DictReader(f) if row.get("id")}
 
 
 def _followed_revisions(info: dict) -> dict[str, str]:

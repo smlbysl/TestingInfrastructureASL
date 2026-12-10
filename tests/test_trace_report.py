@@ -9,8 +9,8 @@ import unittest
 from pathlib import Path
 
 from asl_testing import Direction, LinkError, Timing, trace
-from asl_testing.report import RunReport, read_revisions
-from asl_testing.spec import Change, Kind, Level, Priority, Spec, Technique, spec, spec_of
+from asl_testing.report import RunReport, collect_baseline, read_revisions, steps_of
+from asl_testing.spec import Change, Kind, Level, Priority, Spec, Technique, report_id, spec, spec_of, tc_id
 from projects.example_project.channels import MyChannels
 from projects.example_project.messages import comut, motor_cmd, request
 from tests.base import CommTestCase
@@ -93,11 +93,20 @@ class SpecTests(unittest.TestCase):
         self.assertEqual(info.as_dict()["requirements"], ["SRS-1"])
         self.assertNotIn("extra", info.as_dict())
 
-    def test_unknown_field_and_missing_id(self):
+    def test_unknown_field_and_id_from_the_name(self):
         with self.assertRaises(TypeError):
             spec(id="SRS-1", titel="typo")
-        with self.assertRaises(ValueError):
-            spec(id="")
+
+        @spec(requirements=["SRS-1"])
+        def test_tc004_mode_command():
+            pass
+        info = spec_of(test_tc004_mode_command)
+        self.assertEqual(info.id, "")
+        self.assertEqual(tc_id("tests/test_dev_modes.py", "test_tc004_mode_command"), "DEV_MODES-TC004")
+        self.assertIsNone(tc_id("tests/test_dev_modes.py", "test_mode_command"))
+        self.assertEqual(report_id(info, "tests/test_dev_modes.py", "test_tc004_mode_command"), "DEV_MODES-TC004")
+        self.assertEqual(report_id(spec_of(test_tc004_mode_command), "x.py", "test_y", "x.py::test_y"), "x.py::test_y")
+        self.assertEqual((info.kinds, info.priority), ((Kind.NORMAL,), Priority.MEDIUM))     # defaults
 
     def test_on_a_unittest_method(self):
         class T(unittest.TestCase):
@@ -152,7 +161,12 @@ class ReportTests(unittest.TestCase):
         data = json.loads(report.write().read_text(encoding="utf-8"))
         self.assertEqual(data["run"]["summary"], {"passed": 1, "failed": 1, "skipped": 0, "error": 0})
         self.assertEqual([t["outcome"] for t in data["requirements"]["SRS-1"]], ["passed", "failed"])
-        self.assertEqual(data["coverage"]["SRS-1"], {"NORMAL": 1, "ROBUSTNESS": 1})
+        self.assertEqual(data["coverage"]["SRS-1"], {"NORMAL": 1, "ROBUSTNESS": 1, "tests": ["TC-1", "TC-2"],
+                                                     "status": "COVERED"})
+        lines = [json.loads(x) for x in report.results_path.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([(x["tc_id"], x["verdict"]) for x in lines], [("TC-1", "PASS"), ("TC-2", "FAIL")])
+        self.assertEqual(report.matrix_path.read_text(encoding="utf-8").splitlines(),
+                         ["Gereksinim,Test durumları,Normal,Sağlamlık,Durum", "SRS-1,TC-1; TC-2,Y,Y,COVERED"])
         self.assertEqual(data["suites"]["S"], ["tests/test_a.py::Cls::test_b[1]", "tests/test_a.py::test_c"])
         self.assertNotIn("impact", data)                        # no requirement export
         self.assertEqual(json.loads((folder / "trace.json").read_text(encoding="utf-8")), [{"kind": "send"}])
@@ -169,8 +183,29 @@ class ReportTests(unittest.TestCase):
                                                  "history": [{"requirement": "SRS-1 rev A"}]})
         report.add_test("t2", "passed", 0, spec={"id": "TC-2", "requirements": ["SRS-1"],
                                                  "history": [{"requirement": "SRS-1 rev B"}]})
-        self.assertEqual(report.as_dict()["impact"], [{"test": "t1", "requirement": "SRS-1", "test_revision": "A",
-                                                       "current_revision": "B"}])
+        data = report.as_dict()
+        self.assertEqual(data["impact"], [{"test": "t1", "requirement": "SRS-1", "test_revision": "A",
+                                           "current_revision": "B"}])
+        self.assertEqual(data["coverage"]["SRS-2"]["status"], "NOT_COVERED")     # in the export, no test
+        self.assertEqual(data["run"]["not_covered"], 1)
+
+    def test_steps_of_the_trace(self):
+        records = [{"kind": "step", "no": 1, "title": "a", "requirements": ["SRS-2"]},
+                   {"kind": "check", "step_no": 1, "what": "Mode", "result": "pass", "logic": "IS_EQUAL",
+                    "expected": "2", "actual": "2"},
+                   {"kind": "step_end", "no": 1, "result": "pass"},
+                   {"kind": "check", "what": "manual: ok?", "result": "fail", "detail": "operator answered No"}]
+        self.assertEqual(steps_of(records, ["SRS-1", "SRS-2"]), [
+            {"title": "a", "requirements": ["SRS-2"], "passed": True,
+             "checks": [{"what": "Mode", "passed": True, "logic": "IS_EQUAL", "expected": "2", "actual": "2"}]},
+            {"title": "", "requirements": ["SRS-1", "SRS-2"], "passed": False,
+             "checks": [{"what": "manual: ok?", "passed": False, "detail": "operator answered No"}]}])
+
+    def test_baseline(self):
+        info = collect_baseline(str(Path(__file__).parent), sut_id="DEV 1.0", empty="")
+        self.assertEqual(info["sut_id"], "DEV 1.0")
+        self.assertNotIn("empty", info)
+        self.assertIn("python", info)
 
 
 if __name__ == "__main__":

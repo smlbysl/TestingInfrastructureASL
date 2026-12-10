@@ -11,7 +11,7 @@ Bölümler:
     6 Güç ve elle adımlar   bench.power, bench.manual
     7 Ön koşul              @precondition
     8 DUT                   ensure, wait_state, IBIT, fazlar
-    9 Rapor                 @spec, step
+    9 Rapor                 @spec, step(requirements), check(Logic), test durumu kimliği (USAGE_PYTEST-TC001)
     10 Sınıf kapsamlı reset reset = "class"
     11 Kanal → adaptör      istasyon: hangi arayüz hangi sürücüden (AdapterSet)
 
@@ -22,8 +22,9 @@ import time
 
 import pytest
 
-from asl_testing import (Direction, EthernetConfig, InvalidReceived, MessageReceived, MessageSent, RxTimeout,
-                         Timing, allow, precondition, rule, spec, step, use_rules)
+from asl_testing import (Direction, EthernetConfig, InvalidReceived, Kind, Level, Logic, MessageReceived,
+                         MessageSent, RxTimeout, Technique, Timing, allow, check, precondition, rule, spec, step,
+                         use_rules)
 from asl_testing.dut import State
 from asl_testing.rules import Counter, InList, NotReceived, Range, Received, Sent, when
 from examples.usage.helpers import (CMD_ID, DEVICE, EXTRA_ID, HOST, MOTOR, STATUS_ID, MixedBench, UdpDevice,
@@ -364,6 +365,34 @@ def test_with_spec_and_steps(comm, adapter, bench):
     with step("Motor aynı hızla cevaplar"):
         assert comm.wait_sent(motor.answer, timeout=1.0)
         assert motor.answer.speed == 80
+
+
+@spec(description="This test case verifies that; Motor answers the speed command of the DUT with the same speed "
+                  "within 1 s.",
+      requirements=["SRS-101", "SRS-102"], level=Level.HSI, technique=Technique.EP,
+      preconditions=["Motor node is running", "Motor speed is 0"], suite="Motor")
+def test_tc001_motor_answers_speed(comm, adapter, bench):          # kimlik: USAGE_PYTEST-TC001 (dosya + tc001)
+    motor = bench.node("motor")
+    with step("DUT hız komutu gönderir", requirements=["SRS-101"]):
+        motor.answer.has_sent()
+        started = time.monotonic()
+        device_sends(adapter, motor_cmd(DEVICE, MOTOR, CMD_ID, direction=Direction.TX, speed=80))
+        sent = comm.wait_sent(motor.answer, timeout=1.0)
+        check(what="Motor Answer", expected=True, actual=sent > 0, fatal=True)     # yoksa devamı anlamsız
+        check(what="Motor Speed", expected=80, actual=motor.answer.speed)          # başarısızsa test sonda FAIL
+    with step("Cevap süresi", requirements=["SRS-102"]):
+        check(what="Motor Answer Time", expected=(0.0, 1.0), actual=time.monotonic() - started,
+              logic=Logic.IS_BETWEEN)
+
+
+@spec(description="This test case verifies that; Motor rejects a speed command out of the range [-100, 100].",
+      requirements=["SRS-103"], level="HSI", technique=["BVA"], kinds=[Kind.ROBUSTNESS],
+      preconditions=["Motor node is running"])
+@pytest.mark.parametrize("speed", [-101, 101], ids=["OFF_below_-101", "OFF_above_101"])
+def test_tc002_motor_speed_out_of_range(speed):                     # parametreler aynı kimlik: USAGE_PYTEST-TC002
+    with step(requirements=["SRS-103"]):
+        check(what=f"Motor Speed Command for speed={speed}", expected=(-100, 100), actual=speed,
+              logic=Logic.IS_NOT_BETWEEN)
 
 
 # ====================================================================== 10 Sınıf kapsamlı reset

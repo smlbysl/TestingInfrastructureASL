@@ -15,6 +15,7 @@ The only module that knows pytest. Turned on in pytest.ini:
     pytest --asl-requirements=export.csv   # report.json "impact": tests of requirements whose revision changed
     pytest --no-asl-report          # no results folder
     pytest --no-asl-traffic         # no results/<run>/traffic.csv
+    pytest --asl-strict             # rules of the test standard (asl_testing/strict.py); ini asl_strict = true
 
 Fixtures:
     bench      the opened bench of the run (session; closed at the end)
@@ -43,13 +44,17 @@ test, an "error" violation (LinkOk) makes it an ERROR; report.json lists the rul
 
 Every test (also unittest classes) gets a trace (asl_testing/trace.py) and a folder in
 results/<run>/<test>/ (log.txt, trace.json); results/<run>/report.json collects them with the @spec of
-each test and a requirement -> tests table.
+each test and a requirement -> tests table; results.jsonl (one line per test), trace_matrix.csv
+(requirement -> test cases, COVERED / NORMAL_ONLY / ROBUSTNESS_ONLY / NOT_COVERED) and test.log (log of the
+run) beside it. --junitxml gets tc_id, description, requirements, level, technique and steps of every test as
+properties. Checks (asl_testing/checks.py): a failed check FAILs the test after its body, all listed.
 
 Marker hardware: skipped unless ASL_HARDWARE=1.
 """
 
 __author__ = "İsmail Baysal"
 
+import json
 import logging
 import os
 import sys
@@ -58,20 +63,22 @@ import unittest
 
 import pytest
 
-from asl_testing import marks, trace
+from asl_testing import checks, marks, strict, trace
 from asl_testing.bench import (Bench, close_shared_bench, opened_bench, run_station, shared_bench, use_bench,
                                use_station)
 from asl_testing.dut import DutNotReady
 from asl_testing.station.file import default_station
-from asl_testing.report import RunReport, read_revisions
+from asl_testing.report import RunReport, collect_baseline, read_revisions
 from asl_testing.services.comm_logger import CommLogger
-from asl_testing.spec import spec_of
+from asl_testing.spec import TC_NAME, report_id, spec_of
 
 HARDWARE = os.environ.get("ASL_HARDWARE") == "1"
 _REPORT = pytest.StashKey[RunReport]()
 _RESULT = pytest.StashKey[dict]()
 _RULE_ERRORS = pytest.StashKey[list]()
 _GATE = pytest.StashKey[str]()                  # first failed powerup test
+_TC_ID = pytest.StashKey[str]()
+_EXPORT = pytest.StashKey[dict]()               # requirement export: id -> revision
 LOG_FORMAT = "%(asctime)s.%(msecs)03d %(levelname)-7s %(name)s: %(message)s"
 
 
@@ -89,6 +96,8 @@ def pytest_addoption(parser):
     group.addoption("--asl-requirements", default=None,
                     help="requirement export (CSV: id, revision): report.json lists tests of changed requirements")
     group.addoption("--no-asl-traffic", action="store_true", help="no traffic.csv of the run")
+    group.addoption("--asl-strict", action="store_true", help="rules of the test standard (asl_testing.strict)")
+    parser.addini("asl_strict", type="bool", default=False, help="rules of the test standard (asl_testing.strict)")
     parser.addini("asl_benches", type="args", default=[], help="modules of the benches, e.g. benches.sim")
     parser.addini("asl_results", default="results", help="folder of the reports")
     parser.addini("asl_phases", type="args", default=["powerup", "operational", "malfunction"],
@@ -113,10 +122,20 @@ def pytest_configure(config):
         name = f"station {run_station()}"
     elif name:
         use_bench(name, config.getini("asl_benches"))
+    if config.getoption("--asl-strict") or config.getini("asl_strict"):
+        strict.enable()                                     # before the test files are imported (@spec)
+    export = config.getoption("--asl-requirements")
+    config.stash[_EXPORT] = read_revisions(export) if export else {}
     if not config.getoption("--no-asl-report"):
         root = config.getoption("--asl-results") or config.getini("asl_results")
-        export = config.getoption("--asl-requirements")
-        config.stash[_REPORT] = RunReport(root, bench=name, revisions=read_revisions(export) if export else None)
+        report = RunReport(root, bench=name, revisions=config.stash[_EXPORT] or None)
+        report.baseline = collect_baseline(str(config.rootpath), export, station=run_station() or None,
+                                           strict=strict.enabled or None)
+        config.stash[_REPORT] = report
+        handler = logging.FileHandler(report.folder / "test.log", encoding="utf-8")
+        handler.setFormatter(logging.Formatter(LOG_FORMAT, datefmt="%Y-%m-%dT%H:%M:%S"))
+        logging.getLogger().addHandler(handler)
+        config.add_cleanup(lambda: (logging.getLogger().removeHandler(handler), handler.close()))
     logger = logging.getLogger("asl_testing")
     if logger.level == logging.NOTSET:
         logger.setLevel(logging.INFO)
@@ -127,11 +146,48 @@ def pytest_collection_modifyitems(config, items):
     skip = pytest.mark.skip(reason="hardware tests: set ASL_HARDWARE=1")
     for item in items:
         info = spec_of(getattr(item, "obj", None))
+        item.stash[_TC_ID] = report_id(info, str(item.path), _name(item), item.nodeid)
         if info is not None:
             item.add_marker(pytest.mark.requirement(*info.requirements))
-            item.extra_keyword_matches.update({info.id, *info.requirements})
+            item.extra_keyword_matches.update({item.stash[_TC_ID], *info.requirements})
+            item.user_properties.extend([
+                ("tc_id", item.stash[_TC_ID]), ("description", info.description),
+                ("requirements", ", ".join(info.requirements)), ("level", info.level.value if info.level else ""),
+                ("technique", ", ".join(t.value for t in info.technique))])
         if not HARDWARE and "hardware" in item.keywords:
             item.add_marker(skip)
+    if strict.enabled:
+        _strict_collection(items, config.stash.get(_EXPORT, {}))
+
+
+def _name(item) -> str:
+    """Function (method) name of a test, without the parameters."""
+    return getattr(item, "originalname", None) or item.name.split("[")[0]
+
+
+def _strict_collection(items, export: dict) -> None:
+    """Strict mode: every problem of the collected tests in one error, before the run."""
+    problems, seen = [], {}
+    for item in items:
+        name = _name(item)
+        info = spec_of(getattr(item, "obj", None))
+        where = f"{item.path.name}::{name}"
+        if info is None:
+            problems.append(f"{where}: no @spec")
+        if not TC_NAME.match(name):
+            problems.append(f"{where}: name is not test_tcNNN_<purpose> (e.g. test_tc001_mode_command)")
+        tc = item.stash[_TC_ID]
+        owner = seen.setdefault(tc, (item.path, name))
+        if owner != (item.path, name) and f"{tc}:{where}" not in seen:
+            seen[f"{tc}:{where}"] = True
+            problems.append(f"{where}: test case id {tc} repeated ({owner[0].name}::{owner[1]})")
+        if info is not None and export:
+            unknown = [r for r in info.requirements if r not in export]
+            if unknown:
+                problems.append(f"{where}: requirements not in the export: {unknown}")
+    problems = list(dict.fromkeys(problems))                # parameters of one test: once
+    if problems:
+        raise pytest.UsageError(f"asl strict: {len(problems)} problem(s)\n  " + "\n  ".join(problems))
 
 
 def _phase_of(item):
@@ -164,10 +220,14 @@ def _order_by_phase(config, items) -> None:
 def bench(request):
     """The opened bench of the run (selected with --bench); closed at the end of the session.
 
-    With a report: every packet of the run in results/<run>/traffic.csv (--no-asl-traffic: not written).
+    With a report: every packet of the run in results/<run>/traffic.csv (--no-asl-traffic: not written);
+    bench.baseline() (SUT id ...) in the baseline of the report.
     """
     opened = shared_bench()
     report = request.config.stash.get(_REPORT, None)
+    if report is not None:
+        report.baseline.update({"bench": opened.name or type(opened).__name__,
+                                **({"variant": opened.variant} if opened.variant else {}), **opened.baseline()})
     if report is not None and not request.config.getoption("--no-asl-traffic"):
         opened.service(CommLogger(opened.comm, str(report.folder / "traffic.csv")))
     if report is not None and opened.variant:
@@ -268,7 +328,9 @@ def _asl_record(request):
         handler = logging.FileHandler(folder / "log.txt", encoding="utf-8")
         handler.setFormatter(logging.Formatter(LOG_FORMAT, datefmt="%H:%M:%S"))
         logging.getLogger().addHandler(handler)
-    trace.begin(request.node.nodeid)
+    info = spec_of(getattr(request.node, "obj", None))
+    trace.begin(request.node.nodeid, request.node.stash.get(_TC_ID, request.node.nodeid),
+                info.requirements if info is not None else ())
     try:
         yield
     finally:
@@ -296,16 +358,23 @@ def pytest_runtest_call(item):
         if engine is not None and engine.last is not None:
             item.stash.setdefault(_RESULT, {})["rules"] = engine.last.as_dict()
             engine.last = None                                     # not given to the next test
+        failed_checks = checks.take_failures()                     # soft checks of the body (and its rules)
+        failures = [checks.summary(failed_checks)] if failed_checks else []
         if result is not None:
             item.stash[_RULE_ERRORS] = result.errors
-            if result.failures and sys.exc_info()[0] is None:
-                pytest.fail("\n".join(result.failures), pytrace=False)
+            failures += result.failures
+        if failures and sys.exc_info()[0] is None:
+            pytest.fail("\n".join(failures), pytrace=False)
 
 
 # ---------------------------------------------------------------- report
 
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_makereport(item, call):
+    if call.when == "teardown" and item.stash.get(_RESULT, {}).get("trace") and spec_of(getattr(item, "obj", None)):
+        from asl_testing.report import steps_of
+        steps = steps_of(item.stash[_RESULT]["trace"], spec_of(item.obj).requirements)
+        item.user_properties.append(("steps", json.dumps(steps, ensure_ascii=False)))
     outcome = yield
     rep = outcome.get_result()
     result = item.stash.setdefault(_RESULT, {})
@@ -336,7 +405,8 @@ def _finish(item) -> None:
     info = spec_of(getattr(item, "obj", None))
     report.add_test(id=item.nodeid, outcome=result.get("outcome", "passed"), duration_s=result["duration"],
                     spec=info.as_dict() if info else None, message=result.get("message", ""),
-                    trace=result.get("trace", []), folder=result.get("folder"), rules=result.get("rules"))
+                    trace=result.get("trace", []), folder=result.get("folder"), rules=result.get("rules"),
+                    tc_id=item.stash.get(_TC_ID, ""))
     report.write()                              # also after every test: a broken run keeps what was done
 
 
@@ -359,5 +429,16 @@ def pytest_sessionfinish(session):
 
 def pytest_terminal_summary(terminalreporter, config):
     report = config.stash.get(_REPORT, None)
-    if report is not None and report.tests:
-        terminalreporter.write_line(f"asl_testing report: {report.path}")
+    if report is None or not report.tests:
+        return
+    data = report.as_dict()
+    run = data["run"]
+    counts = ", ".join(f"{v} {k}" for k, v in run["summary"].items() if v)
+    statuses = {}
+    for c in data["coverage"].values():
+        statuses[c["status"]] = statuses.get(c["status"], 0) + 1
+    terminalreporter.write_line(f"asl_testing: {counts}; requirements: "
+                                + (", ".join(f"{v} {k}" for k, v in sorted(statuses.items())) or "none"))
+    for s in run["skipped"]:
+        terminalreporter.write_line(f"  SKIPPED {s['tc_id']}: {s['reason']}")
+    terminalreporter.write_line(f"asl_testing report: {report.path}")

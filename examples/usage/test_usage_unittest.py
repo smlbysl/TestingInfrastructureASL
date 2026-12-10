@@ -11,7 +11,8 @@ self.rules, self.dut, self.power, self.manual, self.node(ad). Dekoratörler pyte
 import time
 import unittest
 
-from asl_testing import Direction, MessageSent, Timing, allow, precondition, rule, step, use_rules
+from asl_testing import (Direction, Level, Logic, MessageSent, Technique, Timing, allow, check, precondition, rule,
+                         spec, step, use_rules)
 from asl_testing.bench import use_bench
 from asl_testing.dut import State
 from asl_testing.rules import Counter, Periodic, Range
@@ -168,6 +169,17 @@ class NodeExamples(CommTestCase):
         self.motor.scenario = "no_answer"
         self.dut_commands(30)
         self.expect_not_sent(self.motor.answer, duration=0.2)
+
+    @spec(description="This test case verifies that; Motor answers the speed command of the DUT with the same "
+                      "speed.", requirements=["SRS-101"], level=Level.HSI, technique=Technique.EP,
+          preconditions=["Motor node is running"])
+    def test_tc001_answer_speed(self):                              # kimlik: USAGE_UNITTEST-TC001
+        with step("Hız komutu", requirements=["SRS-101"]):
+            self.dut_commands(40)
+            check(what="Motor Answer", expected=True, actual=self.comm.wait_sent(self.motor.answer) > 0, fatal=True)
+            check(what="Motor Speed", expected=40, actual=self.motor.answer.speed)
+            check(what="Motor Speed", expected=(35, 45), actual=self.motor.answer.speed, logic=Logic.IS_BETWEEN)
+        # check başarısızsa test gövde bitince FAIL olur (CommTestCase = CheckedTestCase)
 
     def test_heartbeat_between_tests(self):
         self.motor.heartbeat.has_sent()

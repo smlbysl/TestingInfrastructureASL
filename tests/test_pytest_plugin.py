@@ -99,5 +99,110 @@ class PluginTests(unittest.TestCase):
         self.assertIn("no bench 'lab9'; known: sim", result.stdout)
 
 
+STANDARD_TESTS = '''
+import pytest
+from asl_testing import Kind, Level, Logic, Technique, check, spec, step
+
+DESCRIPTION = "This test case verifies that; Motor Mode is the commanded mode after the mode command."
+
+
+@spec(description=DESCRIPTION, requirements=["SRS-101", "SRS-102"], level=Level.HSI, technique=Technique.EP,
+      preconditions=["DUT is OPERATIONAL"])
+def test_tc001_mode_command(comm):
+    with step("Mod 2", requirements=["SRS-101"]):
+        check(what="Motor Mode", expected=2, actual=1)
+        check(what="Motor Speed", expected=0, actual=0)
+    with step(requirements=["SRS-102"]):
+        check(what="Supply Voltage", expected=28.0, actual=28.2, logic=Logic.IS_APPROX_EQUAL, tolerance=0.5)
+
+
+@spec(description=DESCRIPTION, requirements=["SRS-101"], level="HSI", technique=["BVA"], kinds=[Kind.ROBUSTNESS],
+      preconditions=["DUT is OPERATIONAL"])
+@pytest.mark.parametrize("mode", [0, 3])
+def test_tc002_mode_out_of_range(mode):
+    with step(requirements=["SRS-101"]):
+        check(what=f"Motor Mode for mode={mode}", expected=[1, 2], actual=mode, logic=Logic.IS_NOT_IN_LIST)
+'''
+
+BAD_TESTS = '''
+from asl_testing import spec
+
+
+def test_tc001_no_spec():
+    pass
+
+
+@spec(description="This test case verifies that; a thing happens when another thing is done.",
+      requirements=["SRS-999"], level="HSI", technique="EP", preconditions=["x"])
+def test_without_number():
+    pass
+
+
+@spec(description="This test case verifies that; a thing happens when another thing is done.",
+      requirements=["SRS-101"], level="HSI", technique="EP", preconditions=["x"])
+def test_tc001_again():
+    pass
+'''
+
+
+class StandardTests(unittest.TestCase):
+    """Checks, steps, the reports of the standard and strict mode, through pytest."""
+
+    def project(self, tests: str) -> Path:
+        folder = Path(tempfile.mkdtemp())
+        (folder / "pytest.ini").write_text(INI + "asl_strict = true\n", encoding="utf-8")
+        (folder / "test_dev_modes.py").write_text(textwrap.dedent(tests), encoding="utf-8")
+        (folder / "export.csv").write_text("id,revision\nSRS-101,A\nSRS-102,A\nSRS-103,A\n", encoding="utf-8")
+        return folder
+
+    def run_in(self, folder: Path, *args) -> subprocess.CompletedProcess:
+        env = dict(os.environ, PYTHONPATH=str(ROOT))
+        env.pop("ASL_BENCH", None)
+        return subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
+                               "--asl-requirements=export.csv", *args],
+                              cwd=folder, env=env, capture_output=True, text=True, timeout=60)
+
+    def test_checks_and_reports(self):
+        folder = self.project(STANDARD_TESTS)
+        result = self.run_in(folder, "--junitxml=junit.xml")
+        self.assertIn("1 failed, 2 passed", result.stdout, result.stdout + result.stderr)
+        self.assertIn("DEV_MODES-TC001: 1 check FAILED\n  [Mod 2] Motor Mode: expected=2 (IS_EQUAL) actual=1",
+                      result.stdout)
+        self.assertIn("requirements: 1 COVERED, 1 NORMAL_ONLY, 1 NOT_COVERED", result.stdout)
+        run = sorted((folder / "results").glob("*"))[-1]
+        lines = [json.loads(x) for x in (run / "results.jsonl").read_text(encoding="utf-8").splitlines()]
+        first = lines[0]
+        self.assertEqual((first["tc_id"], first["verdict"], first["requirements"], first["level"]),
+                         ("DEV_MODES-TC001", "FAIL", "SRS-101, SRS-102", "HSI"))
+        self.assertEqual([(s["title"], s["requirements"], s["passed"], len(s["checks"])) for s in first["steps"]],
+                         [("Mod 2", ["SRS-101"], False, 2), ("", ["SRS-102"], True, 1)])
+        self.assertEqual(first["steps"][1]["checks"][0]["logic"], "IS_APPROX_EQUAL(tol=0.5)")
+        self.assertEqual([x["tc_id"] for x in lines[1:]], ["DEV_MODES-TC002", "DEV_MODES-TC002"])
+        self.assertEqual((run / "trace_matrix.csv").read_text(encoding="utf-8").splitlines(), [
+            "Gereksinim,Test durumları,Normal,Sağlamlık,Durum",
+            "SRS-101,DEV_MODES-TC001; DEV_MODES-TC002,Y,Y,COVERED",
+            "SRS-102,DEV_MODES-TC001,Y,N,NORMAL_ONLY",
+            "SRS-103,,N,N,NOT_COVERED"])
+        data = json.loads((run / "report.json").read_text(encoding="utf-8"))
+        baseline = data["run"]["baseline"]
+        self.assertEqual((baseline["bench"], baseline["strict"]), ("sim", True))
+        self.assertEqual(len(baseline["requirements_export_sha256"]), 64)
+        self.assertIn("[EXPECTED] Motor Mode is equal to 2   FAILED (actual: 1)  [SRS-101]",
+                      (run / "test.log").read_text(encoding="utf-8"))
+        junit = (folder / "junit.xml").read_text(encoding="utf-8")
+        self.assertIn('name="tc_id" value="DEV_MODES-TC001"', junit)
+        self.assertIn('name="steps"', junit)
+
+    def test_strict_collection(self):
+        folder = self.project(BAD_TESTS)
+        result = self.run_in(folder, "--no-asl-report")
+        out = result.stdout + result.stderr
+        self.assertIn("asl strict: 4 problem(s)", out)
+        for text in ("test_tc001_no_spec: no @spec", "test_without_number: name is not test_tcNNN",
+                     "test_without_number: requirements not in the export: ['SRS-999']",
+                     "test_tc001_again: test case id DEV_MODES-TC001 repeated"):
+            self.assertIn(text, out)
+
+
 if __name__ == "__main__":
     unittest.main()

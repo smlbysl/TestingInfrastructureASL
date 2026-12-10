@@ -49,6 +49,7 @@ from unittest import mock
 from typing import Callable, Optional
 
 from asl_testing import Comm, marks, trace
+from asl_testing.checks import CheckedTestCase
 from asl_testing import bench as bench_module
 from asl_testing.bench import opened_bench, use_bench
 from tests.settings import BENCH, BENCH_MODULES, PROJECTS, make_adapter
@@ -82,7 +83,7 @@ def open_comm(adapter) -> Comm:
     return comm
 
 
-class CommTestCase(unittest.TestCase):
+class CommTestCase(CheckedTestCase):
     timeout = TIMEOUT
     phase: Optional[str] = None             # powerup / operational / malfunction: start state of self.dut
     reset: str = "test"                     # "class": one bench reset before the class (setUpClass)

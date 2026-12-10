@@ -209,6 +209,11 @@ class Bench:
         """Rules of every test on this bench (default: no invalid / unknown packet, link OK)."""
         return [Integrity(), NoUnknown(), LinkOk()]
 
+    def baseline(self) -> dict:
+        """What the report's baseline adds for this bench, after it is opened: e.g. {"sut_id": "DEV 1.4.2",
+        "icd": "ICD-7 rev C", "rig": "LAB-1"} (read from the DUT). Default: nothing."""
+        return {}
+
     def create_dut(self) -> Optional[Dut]:
         """The DUT of the station (e.g. MyDut(self)), or None (default: no DUT)."""
         return None

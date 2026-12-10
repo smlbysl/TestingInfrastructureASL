@@ -2354,3 +2354,41 @@ unittest karşılığı, bir `@variant("B")` testi. Bu örnek koşabilmesi için
 - `@variant` (`marks.py`): `unittest.SkipTest`, pytest'te de SKIP.
 - Örnek proje: `examples/signals_project` (A RS422, B MIL-1553 6 + 4 mesaj, sim_a / sim_b / lab_a / lab_b,
   pytest ve unittest, Türkçe README). Testler: `tests/test_signals.py`, `tests/test_station_project.py`.
+
+## Tasarım 14: `@spec`, adım, `check()` ve raporlar test standardına göre (kullanıcı, 2026-12-10; UYGULANDI)
+
+Kaynak: kullanıcının gönderdiği yazılım test geliştirme standardı (Tablo 7-2 `@spec` alanları, 7.3 `check()`,
+9 izlenebilirlik, 19 raporlar). Altyapıdaki karşılıkları; eski testler aynen koşar (zorunluluklar yalnızca
+strict modda).
+
+- `@spec`: `id` artık yazılmaz; kimlik dosya + fonksiyondan türetilir: `test_dev_modes.py::test_tc004_x` →
+  `DEV_MODES-TC004` (`spec.tc_id`, `report_id`). `id=` verilirse o kullanılır; `tcNNN` yoksa pytest node id.
+  `kinds` varsayılanı `NORMAL`, `priority` varsayılanı `MEDIUM`. `technique` tek değer de alır.
+- `asl_testing/strict.py`: `strict.enable()` ya da pytest ini `asl_strict = true` / `--asl-strict`. Açıkken:
+  description `"This test case verifies that;"` / `"Bu test durumu;"` ile başlar ve 8+ kelime; requirements boş
+  değil, `^[A-Z]{2,6}-\d{1,6}$`, tekrar yok; level, technique, preconditions zorunlu (dosya import edilirken
+  ValueError). `step` gereksinim ister ve en az bir check içerir; `check` yalnızca step içinde. pytest toplama
+  denetimi (hepsi tek listede, koşum başlamadan): @spec yok, ad `test_tcNNN_<amaç>` değil, kimlik tekrarı,
+  dışa aktarımda olmayan gereksinim (`--asl-requirements`). Standarttaki "test sınıfı yasak" kuralı alınmadı:
+  altyapı unittest sınıflarını ve `reset="class"`ı destekliyor.
+- `step(title="", requirements=())`: adımın gereksinimleri testin `@spec` gereksinimlerinin alt kümesi
+  (değilse `StepError`, her modda). Boş: testinkiler.
+- `asl_testing/checks.py`: `check(*, what, expected, actual, logic=Logic.IS_EQUAL, tolerance=None, fatal=False)`.
+  Logic: IS_EQUAL, IS_NOT_EQUAL, IS_BETWEEN, IS_NOT_BETWEEN, IS_IN_LIST, IS_NOT_IN_LIST, IS_GREATER, IS_LESS,
+  IS_GREATER_OR_EQUAL, IS_LESS_OR_EQUAL, IS_APPROX_EQUAL (tolerance yalnızca bununla). Sıkı tip: bool/int/float/
+  str/her Enum ayrı; uyuşmazlık `CheckError` (script hatası, test durur). Soft: başarısız check testi durdurmaz;
+  gövde bitince test FAIL, mesaj `"<tc_id>: N checks FAILED"` + satır başına `[adım] what: expected=X (LOGIC)
+  actual=Y`. `fatal=True` hemen durdurur. Kayıt trace'te (`kind="check"`, logic, expected, actual,
+  timestamp_utc). pytest: eklenti gövdeden sonra (kural kararıyla birlikte); unittest: `CheckedTestCase`
+  tabanı (tests/base.py `CommTestCase` ondan türer). Eski `expect_*` yardımcıları ve `trace.check` aynen kalır.
+- Raporlar (results/<koşum>/): `report.json` testte `tc_id`, `steps` (title, requirements, checks, passed);
+  run altında `baseline` (git commit + kirli mi, python/pytest/asl_testing sürümü, platform, bench, istasyon,
+  variant, gereksinim dışa aktarım dosyası + sha256, `Bench.baseline()`: proje SUT kimliği vb.), `skipped`
+  (gerekçe), `not_covered`. Yeni: `results.jsonl` (test başına bir satır, standarttaki alanlar),
+  `trace_matrix.csv` (Gereksinim, Test durumları, Normal, Sağlamlık, Durum: COVERED / NORMAL_ONLY /
+  ROBUSTNESS_ONLY / NOT_COVERED; NOT_COVERED dışa aktarımdaki testsiz kimlikler), `test.log` (koşum logu,
+  `[EXPECTED] ... PASSED/FAILED [SRS-..]`). `--junitxml`: her testte tc_id, description, requirements, level,
+  technique, steps özellikleri. Terminal özeti: sonuç sayıları, kapsam durumları, atlananlar ve gerekçeleri.
+- Dışa aktarım CSV'si: `id` sütunu zorunlu, `revision` isteğe bağlı.
+- Alınmayanlar: SUT baseline uyuşmazlığında koşumu iptal etme (proje `Bench.baseline()` / oturum fixture'ı ile
+  yapabilir), çıplak `assert` yasağı (denetlenmiyor), test sınıfı yasağı.
