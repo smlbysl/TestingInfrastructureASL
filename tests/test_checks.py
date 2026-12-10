@@ -201,3 +201,17 @@ class WrapperTests(CommTestCase):
         status = comut(DEST, SRC, 0x20)
         self.assertIsNone(verify(what="Comut", msg=status, field=lambda s: s.comut[0], expected=1, within=0.05))
         self.assertEqual(take_failures()[0]["actual"], "no new comut packet")
+
+
+class UnsubscribeTests(CommTestCase):
+    def test_comm_unsubscribe(self):
+        from asl_testing import MessageSent
+        seen = []
+        sub = self.comm.subscribe(MessageSent, seen.append)
+        self.comm.send(motor_cmd(SRC, DEST, 0x30, direction=Direction.TX))
+        self.comm.bus.flush()
+        self.comm.unsubscribe(sub)
+        self.comm.unsubscribe(sub)                              # second time: nothing
+        self.comm.send(motor_cmd(SRC, DEST, 0x30, direction=Direction.TX))
+        self.comm.bus.flush()
+        self.assertEqual(len([e for e in seen if isinstance(e.message, motor_cmd)]), 1)

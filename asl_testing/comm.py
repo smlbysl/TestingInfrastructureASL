@@ -216,3 +216,7 @@ class Comm:
     def subscribe(self, event_type: type, handler: Callable, where: Optional[object] = None) -> Subscriber:
         """Subscribes to an event type; `object` subscribes to all events."""
         return self.bus.subscribe(event_type, handler, where=where)
+
+    def unsubscribe(self, subscriber: Subscriber) -> None:
+        """Removes a subscription that subscribe() returned (comm.bus.unsubscribe in one step)."""
+        self.bus.unsubscribe(subscriber)

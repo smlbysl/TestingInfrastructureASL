@@ -707,7 +707,7 @@ assert len(comm.unknown) == 0
 
 - **Hata enjeksiyonu** (CRC, uzunluk, bit bozma): tasarlandı, henüz eklenmedi. Önerilen yapı: mesaja bağlı `msg.fault` ve `Fault.corrupt / resize / flip / raw`. Gönderim sırası `pack()` → fault → envelope → HttpCom.
 - **1553 RX etkinleştirme**: periyodik olmayan 1553 RX mesajı için HttpCom'a önce bir kez `[rt, subnet, wordCount]` gönderilmesi. Tasarlandı (DESIGN.md, Tasarım 4), henüz eklenmedi.
-- **`comm.unsubscribe`** kısayolu: şimdilik `comm.bus.unsubscribe(sub)` (Comm değiştirilmiyor).
+- ~~`comm.unsubscribe` kısayolu~~: eklendi, `comm.unsubscribe(sub)`.
 - **Gerçek HttpCom adaptörü:** yazıldı (`RealHttpComAdapter`, `HttpClient` constructor'da verilir), gerçek HttpCom'da
   denenmedi.
 - **CAN:** kanal sınıfı ve protokol tanımı yok.

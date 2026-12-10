@@ -138,7 +138,7 @@ Durum: **Açık**, **Karar bekliyor**, **Doğrulandı** (ölçümle ya da testle
 | HttpCom INIT modu (503) açılışı düşürüyordu | Orta | Çözüldü | Açılış `ready_timeout` (30 s) bekler. |
 | Eşzamanlı `add_filter` birini kaybedebiliyordu | Düşük | Çözüldü | Filtre değişiklikleri adaptör kilidinde. |
 | Hata enjeksiyonu yok | Özellik | Tasarlandı | `msg.fault` + `Fault.corrupt / resize / flip / raw`; gönderim sırası `pack()` → fault → envelope → HttpCom. |
-| `comm.unsubscribe` kısayolu yok | Düşük | Karar bekliyor | Comm değiştirilmiyor (kullanıcı ilkesi); `comm.bus.unsubscribe(sub)`. Bench testin abonelerini zaten test sonunda kaldırır. |
+| ~~`comm.unsubscribe` kısayolu yok~~ | Düşük | Çözüldü | `comm.unsubscribe(sub)` (kullanıcı onayı, 2026-12-10). |
 | ~~Monitor kayıtları bellekte sınırsız~~ | Orta | Çözüldü | Akış başına `capacity` (200 000) paket; dolunca en eski onda biri atılır. |
 | Monitor zaman ekseni host saati | Düşük | Açık | HttpCom zamanı değil. |
 | ~~Aynı adreste birden fazla envelope'lu kanalın sırası~~ | Orta | Geçersiz | Her kanal tek bir HttpCom interface'i (karar); her kanalın kendi RX thread'i var. Aynı interface'e iki kanal tanımlanmıyor. |

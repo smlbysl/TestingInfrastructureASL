@@ -31,7 +31,7 @@ Test kodunun başlıca konuştuğu nesne. Tek başına katmanları kurar ve bağ
 | `wait_for(msg, predicate, timeout, after) -> Record \| None` | Değerleri koşulu sağlayan paket gelene kadar bekler; tek yoklamadaki ara paketlere de bakar | Evet | Evet |
 | `wait_sent(msg, timeout)` | Yeni başarılı gönderim olana kadar bekler | Evet | Evet |
 | `unknown` | Hiçbir mesajla eşleşmeyen çerçevelerin listesi | Evet | Evet |
-| `subscribe(event_type, handler, where)` | Herhangi bir olaya abone ol | Evet | Evet |
+| `subscribe(event_type, handler, where)` / `unsubscribe(sub)` | Herhangi bir olaya abone ol / aboneliği kaldır | Evet | Evet |
 | `adapter` (`HttpComAdapter`) | Adaptör: HttpCom yapılandırması ve filtreler (`comm.adapter.add_filter(msg)` vb.) | Evet | Evet |
 | `bus`, `transport`, `dispatcher`, `rx`, `tx` | Katman nesneleri | Hayır | İç |
 | `log` | Logger | Hayır | İç |
