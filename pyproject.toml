@@ -18,3 +18,6 @@ asl-station = "asl_testing.station.tool:main"       # asl-station status|check|a
 
 [tool.setuptools.packages.find]
 include = ["asl_testing*"]
+
+[tool.setuptools.package-data]
+asl_testing = ["*.html"]                               # html_report_template.html (report.html)

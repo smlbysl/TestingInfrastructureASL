@@ -11,7 +11,8 @@
 report.json:
     run           bench, variant, start, duration, summary (passed / failed / skipped / error), skipped (test,
                   reason), not_covered (count), baseline (git commit, versions, platform, station, export hash,
-                  Bench.baseline() of the project: SUT id ...)
+                  Bench.baseline() of the project: SUT id ...), bench_info (Bench.describe(): class, station,
+                  channels with adapter and line, adapters, power, DUT, nodes, operator, rules)
     tests         one entry per test: id, tc_id, outcome, duration_s, spec, message (why it failed / skipped),
                   steps (title, requirements, checks, passed), trace (records of asl_testing/trace.py),
                   rules (active, allowed, suspended, violations), folder
@@ -25,6 +26,7 @@ report.json:
 results.jsonl     one line per test (written when the test ends): nodeid, phase, verdict (PASS / FAIL / ERROR /
                   SKIP), duration_s, tc_id, description, requirements, preconditions, level, techniques, steps
 trace_matrix.csv  Gereksinim; Test durumları; Normal; Sağlamlık; Durum (one row per requirement)
+report.html       the page over report.json (asl_testing/html_report.py, written by the pytest plugin at the end)
 
 Folder of a test (everything of that test in one place): log.txt, trace.json, traffic.csv (its packets, by
 the bench's CommLogger), result.json (its entry of report.json without the trace). Name: test case id (or test
@@ -65,6 +67,7 @@ class RunReport:
         self.variant = ""                                   # variant of the DUT (bench.variant), if any
         self.revisions = revisions or {}                    # requirement id -> current revision (export)
         self.baseline: dict = {}                            # what the run was made with (collect_baseline)
+        self.bench_info: dict = {}                          # what the bench is made of (Bench.describe())
         self.tests: list[dict] = []
         self._groups: dict[str, Path] = {}
 
@@ -159,6 +162,7 @@ class RunReport:
                 "skipped": skipped,
                 "not_covered": sum(1 for c in coverage.values() if c["status"] == "NOT_COVERED"),
                 **({"baseline": self.baseline} if self.baseline else {}),
+                **({"bench_info": self.bench_info} if self.bench_info else {}),
             },
             "tests": self.tests,
             "requirements": requirements,

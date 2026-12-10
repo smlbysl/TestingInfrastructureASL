@@ -15,6 +15,7 @@ The only module that knows pytest. Turned on in pytest.ini:
     pytest --asl-requirements=export.csv   # report.json "impact": tests of requirements whose revision changed
     pytest --no-asl-report          # no results folder
     pytest --no-asl-traffic         # no results/<run>/traffic.csv
+    pytest --no-asl-html            # no results/<run>/report.html (the page over report.json)
     pytest --asl-strict             # rules of the test standard (asl_testing/strict.py); ini asl_strict = true
 
 Fixtures:
@@ -69,6 +70,7 @@ from asl_testing.bench import (Bench, close_shared_bench, opened_bench, run_stat
                                use_station)
 from asl_testing.dut import DutNotReady
 from asl_testing.station.file import default_station
+from asl_testing.html_report import write_html
 from asl_testing.report import RunReport, collect_baseline, read_revisions
 from asl_testing.services.comm_logger import CommLogger
 from asl_testing.spec import TC_NAME, report_id, spec_of
@@ -102,6 +104,7 @@ def pytest_addoption(parser):
     group.addoption("--no-asl-report", action="store_true", help="no report.json and no folders per test")
     group.addoption("--asl-requirements", default=None,
                     help="requirement export (CSV: id, revision): report.json lists tests of changed requirements")
+    group.addoption("--no-asl-html", action="store_true", help="no report.html (the page over report.json)")
     group.addoption("--no-asl-traffic", action="store_true", help="no traffic.csv of the run")
     group.addoption("--asl-strict", action="store_true", help="rules of the test standard (asl_testing.strict)")
     parser.addini("asl_strict", type="bool", default=False, help="rules of the test standard (asl_testing.strict)")
@@ -235,6 +238,8 @@ def bench(request):
     if report is not None:
         report.baseline.update({"bench": opened.name or type(opened).__name__,
                                 **({"variant": opened.variant} if opened.variant else {}), **opened.baseline()})
+        if not report.bench_info:
+            report.bench_info = opened.describe()
     if report is not None and not request.config.getoption("--no-asl-traffic"):
         _loggers.append(opened.service(CommLogger(opened.comm, str(report.folder / "traffic.csv"),
                                                   test_file=_test_traffic)))
@@ -444,6 +449,8 @@ def pytest_sessionfinish(session):
     report = session.config.stash.get(_REPORT, None)
     if report is not None and report.tests:
         report.write()
+        if not session.config.getoption("--no-asl-html"):
+            write_html(report.folder)
     close_shared_bench()
     _loggers.clear()
 
@@ -463,3 +470,6 @@ def pytest_terminal_summary(terminalreporter, config):
     for s in run["skipped"]:
         terminalreporter.write_line(f"  SKIPPED {s['tc_id']}: {s['reason']}")
     terminalreporter.write_line(f"asl_testing report: {report.path}")
+    html = report.folder / "report.html"
+    if html.exists():
+        terminalreporter.write_line(f"asl_testing html:   {html}")

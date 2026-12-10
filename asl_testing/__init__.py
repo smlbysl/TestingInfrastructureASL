@@ -15,7 +15,7 @@ Sub-packages (each uses only the ones below it):
     rules.py     rules checked in the background of a test (RuleEngine, Counter, Periodic ...)
     trace.py     what a test did (sends, waits, checks, errors), step(title, requirements); spec.py: @spec
     checks.py    check(what, expected, actual, logic, tolerance, fatal): recorded, soft; strict.py: standard rules
-    report.py    report.json of a run; pytest_plugin.py: the only module that knows pytest
+    report.py    report.json of a run; html_report.py: report.html over it; pytest_plugin.py: the only module that knows pytest
     services/    CSV log, error log, monitor
     runtime/     transport, RX sink and watchdog, dispatcher, TX scheduler
     events/      event types, event bus

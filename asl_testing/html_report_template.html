@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test Sonuç Raporu</title>
+<!-- asl_testing report.html: the view of report.json (data below, in the file). Made by asl_testing/html_report.py -->
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #fff; --line: #e3e6ea; --text: #1d2329; --muted: #66707a; --accent: #2f5fa7;
+  --pass: #1e8e4e; --pass-bg: #e5f5ec; --fail: #c62f2f; --fail-bg: #fbe8e8;
+  --error: #c46a0a; --error-bg: #fdf0e1; --skip: #7a828a; --skip-bg: #eef0f2;
+  --mono: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+header { background: var(--panel); border-bottom: 1px solid var(--line); padding: 14px 24px 0; position: sticky;
+  top: 0; z-index: 5; }
+header h1 { font-size: 18px; margin: 0 0 2px; }
+header .sub { color: var(--muted); font-size: 13px; }
+nav { display: flex; gap: 4px; margin-top: 10px; }
+nav button { border: 0; background: none; padding: 8px 14px; font: inherit; color: var(--muted); cursor: pointer;
+  border-bottom: 2px solid transparent; }
+nav button.on { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+nav .count { font-size: 12px; color: var(--muted); margin-left: 4px; }
+main { padding: 20px 24px 40px; max-width: 1500px; margin: 0 auto; }
+section.tab { display: none; } section.tab.on { display: block; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+.card h2 { font-size: 15px; margin: 0 0 12px; }
+.card h3 { font-size: 14px; margin: 16px 0 8px; }
+.grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); }
+.banner { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
+.verdict { font-size: 26px; font-weight: 700; padding: 10px 22px; border-radius: 8px; letter-spacing: .5px; }
+.verdict.PASS { background: var(--pass-bg); color: var(--pass); } .verdict.FAIL { background: var(--fail-bg); color: var(--fail); }
+.kpis { display: flex; gap: 28px; flex-wrap: wrap; }
+.kpi .v { font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.kpi .l { font-size: 12px; color: var(--muted); }
+.kpi.PASS .v { color: var(--pass); } .kpi.FAIL .v { color: var(--fail); } .kpi.ERROR .v { color: var(--error); }
+.kpi.SKIP .v { color: var(--skip); }
+.bar { display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: var(--skip-bg); margin: 14px 0 6px; }
+.bar span { display: block; height: 100%; }
+.bar .PASS { background: var(--pass); } .bar .FAIL { background: var(--fail); } .bar .ERROR { background: var(--error); }
+.bar .SKIP { background: #b8bec4; } .bar .NONE { background: #d9dde1; }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; color: var(--muted); font-size: 12px; white-space: nowrap; background: var(--panel); }
+th.sort { cursor: pointer; user-select: none; } th.sort:hover { color: var(--text); }
+td.num, th.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+tr.click { cursor: pointer; } tr.click:hover td { background: #f1f4f8; } tr.sel td { background: #e8eef8; }
+.mono { font-family: var(--mono); font-size: 12px; }
+.muted { color: var(--muted); }
+.pill { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 11px; font-weight: 650;
+  letter-spacing: .3px; white-space: nowrap; }
+.pill.PASS, .pill.COVERED { background: var(--pass-bg); color: var(--pass); }
+.pill.FAIL { background: var(--fail-bg); color: var(--fail); }
+.pill.ERROR, .pill.NORMAL_ONLY, .pill.ROBUSTNESS_ONLY { background: var(--error-bg); color: var(--error); }
+.pill.SKIP, .pill.NOTRUN { background: var(--skip-bg); color: var(--skip); }
+.pill.NOT_COVERED { background: var(--fail-bg); color: var(--fail); }
+.tag { display: inline-block; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; font-size: 11px;
+  margin: 1px 2px 1px 0; color: var(--muted); background: #fafbfc; }
+a.tag, a.req { color: var(--accent); text-decoration: none; cursor: pointer; } a.req:hover { text-decoration: underline; }
+.toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+.toolbar input[type=search] { flex: 1 1 260px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; font: inherit; }
+.toolbar select { padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; font: inherit; background: #fff; }
+.chips { display: flex; gap: 4px; flex-wrap: wrap; }
+.chip { border: 1px solid var(--line); background: #fff; border-radius: 14px; padding: 3px 10px; font: inherit;
+  font-size: 12px; cursor: pointer; color: var(--muted); }
+.chip.on { border-color: var(--accent); color: var(--accent); background: #edf2fa; font-weight: 600; }
+.split { display: grid; grid-template-columns: minmax(380px, 44%) 1fr; gap: 16px; align-items: start; }
+.split .list { max-height: calc(100vh - 210px); overflow: auto; padding: 0; }
+.split .list table th { position: sticky; top: 0; z-index: 1; }
+.split .detail { position: sticky; top: 100px; max-height: calc(100vh - 120px); overflow: auto; }
+@media (max-width: 1000px) { .split { grid-template-columns: 1fr; } .split .detail, .split .list { position: static; max-height: none; } }
+dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; }
+dl.kv dt { color: var(--muted); font-size: 12px; padding-top: 1px; } dl.kv dd { margin: 0; word-break: break-word; }
+.msg { background: var(--fail-bg); border-left: 3px solid var(--fail); padding: 8px 10px; white-space: pre-wrap;
+  font-family: var(--mono); font-size: 12px; margin: 10px 0; max-height: 260px; overflow: auto; }
+.msg.ERROR { background: var(--error-bg); border-color: var(--error); } .msg.SKIP { background: var(--skip-bg); border-color: var(--skip); }
+.step { border: 1px solid var(--line); border-radius: 6px; margin: 8px 0; }
+.step > .head { display: flex; gap: 10px; align-items: center; padding: 8px 10px; background: #fafbfc; cursor: pointer;
+  border-radius: 6px; }
+.step > .head .t { flex: 1; font-weight: 600; } .step > .body { padding: 4px 10px 10px; }
+.step.closed > .body { display: none; }
+.step .err { color: var(--fail); font-family: var(--mono); font-size: 12px; margin: 6px 0; white-space: pre-wrap; }
+td.fail-val { color: var(--fail); font-weight: 600; }
+.empty { color: var(--muted); padding: 24px; text-align: center; }
+.trace td { font-family: var(--mono); font-size: 12px; } .trace td.k { white-space: nowrap; }
+.trace tr.bad td { background: #fdf3f3; }
+details.raw summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+details.raw pre { font-family: var(--mono); font-size: 11px; background: #fafbfc; padding: 8px; overflow: auto; max-height: 300px; }
+.title-row { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.title-row h2 { margin: 0; }
+.files a { margin-right: 10px; color: var(--accent); }
+.hint { color: var(--muted); font-size: 12px; }
+@media print {
+  header { position: static; } nav, .toolbar, .noprint { display: none !important; }
+  section.tab { display: block !important; page-break-before: always; } section.tab:first-of-type { page-break-before: avoid; }
+  .split { display: block; } .split .list, .split .detail { max-height: none; overflow: visible; position: static; }
+  .card { break-inside: avoid; } .step.closed > .body { display: block; } body { background: #fff; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="h-title">Test Sonuç Raporu</h1>
+  <div class="sub" id="h-sub"></div>
+  <nav id="nav"></nav>
+</header>
+<main>
+  <section class="tab" id="tab-summary"></section>
+  <section class="tab" id="tab-tests"></section>
+  <section class="tab" id="tab-req"></section>
+  <section class="tab" id="tab-env"></section>
+</main>
+<script id="asl-data" type="application/json">/*__ASL_DATA__*/null</script>
+<script>
+"use strict";
+const D = JSON.parse(document.getElementById("asl-data").textContent) || {run: {}, tests: []};
+const RUN = D.run || {}, TESTS = D.tests || [], COV = D.coverage || {};
+const V = {passed: "PASS", failed: "FAIL", error: "ERROR", skipped: "SKIP"};
+const V_TR = {PASS: "Geçti", FAIL: "Kaldı", ERROR: "Hata", SKIP: "Atlandı", NOTRUN: "Koşulmadı"};
+const STATUS_TR = {COVERED: "Kapsandı", NORMAL_ONLY: "Yalnız normal", ROBUSTNESS_ONLY: "Yalnız sağlamlık",
+                   NOT_COVERED: "Kapsanmadı"};
+const ORDER = ["FAIL", "ERROR", "SKIP", "PASS"];
+
+// ------------------------------------------------------------------ helpers
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const el = id => document.getElementById(id);
+const pill = (v, text) => `<span class="pill ${esc(v)}">${esc(text || v)}</span>`;
+const pct = (a, b) => b ? (100 * a / b).toFixed(1).replace(/\.0$/, "") + "%" : "–";
+const dur = s => s == null ? "" : s < 1 ? Math.round(s * 1000) + " ms" : s < 60 ? s.toFixed(2) + " s"
+  : Math.floor(s / 60) + " dk " + Math.round(s % 60) + " s";
+const val = v => v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
+const verdict = t => V[t.outcome] || "ERROR";
+const spec = t => t.spec || {};
+const title = t => spec(t).title || (t.tc_id === t.id ? fileOf(t.id) : shortName(t.id));
+function label(t) {
+  if (t.tc_id === t.id || !t.tc_id) return shortName(t.id);           // no test case id: the test's name
+  const m = /\[(.*)\]$/.exec(t.id); return t.tc_id + (m && !String(t.tc_id).endsWith("]") ? ` [${m[1]}]` : ""); }
+function shortName(id) { const p = String(id).split("::"); return p.slice(1).join(" › ") || id; }
+function fileOf(id) { return String(id).split("::")[0]; }
+function groupOf(id) { const p = String(id).split("::"); return p.length > 2 ? p[0] + " › " + p[1] : p[0]; }
+function allChecks(t) { return (t.steps || []).flatMap(s => s.checks || []); }
+function violations(t) { return ((t.rules || {}).violations) || []; }
+
+// Kind of a failure (Allure "categories"): what to look at first
+function category(t) {
+  const v = verdict(t), m = String(t.message || "");
+  if (v === "PASS") return "";
+  if (v === "SKIP") return "Atlandı";
+  if (/rule \w+:/.test(m) || violations(t).some(x => x.severity === "error")) return "Kural ihlali";
+  if (allChecks(t).some(c => !c.passed)) return "Check başarısız";
+  if (/Precondition|DutNotReady|precondition|ön koşul/.test(m)) return "Ön koşul sağlanamadı";
+  if (v === "FAIL" && !/^(\w+\.)*\w*(Error|Exception)\b/.test(m) || /^(\w+\.)*AssertionError\b|^Failed:/.test(m))
+    return "Doğrulama başarısız";
+  return "Script / altyapı hatası";
+}
+
+// Verdict of a requirement from its tests: one FAIL/ERROR fails it; no test run -> NOTRUN / NOT_COVERED
+function reqVerdict(tests) {
+  if (!tests.length) return "NOTRUN";
+  const vs = tests.map(verdict);
+  if (vs.includes("FAIL")) return "FAIL";
+  if (vs.includes("ERROR")) return "ERROR";
+  if (vs.includes("PASS")) return "PASS";
+  return "NOTRUN";
+}
+
+const BY_TC = {};
+TESTS.forEach(t => { (BY_TC[t.tc_id] = BY_TC[t.tc_id] || []).push(t); });
+const REQ_TESTS = {};
+TESTS.forEach(t => (spec(t).requirements || []).forEach(r => (REQ_TESTS[r] = REQ_TESTS[r] || []).push(t)));
+const REQS = Array.from(new Set([...Object.keys(COV), ...Object.keys(REQ_TESTS)])).sort();
+
+function counts(list) {
+  const c = {PASS: 0, FAIL: 0, ERROR: 0, SKIP: 0};
+  list.forEach(t => c[verdict(t)]++);
+  return c;
+}
+function stackBar(c, total) {
+  return `<div class="bar">${["PASS", "FAIL", "ERROR", "SKIP", "NONE"].filter(k => c[k])
+    .map(k => `<span class="${k}" style="width:${100 * c[k] / total}%" title="${V_TR[k] || ""} ${c[k]}"></span>`).join("")}</div>`;
+}
+function sortable(table, rows, cols, render) {
+  // cols: [{key, label, num, get}], clicking a header sorts by it
+  let by = null, dir = 1;
+  function draw() {
+    const data = by == null ? rows : rows.slice().sort((a, b) => {
+      const x = cols[by].get(a), y = cols[by].get(b);
+      return (x < y ? -1 : x > y ? 1 : 0) * dir;
+    });
+    table.querySelector("tbody").innerHTML = data.map(render).join("") ||
+      `<tr><td colspan="${cols.length}" class="empty">Kayıt yok</td></tr>`;
+  }
+  table.querySelector("thead").innerHTML = "<tr>" + cols.map((c, i) =>
+    `<th class="${c.get ? "sort" : ""} ${c.num ? "num" : ""}" data-i="${i}">${esc(c.label)}</th>`).join("") + "</tr>";
+  table.querySelectorAll("th.sort").forEach(th => th.onclick = () => {
+    const i = +th.dataset.i; dir = by === i ? -dir : 1; by = i; draw();
+  });
+  return {draw, set(r) { rows = r; draw(); }};
+}
+
+// ------------------------------------------------------------------ header and tabs
+const C = counts(TESTS), TOTAL = TESTS.length, RUNNABLE = TOTAL - C.SKIP;
+const RUN_VERDICT = C.FAIL || C.ERROR ? "FAIL" : "PASS";
+const B = RUN.baseline || {};
+el("h-sub").innerHTML = [RUN.started ? esc(RUN.started.replace("T", " ")) : "",
+  RUN.bench ? "bench: <b>" + esc(RUN.bench) + "</b>" : "", RUN.variant ? "variant: <b>" + esc(RUN.variant) + "</b>" : "",
+  B.station ? "istasyon: <b>" + esc(B.station) + "</b>" : "", B.git_commit ? "commit: " + esc(B.git_commit.slice(0, 8)) : ""]
+  .filter(Boolean).join(" · ");
+document.title = `Test Sonuç Raporu · ${RUN.bench || ""} · ${RUN_VERDICT}`;
+const TABS = [["summary", "Özet", ""], ["tests", "Testler", TOTAL], ["req", "Gereksinimler", REQS.length], ["env", "Ortam", ""]];
+el("nav").innerHTML = TABS.map(([k, l, n]) => `<button data-tab="${k}">${l}${n !== "" ? `<span class="count">${n}</span>` : ""}</button>`).join("");
+el("nav").querySelectorAll("button").forEach(b => b.onclick = () => go({tab: b.dataset.tab}));
+function showTab(k) {
+  document.querySelectorAll("section.tab").forEach(s => s.classList.toggle("on", s.id === "tab-" + k));
+  el("nav").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.tab === k));
+}
+
+// ------------------------------------------------------------------ Özet
+function renderSummary() {
+  const reqC = {PASS: 0, FAIL: 0, ERROR: 0, NOTRUN: 0};
+  REQS.forEach(r => reqC[reqVerdict(REQ_TESTS[r] || [])]++);
+  const covStatus = {};
+  REQS.forEach(r => { const s = (COV[r] || {}).status || "NOT_COVERED"; covStatus[s] = (covStatus[s] || 0) + 1; });
+  const cats = {};
+  TESTS.forEach(t => { const c = category(t); if (c) (cats[c] = cats[c] || []).push(t); });
+  const groups = {};
+  TESTS.forEach(t => (groups[groupOf(t.id)] = groups[groupOf(t.id)] || []).push(t));
+  const slow = TESTS.slice().sort((a, b) => b.duration_s - a.duration_s).slice(0, 8);
+  const checks = TESTS.flatMap(allChecks), checksFailed = checks.filter(c => !c.passed).length;
+  const viol = TESTS.flatMap(violations);
+
+  el("tab-summary").innerHTML = `
+  <div class="card banner">
+    <div class="verdict ${RUN_VERDICT}">${RUN_VERDICT === "PASS" ? "GEÇTİ" : "KALDI"}</div>
+    <div class="kpis">
+      <div class="kpi"><div class="v">${TOTAL}</div><div class="l">Test</div></div>
+      ${ORDER.slice().reverse().map(k => `<div class="kpi ${k}"><div class="v">${C[k]}</div><div class="l">${V_TR[k]} (${k})</div></div>`).join("")}
+      <div class="kpi"><div class="v">${pct(C.PASS, RUNNABLE)}</div><div class="l">Başarı oranı (atlananlar hariç)</div></div>
+      <div class="kpi"><div class="v">${dur(RUN.duration_s)}</div><div class="l">Süre</div></div>
+    </div>
+    <div style="flex-basis:100%">${stackBar(C, TOTAL || 1)}
+      <div class="legend">${["PASS", "FAIL", "ERROR", "SKIP"].map(k => `<span><i class="bar-${k}" style="background:var(--${k.toLowerCase()})"></i>${V_TR[k]} ${C[k]} (${pct(C[k], TOTAL)})</span>`).join("")}</div>
+    </div>
+  </div>
+  <div class="grid">
+    <div class="card"><h2>Gereksinimler</h2>
+      <div class="kpis">
+        <div class="kpi"><div class="v">${REQS.length}</div><div class="l">Gereksinim</div></div>
+        <div class="kpi PASS"><div class="v">${reqC.PASS}</div><div class="l">Doğrulandı</div></div>
+        <div class="kpi FAIL"><div class="v">${reqC.FAIL + reqC.ERROR}</div><div class="l">Kalan / hatalı</div></div>
+        <div class="kpi SKIP"><div class="v">${reqC.NOTRUN}</div><div class="l">Koşulmadı / test yok</div></div>
+      </div>
+      ${stackBar({PASS: reqC.PASS, FAIL: reqC.FAIL, ERROR: reqC.ERROR, NONE: reqC.NOTRUN}, REQS.length || 1)}
+      <table><thead><tr><th>Kapsama durumu</th><th class="num">Gereksinim</th><th class="num">Oran</th></tr></thead><tbody>
+      ${["COVERED", "NORMAL_ONLY", "ROBUSTNESS_ONLY", "NOT_COVERED"].filter(s => covStatus[s]).map(s =>
+        `<tr class="click" data-go="tab=req&status=${s}"><td>${pill(s)} ${STATUS_TR[s]}</td><td class="num">${covStatus[s]}</td><td class="num">${pct(covStatus[s], REQS.length)}</td></tr>`).join("")
+        || `<tr><td colspan="3" class="muted">@spec ile gereksinim verilmemiş</td></tr>`}
+      </tbody></table>
+    </div>
+    <div class="card"><h2>Sorunlar (türüne göre)</h2>
+      <table><thead><tr><th>Tür</th><th class="num">Test</th><th>Testler</th></tr></thead><tbody>
+      ${Object.keys(cats).sort().map(c => `<tr class="click" data-go="tab=tests&cat=${encodeURIComponent(c)}"><td>${esc(c)}</td>
+        <td class="num">${cats[c].length}</td><td>${cats[c].slice(0, 6).map(t => `<span class="tag">${esc(label(t))}</span>`).join("")}${cats[c].length > 6 ? " …" : ""}</td></tr>`).join("")
+        || `<tr><td colspan="3" class="muted">Sorun yok</td></tr>`}
+      </tbody></table>
+      <p class="hint">Check: ${checks.length} (${checksFailed} başarısız) · Kural ihlali kaydı: ${viol.length}
+        (${viol.filter(v => v.severity === "error").length} hata)</p>
+    </div>
+  </div>
+  <div class="grid">
+    <div class="card"><h2>Gruplar (dosya / sınıf)</h2>
+      <table><thead><tr><th>Grup</th><th class="num">Test</th><th class="num">Geçti</th><th class="num">Kaldı</th><th class="num">Hata</th><th class="num">Atl.</th><th style="width:28%"></th></tr></thead><tbody>
+      ${Object.keys(groups).sort().map(g => { const c = counts(groups[g]); return `<tr class="click" data-go="tab=tests&q=${encodeURIComponent(g.split(" › ").pop())}">
+        <td class="mono">${esc(g)}</td><td class="num">${groups[g].length}</td><td class="num">${c.PASS}</td><td class="num">${c.FAIL}</td>
+        <td class="num">${c.ERROR}</td><td class="num">${c.SKIP}</td><td>${stackBar(c, groups[g].length)}</td></tr>`; }).join("")}
+      </tbody></table>
+    </div>
+    <div class="card"><h2>En uzun süren testler</h2>
+      <table><thead><tr><th>Test</th><th>Sonuç</th><th class="num">Süre</th></tr></thead><tbody>
+      ${slow.map(t => `<tr class="click" data-go="test=${encodeURIComponent(t.id)}"><td><b>${esc(label(t))}</b> <span class="muted">${esc(title(t))}</span></td>
+        <td>${pill(verdict(t))}</td><td class="num">${dur(t.duration_s)}</td></tr>`).join("")}
+      </tbody></table>
+    </div>
+  </div>`;
+  bindGo(el("tab-summary"));
+}
+
+// ------------------------------------------------------------------ Testler
+const F = {verdicts: new Set(), q: "", priority: "", kind: "", cat: ""};
+let testTable = null, selected = null;
+function renderTests() {
+  const priorities = Array.from(new Set(TESTS.map(t => spec(t).priority).filter(Boolean))).sort();
+  const kinds = Array.from(new Set(TESTS.flatMap(t => spec(t).kinds || []))).sort();
+  const cats = Array.from(new Set(TESTS.map(category).filter(Boolean))).sort();
+  el("tab-tests").innerHTML = `
+  <div class="toolbar">
+    <input type="search" id="f-q" placeholder="Ara: test id, başlık, gereksinim, mesaj, check adı…">
+    <div class="chips" id="f-v">${ORDER.map(k => `<button class="chip" data-v="${k}">${V_TR[k]} ${C[k]}</button>`).join("")}</div>
+    ${priorities.length ? `<select id="f-p"><option value="">Öncelik: hepsi</option>${priorities.map(p => `<option>${esc(p)}</option>`).join("")}</select>` : ""}
+    ${kinds.length ? `<select id="f-k"><option value="">Tür: hepsi</option>${kinds.map(p => `<option>${esc(p)}</option>`).join("")}</select>` : ""}
+    ${cats.length ? `<select id="f-c"><option value="">Sorun: hepsi</option>${cats.map(p => `<option>${esc(p)}</option>`).join("")}</select>` : ""}
+    <span class="hint" id="f-n"></span>
+  </div>
+  <div class="split">
+    <div class="card list"><table id="t-list"><thead></thead><tbody></tbody></table></div>
+    <div class="card detail" id="t-detail"><div class="empty">Ayrıntı için listeden bir test seçin</div></div>
+  </div>`;
+  const cols = [
+    {label: "Sonuç", get: t => ORDER.indexOf(verdict(t))},
+    {label: "Test", get: t => t.tc_id},
+    {label: "Gereksinim", get: t => (spec(t).requirements || []).join(",")},
+    {label: "Check", num: true, get: t => allChecks(t).length},
+    {label: "Süre", num: true, get: t => t.duration_s}];
+  testTable = sortable(el("t-list"), TESTS, cols, t => {
+    const ch = allChecks(t), bad = ch.filter(c => !c.passed).length;
+    return `<tr class="click ${selected === t ? "sel" : ""}" data-id="${esc(t.id)}"><td>${pill(verdict(t))}</td>
+      <td><b>${esc(label(t))}</b><div class="muted">${esc(title(t))}</div></td>
+      <td>${(spec(t).requirements || []).map(r => `<span class="tag">${esc(r)}</span>`).join("")}</td>
+      <td class="num">${ch.length ? (bad ? `<span style="color:var(--fail)">${bad}</span>/` : "") + ch.length : ""}</td>
+      <td class="num">${dur(t.duration_s)}</td></tr>`;
+  });
+  el("t-list").querySelector("tbody").onclick = e => {
+    const tr = e.target.closest("tr[data-id]"); if (tr) go({tab: "tests", test: tr.dataset.id});
+  };
+  el("f-q").oninput = e => { F.q = e.target.value; filterTests(); };
+  el("f-v").onclick = e => { const b = e.target.closest(".chip"); if (!b) return;
+    F.verdicts.has(b.dataset.v) ? F.verdicts.delete(b.dataset.v) : F.verdicts.add(b.dataset.v); filterTests(); };
+  if (el("f-p")) el("f-p").onchange = e => { F.priority = e.target.value; filterTests(); };
+  if (el("f-k")) el("f-k").onchange = e => { F.kind = e.target.value; filterTests(); };
+  if (el("f-c")) el("f-c").onchange = e => { F.cat = e.target.value; filterTests(); };
+  filterTests();
+}
+function haystack(t) {
+  const s = spec(t);
+  return [t.id, label(t), s.title, s.description, (s.requirements || []).join(" "), t.message, s.priority,
+    (s.kinds || []).join(" "), (t.steps || []).map(x => x.title + " " + (x.checks || []).map(c => c.what).join(" ")).join(" ")]
+    .join(" ").toLowerCase();
+}
+function filterTests() {
+  el("f-q").value = F.q;
+  el("f-v").querySelectorAll(".chip").forEach(b => b.classList.toggle("on", F.verdicts.has(b.dataset.v)));
+  if (el("f-p")) el("f-p").value = F.priority;
+  if (el("f-k")) el("f-k").value = F.kind;
+  if (el("f-c")) el("f-c").value = F.cat;
+  const words = F.q.toLowerCase().split(/\s+/).filter(Boolean);
+  const rows = TESTS.filter(t => (!F.verdicts.size || F.verdicts.has(verdict(t)))
+    && (!F.priority || spec(t).priority === F.priority) && (!F.kind || (spec(t).kinds || []).includes(F.kind))
+    && (!F.cat || category(t) === F.cat) && words.every(w => haystack(t).includes(w)));
+  el("f-n").textContent = `${rows.length} / ${TOTAL} test`;
+  testTable.set(rows);
+}
+
+function showTest(t) {
+  selected = t; testTable && testTable.draw();
+  const box = el("t-detail");
+  if (!t) { box.innerHTML = `<div class="empty">Ayrıntı için listeden bir test seçin</div>`; return; }
+  const s = spec(t), v = verdict(t);
+  const known = ["id", "title", "description", "requirements", "kinds", "priority", "level", "technique", "preconditions", "suite", "history"];
+  const extra = Object.keys(s).filter(k => !known.includes(k));
+  const row = (k, x) => x == null || x === "" || (Array.isArray(x) && !x.length) ? "" : `<dt>${k}</dt><dd>${x}</dd>`;
+  const list = a => (Array.isArray(a) ? a : [a]).map(x => esc(val(x))).join(", ");
+  box.innerHTML = `
+    <div class="title-row">${pill(v, V_TR[v] + " · " + v)}<h2>${esc(label(t))}</h2><span class="muted">${esc(s.title || "")}</span></div>
+    <p class="mono muted" style="margin:4px 0 10px">${esc(t.id)}</p>
+    ${t.message ? `<div class="msg ${v}">${esc(t.message)}</div>` : ""}
+    <dl class="kv">
+      ${row("Açıklama", esc(s.description))}
+      ${row("Gereksinimler", (s.requirements || []).map(r => `<a class="req" data-go="tab=req&req=${encodeURIComponent(r)}">${esc(r)}</a>`).join(", "))}
+      ${row("Tür", list(s.kinds || []))} ${row("Öncelik", esc(s.priority))} ${row("Seviye", esc(s.level))}
+      ${row("Teknik", s.technique ? list(s.technique) : "")} ${row("Ön koşullar", s.preconditions ? list(s.preconditions) : "")}
+      ${row("Suite", esc(s.suite))} ${extra.map(k => row(esc(k), list(s[k]))).join("")}
+      ${row("Süre", dur(t.duration_s))} ${row("Kategori", esc(category(t)))}
+      ${row("Dosyalar", (t.folder_files || []).map(f => `<a class="files" href="${esc(encodeURI(t.folder_rel + "/" + f))}" target="_blank">${esc(f)}</a>`).join(" · "))}
+    </dl>
+    <h3>Adımlar ve check'ler</h3>${stepsHtml(t)}
+    ${rulesHtml(t)}
+    <h3>Akış (trace)</h3>${traceHtml(t)}
+    <details class="raw noprint"><summary>JSON (result)</summary><pre>${esc(JSON.stringify(Object.assign({}, t, {trace: undefined}), null, 2))}</pre></details>`;
+  bindGo(box);
+  box.querySelectorAll(".step > .head").forEach(h => h.onclick = () => h.parentElement.classList.toggle("closed"));
+  bindTrace(box, t);
+  box.scrollTop = 0;
+}
+function stepsHtml(t) {
+  const steps = t.steps || [];
+  if (!steps.length) return `<p class="muted">Bu testte step / check kaydı yok.</p>`;
+  return steps.map((st, i) => {
+    const ch = st.checks || [], bad = ch.filter(c => !c.passed).length;
+    const sv = st.passed ? "PASS" : "FAIL";
+    return `<div class="step ${st.passed && steps.length > 3 ? "closed" : ""}"><div class="head">${pill(sv)}
+      <span class="t">${i + 1}. ${esc(st.title || "(başlıksız)")}</span>
+      ${(st.requirements || []).map(r => `<span class="tag">${esc(r)}</span>`).join("")}
+      <span class="muted">${ch.length} check${bad ? `, <b style="color:var(--fail)">${bad} başarısız</b>` : ""}</span></div>
+      <div class="body">${st.error ? `<div class="err">${esc(st.error)}</div>` : ""}
+      ${ch.length ? `<table><thead><tr><th>Sonuç</th><th>Ne</th><th>Mantık</th><th>Beklenen</th><th>Gelen</th><th>Zaman (UTC)</th></tr></thead><tbody>
+      ${ch.map(c => `<tr><td>${pill(c.passed ? "PASS" : "FAIL")}</td><td>${esc(c.what)}</td><td class="mono">${esc(c.logic || "")}</td>
+        <td class="mono">${esc(val(c.expected))}</td><td class="mono ${c.passed ? "" : "fail-val"}">${esc(val(c.actual))}${c.detail ? `<div class="muted">${esc(c.detail)}</div>` : ""}</td>
+        <td class="mono muted">${esc((c.timestamp_utc || "").replace(/^.*T/, "").replace(/\+00:00$/, ""))}</td></tr>`).join("")}
+      </tbody></table>` : `<p class="muted">Check yok</p>`}</div></div>`;
+  }).join("");
+}
+function rulesHtml(t) {
+  const r = t.rules; if (!r) return "";
+  const vs = r.violations || [];
+  return `<h3>Kurallar</h3><dl class="kv">
+    <dt>Etkin</dt><dd>${(r.active || []).map(x => `<span class="tag">${esc(x)}</span>`).join("") || "–"}</dd>
+    ${(r.allowed || []).length ? `<dt>İzin verilen</dt><dd>${r.allowed.map(x => `<span class="tag">${esc(val(x))}</span>`).join("")}</dd>` : ""}
+    ${(r.suspended || []).length ? `<dt>Askıda</dt><dd>${r.suspended.map(x => `<span class="tag">${esc(val(x))}</span>`).join("")}</dd>` : ""}
+    </dl>${vs.length ? `<table style="margin-top:8px"><thead><tr><th>Zaman</th><th>Kural</th><th>Önem</th><th>Neden</th></tr></thead><tbody>
+    ${vs.map(x => `<tr><td class="mono">${esc(x.time || "")}</td><td>${esc(x.rule || "")}</td><td>${pill(x.severity === "error" ? "FAIL" : "ERROR", x.severity || "")}</td>
+      <td class="mono">${esc(x.reason || val(x))}</td></tr>`).join("")}</tbody></table>` : `<p class="muted">İhlal yok</p>`}`;
+}
+const TRACE_KEYS = ["time", "kind", "step", "step_no", "no"];
+function traceLine(r) {
+  const k = r.kind;
+  if (k === "step") return `▶ ${r.no || ""}. ${r.title || ""}`;
+  if (k === "step_end") return `■ ${r.no || ""}. ${r.title || ""} → ${r.result || ""}`;
+  if (k === "check") return `${r.what || ""}: ${r.logic ? `${r.logic} ${val(r.expected)}, gelen ${val(r.actual)}` : r.detail || ""} → ${r.result || ""}`;
+  if (k === "note") return r.text || "";
+  if (k === "violation") return `${r.rule}: ${r.reason || ""} (${r.severity || ""})`;
+  if (k === "state") return `${r.old} → ${r.new}${r.reason ? " (" + r.reason + ")" : ""}`;
+  const rest = Object.keys(r).filter(x => !TRACE_KEYS.includes(x) && !["message", "channel", "result", "values"].includes(x))
+    .map(x => `${x}=${val(r[x])}`);
+  return [r.message, r.channel ? "@" + r.channel : "", r.result ? "→ " + r.result : "", rest.join(" ")].filter(Boolean).join(" ");
+}
+const BAD = r => ["error", "violation"].includes(r.kind) || ["fail", "timeout", "not found"].includes(r.result);
+function traceHtml(t) {
+  const tr = t.trace || [];
+  if (!tr.length) return `<p class="muted">Kayıt yok</p>`;
+  const kinds = Array.from(new Set(tr.map(r => r.kind)));
+  return `<div class="chips noprint" style="margin-bottom:6px" data-trace-kinds>${kinds.map(k =>
+    `<button class="chip on" data-k="${esc(k)}">${esc(k)} ${tr.filter(r => r.kind === k).length}</button>`).join("")}</div>
+    <table class="trace"><thead><tr><th>Zaman</th><th>Tür</th><th>Kayıt</th></tr></thead><tbody data-trace></tbody></table>`;
+}
+function bindTrace(box, t) {
+  const body = box.querySelector("[data-trace]"); if (!body) return;
+  const chips = box.querySelector("[data-trace-kinds]"), on = new Set((t.trace || []).map(r => r.kind));
+  function draw() {
+    body.innerHTML = (t.trace || []).filter(r => on.has(r.kind)).map(r => `<tr class="${BAD(r) ? "bad" : ""}">
+      <td>${esc(r.time || "")}</td><td class="k">${esc(r.kind)}</td><td>${esc(traceLine(r))}
+      ${r.values ? `<details class="raw"><summary>değerler</summary><pre>${esc(JSON.stringify(r.values, null, 1))}</pre></details>` : ""}</td></tr>`).join("");
+  }
+  chips.onclick = e => { const b = e.target.closest(".chip"); if (!b) return;
+    on.has(b.dataset.k) ? on.delete(b.dataset.k) : on.add(b.dataset.k); b.classList.toggle("on"); draw(); };
+  draw();
+}
+
+// ------------------------------------------------------------------ Gereksinimler
+const RF = {q: "", status: "", verdict: "", req: ""};
+let reqTable = null;
+function renderReq() {
+  el("tab-req").innerHTML = `
+  <div class="toolbar">
+    <input type="search" id="r-q" placeholder="Ara: gereksinim, test id…">
+    <select id="r-s"><option value="">Kapsama: hepsi</option>${Object.keys(STATUS_TR).map(s => `<option value="${s}">${STATUS_TR[s]} (${s})</option>`).join("")}</select>
+    <select id="r-v"><option value="">Sonuç: hepsi</option>${["PASS", "FAIL", "ERROR", "NOTRUN"].map(s => `<option value="${s}">${V_TR[s]}</option>`).join("")}</select>
+    <span class="hint" id="r-n"></span>
+  </div>
+  <div class="card" style="padding:0"><table id="r-list"><thead></thead><tbody></tbody></table></div>
+  <p class="hint">Gereksinimin sonucu: testlerinden biri kalırsa (FAIL) ya da hata verirse (ERROR) o sonuç; hepsi geçerse PASS.
+  Kapsama: Normal ve Sağlamlık (ROBUSTNESS) türünde test sayısı (trace_matrix.csv ile aynı).</p>`;
+  const cols = [
+    {label: "Gereksinim", get: r => r},
+    {label: "Sonuç", get: r => ["FAIL", "ERROR", "NOTRUN", "PASS"].indexOf(reqVerdict(REQ_TESTS[r] || []))},
+    {label: "Testler"},
+    {label: "Normal", num: true, get: r => (COV[r] || {}).NORMAL || 0},
+    {label: "Sağlamlık", num: true, get: r => (COV[r] || {}).ROBUSTNESS || 0},
+    {label: "Kapsama", get: r => (COV[r] || {}).status || ""}];
+  reqTable = sortable(el("r-list"), REQS, cols, r => {
+    const ts = REQ_TESTS[r] || [], rv = reqVerdict(ts), c = COV[r] || {};
+    return `<tr id="req-${esc(r)}" class="${RF.req === r ? "sel" : ""}"><td><b>${esc(r)}</b></td><td>${pill(rv, V_TR[rv])}</td>
+      <td>${ts.map(t => `<a class="tag" data-go="test=${encodeURIComponent(t.id)}" title="${esc(title(t))}">${esc(label(t))} · ${verdict(t)}</a>`).join("") || `<span class="muted">test yok</span>`}</td>
+      <td class="num">${c.NORMAL || 0}</td><td class="num">${c.ROBUSTNESS || 0}</td>
+      <td>${pill(c.status || "NOT_COVERED", STATUS_TR[c.status || "NOT_COVERED"])}</td></tr>`;
+  });
+  el("r-list").querySelector("tbody").onclick = e => { const a = e.target.closest("[data-go]"); if (a) go(parse(a.dataset.go)); };
+  el("r-q").oninput = e => { RF.q = e.target.value; filterReq(); };
+  el("r-s").onchange = e => { RF.status = e.target.value; filterReq(); };
+  el("r-v").onchange = e => { RF.verdict = e.target.value; filterReq(); };
+  filterReq();
+}
+function filterReq() {
+  el("r-q").value = RF.q; el("r-s").value = RF.status; el("r-v").value = RF.verdict;
+  const words = RF.q.toLowerCase().split(/\s+/).filter(Boolean);
+  const rows = REQS.filter(r => (!RF.status || ((COV[r] || {}).status || "NOT_COVERED") === RF.status)
+    && (!RF.verdict || reqVerdict(REQ_TESTS[r] || []) === RF.verdict)
+    && words.every(w => (r + " " + (REQ_TESTS[r] || []).map(t => t.tc_id + " " + title(t)).join(" ")).toLowerCase().includes(w)));
+  el("r-n").textContent = `${rows.length} / ${REQS.length} gereksinim`;
+  reqTable.set(rows);
+  if (RF.req) { const row = el("req-" + RF.req); if (row) row.scrollIntoView({block: "center"}); }
+}
+
+// ------------------------------------------------------------------ Ortam
+function renderEnv() {
+  const B = RUN.baseline || {};
+  const labels = {bench: "Bench", variant: "Variant", station: "İstasyon", git_commit: "Git commit", git_dirty: "Commit dışı değişiklik",
+    asl_testing: "asl_testing", python: "Python", pytest: "pytest", platform: "Platform", host: "Bilgisayar",
+    requirements_export: "Gereksinim export'u", requirements_export_sha256: "Export sha256"};
+  const keys = Object.keys(B);
+  const imp = D.impact || [];
+  el("tab-env").innerHTML = `
+  <div class="grid">
+    <div class="card"><h2>Koşum</h2><dl class="kv">
+      <dt>Başlangıç</dt><dd>${esc(RUN.started || "")}</dd><dt>Süre</dt><dd>${dur(RUN.duration_s)}</dd>
+      <dt>Bench</dt><dd>${esc(RUN.bench || "")}</dd>${RUN.variant ? `<dt>Variant</dt><dd>${esc(RUN.variant)}</dd>` : ""}
+      <dt>Sonuç</dt><dd>${pill(RUN_VERDICT)}</dd>
+      <dt>Dosyalar</dt><dd class="files">${(D.files || []).map(f => `<a href="${esc(encodeURI(f))}" target="_blank">${esc(f)}</a>`).join(" ")}</dd>
+    </dl></div>
+    <div class="card"><h2>Baseline (koşumun neyle yapıldığı)</h2>${keys.length ? `<dl class="kv">${keys.map(k =>
+      `<dt>${esc(labels[k] || k)}</dt><dd class="${/sha|commit/.test(k) ? "mono" : ""}">${esc(typeof B[k] === "boolean" ? (B[k] ? "evet" : "hayır") : val(B[k]))}</dd>`).join("")}</dl>`
+      : `<p class="muted">Baseline yok</p>`}</div>
+  </div>
+  ${benchHtml()}
+  <div class="card"><h2>Atlanan testler</h2>${(RUN.skipped || []).length ? `<table><thead><tr><th>Test</th><th>Gerekçe</th></tr></thead><tbody>
+    ${RUN.skipped.map(s => `<tr class="click" data-go="test=${encodeURIComponent(s.test)}"><td><b>${esc(s.tc_id)}</b></td><td>${esc(s.reason)}</td></tr>`).join("")}</tbody></table>`
+    : `<p class="muted">Atlanan test yok</p>`}</div>
+  ${D.impact ? `<div class="card"><h2>Revizyonu değişen gereksinimler (etki)</h2>${imp.length ? `<table><thead><tr><th>Test</th><th>Gereksinim</th><th>Testin revizyonu</th><th>Güncel revizyon</th></tr></thead><tbody>
+    ${imp.map(i => `<tr class="click" data-go="test=${encodeURIComponent(i.test)}"><td class="mono">${esc(i.test)}</td><td>${esc(i.requirement)}</td><td>${esc(i.test_revision)}</td><td>${esc(i.current_revision)}</td></tr>`).join("")}</tbody></table>`
+    : `<p class="muted">Bütün testler gereksinimlerin güncel revizyonunu izliyor</p>`}</div>` : ""}
+  ${Object.keys(D.suites || {}).length ? `<div class="card"><h2>Suite'ler</h2><table><thead><tr><th>Suite</th><th class="num">Test</th><th></th></tr></thead><tbody>
+    ${Object.entries(D.suites).map(([s, ids]) => { const ts = TESTS.filter(t => ids.includes(t.id)), c = counts(ts);
+      return `<tr><td>${esc(s)}</td><td class="num">${ids.length}</td><td style="width:40%">${stackBar(c, ts.length || 1)}</td></tr>`; }).join("")}</tbody></table></div>` : ""}`;
+  bindGo(el("tab-env"));
+}
+
+function benchHtml() {
+  const b = RUN.bench_info;
+  if (!b) return `<div class="card"><h2>Bench</h2><p class="muted">Bu koşumda bench bilgisi yok (bench kullanmayan testler).</p></div>`;
+  const tags = a => (a || []).map(x => `<span class="tag">${esc(x)}</span>`).join("") || "–";
+  const p = b.power, st = b.station || {};
+  const lineText = l => l ? Object.entries(l).map(([k, x]) => `${k}=${val(x)}`).join("  ") : "";
+  const adapterType = n => (b.adapters || {})[n] || "";
+  return `<div class="card"><h2>Bench</h2><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">
+    <dl class="kv">
+      <dt>Bench</dt><dd><b>${esc(b.name || "")}</b> <span class="mono muted">${esc(b.class || "")}</span></dd>
+      ${st.name ? `<dt>İstasyon</dt><dd><b>${esc(st.name)}</b>${st.file ? ` <span class="mono muted">${esc(st.file)}</span>` : ""}</dd>` : `<dt>İstasyon</dt><dd class="muted">dosya yok (bench Python'da kurulu)</dd>`}
+      ${b.variant ? `<dt>Variant</dt><dd>${esc(b.variant)}</dd>` : ""}
+      ${b.signals ? `<dt>Signals</dt><dd>${esc(b.signals)}</dd>` : ""}
+      <dt>Projeler</dt><dd>${tags(b.projects)}</dd>
+      <dt>Kurallar</dt><dd>${tags(b.rules)}</dd>
+    </dl>
+    <dl class="kv">
+      <dt>Güç</dt><dd>${p ? esc(p.type) + (p.psu ? ` · kaynak: <b>${esc(p.psu)}</b>` : "") + (p.outputs ? ` · çıkışlar: ${esc(p.outputs.join(", "))}` : "")
+        + (p.settings ? `<div class="mono muted">${esc(lineText(p.settings))}</div>` : "") : "–"}</dd>
+      <dt>DUT</dt><dd>${b.dut ? esc(b.dut.type) : "–"}</dd>
+      <dt>Node'lar</dt><dd>${Object.entries(b.nodes || {}).map(([n, t]) => `<span class="tag">${esc(n)}${n !== t ? " · " + esc(t) : ""}</span>`).join("") || "–"}</dd>
+      <dt>Operatör</dt><dd>${esc(b.manual || "–")}</dd>
+      <dt>Adaptörler</dt><dd>${Object.entries(b.adapters || {}).map(([n, t]) => `<span class="tag">${esc(n)} · ${esc(t)}</span>`).join("") || "–"}</dd>
+    </dl></div>
+    <h3>Kanallar</h3>
+    ${(b.channels || []).length ? `<table><thead><tr><th>Kanal</th><th>Arayüz</th><th>Link</th><th>Adaptör</th><th>Hat (istasyon dosyası)</th></tr></thead><tbody>
+      ${b.channels.map(c => `<tr><td><b>${esc(c.name)}</b></td><td class="mono">${esc(c.interface)}</td><td>${esc(c.link)}</td>
+        <td>${esc(c.adapter || "")}${adapterType(c.adapter) ? ` <span class="muted">(${esc(adapterType(c.adapter))})</span>` : ""}</td>
+        <td class="mono">${esc(lineText(c.line))}</td></tr>`).join("")}</tbody></table>` : `<p class="muted">Kanal yok</p>`}
+  </div>`;
+}
+
+// ------------------------------------------------------------------ navigation: #tab=tests&test=<id>&q=...
+function parse(s) { const o = {}; new URLSearchParams(s).forEach((v, k) => o[k] = v); return o; }
+function bindGo(root) {
+  root.querySelectorAll("[data-go]").forEach(a => a.onclick = e => { e.stopPropagation(); go(parse(a.dataset.go)); });
+}
+function go(o) { const h = new URLSearchParams(o).toString(); if (location.hash.slice(1) === h) route(); else location.hash = h; }
+function findTest(key) { return TESTS.find(t => t.id === key) || (BY_TC[key] || [])[0] || null; }
+function route() {
+  const o = parse(location.hash.slice(1));
+  let tab = o.tab || (o.test ? "tests" : "summary");
+  if (tab === "tests") {
+    if ("q" in o || "cat" in o || "v" in o) {
+      F.q = o.q || ""; F.cat = o.cat || ""; F.verdicts = new Set((o.v || "").split(",").filter(Boolean)); filterTests();
+    }
+    if (o.test) showTest(findTest(o.test));
+  }
+  if (tab === "req") { RF.req = o.req || ""; RF.status = o.status || ""; if (o.req) RF.q = ""; filterReq(); }
+  showTab(tab);
+}
+renderSummary(); renderTests(); renderReq(); renderEnv();
+window.addEventListener("hashchange", route);
+route();
+</script>
+</body>
+</html>
