@@ -266,7 +266,7 @@ def comm(bench, request):
     marks.apply(bench, request.function, request.cls)   # @use_rules, @allow, @precondition
     yield bench.comm
     bench.end_test()                            # its periodic sends and subscribers go; the bench's stay
-    errors = request.node.stash.get(_RULE_ERRORS, [])
+    errors = request.node.stash.get(_RULE_ERRORS, []) + [f"not taken back: {p}" for p in bench.end_problems]
     if errors:
         pytest.fail("environment: " + "; ".join(errors), pytrace=False)
 
@@ -432,7 +432,8 @@ def _finish(item) -> None:
                     spec=info.as_dict() if info else None, message=result.get("message", ""),
                     trace=result.get("trace", []), folder=result.get("folder"), rules=result.get("rules"),
                     tc_id=item.stash.get(_TC_ID, ""))
-    report.write()                              # also after every test: a broken run keeps what was done
+    report.write_if_due()                       # during the run too (every write_interval s): a broken run keeps
+                                                # what was done; results.jsonl has every test at once
 
 
 def _message(rep, call) -> str:

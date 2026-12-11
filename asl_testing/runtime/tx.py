@@ -4,11 +4,15 @@ send(msg)      pack, envelope, HttpCom request and after_send under the lock of 
                and the test cannot mix up its counter; then WireSent and MessageSent.
                Different messages do not wait for each other; the HttpCom client sends one POST at a time
                per interface. Lock order: message -> interface.
-start / stop   add / remove a periodic message; the next time is due + period, so the rate stays exact and
-               a late send is caught up.
+start / stop   add / remove a periodic message; the next time is due + period, so the rate stays exact.
                Every channel has its own table and thread (Tx-<channel>), started with its first
                periodic message; a channel whose POST hangs does not hold up the others.
 A message that is no longer registered (replaced by a new object) is dropped from the table.
+A message whose pack fails (a callout or field hook raises) is not sent this time: the error is logged and a
+LinkError("pack") is published; the thread and the other messages of the channel go on.
+Late by a period or more (a POST hung): the late send goes out, one catch-up send follows, then the schedule
+moves to now, so the device does not get a burst of the missed periods (comm.tx.catch_up = True: every missed
+period is sent, the older behaviour).
 Times use time.perf_counter(): time.monotonic() moves in 15.6 ms steps on Windows before Python 3.13.
 """
 
@@ -38,8 +42,9 @@ class ChannelTx:
 
 
 class TxScheduler:
-    def __init__(self, transport: Transport, bus: EventBus, log=None):
+    def __init__(self, transport: Transport, bus: EventBus, log=None, catch_up: bool = False):
         self.transport = transport
+        self.catch_up = catch_up                # True: every missed period is sent after a delay
         self.bus = bus
         self.log = log or logging.getLogger(__name__)
         self._lines: dict[Channel, ChannelTx] = {}
@@ -59,8 +64,13 @@ class TxScheduler:
     def send(self, msg: BaseMessageStructure) -> bool:
         """Sends a message once; False if the HttpCom request failed (LinkError is published)."""
         with msg._lock:
-            raw, image = msg._pack()
-            raw, fault = apply_fault(msg, raw)
+            try:
+                raw, image = msg._pack()
+                raw, fault = apply_fault(msg, raw)
+            except Exception as error:
+                self.log.exception("pack of %s failed on %s; not sent", type(msg).__name__, msg._channel)
+                self.bus.publish(LinkError(msg._channel, "pack", error, time.time()))
+                return False
             if fault is not None:
                 self.log.info("TX %s on %s with fault %s", type(msg).__name__, msg._channel, fault)
             try:
@@ -114,8 +124,18 @@ class TxScheduler:
                 line.table.pop(key, None)
                 continue
             if due <= now:
-                self.send(msg)
-                entry[1] = due + msg._tx.timing.period
+                try:
+                    self.send(msg)
+                except Exception:                   # never stop the thread of the channel
+                    self.log.exception("periodic send of %s failed", type(msg).__name__)
+                period = msg._tx.timing.period
+                due += period
+                if not self.catch_up and due <= now:  # a period or more late: one catch-up, then from now on
+                    late = now - due + period
+                    due = now
+                    self.log.warning("%s on %s: periodic send %.3f s late; missed periods skipped",
+                                     type(msg).__name__, msg._channel, late)
+                entry[1] = due
         if not line.table:
             return None
         return max(0.0, min(due for _, due in list(line.table.values())) - time.perf_counter())
@@ -147,13 +167,17 @@ class TxScheduler:
 
     def _start_line(self, line: ChannelTx) -> None:
         with self._guard:
-            if not self._running or line.thread is not None:
+            if not self._running or (line.thread is not None and line.thread.is_alive()):
                 return
             line.thread = threading.Thread(target=self._run, args=(line,), name=f"Tx-{line.channel}", daemon=True)
             line.thread.start()
 
     def _run(self, line: ChannelTx) -> None:
         while not self._stop.is_set():
-            wait = self.tick(line)
+            try:
+                wait = self.tick(line)
+            except Exception:                       # the thread of a channel must not die
+                self.log.exception("TX of %s failed", line.channel)
+                wait = 0.01
             line.wake.wait(wait)
             line.wake.clear()

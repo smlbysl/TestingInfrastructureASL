@@ -40,6 +40,7 @@ __author__ = "İsmail Baysal"
 import csv
 import hashlib
 import json
+import os
 import platform
 import re
 import subprocess
@@ -173,11 +174,23 @@ class RunReport:
             out["impact"] = impact
         return out
 
+    write_interval = 10.0           # seconds between two writes of report.json during a run (write_if_due)
+
     def write(self) -> Path:
+        """report.json and trace_matrix.csv. Written to a temporary file and moved in place, so a run that
+        stops while writing leaves the earlier complete file, never half of one."""
         data = self.as_dict()
-        self.path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        _write_atomic(self.path, json.dumps(data, ensure_ascii=False, indent=2))
         write_matrix(self.matrix_path, data["coverage"])
+        self._written = time.monotonic()
         return self.path
+
+    def write_if_due(self) -> Optional[Path]:
+        """write() at most every write_interval seconds (after a test): a long run does not rewrite the whole
+        report after every test. results.jsonl and the test folders are written at once anyway."""
+        if time.monotonic() - getattr(self, "_written", float("-inf")) < self.write_interval:
+            return None
+        return self.write()
 
 
 def coverage_status(normal: int, robustness: int) -> str:
@@ -188,6 +201,12 @@ def coverage_status(normal: int, robustness: int) -> str:
     if robustness:
         return "ROBUSTNESS_ONLY"
     return "NOT_COVERED"
+
+
+def _write_atomic(path: Path, text: str) -> None:
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
 
 
 def write_matrix(path: Path, coverage: dict) -> None:

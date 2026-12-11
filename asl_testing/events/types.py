@@ -84,7 +84,7 @@ class RxOverflow:
 class LinkError:
     """A HttpCom request failed."""
     channel: Optional[Channel]
-    operation: str                      # "send" or "poll"
+    operation: str                      # "send", "poll" or "pack" (the message could not be packed)
     error: Exception
     host_time: float
 

@@ -26,6 +26,7 @@ This module does not know pytest; the pytest plugin and the unittest base use it
 
 __author__ = "İsmail Baysal"
 
+import logging
 import threading
 import time
 from contextlib import contextmanager
@@ -37,6 +38,7 @@ from asl_testing.events.types import (InvalidReceived, LinkError, MessageReceive
                                       UnknownReceived)
 
 SEVERITIES = ("fail", "error", "warn")
+_log = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------- results
@@ -454,6 +456,8 @@ class when:
 class RuleEngine:
     """Gives the events to the active rules; collects the violations of a test (begin .. finish)."""
 
+    flush_timeout = 5.0                                 # seconds finish() waits for the events of the test
+
     def __init__(self, bus=None, defaults: Sequence[Rule] = ()):
         self.bus = bus                                  # flushed before a suspension and at finish
         self.defaults: list[Rule] = list(defaults)      # every test (the bench's)
@@ -470,6 +474,7 @@ class RuleEngine:
         self._ever_suspended: set[str] = set()
         self._expected: dict[str, Optional[int]] = {}
         self._violations: list[Violation] = []
+        self._fixed: list[Violation] = []               # violations whose severity stays "error" (rule crashed)
 
     # ---------------------------------------------------------------- test
 
@@ -526,18 +531,31 @@ class RuleEngine:
             return [v for v in self._violations if name is None or v.rule == name]
 
     def finish(self) -> Optional[RuleResult]:
-        """The test ends: finish() of every rule, the verdict. None if no test is running (called already)."""
-        self._flush()
+        """The test ends: finish() of every rule, the verdict. None if no test is running (called already).
+
+        If the events of the test did not reach the rules within flush_timeout (a busy run), the verdict is
+        incomplete: an "error" violation says so (no silent PASS)."""
+        flushed = self._flush()
         with self._lock:
             if not self._running:
                 return None
             self._running = False
+            if not flushed:
+                _log.error("events of the test not handled within %s s: rule verdict incomplete", self.flush_timeout)
+                self._fix(Violation("rules", "error", f"events of the test not handled within "
+                                    f"{self.flush_timeout} s: verdict incomplete", time.time()))
             for rule in self._rules:
                 if rule.name not in self._suspended:
-                    for reason in rule.finish():
+                    try:
+                        reasons = rule.finish()
+                    except Exception as error:
+                        self._crashed(rule, error, "finish")
+                        continue
+                    for reason in reasons:
                         self._record(rule, reason, time.time(), "")
             severity = {r.name: r.severity for r in self._rules}     # allow / expect may come after a violation
-            self._violations = [replace(v, severity=self._severity(v.rule, severity[v.rule]))
+            self._violations = [v if any(v is f for f in self._fixed)
+                                else replace(v, severity=self._severity(v.rule, severity[v.rule]))
                                 for v in self._violations]
             result = RuleResult(active=[r.name for r in self._rules], allowed=sorted(self._allowed),
                                 suspended=sorted(self._ever_suspended), violations=list(self._violations))
@@ -563,7 +581,11 @@ class RuleEngine:
             for rule in self._rules:
                 if rule.name in self._suspended or not isinstance(event, rule.events):
                     continue
-                reason = rule.on_event(event)
+                try:
+                    reason = rule.on_event(event)
+                except Exception as error:          # a broken rule must not hide the others or pass the test
+                    self._crashed(rule, error, "on_event")
+                    continue
                 if reason:
                     msg = getattr(event, "message", None)
                     self._record(rule, reason, getattr(event, "host_time", time.time()),
@@ -578,6 +600,17 @@ class RuleEngine:
             return "warn"
         return severity
 
+    def _crashed(self, rule: Rule, error: Exception, where: str) -> None:
+        """A rule raised: logged, and an "error" violation (the test is an ERROR, not a silent PASS)."""
+        _log.exception("rule %s failed in %s", rule.name, where)
+        self._fix(Violation(rule.name, "error", f"rule crashed in {where}: {error!r}", time.time()))
+
+    def _fix(self, violation: Violation) -> None:
+        self._violations.append(violation)
+        self._fixed.append(violation)
+        for listener in self.on_violation:
+            listener(violation)
+
     def _record(self, rule: Rule, reason: str, host_time: float, message: str) -> None:
         violation = Violation(rule.name, self._severity(rule.name, rule.severity), reason, host_time, message)
         self._violations.append(violation)
@@ -591,6 +624,8 @@ class RuleEngine:
             raise KeyError(f"no active rule {sorted(unknown)}; active: {[r.name for r in self._rules]}")
         return names
 
-    def _flush(self) -> None:
-        if self.bus is not None:
-            self.bus.flush()
+    def _flush(self) -> bool:
+        """Waits until the events so far reached the rules; False if they did not within flush_timeout."""
+        if self.bus is None:
+            return True
+        return self.bus.flush(self.flush_timeout)

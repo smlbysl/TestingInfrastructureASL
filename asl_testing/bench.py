@@ -150,6 +150,7 @@ class Bench:
         self.adapters_by_name: dict[str, Adapter] = {}
         self._own: set = set()                              # subscribers kept by reset (bench, keep, service)
         self._before_test: Optional[set] = None             # subscribers at reset(); None: no test running
+        self.end_problems: list[str] = []                   # what the last end_test() could not take back
         self._sends_before: set = set()                     # periodic sends running at begin_test()
         self._services: list = []                           # closed by close() (bench.service)
         self.threads: set = set()                           # threads started by open() (reading, watchdog)
@@ -328,6 +329,23 @@ class Bench:
                                        f"\n  run: asl-station apply {self.station.name}  (or check: asl-station "
                                        f"check {self.station.name}; skip this check: --no-station-check / "
                                        f"ASL_STATION_CHECK=0)")
+        try:
+            self._open_parts()
+        except BaseException:
+            self.log.error("bench %s did not open; what was opened is closed again", self.name or type(self).__name__)
+            self._half_open = True                          # close() runs even if Comm was not made
+            try:
+                self.close()                                # a bench's own close() (its simulators) too
+            except Exception:
+                self.log.exception("closing the half opened bench failed")
+            finally:
+                self._half_open = False
+            raise
+        self.log.info("bench %s opened: %s", self.name or type(self).__name__, ", ".join(self.adapters_by_name))
+        return self
+
+    def _open_parts(self) -> None:
+        """open() after the station checks; a failure is cleaned up by open() (_close_parts)."""
         legacy = type(self).adapters is not Bench.adapters      # a bench that still writes adapters()
         adapters = self.adapters() if legacy else self.create_adapters()
         if not adapters:
@@ -357,8 +375,6 @@ class Bench:
             self.dut.attach()
         if isinstance(self.signals, Signals):
             self.signals.opened()
-        self.log.info("bench %s opened: %s", self.name or type(self).__name__, ", ".join(self.adapters_by_name))
-        return self
 
     def _select_variant(self) -> None:
         """Interface and variant of bench.signals: [tool.asl] / station signals = "module:Name", variant = "B"
@@ -400,28 +416,43 @@ class Bench:
         return (klass or cls)(station=st)
 
     def close(self) -> None:
-        """Stops the periodic sends and closes Comm (and the adapter)."""
-        if self.comm is None:
+        """Stops the periodic sends and closes Comm (and the adapter). A part that fails to close is logged; the
+        others are closed anyway (Comm and its ports always)."""
+        if self.comm is None and not getattr(self, "_half_open", False):
             return
+        self._close_parts()
+        self.log.info("bench %s closed", self.name or type(self).__name__)
+
+    def _close_parts(self) -> None:
+        """Closes every part that is open, each on its own: one failing does not keep the others (a COM port)
+        open. Also used by open() when it fails half way."""
+        def step(what, fn):
+            try:
+                fn()
+            except Exception:
+                self.log.exception("bench %s: closing %s failed", self.name or type(self).__name__, what)
+
         if self.dut is not None:
-            self.dut.close()
-        for node in self._nodes.values():
-            node.close()
+            step("DUT", self.dut.close)
+        for name, node in list(self._nodes.items()):
+            step(f"node {name}", node.close)
         self._nodes.clear()
         self._kept.clear()
         self._sending.clear()
         if isinstance(self.signals, Signals):
-            self.signals.close()
-        self.comm.stop_all()
-        self.comm.close()
+            step("signals", self.signals.close)
+        if self.comm is not None:
+            step("periodic sends", self.comm.stop_all)
+            step("Comm", self.comm.close)
         self.comm = None
+        self._before_test = None
         for svc in reversed(self._services):                # after comm.close(): queued events are written
-            svc.close()
+            step(type(svc).__name__, svc.close)
         self._services.clear()
         if self.power is not None:
-            self.power.close()
-        self.log.info("bench %s closed", self.name or type(self).__name__)
-
+            step("power", self.power.close)
+        self.power = None
+        self.dut = None
     def __enter__(self) -> "Bench":
         return self.open()
 
@@ -476,24 +507,31 @@ class Bench:
         nodes go back to their defaults. The ones from before stay. No test running: nothing."""
         if self._before_test is None or self.comm is None:
             return
+        before, self._before_test = self._before_test, None     # once, even if a step below fails
+        problems = []
+
+        def step(what, fn):
+            try:
+                fn()
+            except Exception as error:
+                self.log.exception("end of test: %s could not be taken back", what)
+                problems.append(f"{what}: {error}")
+
         for msg in self.comm.tx.running():
             if id(msg) not in self._kept and id(msg) not in self._sends_before:
                 self.comm.tx.stop(msg)
-        for node in self._nodes.values():
-            node.reset()
-        try:
-            self.adapter.end_test()                         # filters and config the test changed go back
-        except Exception as error:
-            self.log.error("adapter state of the test could not be taken back: %s", error)
+        for name, node in self._nodes.items():
+            step(f"node {name}", node.reset)
+        step("adapter (filters, config)", self.adapter.end_test)
         if self.power is not None:
-            self.power.end_test()                           # values the test changed go back
+            step("power", self.power.end_test)              # values the test changed go back
         if isinstance(self.signals, Signals):
-            self.signals.end_test()                         # outputs back, periodics of the test stop
+            step("signals", self.signals.end_test)          # outputs back, periodics of the test stop
         bus = self.comm.bus
         for sub in bus.subscribers():
-            if sub not in self._before_test and sub not in self._own:
+            if sub not in before and sub not in self._own:
                 bus.unsubscribe(sub)
-        self._before_test = None
+        self.end_problems = problems                        # what could not be taken back (logged)
 
     def node(self, name: str) -> Node:
         """A node of the bench by name: bench.node("motor").scenario = "no_answer"."""
@@ -535,6 +573,32 @@ class Bench:
             self.keep(sub)
         self._services.append(svc)
         return svc
+
+    def pause(self) -> None:
+        """Stops the bench's Comm from sending and reading (its adapter is closed) while a test uses the same
+        lines through a Comm of its own (BenchTestCase.own_comm): HttpCom empties its buffer on every GET, so two
+        readers would split the packets; a serial port can be opened once. resume() opens it again."""
+        comm = self.comm
+        if comm is None or getattr(self, "_paused", False):
+            return
+        comm.tx.stop_thread()
+        comm.rx.stop()
+        comm.adapter.close()
+        self._paused = True
+        self.log.info("bench %s paused", self.name or type(self).__name__)
+
+    def resume(self) -> None:
+        """Opens the bench's adapter again and restarts its reading and periodic sends (after pause())."""
+        comm = self.comm
+        if comm is None or not getattr(self, "_paused", False):
+            return
+        before = set(threading.enumerate())
+        comm.adapter.open(comm.rx.sink)
+        comm.rx.start()
+        comm.tx.start_thread()
+        self.threads = {t for t in self.threads if t.is_alive()} | (set(threading.enumerate()) - before)
+        self._paused = False
+        self.log.info("bench %s resumed", self.name or type(self).__name__)
 
     def flush(self, timeout: float = 1.0) -> bool:
         """Waits until the subscribers have handled the events so far (before the records of a test are read)."""

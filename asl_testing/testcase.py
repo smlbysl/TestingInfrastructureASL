@@ -117,8 +117,10 @@ class BenchTestCase(CheckedTestCase):
             self.comm.stop_all()                        # own_comm(); the bench stops what the test started
         self.bench.end_test()
         result = self.rules.finish()
-        if result is not None and result.errors:
-            raise RuntimeError("environment: " + "; ".join(result.errors))
+        errors = (list(result.errors) if result is not None else []) + \
+            [f"not taken back: {p}" for p in self.bench.end_problems]
+        if errors:
+            raise RuntimeError("environment: " + "; ".join(errors))
         if result is not None and result.failures:
             self.fail("\n".join(result.failures))
 
@@ -127,9 +129,12 @@ class BenchTestCase(CheckedTestCase):
     def own_comm(self, adapter) -> Comm:
         """A Comm of this test only on adapter (a special adapter, or a test that closes Comm); closed at the end.
 
-        The registry of the bench's projects is cleared first. The shared bench stays open; self.comm and
-        self.adapter point to the new ones.
+        The registry of the bench's projects is cleared first. The shared bench stays open but paused (it does not
+        read or send on the lines while this Comm runs; resumed at the end); self.comm and self.adapter point to
+        the new ones.
         """
+        self.bench.pause()
+        self.addCleanup(self.bench.resume)                  # after the Comm below is closed
         for project in self.bench.projects:
             project.clear_registry()
         self.adapter = adapter

@@ -98,22 +98,38 @@ class Adapter(ABC):
     # ---------------------------------------------------------------- between tests (the bench calls them)
 
     def begin_test(self) -> None:
-        """A test starts: what it changes from now on (filters; HttpCom: config) is taken back by end_test()."""
-        self.__dict__["_filters_before"] = {ch: (k, [list(g) for g in gs]) for ch, (k, gs) in self._filter_table().items()}
+        """A test starts: what it changes from now on (filters; HttpCom: config) is taken back by end_test().
+        The filter of a channel is noted (get_filter: HttpCom reads it from its hardware, so a filter the station
+        set up before the run is kept) just before the test first changes it."""
+        self.__dict__["_filters_before"] = {}
 
     def end_test(self) -> None:
-        """The filters the test changed go back to how they were at begin_test()."""
+        """The filters the test changed go back to how they were before its first change."""
         before = self.__dict__.pop("_filters_before", None)
-        if before is None:
+        if not before:
             return
+        failed = []
         with self._filter_guard():
-            for channel in set(before) | set(self._filter_table()):
-                was = before.get(channel, ("NONE", []))
-                if self._filter_table().get(channel, ("NONE", [])) != was:
-                    try:
-                        self.set_filter(channel, was[1], was[0])
-                    except Exception as error:
-                        _log(self).error("%s: filter of the test could not be taken back: %s", channel, error)
+            for channel, (kind, groups) in before.items():
+                try:
+                    if self.get_filter(channel) != (kind, groups):
+                        self.set_filter(channel, groups, kind)
+                except Exception as error:
+                    _log(self).error("%s: filter of the test could not be taken back: %s", channel, error)
+                    failed.append(f"{channel}: {error}")
+        if failed:
+            raise AdapterError("filter of the test not taken back: " + "; ".join(failed))
+
+    def _note_filter(self, channel) -> None:
+        """During a test: the filter of the channel before its first change (read once)."""
+        before = self.__dict__.get("_filters_before")
+        if before is None or channel in before:
+            return
+        try:
+            before[channel] = self.get_filter(channel)
+        except Exception as error:
+            _log(self).warning("%s: filter cannot be read (%s); it will not be taken back after the test",
+                               channel, error)
 
     # ---------------------------------------------------------------- config (optional)
 
@@ -144,6 +160,7 @@ class Adapter(ABC):
         channel = _channel_of(target)
         groups = [list(g) for g in groups]
         with self._filter_guard():
+            self._note_filter(channel)
             self.apply_filter(channel, kind, groups)
             if kind == "NONE":
                 self._filter_table().pop(channel, None)

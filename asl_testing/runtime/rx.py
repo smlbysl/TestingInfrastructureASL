@@ -113,4 +113,7 @@ class RxWatchdog:
 
     def _watch(self) -> None:
         while not self._stop.wait(self.interval):
-            self.check()
+            try:
+                self.check()
+            except Exception:                       # the watchdog must not die: timeouts would stop silently
+                self.log.exception("RX watchdog check failed")

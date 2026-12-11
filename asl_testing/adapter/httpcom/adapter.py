@@ -109,6 +109,7 @@ class HttpComAdapter(Adapter):
         self.configs: dict[Channel, Any] = dict(configs or {})          # channel -> config written on open
         self.manual = manual                    # True: no periodic read, receive() makes a GET
         self.poll_interval = poll_interval      # seconds between two GETs of the periodic read
+        self.retry_interval = 1.0               # longest wait between two GETs while HttpCom does not answer
         self._readers: list[threading.Thread] = []
         self._stop = threading.Event()
         self._open = False
@@ -205,6 +206,8 @@ class HttpComAdapter(Adapter):
             try:
                 self.delete_messages(protocol.path, self.number(channel), self.timeout_of(protocol))
                 return
+            except NotImplementedError:
+                return                                  # flush() warns
             except AdapterError as error:
                 if error.status != 503 or time.monotonic() >= deadline:
                     if error.status == 503:
@@ -240,6 +243,7 @@ class HttpComAdapter(Adapter):
     def end_test(self) -> None:
         """Config keys the test changed back to their values before it; then its filters (Adapter)."""
         before, self._config_before = self._config_before, None
+        failed = []
         for channel, values in (before or {}).items():
             known = {k: v for k, v in values.items() if v is not _MISSING}
             if not known:
@@ -250,7 +254,13 @@ class HttpComAdapter(Adapter):
                 self.log.info("%s: config of the test taken back: %s", channel, known)
             except Exception as error:
                 self.log.error("%s: config of the test could not be taken back: %s", channel, error)
-        super().end_test()
+                failed.append(f"{channel} config: {error}")
+        try:
+            super().end_test()
+        except AdapterError as error:
+            failed.append(str(error))
+        if failed:
+            raise AdapterError("; ".join(failed))
 
     def close(self) -> None:
         """Stops the periodic read (a running GET ends first, at most its timeout)."""
@@ -267,22 +277,40 @@ class HttpComAdapter(Adapter):
         """Empties the receive buffers of the channels in HttpCom (packets left from an earlier run): one DELETE each."""
         for channel in self.channels:
             protocol = self.protocol(channel)
-            self.delete_messages(protocol.path, self.number(channel), self.timeout_of(protocol))
+            try:
+                self.delete_messages(protocol.path, self.number(channel), self.timeout_of(protocol))
+            except NotImplementedError:
+                self.log.warning("%s has no delete_messages: receive buffers not cleared at open (packets of an "
+                                 "earlier run may arrive)", type(self).__name__)
+                return
             self.log.info("%s: receive buffer cleared", channel)
 
     def _poll(self, channel: Channel, sink) -> None:
-        """Periodic read of a channel: GET, give the packets to the sink, wait poll_interval."""
+        """Periodic read of a channel: GET, give the packets to the sink, wait poll_interval.
+
+        A failing GET is reported (sink.fail: LinkError); while it keeps failing the wait doubles up to
+        retry_interval (1 s), so an HttpCom that is down does not flood the log and the trace (one LinkError a
+        second per channel instead of hundreds). The first GET that
+        works again is logged and the normal interval comes back."""
+        wait = self.poll_interval
+        failing = 0
         while not self._stop.is_set():
             try:
                 polled = self.receive(channel)
             except Exception as error:
-                sink.fail(channel, error)
-            else:
-                if polled.received or polled.overflow:
-                    try:
-                        sink.deliver(channel, polled)
-                    except Exception:                   # e.g. a splitter error: the reading goes on
-                        self.log.exception("handling what was read on %s failed", channel)
+                failing += 1
+                sink.fail(channel, error)               # every test during an outage sees a LinkError
+                wait = min(max(wait * 2, self.poll_interval), self.retry_interval)
+                self._stop.wait(wait)
+                continue
+            if failing:
+                self.log.info("%s: HttpCom answers again after %d failed GETs", channel, failing)
+                failing, wait = 0, self.poll_interval
+            if polled.received or polled.overflow:
+                try:
+                    sink.deliver(channel, polled)
+                except Exception:                       # e.g. a splitter error: the reading goes on
+                    self.log.exception("handling what was read on %s failed", channel)
             self._stop.wait(self.poll_interval)
 
     @staticmethod
@@ -370,14 +398,17 @@ class HttpComAdapter(Adapter):
         AdapterError for an error answer (see answer()) or no answer within timeout seconds.
         """
 
-    @abstractmethod
     def delete_messages(self, path: str, interface: int, timeout: float) -> dict:
         """Empties the receive buffer of an interface in HttpCom (DELETE /{path}/{interface}/messages); returns the
         answer body. The real HttpCom: wrapper.delete_message(interface) -> 200, "Messages deleted"; 404: no such
         interface, 503: HttpCom in INIT mode (answer() turns both into an AdapterError, so open() fails).
 
         AdapterError for an error answer (see answer()) or no answer within timeout seconds.
+
+        Not abstract, so an adapter written before it existed still works: without it open() does not wait for
+        INIT mode and does not empty the buffers (a warning says so).
         """
+        raise NotImplementedError(f"{type(self).__name__}.delete_messages")
 
     def read_config(self, path: str, interface: int) -> dict:
         """Settings of an interface."""

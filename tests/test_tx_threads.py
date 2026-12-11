@@ -30,6 +30,7 @@ class HangingHttpComAdapter(FakeHttpComAdapter):
             self._released.wait()
         return super().post(path, interface, body, timeout)
 
+
     def sent_on(self, channel) -> int:
         key = (self.protocol(channel).path, channel.interface)
         return sum(1 for path, interface, _ in list(self.posted) if (path, interface) == key)
@@ -49,10 +50,17 @@ class SlowPostHttpComAdapter(FakeHttpComAdapter):
             time.sleep(self.delay)
         return super().post(path, interface, body, timeout)
 
+    def max_burst(self) -> int:
+        """Longest run of POSTs that started less than 2 ms after the one before."""
+        best = run = 0
+        for a, b in zip(self.started, self.started[1:]):
+            run = run + 1 if b - a < 0.002 else 0
+            best = max(best, run)
+        return best
+
 
 class TxTimingTests(CommTestCase):
-    def test_late_sends_are_caught_up_without_a_gap_in_the_counter(self):
-        self.own_comm(SlowPostHttpComAdapter(slow_every=5, delay=0.03))       # every 5th POST takes 3 periods
+    def _late_sends(self):
         motor = motor_cmd(SRC, DEST, 0x30, direction=Direction.TX, tx=Timing(0.01))
         self.comm.start(motor)
         time.sleep(0.35)
@@ -61,6 +69,24 @@ class TxTimingTests(CommTestCase):
                     for _, _, body in list(self.adapter.posted)]
         self.assertGreaterEqual(len(counters), 30)                         # ~35 periods: the rate is kept
         self.assertEqual(counters, list(range(counters[0], counters[0] + len(counters))))
+
+    def test_late_sends_are_caught_up_without_a_gap_in_the_counter(self):
+        self.own_comm(SlowPostHttpComAdapter(slow_every=5, delay=0.03))       # every 5th POST takes 3 periods
+        self.comm.tx.catch_up = True                                          # older behaviour: every period
+        self._late_sends()
+
+    def test_a_late_send_is_caught_up_once_without_a_burst(self):
+        self.own_comm(SlowPostHttpComAdapter(slow_every=5, delay=0.03))
+        motor = motor_cmd(SRC, DEST, 0x30, direction=Direction.TX, tx=Timing(0.01))
+        self.comm.start(motor)
+        time.sleep(0.35)
+        self.comm.stop(motor)
+        posted = list(self.adapter.posted)
+        counters = [motor_cmd.from_buffer_copy(bytes(body["message"])).messageCounter.val for _, _, body in posted]
+        self.assertEqual(counters, list(range(counters[0], counters[0] + len(counters))))   # no gap in the counter
+        self.assertGreaterEqual(len(counters), 20)
+        self.assertLess(len(counters), 33)                  # the missed periods are not all sent
+        self.assertLessEqual(self.adapter.max_burst(), 1)   # after a late send: at most one catch-up
 
 
 class TxThreadTests(CommTestCase):
