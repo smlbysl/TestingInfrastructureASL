@@ -112,6 +112,20 @@ TX:  msg.on_send callout'ları -> msg.pack() -> channel.on_send_raw kuralları -
 - CRC her mesajın son alanı; değişken boylu mesaj `_variable_size` + `body_size()`.
 - Aynı sınıf + kanal + signature + yön ile yeniden oluşturulan nesne eskisinin yerini alır.
 
+## TIF (hedef enstrümantasyonu)
+TIF'in kendi hattı yok: komut ve yanıt, ICD'de ayrılmış iki mesajın (`tif_cmd` 0x7F01, `tif_rsp` 0x7F02)
+payload'ı olarak projenin hattından gider. Başlık, CRC ve UTS tarafını Comm yapar; TIF trafiği
+`comm.log` ve `comm_history.csv`'de diğer mesajlarla aynı zaman çizelgesinde görünür.
+```
+project/tif.py           tif_cmd / tif_rsp mesajları, TifTransport (send/recv), tif_client'ın yüklenmesi
+project/testing.py       baseline() TifTransport'u kurar; shared_tif(), TifTestCase (her test CONNECT + UNLOCK)
+tests/test_tif.py        mesaj testleri + TIF PC simülatörüyle uçtan uca testler (simülatör yoksa atlanır)
+```
+- `TIF_ROOT`: TIF reposu (varsayılan `../insrumentationandxcp`); `host/tif_client.py` oradan yüklenir.
+- `TIF_DEF`: hedefin derlendiği `tif_points.def` (varsayılan: TIF reposundaki PC simülatörünün dosyası).
+- `TifTransport` `mark_baseline()`'dan önce kurulmalı; yoksa `reset()` dinleyicisini ilk testten sonra siler.
+- Projeye uyarlanacaklar: `project/tif.py` başındaki kimlikler ve `TIF_MAX_PAYLOAD`, `testing.tif_key()` (hedefteki `TifKey` ile aynı).
+
 ## Açık konular
 - UTS `GET /messages` öğesinin biçimi ve zaman damgası birimi (`comm/uts/client.py: _frame`).
 - Ethernet IP / port ayarlarının UTS'de nasıl yapıldığı.
