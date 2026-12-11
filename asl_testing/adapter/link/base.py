@@ -10,7 +10,8 @@ What the base does, a subclass writes only connect / read / write / disconnect (
     open(sink)      opens the ports, drops what was waiting in them, starts one thread per port (Link-<channel>)
                     that reads and gives the packets to sink.deliver in the same thread
     send(ch, wire)  writes to the port of the channel; returns the host time of the send
-    stream          a channel with Framing(stream=...) (serial line) gets its byte stream cut into packets
+    stream          a channel with Framing(stream=...) (serial line) gets its byte stream cut into packets (by a
+                    copy of the splitter per adapter: pending(channel) tells the bytes it keeps)
     filter          software: set_filter / add_filter(msg) keep the filter, a packet that does not pass is
                     dropped and counted (filtered(channel))
     lost port       a failed read: sink.fail (LinkError event, the LinkOk rule makes the test an ERROR), the port
@@ -23,6 +24,7 @@ Reads wait at most read_timeout seconds, so close() does not wait for a quiet li
 
 __author__ = "İsmail Baysal"
 
+import copy
 import logging
 import threading
 import time
@@ -39,6 +41,7 @@ class LinkAdapter(Adapter):
     reopen_interval = 1.0       # seconds between two tries to open a lost port
 
     def __init__(self, ports: dict[Channel, Any], log=None):
+        super().__init__()
         self.ports: dict[Channel, Any] = dict(ports)        # channel -> port settings
         self.channels: list[Channel] = list(self.ports)
         self.log = log or logging.getLogger(type(self).__module__)
@@ -53,6 +56,7 @@ class LinkAdapter(Adapter):
         self._stop = threading.Event()
         self._open = False
         self._filtered: Counter = Counter()
+        self._streams: dict = {}                            # channel -> its StreamSplitter copy (open())
 
     # ---------------------------------------------------------------- written by a subclass
 
@@ -117,6 +121,11 @@ class LinkAdapter(Adapter):
         """Software filter: the base keeps it; the reading thread drops what does not pass."""
         self._settings(channel)
 
+    def pending(self, channel) -> int:
+        """Bytes kept on the channel for a packet that is not complete yet (stream channels)."""
+        stream = self._streams.get(channel)
+        return stream.pending if stream is not None else 0
+
     def filtered(self, channel) -> int:
         """Packets the software filter dropped on the channel since open."""
         return self._filtered[channel]
@@ -134,9 +143,9 @@ class LinkAdapter(Adapter):
         except Exception:
             self._disconnect_all()
             raise
-        for channel in self.channels:
-            if channel.framing.stream is not None:
-                channel.framing.stream.reset()
+        # Each adapter cuts the stream with its own copy of the channel's splitter: the channel is a project
+        # definition, the bytes kept for a packet not complete yet belong to this port.
+        self._streams = {ch: copy.deepcopy(ch.framing.stream) for ch in self.channels if ch.framing.stream is not None}
         self._filtered.clear()
         self._stop.clear()
         self._open = True
@@ -190,7 +199,7 @@ class LinkAdapter(Adapter):
 
     def _deliver(self, channel: Channel, data: bytes, sink) -> None:
         host_time = time.time()
-        stream = channel.framing.stream
+        stream = self._streams.get(channel)
         packets = stream.split(data) if stream is not None else [data]
         passed = [p for p in packets if self.passes(channel, p)]
         self._filtered[channel] += len(packets) - len(passed)
@@ -208,8 +217,8 @@ class LinkAdapter(Adapter):
             self.log.debug("%s: port %s not open yet: %s", type(self).__name__, key, error)
             return False
         for channel in channels:
-            if channel.framing.stream is not None:
-                channel.framing.stream.reset()
+            if channel in self._streams:
+                self._streams[channel].reset()
         self.log.info("%s: port %s open again", type(self).__name__, key)
         return True
 

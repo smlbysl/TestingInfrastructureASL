@@ -43,15 +43,18 @@ class RxState:
             return self.check_new()
 
     def check_new(self) -> int:
-        """Valid packets since the last call; clears the count."""
-        count = self.count
-        new = count - self._seen
-        self._seen = count
-        return new
+        """Valid packets since the last call; clears the count (under the lock: a wait_new in another thread
+        and this call never both take the same packets)."""
+        with self._cond:
+            count = self.count
+            new = count - self._seen
+            self._seen = count
+            return new
 
     def peek_new(self) -> int:
         """Like check_new() without clearing."""
-        return self.count - self._seen
+        with self._cond:
+            return self.count - self._seen
 
     def on_error(self) -> None:
         self.errors += 1
@@ -86,12 +89,14 @@ class TxState:
             return self.check_sent()
 
     def check_sent(self) -> int:
-        """Successful sends since the last call; clears the count."""
-        count = self.count
-        new = count - self._seen
-        self._seen = count
-        return new
+        """Successful sends since the last call; clears the count (under the lock, see RxState.check_new)."""
+        with self._cond:
+            count = self.count
+            new = count - self._seen
+            self._seen = count
+            return new
 
     def peek_sent(self) -> int:
         """Like check_sent() without clearing."""
-        return self.count - self._seen
+        with self._cond:
+            return self.count - self._seen

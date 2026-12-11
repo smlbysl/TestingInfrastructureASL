@@ -69,7 +69,7 @@ import time
 from abc import abstractmethod
 from typing import Any, Iterable, Optional, Union
 
-from asl_testing.adapter.base import Adapter, AdapterError, FilterGroups, Polled
+from asl_testing.adapter.base import Adapter, AdapterError, FilterGroups, Polled, _channel_of
 from asl_testing.adapter.httpcom.protocols import EthernetProtocol, Mil1553Protocol, Protocol, Rs422Protocol
 from asl_testing.channel.channel import Channel, Link, check_channels
 from asl_testing.message.base import BaseMessageStructure
@@ -92,6 +92,7 @@ class HttpComAdapter(Adapter):
                  manual: bool = False, poll_interval: float = 0.005,
                  interfaces: Optional[dict[Channel, int]] = None, config_check: str = "apply",
                  ready_timeout: float = 30.0):
+        super().__init__()
         # protocol name -> definition; time_unit: seconds per HttpCom time unit
         self.protocols: dict[str, Protocol] = {
             "ethernet": EthernetProtocol(time_unit),
@@ -332,7 +333,7 @@ class HttpComAdapter(Adapter):
     def set_config(self, target: Target, config=None, **settings) -> None:
         """Writes a config object of the protocol (EthernetConfig, ...) and/or single keys to the interface.
         During a test the old values are noted first (end_test writes them back)."""
-        channel = _channel(target)
+        channel = _channel_of(target)
         body = self._config_body(channel, config)
         body.update(settings)
         path, interface = self._interface(target)
@@ -379,7 +380,7 @@ class HttpComAdapter(Adapter):
         self.write_filter(path, interface, kind, groups)
 
     def _interface(self, target: Target) -> tuple[str, int]:
-        ch = _channel(target)
+        ch = _channel_of(target)
         return self.protocol(ch).path, self.number(ch)
 
     # ---------------------------------------------------------------- HttpCom requests
@@ -438,10 +439,6 @@ def _same_value(read, written) -> bool:
     if read == written:
         return True
     return str(read).strip().lower() == str(written).strip().lower()
-
-
-def _channel(target: Target) -> Channel:
-    return target if isinstance(target, Channel) else target.channel
 
 
 def _channel_list(channels) -> list[Channel]:

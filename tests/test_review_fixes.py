@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from asl_testing import Bench, Direction, FakeHttpComAdapter, LinkError, Timing
+from asl_testing import Direction, FakeHttpComAdapter, LinkError, Timing
 from asl_testing.adapter.base import AdapterError
 from asl_testing.adapter.httpcom.adapter import HttpComAdapter
 from asl_testing.events.bus import EventBus

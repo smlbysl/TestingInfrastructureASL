@@ -91,12 +91,20 @@ class Comm:
     def close(self) -> None:
         """Stops TX, the watchdog, the adapter's reading and the subscribers (after their queued events)."""
         if self._opened:
-            self.tx.stop_thread()
-            self.rx.stop()
-            self.adapter.close()
-            timer.end()
             self._opened = False
+            error = None
+            for step in (self.tx.stop_thread, self.rx.stop, self.adapter.close):
+                try:                                # one failing (adapter.close) does not keep the others open
+                    step()
+                except Exception as e:
+                    self.log.exception("comm close: %s failed", getattr(step, "__qualname__", step))
+                    error = error or e
+            timer.end()
+            self.bus.close()
             self.log.info("comm closed")
+            if error is not None:
+                raise error
+            return
         self.bus.close()
 
     def __enter__(self) -> "Comm":
@@ -149,6 +157,7 @@ class Comm:
         stopped = self.tx.running(channel)
         for msg in stopped:
             self.tx.stop(msg)
+            self._action("stop", msg)
         return stopped
 
     # ---------------------------------------------------------------- RX

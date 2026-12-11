@@ -32,6 +32,7 @@ class Subscriber(threading.Thread):
         self.handler = handler
         self.where = where                    # message object, or None for all
         self.queue: queue.Queue = queue.Queue()
+        self.on_flush: Optional[Callable[[], None]] = None   # called at EventBus.flush() (e.g. write files)
 
     def accepts(self, event) -> bool:
         return self.where is None or getattr(event, "message", None) is self.where
@@ -42,6 +43,11 @@ class Subscriber(threading.Thread):
             if event is _STOP:
                 break
             if isinstance(event, _Flush):
+                if self.on_flush is not None:
+                    try:
+                        self.on_flush()
+                    except Exception:
+                        self.log.exception("subscriber %s failed to flush", self.name)
                 event.done.set()
                 continue
             try:

@@ -51,6 +51,7 @@ class MonitorService:
         """Starts the web server; recording starts with listen() or Tools > Start."""
         self._server = ThreadingHTTPServer((self.host, self.port), _handler(self))
         self._server.daemon_threads = True
+        self.port = self._server.server_address[1]          # port=0: the port the system gave
         threading.Thread(target=self._server.serve_forever, name="MonitorWeb", daemon=True).start()
         log.info("monitor on %s", self.url)
 

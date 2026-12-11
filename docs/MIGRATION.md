@@ -41,3 +41,16 @@ on_receive, unknown) aynıdır; eski testler Bench olmadan `Comm(adapter, [Proje
 - `own_comm` süresince paylaşılan bench durur (`bench.pause()` / `bench.resume()`).
 - Bir pytest koşusu tek bench açar: `examples/usage` başka testlerle birlikte koşulursa atlanır
   (`pytest examples/usage` ile ayrı koşun).
+
+## Küçük düzeltmeler (k1-k11)
+
+- `comm.stop_all()` durdurduğu her mesaj için trace'e "stop" yazar.
+- `comm.close()` adaptörün kapanışı hata verse de thread'leri, zamanlayıcıyı ve aboneleri kapatır, sonra hatayı verir.
+- `wait_for` koşulu tarihçe kilidinin dışında çalışır; `has_new` / `has_sent` kilit altında.
+- `CommLogger` her satırda değil: kuyruk boşken, en geç `flush_interval` (0.5 s) ve `bench.flush()`'ta diske yazar.
+- Seri akış bölücünün tuttuğu baytlar kanalda değil adaptörde (`adapter.pending(channel)`).
+- `Adapter.__init__` tabanın durumunu kurar (alt sınıf `super().__init__()` çağırır; çağırmayan eski adaptör de çalışır).
+- Paylaşılan bench / koşu durumu `asl_testing/run.py`'de (`asl_testing.bench`'ten aynı adlarla alınabilir);
+  `Bench.describe()` içeriği `asl_testing/bench_info.py`'de (`_public` oradan).
+- `MonitorService(port=0)`: sistemin verdiği port `monitor.port` / `monitor.url`'de.
+- `pip install .[test]` pyserial'ı da kurar (seri adaptör testleri atlanmaz).

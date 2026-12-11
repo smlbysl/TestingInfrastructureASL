@@ -71,6 +71,12 @@ class Adapter(ABC):
     manual = False      # True: the channels the adapter reads are read only when the test asks (comm.receive)
     host_clock = False  # True: send() and Received.timestamp give host time (time.time())
 
+    def __init__(self):
+        """State of the base: the filters kept per channel and their lock. A subclass calls super().__init__();
+        one written without it still works (the state is then made at its first use)."""
+        self._filters: dict = {}
+        self._filter_lock = threading.RLock()
+
     @abstractmethod
     def send(self, channel, wire: bytes) -> Optional[float]:
         """Sends the bytes on the line of a channel; time of the send (seconds) or None; AdapterError if it fails."""

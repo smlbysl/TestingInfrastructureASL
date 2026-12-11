@@ -77,7 +77,7 @@ test are recorded without code in the test. It also holds the rule engine (bench
 default_rules() are checked in every test, reset() begins the rules of a test, the runner calls
 bench.rules.finish() after the test body.
 
-Shared bench of a test run (pytest plugin and the unittest base use the same one):
+Shared bench of a test run (asl_testing/run.py; the pytest plugin and the unittest base use the same one):
     use_bench("lab1", ["benches.sim", "benches.lab1"])   # pytest: from --bench and asl_benches
     shared_bench()                                       # opened at the first call; ASL_BENCH / ASL_BENCHES
     close_shared_bench()                                 # if use_bench was not called
@@ -85,7 +85,6 @@ Shared bench of a test run (pytest plugin and the unittest base use the same one
 
 __author__ = "İsmail Baysal"
 
-import atexit
 import importlib
 import logging
 import os
@@ -102,9 +101,12 @@ from asl_testing.rules import ExtraBytes, Integrity, LinkOk, NoUnknown, Rule, Ru
 from asl_testing.adapter.base import Adapter
 from asl_testing.adapter.set import AdapterSet
 from asl_testing.station import Station, StationError, channels_of, ready
-from asl_testing.station.file import default_station, import_object
+from asl_testing.station.file import import_object
 from asl_testing.signals import Signals
 from asl_testing.comm import Comm
+# Shared bench of a test run: asl_testing/run.py (importable from here as before).
+from asl_testing.run import (_run, close_shared_bench, opened_bench, run_station, shared_bench,  # noqa: F401
+                             use_bench, use_station)
 from asl_testing.message.base import BaseMessageStructure
 
 
@@ -221,52 +223,9 @@ class Bench:
     def describe(self) -> dict:
         """What the bench is made of, for the report (report.json run.bench_info, Ortam of report.html): class,
         station file, variant, projects, channels with their adapter and line, adapters, power, DUT, nodes,
-        operator, rules. Secrets of the station file (password, token ...) are left out."""
-        def kind(obj) -> str:
-            return type(obj).__name__ if obj is not None else ""
-
-        out = {"class": f"{type(self).__module__}.{type(self).__qualname__}", "name": self.name}
-        if self.variant:
-            out["variant"] = self.variant
-        if self._interface is not None:
-            out["signals"] = getattr(self._interface, "name", "") or kind(self._interface)
-        if self.station is not None:
-            out["station"] = {"name": self.station.name, **({"file": str(self.station.path)} if self.station.path
-                                                              else {})}
-        out["projects"] = [p.__name__ for p in self.projects]
-        adapter = self.comm.adapter if self.comm is not None else None
-        channels = []
-        for ch in self.project_channels():
-            entry = {"name": ch.name or str(ch), "interface": ch.key, "link": str(ch.link) if ch.link else ""}
-            if isinstance(adapter, AdapterSet):
-                try:
-                    entry["adapter"] = adapter.name_of(ch)
-                except Exception:                           # a channel no adapter carries
-                    entry["adapter"] = ""
-            elif self.adapters_by_name:
-                entry["adapter"] = next(iter(self.adapters_by_name))
-            if self.station is not None and ch.key in getattr(self.station, "lines", {}):
-                entry["line"] = _public(self.station.lines[ch.key])
-            channels.append(entry)
-        out["channels"] = channels
-        out["adapters"] = {name: kind(a) for name, a in self.adapters_by_name.items()}
-        if self.power is not None:
-            power = {"type": kind(self.power)}
-            if isinstance(self.power, PsuPower):
-                power["psu"] = kind(self.power.psu)
-                if self.power.outputs:
-                    power["outputs"] = list(self.power.outputs)
-            if self.station is not None and self.station.power:
-                power["settings"] = _public({k: v for k, v in self.station.power.items() if not isinstance(v, dict)})
-            out["power"] = power
-        if self.dut is not None:
-            out["dut"] = {"type": kind(self.dut)}
-        out["nodes"] = {name: kind(node) for name, node in self._nodes.items()}
-        if self.manual is not None:
-            out["manual"] = kind(self.manual)
-        if self.rules is not None:
-            out["rules"] = [r.name for r in self.rules.defaults]
-        return out
+        operator, rules. Secrets of the station file (password, token ...) are left out (asl_testing/bench_info.py)."""
+        from asl_testing.bench_info import describe
+        return describe(self)
 
     def create_dut(self) -> Optional[Dut]:
         """The DUT of the station (e.g. MyDut(self)), or None (default: no DUT)."""
@@ -603,89 +562,3 @@ class Bench:
     def flush(self, timeout: float = 1.0) -> bool:
         """Waits until the subscribers have handled the events so far (before the records of a test are read)."""
         return self.comm.bus.flush(timeout) if self.comm is not None else True
-
-
-# ---------------------------------------------------------------- shared bench of a test run
-
-_shared: Optional[Bench] = None
-_choice: Optional[tuple] = None
-_run = {"station": None, "folder": None, "check": True}     # use_station() of the run (pytest --station ...)
-
-
-def use_station(name=None, folder=None, check: bool = True) -> None:
-    """Station file of the run (pytest --station, --stations-dir, --no-station-check); without a name the
-    environment decides (ASL_STATION, ASL_STATIONS, ASL_STATION_CHECK=0)."""
-    _run.update(station=name, folder=folder, check=check)
-
-
-def run_station():
-    """Station of the run: use_station(), else ASL_STATION, else None."""
-    return _run["station"] or os.environ.get("ASL_STATION") or None
-
-
-def use_bench(name, modules: Iterable[str] = (), default: bool = False) -> None:
-    """Selects the bench of the run (before the first shared_bench()): a name (the modules are imported) or a
-    Bench class (unittest: use_bench(Lab2Bench); its station: ASL_STATION or its class default).
-
-    default=True: only if nothing selected it yet (pytest --bench, ASL_BENCH), e.g. the default of a project
-    for plain unittest runs.
-    """
-    global _choice
-    if default and (_choice is not None or os.environ.get("ASL_BENCH")):
-        return
-    _choice = (name, tuple(modules))
-
-
-def shared_bench() -> Bench:
-    """The opened bench of the run: opened at the first call (closed by close_shared_bench or at exit).
-
-    Selected by: use_bench(BenchClass); else a station file (pytest --station, ASL_STATION): its bench or a
-    plain Bench; else use_bench(name) / ASL_BENCH (name), ASL_BENCHES (modules, separated by spaces or commas).
-    """
-    global _shared
-    if _shared is None:
-        name, modules = _choice or (os.environ.get("ASL_BENCH", ""),
-                                    tuple(os.environ.get("ASL_BENCHES", "").replace(",", " ").split()))
-        if isinstance(name, type):                          # use_bench(Lab2Bench)
-            _shared = name().open()
-            atexit.register(close_shared_bench)
-            return _shared
-        station = run_station()
-        if station:                                         # a station file: its bench (or a plain Bench)
-            Bench.load(modules)
-            _shared = Bench.for_station(station).open()
-            atexit.register(close_shared_bench)
-            return _shared
-        station = default_station()                         # [tool.asl] station of pyproject.toml
-        if station and not name:
-            Bench.load(modules)
-            _shared = Bench.for_station(station).open()
-            atexit.register(close_shared_bench)
-            return _shared
-        if not name:
-            raise RuntimeError("no bench selected: pytest --bench=<name> / --station=<name>, or ASL_BENCH=<name> "
-                               "(and ASL_BENCHES)")
-        Bench.load(modules)
-        _shared = Bench.find(name)().open()
-        atexit.register(close_shared_bench)
-    return _shared
-
-
-def opened_bench() -> Optional[Bench]:
-    """The shared bench if it is opened, else None (does not open it)."""
-    return _shared
-
-
-def close_shared_bench() -> None:
-    global _shared
-    if _shared is not None:
-        _shared.close()
-        _shared = None
-
-
-_SECRET = ("password", "passwd", "token", "secret", "api_key")
-
-
-def _public(settings: dict) -> dict:
-    """Settings without secrets (report)."""
-    return {k: ("***" if any(w in str(k).lower() for w in _SECRET) else v) for k, v in settings.items()}

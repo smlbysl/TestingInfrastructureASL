@@ -14,6 +14,7 @@ __author__ = "İsmail Baysal"
 import itertools
 import logging
 import threading
+import time
 from collections import deque
 from dataclasses import dataclass
 from typing import Callable, Optional
@@ -85,24 +86,24 @@ class MessageHistory:
     def wait_for(self, predicate: Callable[[object], bool], after: int, timeout: float) -> Optional[Record]:
         """First record after `after` whose snapshot satisfies predicate, or None on timeout.
 
-        Wakes up when a record arrives. Each record is tested once.
+        Wakes up when a record arrives. Each record is tested once. predicate runs outside the lock, so a slow
+        predicate does not hold up the RX thread that adds the records.
         """
-        found: list[Record] = []
+        deadline = time.monotonic() + max(0.0, timeout)
         checked = after
-
-        def check() -> bool:
-            nonlocal checked
-            for record in self._records:
-                if record.seq > checked:
-                    checked = record.seq
-                    if predicate(record.snapshot()):
-                        found.append(record)
-                        return True
-            return False
-
-        with self._cond:
-            self._cond.wait_for(check, timeout)
-        return found[0] if found else None
+        while True:
+            with self._cond:
+                new = [r for r in self._records if r.seq > checked]
+                if not new:
+                    left = deadline - time.monotonic()
+                    if left <= 0 or not self._cond.wait_for(
+                            lambda: bool(self._records) and self._records[-1].seq > checked, left):
+                        return None
+                    continue
+            for record in new:
+                checked = record.seq
+                if predicate(record.snapshot()):
+                    return record
 
     def clear(self) -> None:
         with self._cond:

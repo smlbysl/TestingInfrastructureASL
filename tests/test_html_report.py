@@ -69,6 +69,6 @@ class BenchInfoTests(unittest.TestCase):
         self.assertEqual(report.as_dict()["run"]["bench_info"]["nodes"], info["nodes"])
 
     def test_secrets_of_the_station_are_left_out(self):
-        from asl_testing.bench import _public
+        from asl_testing.bench_info import _public
         self.assertEqual(_public({"url": "http://h", "password": "x", "api_key": "y"}),
                          {"url": "http://h", "password": "***", "api_key": "***"})

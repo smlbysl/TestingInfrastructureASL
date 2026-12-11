@@ -11,7 +11,7 @@ dependencies = ["tomli; python_version < '3.11'"]
 
 [project.optional-dependencies]
 serial = ["pyserial"]
-test = ["pytest"]
+test = ["pytest", "pyserial"]                         # pyserial: the serial adapter tests run too
 
 [project.scripts]
 asl-station = "asl_testing.station.tool:main"       # asl-station status|check|apply <station>

@@ -34,6 +34,7 @@ class AdapterSet(Adapter):
     host_clock = True
 
     def __init__(self, adapters: Union[dict[str, Adapter], list[Adapter]]):
+        super().__init__()
         if not isinstance(adapters, dict):
             adapters = {type(a).__name__ if i == 0 else f"{type(a).__name__}{i + 1}": a
                         for i, a in enumerate(adapters)}

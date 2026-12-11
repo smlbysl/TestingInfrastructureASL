@@ -12,6 +12,7 @@ are written there too (the pytest plugin: results/<run>/<test>/traffic.csv). end
 __author__ = "İsmail Baysal"
 import csv
 import threading
+import time
 from datetime import datetime
 from typing import Callable, Optional
 
@@ -37,7 +38,9 @@ class CommLogger:
         self._test_path: Optional[str] = None
         self._test_out = None
         self._lock = threading.Lock()
+        self._flushed = time.monotonic()
         self._sub = comm.subscribe(object, self._on_event)
+        self._sub.on_flush = self.flush                   # bench.flush(): the files are complete on disk
 
     @property
     def subscriptions(self) -> tuple:
@@ -62,13 +65,28 @@ class CommLogger:
             event.raw.hex(" "),
             _note(event),
         ]
-        self._writer.writerow(row)
-        self._file.flush()
         with self._lock:
+            self._writer.writerow(row)
             out = self._test_writer()
             if out is not None:
                 out[1].writerow(row)
-                out[0].flush()
+            # Written to disk every flush_interval s, when the queue is empty (quiet line) and at bench.flush():
+            # no system call per packet at a high rate.
+            if self._sub.queue.empty() or time.monotonic() - self._flushed >= self.flush_interval:
+                self._flush_files()
+
+    flush_interval = 0.5                                 # seconds between two writes to disk under load
+
+    def flush(self) -> None:
+        """Writes what is buffered to disk (the bus calls it at bench.flush())."""
+        with self._lock:
+            self._flush_files()
+
+    def _flush_files(self) -> None:
+        self._file.flush()
+        if self._test_out is not None:
+            self._test_out[0].flush()
+        self._flushed = time.monotonic()
 
     def _test_writer(self):
         path = self.test_file() if self.test_file is not None else None
@@ -95,7 +113,8 @@ class CommLogger:
     def close(self) -> None:
         """Call after comm.close(), so queued events are written first."""
         self.end_test()
-        self._file.close()
+        with self._lock:
+            self._file.close()
 
 
 def _note(event) -> str:
