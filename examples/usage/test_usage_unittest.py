@@ -11,7 +11,7 @@ self.rules, self.dut, self.power, self.manual, self.node(ad). Dekoratörler pyte
 import time
 import unittest
 
-from asl_testing import (THIS_CASE, Direction, Level, Logic, MessageSent, Technique, Timing, allow, check, measure,
+from asl_testing import (THIS_CASE, case_mark, Direction, Level, Logic, MessageSent, Technique, Timing, allow, check, measure,
                          precondition, require, rule, spec, step, use_rules, verify)
 from asl_testing.bench import use_bench
 from asl_testing.dut import State
@@ -53,10 +53,12 @@ class MessageAndCommExamples(CommTestCase):
         self.assertIsNone(values)                                   # wait_*: None / 0 döner, test düşmez
 
     def test_history_helpers(self):
+        mark = self.mark(self.status)                               # geçmiş koşu boyunca kalır: buradan sonrası
         for v in (1, 2, 3):
             self.device(v)
-        self.expect_value(self.status, lambda s: s.comut[0] == 3, after=0)
-        self.assertEqual(self.values(self.status, lambda s: s.comut[0]), [1, 2, 3])   # geçmişteki tüm değerler
+        self.expect_value(self.status, lambda s: s.comut[0] == 3, after=mark)
+        self.assertEqual(self.values(self.status, lambda s: s.comut[0]), [1, 2, 3])   # bu testin değerleri
+        self.assertGreaterEqual(len(self.values(self.status, lambda s: s.comut[0], after=0)), 3)   # bütün koşu
         self.assertEqual(self.find_value(self.status, lambda s: s.comut[0] > 1).comut[0], 2)
         self.expect_in_history(self.status, lambda s: s.comut[0] == 1)
 
@@ -83,7 +85,7 @@ class MessageAndCommExamples(CommTestCase):
         with step("Cihaz durum gönderir"):                          # trace'te başlık
             self.device(7)
         with step("Değer kontrolü"):
-            self.expect_value(self.status, lambda s: s.comut[0] == 7, after=0)
+            self.expect_value(self.status, lambda s: s.comut[0] == 7, after=case_mark())
 
 
 # ====================================================================== 2 Request / response (DUT IBIT)
@@ -122,7 +124,7 @@ class RuleExamples(CommTestCase):
         for mode in (0, 1, 2):
             self.tx.mode = mode
             self.device_sends(self.tx)
-        self.expect_value(self.status, lambda s: s.mode == 2, after=0)
+        self.expect_value(self.status, lambda s: s.mode == 2, after=case_mark())
 
     @allow("integrity")                                             # bilerek bozuk paket
     def test_allow(self):

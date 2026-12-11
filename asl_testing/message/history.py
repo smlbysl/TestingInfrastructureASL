@@ -1,7 +1,9 @@
 """Message history: the last N received packets of a message, in order.
 
 The object shows only the last packet; packets that arrive together in one HttpCom poll are all kept here.
-Reading does not remove records, so every reader keeps its own mark.
+Reading does not remove records, so every reader keeps its own mark. The history lasts for the whole run (a message
+made again takes over the history of the one before, message/registry.py); this_case() / case_mark() give the part
+of the running test case.
 
     mark = status.rx_history.mark()
     ...
@@ -21,10 +23,26 @@ from typing import Callable, Optional
 
 _log = logging.getLogger(__name__)
 _seq = itertools.count(1)               # one order for all messages
+_last = 0                               # the last seq given
+_case_start = 0                         # seq at the start of the running test case (case_mark)
 
 
 def next_seq() -> int:
-    return next(_seq)
+    global _last
+    _last = next(_seq)
+    return _last
+
+
+def begin_case() -> None:
+    """A test case starts (the bench calls it): case_mark() is the position now."""
+    global _case_start
+    _case_start = _last
+
+
+def case_mark() -> int:
+    """Mark of the start of the running test case: history.since(case_mark()) are the packets of this test.
+    The history itself is kept for the whole run (earlier tests' packets stay; since(0) gives them too)."""
+    return _case_start
 
 
 @dataclass(frozen=True)
@@ -73,6 +91,10 @@ class MessageHistory:
         """Records after mark, oldest first."""
         with self._cond:
             return [r for r in self._records if r.seq > mark]
+
+    def this_case(self) -> list[Record]:
+        """Records received since the running test case started (case_mark()), oldest first."""
+        return self.since(_case_start)
 
     def between(self, start: int, end: int) -> list[Record]:
         """Records after mark start up to mark end (both from mark()), oldest first."""

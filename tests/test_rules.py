@@ -33,7 +33,7 @@ class RuleTests(CommTestCase):
 
     def settle(self, rx, count: int) -> None:
         deadline = time.monotonic() + self.timeout
-        while len(rx.rx_history.since(0)) < count and time.monotonic() < deadline:
+        while len(rx.rx_history.this_case()) < count and time.monotonic() < deadline:
             time.sleep(0.005)
 
     def test_counter_jump_fails_the_test(self):

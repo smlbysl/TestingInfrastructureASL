@@ -10,6 +10,8 @@ Sub-packages (each uses only the ones below it):
     power.py     power of the DUT (PsuPower, ManualPower, SwitchPower); manual.py: operator steps (popups)
     node.py      simulated units of a bench (Node, @on)
     marks.py     @use_rules, @allow, @precondition, @variant (pytest and unittest)
+    preconditions.py  power_on, dut_state: ready preconditions (never switch the power off)
+    scope.py     bench.for_suite() / for_run(): what a block sets up stays for the test group / the run
     signals/     bench.signals: one model of the DUT's interface over every variant's messages
     dut.py       device under test: state machine (OFF .. OPERATIONAL), heartbeat, BIT, ensure, phases
     rules.py     rules checked in the background of a test (RuleEngine, Counter, Periodic ...)
@@ -34,6 +36,7 @@ from asl_testing.bench import Bench
 from asl_testing import marks, rules, trace
 from asl_testing.manual import Manual
 from asl_testing.marks import PreconditionFailed, allow, precondition, use_rules, variant
+from asl_testing.preconditions import dut_state, power_on
 from asl_testing.node import Node, on
 from asl_testing.power import ManualPower, Power, PsuPower, SwitchPower
 from asl_testing.psu import Cpx400dp, Psu, PsuError, SimPsu, make_psu
@@ -51,7 +54,7 @@ from asl_testing.spec import Change, Kind, Level, Priority, Spec, Technique, spe
 from asl_testing.message.base import BaseMessageStructure
 from asl_testing.message.fault import Fault
 from asl_testing.message.fields import (AsciiType, ChecksumType, CounterType, FieldType, LengthType)
-from asl_testing.message.history import MessageHistory, Record
+from asl_testing.message.history import MessageHistory, Record, case_mark
 from asl_testing.message.signature import Signature
 from asl_testing.message.timing import Direction, Timing
 
@@ -85,7 +88,8 @@ from asl_testing.services.monitor import MonitorService
 
 __all__ = [
     "Comm", "Bench", "rules", "rule", "marks", "use_rules", "allow", "precondition", "PreconditionFailed",
-    "Manual", "Power", "PsuPower", "ManualPower", "SwitchPower", "Psu", "PsuError", "Cpx400dp", "SimPsu", "make_psu", "Node", "on", "trace", "step", "check", "expect", "require", "verify", "measure", "THIS_CASE", "Logic", "CheckError", "CheckFailed", "CheckedTestCase", "BenchTestCase", "HardwareTestCase", "strict", "spec", "Spec", "Change", "Kind", "Level", "Priority", "Technique", "BaseMessageStructure", "Signature", "Timing", "Direction",
+    "power_on", "dut_state",
+    "Manual", "Power", "PsuPower", "ManualPower", "SwitchPower", "Psu", "PsuError", "Cpx400dp", "SimPsu", "make_psu", "Node", "on", "trace", "step", "check", "expect", "require", "verify", "measure", "THIS_CASE", "case_mark", "Logic", "CheckError", "CheckFailed", "CheckedTestCase", "BenchTestCase", "HardwareTestCase", "strict", "spec", "Spec", "Change", "Kind", "Level", "Priority", "Technique", "BaseMessageStructure", "Signature", "Timing", "Direction",
     "FieldType", "LengthType", "CounterType", "ChecksumType", "AsciiType", "MessageHistory", "Record",
     "Channel", "ChannelSet", "Link", "EthernetChannel", "Rs232Channel", "Rs422Channel", "Rs485Channel",
     "Mil1553Channel",

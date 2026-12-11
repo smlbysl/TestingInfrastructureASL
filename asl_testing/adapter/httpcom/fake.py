@@ -56,12 +56,17 @@ class FakeHttpComAdapter(HttpComAdapter):
 
     def reset(self) -> None:
         """Forgets everything a test left: received items, overflow flags, sends, configs, filters."""
+        self.forget_traffic()
+        self.written.clear()
+        self.filters.clear()
+
+    def forget_traffic(self) -> None:
+        """Forgets the received items, overflow flags and sends; configs and filters stay (a bench between tests:
+        end_test takes back what a test changed, a suite / run block keeps what it set)."""
         with self._items_lock:
             self._items.clear()
             self._overflowed.clear()
         self.posted.clear()
-        self.written.clear()
-        self.filters.clear()
 
     def overflow(self, channel: Channel) -> None:
         """The next GET of the channel reports that the receive buffer of HttpCom overflowed."""

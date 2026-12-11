@@ -43,5 +43,6 @@ class SimBench(Bench):
             self.device = None
 
     def on_reset(self) -> None:
-        """The fake HttpCom forgets what the previous test left: packets, sends, configs, filters."""
-        self.adapter.reset()
+        """The fake HttpCom forgets the packets and sends of the previous test (its configs and filters were taken
+        back by end_test; the ones of a suite / run block stay)."""
+        self.adapter.forget_traffic()

@@ -8,6 +8,8 @@ import time
 import unittest
 
 from asl_testing import Direction, MessageReceived
+from asl_testing.message import registry
+from asl_testing.message.history import begin_case
 from projects.example_project.messages import diag_log, motor_cmd
 from tests.base import CommTestCase
 from tests.settings import DEST, SRC
@@ -20,6 +22,12 @@ def packet(speed: int) -> bytes:
 
 
 class HistoryUnitTests(unittest.TestCase):
+    """Without a bench (Comm alone): every new object has its own history."""
+
+    def setUp(self):
+        self.addCleanup(setattr, registry, "KEEP_HISTORY", registry.KEEP_HISTORY)
+        registry.KEEP_HISTORY = False
+
     def test_every_packet_is_kept_in_order(self):
         status = motor_cmd(DEST, SRC, 0x30)
         mark = status.rx_history.mark()
@@ -74,6 +82,19 @@ class HistoryUnitTests(unittest.TestCase):
         status = motor_cmd(DEST, SRC, 0x30)
         status.decode(packet(1))
         self.assertEqual(len(motor_cmd(DEST, SRC, 0x30).rx_history), 0)
+
+    def test_on_a_bench_a_message_made_again_keeps_the_history_of_the_run(self):
+        registry.KEEP_HISTORY = True
+        status = motor_cmd(DEST, SRC, 0x30)
+        status.decode(packet(1))
+        begin_case()
+        again = motor_cmd(DEST, SRC, 0x30)                          # the next test makes it again
+        again.decode(packet(2))
+        self.assertEqual([r.snapshot().speed for r in again.rx_history.since(0)][-2:], [1, 2])
+        self.assertEqual([r.snapshot().speed for r in again.rx_history.this_case()], [2])
+        self.assertEqual(len(motor_cmd(DEST, SRC, 0x3F).rx_history), 0)          # another message: its own
+        again._registry.clear_history()
+        self.assertEqual(len(again.rx_history), 0)
 
     def test_tx_only_message_has_no_history(self):
         self.assertIsNone(motor_cmd(SRC, DEST, 0x30, direction=Direction.TX).rx_history)

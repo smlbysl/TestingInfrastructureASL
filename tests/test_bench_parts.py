@@ -5,6 +5,7 @@ __author__ = "İsmail Baysal"
 import time
 import unittest
 
+from asl_testing.message.history import case_mark
 from asl_testing import Direction, Timing, marks
 from asl_testing.manual import Manual
 from asl_testing.marks import PreconditionFailed, allow, precondition, use_rules
@@ -86,7 +87,7 @@ class FunctionRuleTests(CommTestCase):
         for value in (1, 20):
             tx.comut[0] = value
             self.device_sends(tx)
-        self.expect_value(rx, lambda s: s.comut[0] == 20, after=0)
+        self.expect_value(rx, lambda s: s.comut[0] == 20, after=case_mark())
 
 
 class KeptSendTests(CommTestCase):

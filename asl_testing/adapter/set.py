@@ -123,6 +123,16 @@ class AdapterSet(Adapter):
         for adapter in self.adapters.values():
             adapter.end_test()
 
+    def keep_begin(self):
+        return {name: a.keep_begin() for name, a in self.adapters.items()}
+
+    def keep_since(self, token) -> dict:
+        return {name: self.adapters[name].keep_since(t) for name, t in token.items()}
+
+    def undo_kept(self, saved: dict) -> None:
+        for name, part in saved.items():
+            self.adapters[name].undo_kept(part)
+
     # ---------------------------------------------------------------- config and filters: the channel's adapter
 
     def get_config(self, target):

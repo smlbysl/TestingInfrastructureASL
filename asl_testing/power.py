@@ -39,6 +39,17 @@ class Power:
     def off(self) -> None:
         self._switch(False)
 
+    def ensure_on(self) -> bool:
+        """On if it is not known to be on (a precondition): never switches it off. True if it switched it on."""
+        if self.read_on() is True:
+            return False
+        self.on()
+        return True
+
+    def read_on(self) -> Optional[bool]:
+        """Is the power on? The last command (None: not known); PsuPower asks the supply."""
+        return self.is_on
+
     def cycle(self, off_time: float = 1.0) -> None:
         """Off, off_time seconds, on."""
         self.off()
@@ -96,6 +107,15 @@ class PsuPower(Power):
 
     def cycle(self, off_time: Optional[float] = None) -> None:
         super().cycle(self.off_time if off_time is None else off_time)
+
+    def read_on(self) -> Optional[bool]:
+        if self.is_on is not None:
+            return self.is_on
+        try:
+            outs = self._targets(None)
+            return all(self.psu.is_on(out) for out in outs)
+        except Exception:
+            return None
 
     def set(self, voltage: Optional[float] = None, current: Optional[float] = None, ovp: Optional[float] = None,
             output: Optional[int] = None) -> None:

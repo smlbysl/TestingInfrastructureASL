@@ -54,3 +54,26 @@ on_receive, unknown) aynıdır; eski testler Bench olmadan `Comm(adapter, [Proje
   `Bench.describe()` içeriği `asl_testing/bench_info.py`'de (`_public` oradan).
 - `MonitorService(port=0)`: sistemin verdiği port `monitor.port` / `monitor.url`'de.
 - `pip install .[test]` pyserial'ı da kurar (seri adaptör testleri atlanmaz).
+
+## Test, suite ve koşu kapsamı
+
+- Alınan veri (history) testler arasında SİLİNMEZ: bench varken (`Bench.keep_history = True`) bir mesaj yeniden
+  yaratılınca önceki nesnenin geçmişini devralır; koşu boyunca kalır. Boşaltmak için `bench.clear_history()`;
+  test başına eski davranış için `keep_history = False`. Bench'siz eski testlerde davranış aynı.
+- Bu testin kayıtları: `msg.rx_history.this_case()` / `case_mark()`. `find_value`, `values`, `expect_in_history`
+  varsayılan olarak bu testten bakar; tüm koşu için `after=0` verin. `since(0)` artık koşunun başından demek.
+- Yalnızca `bench` fixture'ını isteyen pytest testi de test penceresi alır (reset ... end_test).
+- Suite = test grubu: pytest/unittest sınıfı, fonksiyon testlerinde modül. Bench bunu `reset(suite=...)` /
+  `begin_test(suite=...)` ile öğrenir; grup değişince ya da bench kapanınca önceki grup biter (`end_suite`).
+- `with bench.for_suite():` içinde yapılan (abone, periyodik gönderim, yeni mesaj, kural, node özelliği, filtre /
+  config, PSU değeri, signals çıkışı) test sonunda geri alınmaz, grup bitince geri alınır.
+  `with bench.for_run():` bench kapanana kadar kalır. Blok dışında yapılan her şey test sonunda geri alınır (eskisi gibi).
+- `@precondition(fn, scope="suite")` grupta bir kez, `scope="run"` koşuda bir kez çalışır (bloğun içinde);
+  başarısız olursa sonraki testte yeniden çalışır. Varsayılan `scope="test"`.
+- Hazır ön koşullar: `power_on` (kapalıysa açar, hiçbir zaman kapatmaz; `Power.ensure_on()`),
+  `dut_state(State.OPERATIONAL)`. Güç ve DUT durumu hiçbir kapsamda geri alınmaz.
+- powerup fazı: DUT grubun yalnızca ilk testinden önce kapatılır (`Dut.enter_phase(name, suite=...)`); grubun
+  sonraki testleri aynı açılış ve aynı alınan veri üzerinde koşar.
+- Sınıf özelliği `suite = "DEV.Modes"`: @spec'inde suite yazmayan testlerin rapordaki suite'i.
+- Sahte HttpCom: bench'ler arası temizlik `adapter.forget_traffic()` (paket ve gönderimler); `reset()` config ve
+  filtreleri de siler, artık bench'in `on_reset`'inde kullanılmaz (suite filtresi korunsun diye).

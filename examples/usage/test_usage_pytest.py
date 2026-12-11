@@ -24,7 +24,7 @@ import time
 
 import pytest
 
-from asl_testing import (THIS_CASE, Direction, EthernetConfig, Fault, InvalidReceived, Kind, Level, Logic, MessageReceived,
+from asl_testing import (THIS_CASE, case_mark, Direction, EthernetConfig, Fault, InvalidReceived, Kind, Level, Logic, MessageReceived,
                          MessageSent, RxTimeout, Technique, Timing, allow, check, measure, precondition, require, rule,
                          spec, step, use_rules, verify)
 from asl_testing.dut import State
@@ -211,7 +211,7 @@ def test_ready_rules(comm, adapter, rules):
     for mode in (0, 1, 2):
         tx.mode = mode
         device_sends(adapter, tx)                                   # pack() her seferinde sayacı artırır
-    assert comm.wait_for(status, lambda s: s.mode == 2, timeout=1.0, after=0)
+    assert comm.wait_for(status, lambda s: s.mode == 2, timeout=1.0, after=case_mark())
 
 
 def test_send_rule(comm, rules):
@@ -352,7 +352,7 @@ def test_dut_boot_time(dut):
 @pytest.mark.phase("operational")                                   # dut OPERATIONAL başlar
 def test_dut_status_message(dut):
     status = dut.msgs["status"]                                     # DUT'un durum mesajı (messages())
-    assert dut.comm.wait_for(status, lambda s: s.mode == 2, timeout=1.0, after=0)
+    assert dut.comm.wait_for(status, lambda s: s.mode == 2, timeout=1.0, after=case_mark())
 
 
 # ====================================================================== 9 Rapor

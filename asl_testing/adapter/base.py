@@ -137,6 +137,39 @@ class Adapter(ABC):
             _log(self).warning("%s: filter cannot be read (%s); it will not be taken back after the test",
                                channel, error)
 
+    # ---------------------------------------------------------------- suite / run scope (bench.for_suite / for_run)
+
+    def keep_begin(self):
+        """A bench.for_suite() / for_run() block starts: the filters (HttpCom: config) changed in it are noted."""
+        token = (self.__dict__.get("_keep_log"), {})
+        self.__dict__["_keep_log"] = token[1]
+        return token
+
+    def keep_since(self, token) -> dict:
+        """The block ended: what it changed is no longer taken back at the end of the test. Returns what undo_kept()
+        needs to put it back (the end of a suite): {(kind, channel[, key]): value before the test or the block}."""
+        outer, log = token
+        self.__dict__["_keep_log"] = outer
+        saved = {}
+        before = self.__dict__.get("_filters_before")
+        for key, value in log.items():
+            if key[0] == "filter":
+                saved[key] = before.pop(key[1]) if before and key[1] in before else value
+        if outer is not None:
+            for key, value in saved.items():
+                outer.setdefault(key, value)
+        return saved
+
+    def undo_kept(self, saved: dict) -> None:
+        """Puts back what a suite block changed (the suite ended)."""
+        for key, value in saved.items():
+            if key[0] == "filter":
+                kind, groups = value
+                try:
+                    self.set_filter(key[1], groups, kind)
+                except Exception as error:
+                    _log(self).error("%s: filter of the suite could not be taken back: %s", key[1], error)
+
     # ---------------------------------------------------------------- config (optional)
 
     def get_config(self, target) -> dict[str, Any]:
@@ -167,6 +200,9 @@ class Adapter(ABC):
         groups = [list(g) for g in groups]
         with self._filter_guard():
             self._note_filter(channel)
+            log = self.__dict__.get("_keep_log")
+            if log is not None and ("filter", channel) not in log:
+                log[("filter", channel)] = self.get_filter(channel)     # before a suite / run block changed it
             self.apply_filter(channel, kind, groups)
             if kind == "NONE":
                 self._filter_table().pop(channel, None)

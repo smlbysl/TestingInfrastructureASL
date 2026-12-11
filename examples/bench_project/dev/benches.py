@@ -35,7 +35,7 @@ class DevParts:
 
     def on_reset(self):
         if self.device is not None:
-            self.adapter.reset()                                # sahte HttpCom önceki testten kalanı unutur
+            self.adapter.forget_traffic()                       # sahte HttpCom önceki testin paketlerini unutur
 
     def close(self):
         super().close()

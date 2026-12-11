@@ -460,6 +460,31 @@ class OutView:
         self._buf[:] = self._initial
         self._write(range(len(self.messages)))
 
+    def keep_begin(self) -> tuple:
+        return bytes(self._buf), self._periodic
+
+    def keep_since(self, token: tuple, run: bool) -> Optional[tuple]:
+        """A bench.for_suite() / for_run() block ended: its outputs (the whole buffer) and the periodic send it
+        started stay. Returns what undo_kept() needs (None: it changed nothing)."""
+        buf, periodic = token
+        started = self._periodic and not periodic
+        if bytes(self._buf) == buf and not started:
+            return None
+        saved = (self._initial, self._test_start, buf, started)
+        self._test_start = bytes(self._buf)
+        self._initial = bytes(self._buf)
+        if started:
+            self._started_in_test = False
+        return saved
+
+    def undo_kept(self, saved: tuple) -> None:
+        initial, _test_start, buf, started = saved
+        if started:
+            self.stop()
+        self._initial = initial
+        self._buf[:] = buf
+        self._write(range(len(self.messages)))
+
     def opened(self) -> None:
         self._initial = bytes(self._buf)
         self._write(range(len(self.messages)))
@@ -528,6 +553,17 @@ class Signals:
         for view in self._groups.values():
             view.reset()
         self.in_test = False
+
+    def keep_begin(self) -> dict:
+        return {name: view.keep_begin() for name, view in self._groups.items() if isinstance(view, OutView)}
+
+    def keep_since(self, token: dict, run: bool) -> dict:
+        saved = {name: self._groups[name].keep_since(t, run) for name, t in token.items()}
+        return {name: v for name, v in saved.items() if v is not None}
+
+    def undo_kept(self, saved: dict) -> None:
+        for name, part in saved.items():
+            self._groups[name].undo_kept(part)
 
     def close(self) -> None:
         for view in self._groups.values():

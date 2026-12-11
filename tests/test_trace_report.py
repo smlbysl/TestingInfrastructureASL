@@ -8,6 +8,7 @@ import time
 import unittest
 from pathlib import Path
 
+from asl_testing.message.history import case_mark
 from asl_testing import Direction, LinkError, Timing, trace
 from asl_testing.report import RunReport, collect_baseline, read_revisions, steps_of
 from asl_testing.spec import Change, Kind, Level, Priority, Spec, Technique, report_id, spec, spec_of, tc_id
@@ -51,9 +52,9 @@ class TraceTests(CommTestCase):
     def test_expect_helpers_are_checks(self):
         status = comut(DEST, SRC, 0x20)
         self.device_sends(comut(DEST, SRC, 0x20, direction=Direction.TX, comut=(2, 0)))
-        self.expect_value(status, lambda s: s.comut[0] == 2, after=0)
+        self.expect_value(status, lambda s: s.comut[0] == 2, after=case_mark())
         with self.assertRaises(AssertionError):
-            self.expect_value(status, lambda s: s.comut[0] == 9, timeout=0.02, after=0)
+            self.expect_value(status, lambda s: s.comut[0] == 9, timeout=0.02, after=case_mark())
         checks = [r for r in self.records() if r["kind"] == "check"]
         self.assertEqual([c["result"] for c in checks], ["pass", "fail"])
         self.assertIn("no packet met the condition", checks[1]["detail"])

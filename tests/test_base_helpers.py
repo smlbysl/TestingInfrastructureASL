@@ -5,6 +5,7 @@ __author__ = "İsmail Baysal"
 import threading
 import time
 
+from asl_testing.message.history import case_mark
 from asl_testing import Direction, Timing
 from projects.example_project.messages import comut, motor_cmd
 from projects.example_project.types import CmdByte, Counter8
@@ -31,7 +32,7 @@ class HelperTests(CommTestCase):
         self.device_sends_later([1, 2], delay=0)
         self.expect_value(status, lambda s: s.comut[0] == 2)
         self.assertIsNone(self.wait_value(status, lambda s: s.comut[0] == 1, timeout=0.05))
-        self.assertEqual(self.wait_value(status, lambda s: s.comut[0] == 1, timeout=0.05, after=0).comut[0], 1)
+        self.assertEqual(self.wait_value(status, lambda s: s.comut[0] == 1, timeout=0.05, after=case_mark()).comut[0], 1)
 
     def test_find_value_and_values(self):
         status = comut(DEST, SRC, 0x20)

@@ -200,7 +200,7 @@ class WrapperTests(CommTestCase):
     def test_verify_without_any_packet(self):
         status = comut(DEST, SRC, 0x20)
         self.assertIsNone(verify(what="Comut", msg=status, field=lambda s: s.comut[0], expected=1, within=0.05))
-        self.assertEqual(take_failures()[0]["actual"], "no new comut packet")
+        self.assertTrue(take_failures()[0]["actual"].startswith("no new comut packet"))   # (+ last before)
 
 
 class UnsubscribeTests(CommTestCase):

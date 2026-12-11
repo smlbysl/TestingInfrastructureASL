@@ -10,6 +10,14 @@
 The decorators only write lists on the function / class; the runner reads them (tests/base.py CommTestCase,
 the comm fixture of asl_testing/pytest_plugin.py) with of(test, cls). A precondition is a function of the
 bench: fn(bench) -> None / True (fine), False or an exception (not fine: the test is an ERROR, not a FAIL).
+
+Scope of a precondition (what it sets up, asl_testing/scope.py):
+    @precondition(fn)                       test (default): runs before every test; what it made goes at its end
+    @precondition(fn, scope="suite")        once for the test group (class / module), inside bench.for_suite():
+                                            what it made (filter, rule, node attribute ...) stays until the group
+                                            ends; the next tests of the group do not run it again
+    @precondition(fn, scope="run")          once for the run, inside bench.for_run(): stays until the bench closes
+A precondition that failed runs again before the next test. Power and the DUT state are never taken back.
 """
 
 __author__ = "İsmail Baysal"
@@ -45,8 +53,33 @@ def allow(*names: str):
     return _add(ALLOW, names)
 
 
-def precondition(*fns: Callable):
-    """Functions fn(bench) run before the test body, in order; the first that fails makes the test an ERROR."""
+SCOPES = ("test", "suite", "run")
+
+
+class _Scoped:
+    """A precondition with scope "suite" / "run"."""
+
+    def __init__(self, fn: Callable, scope: str):
+        self.fn, self.scope = fn, scope
+        self.__name__ = getattr(fn, "__name__", repr(fn))
+
+    def __call__(self, bench):
+        return self.fn(bench)
+
+    def __eq__(self, other):
+        return isinstance(other, _Scoped) and (self.fn, self.scope) == (other.fn, other.scope)
+
+    def __hash__(self):
+        return hash((self.fn, self.scope))
+
+
+def precondition(*fns: Callable, scope: str = "test"):
+    """Functions fn(bench) run before the test body, in order; the first that fails makes the test an ERROR.
+    scope "suite" / "run": runs once for the test group / the run, and what it set up stays (module docstring)."""
+    if scope not in SCOPES:
+        raise ValueError(f"precondition scope {scope!r}: one of {SCOPES}")
+    if scope != "test":
+        fns = tuple(_Scoped(fn, scope) for fn in fns)
     return _add(PRECONDITIONS, fns)
 
 
@@ -94,11 +127,21 @@ def apply(bench, test, cls=None) -> None:
         bench.rules.allow(*allowed)
     for fn in preconditions:
         name = getattr(fn, "__name__", repr(fn))
+        scope = getattr(fn, "scope", "test") if isinstance(fn, _Scoped) else "test"
+        if scope != "test" and not bench.once_in(scope, fn):
+            trace.note(f"precondition {name}: done for the {scope}")
+            continue
         try:
-            ok = fn(bench) is not False
+            if scope == "test":
+                ok = fn(bench) is not False
+            else:
+                with (bench.for_suite() if scope == "suite" else bench.for_run()):
+                    ok = fn(bench) is not False
             detail = "" if ok else "returned False"
         except Exception as error:
             ok, detail = False, f"{type(error).__name__}: {error}"
         trace.check(f"precondition {name}", ok, detail)
         if not ok:
+            if scope != "test":
+                bench.forget_once(scope, fn)
             raise PreconditionFailed(f"precondition {name} not met: {detail}")

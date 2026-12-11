@@ -99,10 +99,13 @@ class Node:
         self.on_open()
 
     def reset(self) -> None:
-        """Back to the default behaviour: attributes of the class that the test set on the object are removed."""
+        """Back to the default behaviour: attributes of the class that the test set on the object are removed
+        (the ones set in a bench.for_suite() / for_run() block come back to the block's value)."""
         for key in list(vars(self)):
             if hasattr(type(self), key) and not callable(getattr(type(self), key)):
                 delattr(self, key)
+        for key, value in self.__dict__.get("_asl_kept", {}).items():     # set in bench.for_suite() / for_run()
+            setattr(self, key, value)
         self.on_reset()
 
     def close(self) -> None:

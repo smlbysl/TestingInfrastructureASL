@@ -217,6 +217,19 @@ class BenchTests(unittest.TestCase):
         bench.end_test()
         self.assertEqual((out.value.a, c1.a, c2.b), (0, 0, 0))     # back to the start of the test
 
+    def test_outputs_of_a_suite_block_stay_until_the_suite_ends(self):
+        bench = self.open("B")
+        out = bench.signals.command
+        c1 = out.message(cmd1)
+        bench.reset(suite="A")
+        with bench.for_suite():
+            out.set(a=4)
+        bench.end_test()
+        bench.reset(suite="A")
+        self.assertEqual((out.value.a, c1.a), (4, 4))               # kept for the suite (also by reset)
+        bench.reset(suite="B")
+        self.assertEqual((out.value.a, c1.a), (0, 0))               # another suite: back
+
     def test_group_of_no_variant_and_choice(self):
         Base.clear_registry()
         with self.assertRaises(Exception) as ctx:

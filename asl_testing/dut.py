@@ -234,10 +234,16 @@ class Dut:
 
     # ---------------------------------------------------------------- phases
 
-    def enter_phase(self, name: str) -> None:
-        """Makes the state the phase starts from (PHASES)."""
+    def enter_phase(self, name: str, suite=None) -> None:
+        """Makes the state the phase starts from (PHASES). powerup with a suite (the test group): powered off only
+        before the first test of the group; its next tests go on from where the last one left the DUT (one power
+        up, many tests on the same received history)."""
         phase = PHASES[name]
         if phase.enter == "off":
+            if suite is not None:
+                if self.__dict__.get("_powerup_suite") is suite:
+                    return
+                self._powerup_suite = suite
             self.power_off()
         elif phase.enter == "operational":
             self.ensure(State.OPERATIONAL)

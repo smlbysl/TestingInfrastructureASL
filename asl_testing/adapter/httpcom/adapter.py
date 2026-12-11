@@ -339,8 +339,44 @@ class HttpComAdapter(Adapter):
         path, interface = self._interface(target)
         if self._config_before is not None:
             self._note_config(channel, body)
+        log = self.__dict__.get("_keep_log")
+        if log is not None:
+            new = [k for k in body if ("config", channel, k) not in log]
+            if new:
+                try:
+                    current = self.get_config(channel)
+                except Exception:
+                    current = {}
+                for k in new:
+                    log[("config", channel, k)] = current.get(k, _MISSING)
         self.write_config(path, interface, body)
         self.log.info("%s: config %s", channel, body)
+
+    def keep_since(self, token) -> dict:
+        """Filters (Adapter) and config keys changed in a suite / run block stay after the test."""
+        outer, log = token
+        saved = super().keep_since(token)
+        before = self._config_before or {}
+        for key, value in log.items():
+            if key[0] == "config":
+                noted = before.get(key[1], {})
+                saved[key] = noted.pop(key[2]) if key[2] in noted else value
+                if outer is not None:
+                    outer.setdefault(key, saved[key])
+        return saved
+
+    def undo_kept(self, saved: dict) -> None:
+        super().undo_kept(saved)
+        configs: dict = {}
+        for key, value in saved.items():
+            if key[0] == "config" and value is not _MISSING:
+                configs.setdefault(key[1], {})[key[2]] = value
+        for channel, values in configs.items():
+            try:
+                path, interface = self._interface(channel)
+                self.write_config(path, interface, values)
+            except Exception as error:
+                self.log.error("%s: config of the suite could not be taken back: %s", channel, error)
 
     def _config_body(self, channel: Channel, config) -> dict:
         if config is None:

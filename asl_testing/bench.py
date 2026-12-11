@@ -35,6 +35,10 @@ Reset scope: a test class may set reset = "class": the bench is reset once befor
 pytest class), every test of it only begins with begin_test(): its rules begin, and end_test() takes back only
 what that test started. The tests of the class share messages, history and what setUpClass started.
 
+Suite and run scope (asl_testing/scope.py): the test group (class / module) is the suite. What a
+`with bench.for_suite():` block makes stays until the group ends, `with bench.for_run():` until close();
+@precondition(fn, scope="suite" | "run") runs fn once in such a block. Power and the DUT state are never taken back.
+
 Which subscribers belong to a test: the ones added between reset() / begin_test() and end_test(). Everything set up outside
 a test (a session fixture, setUpClass, conftest: CommLogger, ErrorLog, Monitor) stays for the run. A test that
 starts a service for the whole run registers it: bench.service(CommLogger(comm, path)) (closed by close()).
@@ -89,6 +93,7 @@ import importlib
 import logging
 import os
 import threading
+from contextlib import contextmanager
 from typing import Iterable, Optional, Sequence
 
 from asl_testing import trace
@@ -107,7 +112,10 @@ from asl_testing.comm import Comm
 # Shared bench of a test run: asl_testing/run.py (importable from here as before).
 from asl_testing.run import (_run, close_shared_bench, opened_bench, run_station, shared_bench,  # noqa: F401
                              use_bench, use_station)
+from asl_testing.message import registry as _registry
 from asl_testing.message.base import BaseMessageStructure
+from asl_testing.message.history import begin_case
+from asl_testing import scope as _scope
 
 
 class Bench:
@@ -119,6 +127,7 @@ class Bench:
     check_station = True                                    # open(): stop if the station is not ready
     signals = None                                          # Interface (or "module:Name") of bench.signals
     variant = ""                                            # variant of the DUT (the station's variant = wins)
+    keep_history = True                                     # received history lasts for the run (False: per test)
 
     _registry: dict[str, type["Bench"]] = {}
 
@@ -166,6 +175,9 @@ class Bench:
         self._interface = None                              # Interface of the signals (asl_testing/signals/)
         self.signals: Optional[Signals] = None              # the variant's signals after open() (bench.signals)
         self.variant: str = type(self).variant              # the selected variant after open()
+        self.suite = None                                   # test group now (class / module), see for_suite()
+        self._suite_undo: list = []                         # what the suite's for_suite() blocks kept
+        self._done: set = set()                             # (scope, key) of preconditions run (once_in)
 
     # ---------------------------------------------------------------- to be written by a bench
 
@@ -274,6 +286,7 @@ class Bench:
         """Creates the adapters and Comm and opens Comm (the adapter starts reading). Opened already: nothing."""
         if self.comm is not None:
             return self
+        _registry.KEEP_HISTORY = self.keep_history
         self.station = self._load_station()
         if self.station is not None:
             if not self.projects:
@@ -379,6 +392,8 @@ class Bench:
         others are closed anyway (Comm and its ports always)."""
         if self.comm is None and not getattr(self, "_half_open", False):
             return
+        if self.comm is not None:
+            self.end_suite()
         self._close_parts()
         self.log.info("bench %s closed", self.name or type(self).__name__)
 
@@ -398,6 +413,9 @@ class Bench:
         self._nodes.clear()
         self._kept.clear()
         self._sending.clear()
+        self._suite_undo.clear()
+        self._done.clear()
+        self.suite = None
         if isinstance(self.signals, Signals):
             step("signals", self.signals.close)
         if self.comm is not None:
@@ -420,10 +438,12 @@ class Bench:
 
     # ---------------------------------------------------------------- between tests
 
-    def reset(self) -> None:
-        """Clean state for the next test on the same opened Comm (see the module docstring)."""
+    def reset(self, suite=None) -> None:
+        """Clean state for the next test on the same opened Comm (see the module docstring). suite: the test group
+        of the test (its class or module); another one than the last ends the last suite (end_suite)."""
         comm = self.comm
         self.end_test()                                     # the previous test did not call it: do it now
+        self._enter_suite(suite)
         self._stop_test_sends()
         for project in self.projects:                       # messages of the test go, the kept ones stay
             for reg in project.families():
@@ -447,11 +467,13 @@ class Bench:
         if isinstance(self.signals, Signals):
             self.signals.reset()                            # outputs back to their values at open()
         self.on_reset()
-        self.begin_test()
+        self.begin_test(suite)
 
-    def begin_test(self) -> None:
+    def begin_test(self, suite=None) -> None:
         """A test starts without a reset (reset = "class": the class was reset once): its rules begin, and what it
         starts from now on (subscribers, periodic sends) is taken back by end_test(); what is there stays."""
+        self._enter_suite(suite)
+        begin_case()                                        # history.this_case() / case_mark() from here
         self.rules.begin()
         self.adapter.begin_test()                           # filters / config the test changes go back
         if self.power is not None:
@@ -492,6 +514,65 @@ class Bench:
                 bus.unsubscribe(sub)
         self.end_problems = problems                        # what could not be taken back (logged)
 
+    # ---------------------------------------------------------------- suite (test group) and run scope
+
+    @contextmanager
+    def for_suite(self):
+        """What the block makes or changes stays until the suite (test group) ends: subscribers, periodic sends,
+        messages, rules, node attributes, filters / config, PSU values, signal outputs (asl_testing/scope.py).
+        No suite known (a bench used without a test): the same as for_run()."""
+        with self._keeping("suite" if self.suite is not None else "run"):
+            yield self
+
+    @contextmanager
+    def for_run(self):
+        """What the block makes or changes stays until the bench closes (see for_suite)."""
+        with self._keeping("run"):
+            yield self
+
+    @contextmanager
+    def _keeping(self, scope: str):
+        keeping = _scope.Keeping(self, scope)
+        try:
+            yield
+        finally:
+            undo = keeping.finish()
+            if scope == "suite":
+                self._suite_undo.append(undo)
+
+    def end_suite(self) -> None:
+        """The suite ended: what its for_suite() blocks kept is taken back, the last first. Problems are logged
+        and added to end_problems."""
+        problems = []
+        while self._suite_undo:
+            problems += _scope.end(self, self._suite_undo.pop())
+        self._done = {d for d in self._done if d[0] != "suite"}
+        self.end_problems = list(self.end_problems) + problems
+
+    def once_in(self, scope: str, key) -> bool:
+        """True the first time key is asked for in this suite ("suite") or run ("run"): a precondition with
+        scope="suite" runs once for its test group."""
+        if scope == "suite" and self.suite is None:
+            scope = "run"
+        mark = (scope, self.suite if scope == "suite" else None, key)
+        if mark in self._done:
+            return False
+        self._done.add(mark)
+        return True
+
+    def forget_once(self, scope: str, key) -> None:
+        """A precondition failed: it runs again for the next test."""
+        if scope == "suite" and self.suite is None:
+            scope = "run"
+        self._done.discard((scope, self.suite if scope == "suite" else None, key))
+
+    def _enter_suite(self, suite) -> None:
+        if suite is None or suite == self.suite:
+            return
+        if self.suite is not None:
+            self.end_suite()
+        self.suite = suite
+
     def node(self, name: str) -> Node:
         """A node of the bench by name: bench.node("motor").scenario = "no_answer"."""
         try:
@@ -499,6 +580,12 @@ class Bench:
         except KeyError:
             raise KeyError(f"bench {self.name or type(self).__name__} has no node {name!r}; "
                            f"nodes: {', '.join(self._nodes) or 'none'}") from None
+
+    def clear_history(self) -> None:
+        """Empties the received history of every message of the projects (it lasts for the run otherwise)."""
+        for project in self.projects:
+            for reg in project.families():
+                reg.clear_history()
 
     def keep_message(self, msg) -> None:
         """A message of the bench (a node, on_open): reset() does not drop it and does not stop its periodic send."""

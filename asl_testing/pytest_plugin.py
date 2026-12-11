@@ -255,10 +255,11 @@ def comm(bench, request):
     Rules of the test: bench.default_rules(), then the rules / allow markers (module or test).
     A rule violation of severity "error" makes the test an ERROR here (its teardown).
     """
+    suite = _suite_of(request)
     if getattr(request.cls, "reset", "test") == "class":
-        bench.begin_test()                      # the class was reset once (_asl_class_reset)
+        bench.begin_test(suite)                 # the class was reset once (_asl_class_reset)
     else:
-        bench.reset()
+        bench.reset(suite)
     for mark in request.node.iter_markers("rules"):
         bench.rules.add(*mark.args)
     for mark in request.node.iter_markers("allow"):
@@ -292,7 +293,7 @@ def dut(bench, comm, request):
         failed = request.config.stash.get(_GATE, None)
         if failed and phase != "powerup":
             raise DutNotReady(f"DUT did not power up: {failed} failed")
-        bench.dut.enter_phase(phase)
+        bench.dut.enter_phase(phase, suite=_suite_of(request))
     yield bench.dut
     if phase is not None:
         bench.dut.leave_phase(phase)
@@ -304,16 +305,24 @@ def _asl_class_reset(request):
     its tests share messages and history. unittest classes do it in setUpClass."""
     cls = request.cls
     if cls is not None and getattr(cls, "reset", "test") == "class" and not issubclass(cls, unittest.TestCase):
-        request.getfixturevalue("bench").reset()
+        request.getfixturevalue("bench").reset(cls)
+
+
+def _suite_of(request):
+    """The test group of a test (its suite: bench.for_suite, @precondition(scope="suite")): class or module."""
+    return request.cls if request.cls is not None else request.module
 
 
 @pytest.fixture(autouse=True)
 def _asl_marks(request, _asl_record):
-    """A test with @use_rules / @allow / @precondition gets comm (where they are applied) even if it does not
-    ask for it. unittest classes apply them themselves (tests/base.py)."""
+    """The test window (bench.reset / begin_test ... end_test, in the comm fixture) runs for every test that uses
+    the bench, also one that asks only for bench (or a fixture made from it): what such a test changes (PSU values,
+    filters ...) is taken back too. A test with @use_rules / @allow / @precondition gets it as well. unittest
+    classes do it themselves (BenchTestCase)."""
     if isinstance(request.instance, unittest.TestCase) or "comm" in request.fixturenames:
         return
-    if any(marks.of(request.function, request.cls)) or marks.variants_of(request.function, request.cls):
+    if ("bench" in request.fixturenames or any(marks.of(request.function, request.cls))
+            or marks.variants_of(request.function, request.cls)):
         request.getfixturevalue("comm")
 
 
@@ -428,8 +437,12 @@ def _finish(item) -> None:
         return
     result = item.stash[_RESULT]
     info = spec_of(getattr(item, "obj", None))
+    spec_dict = info.as_dict() if info else None
+    group = getattr(getattr(item, "cls", None), "suite", None)
+    if spec_dict is not None and not spec_dict.get("suite") and isinstance(group, str):
+        spec_dict["suite"] = group              # class attribute suite = "DEV.Modes": the suite of its @specs
     report.add_test(id=item.nodeid, outcome=result.get("outcome", "passed"), duration_s=result["duration"],
-                    spec=info.as_dict() if info else None, message=result.get("message", ""),
+                    spec=spec_dict, message=result.get("message", ""),
                     trace=result.get("trace", []), folder=result.get("folder"), rules=result.get("rules"),
                     tc_id=item.stash.get(_TC_ID, ""))
     report.write_if_due()                       # during the run too (every write_interval s): a broken run keeps

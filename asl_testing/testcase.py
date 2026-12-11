@@ -63,6 +63,7 @@ from unittest import mock
 
 from asl_testing import marks, trace
 from asl_testing.bench import Bench, shared_bench
+from asl_testing.message.history import case_mark
 from asl_testing.checks import CheckedTestCase
 from asl_testing.comm import Comm
 
@@ -88,15 +89,15 @@ class BenchTestCase(CheckedTestCase):
         super().setUpClass()
         if cls.reset == "class":
             cls.bench = cls.open_bench()
-            cls.bench.reset()
+            cls.bench.reset(cls)
             cls.comm, cls.adapter, cls.dut = cls.bench.comm, cls.bench.adapter, cls.bench.dut
 
     def setUp(self):
         self.bench = self.open_bench()
         if self.reset == "class":
-            self.bench.begin_test()
+            self.bench.begin_test(type(self))
         else:
-            self.bench.reset()
+            self.bench.reset(type(self))                # the class is the suite (test group)
         self.comm = self.bench.comm
         self.adapter = self.bench.adapter
         self.rules = self.bench.rules
@@ -109,7 +110,7 @@ class BenchTestCase(CheckedTestCase):
         if self.phase is not None:
             if self.dut is None:
                 self.skipTest(f"bench {self.bench.name} has no DUT")
-            self.dut.enter_phase(self.phase)
+            self.dut.enter_phase(self.phase, suite=type(self))
             self.addCleanup(self.dut.leave_phase, self.phase)
 
     def _end(self) -> None:
@@ -200,18 +201,22 @@ class BenchTestCase(CheckedTestCase):
         rec = self.comm.wait_for(msg, condition, timeout=self._timeout(timeout), after=start)
         return rec.snapshot() if rec else None
 
-    def find_value(self, msg, condition: Condition, last: bool = False):
-        """Values of a packet already in the history that meets condition (the first, or the last), or None."""
-        records = msg.rx_history.since(0)
+    def find_value(self, msg, condition: Condition, last: bool = False, after: Optional[int] = None):
+        """Values of a packet already in the history that meets condition (the first, or the last), or None.
+
+        after: a mark; default: the packets of this test case (case_mark()); after=0: the whole run."""
+        records = msg.rx_history.since(case_mark() if after is None else after)
         for rec in (reversed(records) if last else records):
             values = rec.snapshot()
             if condition(values):
                 return values
         return None
 
-    def values(self, msg, field: Callable[[object], object], after: int = 0) -> list:
-        """One field of every packet in the history: self.values(status, lambda s: s.messageCounter.val)."""
-        return [field(rec.snapshot()) for rec in msg.rx_history.since(after)]
+    def values(self, msg, field: Callable[[object], object], after: Optional[int] = None) -> list:
+        """One field of every packet in the history: self.values(status, lambda s: s.messageCounter.val).
+
+        after: a mark; default: the packets of this test case; after=0: the whole run (the history lasts for it)."""
+        return [field(rec.snapshot()) for rec in msg.rx_history.since(case_mark() if after is None else after)]
 
     def send_and_wait(self, request, answer, condition: Condition = None, timeout: float = None,
                       retries: int = 0):
@@ -239,10 +244,13 @@ class BenchTestCase(CheckedTestCase):
                     lambda: self._missing(msg, timeout, show, after))
         return values
 
-    def expect_in_history(self, msg, condition: Condition, show: Callable[[object], object] = None):
-        """A packet already in the history meets condition; fails the test otherwise."""
-        values = self.find_value(msg, condition)
-        self._check(f"{type(msg).__name__} in history", values is not None, lambda: self._missing(msg, 0, show, 0))
+    def expect_in_history(self, msg, condition: Condition, show: Callable[[object], object] = None,
+                          after: Optional[int] = None):
+        """A packet already in the history meets condition (default: of this test case; after=0: of the run);
+        fails the test otherwise."""
+        values = self.find_value(msg, condition, after=after)
+        self._check(f"{type(msg).__name__} in history", values is not None,
+                    lambda: self._missing(msg, 0, show, after))
         return values
 
     def send_and_expect(self, request, answer, condition: Condition = None, timeout: float = None,
@@ -291,7 +299,7 @@ class BenchTestCase(CheckedTestCase):
         return self.timeout if timeout is None else timeout
 
     def _missing(self, msg, timeout, show, after, tail: int = 10) -> str:
-        records = msg.rx_history.since(after or 0)[-tail:]
+        records = msg.rx_history.since(case_mark() if after is None else after)[-tail:]
         name = type(msg).__name__
         if not records:
             return f"{name}: no packet in the history (waited {self._timeout(timeout)} s)"
