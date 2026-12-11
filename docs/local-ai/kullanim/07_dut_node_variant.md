@@ -45,7 +45,7 @@ class DevDut(Dut):
 | `dut.run_ibit(timeout) -> BitResult` / `wait_bit(name)` | IBIT iste / sonucu bekle |
 | `dut.state`, `dut.bit`, `dut.boot.as_dict()`, `dut.history`, `dut.msgs["status"]` | Durum, BIT, açılış süreleri, geçişler, mesajlar |
 
-Fazlar: `powerup` (DUT kapalı başlar), `operational` (`ensure`), `malfunction` (`ensure` + test sonu güç çevrimi).
+Fazlar: `powerup` (DUT kapalı başlar; yalnızca grubun ilk testinden önce kapatılır, sonrakiler aynı açılışta, `14`), `operational` (`ensure`), `malfunction` (`ensure` + test sonu güç çevrimi).
 pytest: `@pytest.mark.phase("powerup")`; unittest: sınıfta `phase = "powerup"`. Bir `powerup` testi
 başarısızsa sonraki fazların testleri hemen ERROR olur (kapı). Durum değişimi `DutStateChanged` olayıdır;
 kurallar ona bağlanabilir (08, `when`).

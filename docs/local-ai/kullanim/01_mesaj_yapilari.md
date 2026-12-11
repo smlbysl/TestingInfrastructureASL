@@ -86,7 +86,8 @@ Kanalın `byte_order`'ı projenin `ENDIAN`'ı ile aynı olmalı.
 | `msg.pack()` / `wire_size()` | Gönderilecek baytlar / boy |
 | `msg.has_new()` / `peek_new()` | Yeni paket sayısı (sıfırlar / sıfırlamaz) |
 | `msg.has_sent()` / `peek_sent()` | Başarılı gönderim sayısı |
-| `msg.rx_history.mark()` / `since(m)` / `between(a, b)` / `last()` / `wait_for(pred, after, timeout)` / `clear()` | Gelen paketlerin geçmişi (`MessageHistory`, kayıt `Record`: `snapshot()`, `host_time`, `timestamp`) |
+| `msg.rx_history.mark()` / `since(m)` / `between(a, b)` / `last()` / `wait_for(pred, after, timeout)` / `clear()` | Gelen paketlerin geçmişi (`MessageHistory`, kayıt `Record`: `snapshot()`, `host_time`, `timestamp`). Bench'le koşu boyunca kalır: `since(0)` = koşunun başı |
+| `msg.rx_history.this_case()` / `case_mark()` | Yalnızca bu testin paketleri / bu testin başlangıç işareti (`14`) |
 | `msg.initialize()` / `msg.validate(raw) -> bool` / `body_size()` / `wire_size()` | Varsayılanlara dön (uzunluk, checksum yeniden) / paketi denetle / boyutlar |
 | `msg.rx_age`, `rx_timestamp`, `rx_host_time` | Son paketin zamanları (`host_time` = `time.time()` saati; `timestamp` = HttpCom saati) |
 | `msg.tx_host_time`, `msg.signature_id`, `msg.rx_state` / `tx_state` | Son başarılı gönderimin zamanı / imza değeri / alma ve gönderme durum nesneleri |

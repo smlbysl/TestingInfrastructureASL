@@ -81,7 +81,9 @@ def report_invalid(event):
 | `with rules.suspended("counter"):` | Blok içinde kapalı |
 | `rules.expect_violation("integrity", count=1)` | Bu ihlal olmalı (olmazsa FAIL) |
 | `rules.violations(ad=None)` | Şu ana kadarki ihlaller |
-| `@precondition(fn)` | Gövdeden önce `fn(bench)`; False / istisna → ERROR (FAIL değil) |
+| `@precondition(fn, scope="test")` | Gövdeden önce `fn(bench)`; False / istisna → ERROR (FAIL değil). `scope="suite"` / `"run"`: grupta / koşuda bir kez; hazırları `power_on`, `dut_state(State.X)` (`14`) |
+
+`with bench.for_suite():` içinde eklenen kural grubun bütün sonraki testlerinde geçerli olur (`rules.defaults`).
 
 ```python
 @use_rules(mode_known)

@@ -26,7 +26,9 @@ class DevBench(Bench):                  # istasyon dosyasını genişletir: adap
 `[tool.asl] bench = "dev.benches:DevBench"` ile her istasyonun bench'i olur.
 
 Reset yalnızca testin yaptığını geri alır: testin periyodikleri durur, mesajları kayıttan düşer, aboneleri
-silinir, düğümler varsayılana döner, güç değerleri testin başına döner. Bench'in açtıkları kalır.
+silinir, düğümler varsayılana döner, güç değerleri testin başına döner. Bench'in açtıkları ve `for_suite` /
+`for_run` bloklarında kurulanlar kalır. Alınan veri silinmez (koşu boyu; `bench.clear_history()`). Güç açık /
+kapalı ve DUT durumu geri alınmaz.
 Test sonunda geri alınamayan bir şey (filtre, config, güç, signals) `bench.end_problems` listesine girer ve
 testi ERROR yapar (`not taken back: ...`). Bench açılışı yarıda kalırsa açılan parçalar kapatılır (thread
 kalmaz); kapanış parça parça yapılır, biri hata verse de ötekiler kapanır.
@@ -46,9 +48,9 @@ kalmaz); kapanış parça parça yapılır, biri hata verse de ötekiler kapanı
 | `comm` | Temizlenmiş Comm; kurallar başlar, test sonunda `end_test` |
 | `adapter` / `rules` / `dut` / `signals` | Adaptör / kural motoru / DUT (fazına göre) / Signals |
 
-**Dikkat:** reset ve test sonu geri alma (`end_test`) `comm` fixture'ındadır (`rules`, `dut`, `signals` onu
-çağırır; `@use_rules` / `@allow` / `@precondition` da ekler). Yalnızca `bench` ya da `adapter` isteyen test test
-penceresi almaz: değişikliği (güç / filtre / config) `comm` isteyen bir sonraki testin reset'ine kadar kalır. Bench'e dokunan testte `comm`'u da iste.
+Bench'i kullanan her test (yalnızca `bench` istese de) test penceresi alır: başta `reset`, sonda `end_test`.
+Testin grubu (sınıf, sınıfsızsa modül) bench'e suite olarak verilir; grup boyunca ya da koşu boyunca
+kalacak kurulum `bench.for_suite()` / `for_run()` ve `@precondition(..., scope=)` ile (`14`).
 
 ```python
 def test_tc003_data_report(comm, dut):
@@ -109,7 +111,7 @@ class ModeTests(DevTestCase):
 | `self.bench`, `comm`, `adapter`, `dut`, `rules`, `power`, `manual`, `node(ad)` | Bench parçaları |
 | `phase = "powerup" \| "operational" \| "malfunction"`, `reset = "class"` | Sınıf öznitelikleri |
 | `send`, `start`, `device_sends(msg)` | Gönder / periyodik (test sonunda durur) / simülasyonda cihaz gibi |
-| `mark`, `wait_new`, `wait_sent`, `wait_value`, `find_value`, `values`, `send_and_wait` | Bekle / bak; başarısız olmaz |
+| `mark`, `wait_new`, `wait_sent`, `wait_value`, `find_value`, `values`, `send_and_wait` | Bekle / bak; başarısız olmaz (`find_value` / `values` / `expect_in_history` bu testten bakar, koşu için `after=0`) |
 | `expect_new`, `expect_sent`, `expect_value`, `expect_in_history`, `send_and_expect` | Aynısı, doğrular (`show=alan`) |
 | `expect_no_value`, `expect_silence`, `expect_not_sent` | Süre boyunca olmasın |
 | `own_comm(adapter)`, `replace(obj, ad, değer)` | Testin kendi Comm'u (süresince paylaşılan bench durur, sonra devam eder) / test sonuna kadar öznitelik değiştir |

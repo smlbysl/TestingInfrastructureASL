@@ -9,14 +9,14 @@ Bu skill altyapıyı **kullanır**, değiştirmez. `asl_testing/` altında bir e
 yollarla tamamlama: eksikliği rapora yaz (altyapı işi `asl-infra-dev` skill'inin).
 Mevcut eski testleri altyapıya taşımak için `asl-test-migration` skill'i var; bu skill yeni test yazar.
 
-Altyapı sürümü (asl-infra-dev günceller): `v2.2-adapter-bench-dev` @ `e717185`.
+Altyapı sürümü (asl-infra-dev günceller): `v2.2-adapter-bench-dev` @ `7c5cfd3`.
 
 ## 0. Önce oku
 
 | Ne | Nerede |
 |---|---|
 | Konu dosyaları | `docs/local-ai/kullanim/` (yalnızca işe gerekenler; liste `docs/local-ai/README.md`) |
-| Hangi konu hangi dosyada | mesaj / bekleme / Fault `01`; kanal, istasyon, filtre `02`; Bench, fixture, BenchTestCase `06`; DUT, düğüm `07`; kurallar `08`; Signals `09`; @spec, step, check, verify, strict, rapor `10`; güç, operatör `12`; variant `13` |
+| Hangi konu hangi dosyada | mesaj / bekleme / Fault `01`; kanal, istasyon, filtre `02`; Bench, fixture, BenchTestCase `06`; DUT, düğüm `07`; kurallar `08`; Signals `09`; @spec, step, check, verify, strict, rapor `10`; güç, operatör `12`; variant `13`; test / suite / koşu kapsamı `14` |
 | Eksikler | `docs/local-ai/eksikler/acik_noktalar.md` (desteklenmeyen bir şeye test yazma) |
 | Projenin tanımları | `dev/` (ya da `projects/<proje>/`): `messages.py`, `channels.py`, `dut.py`, `nodes.py`, `signals/` |
 | İstasyonlar | `stations/*.toml`, `pyproject.toml [tool.asl]` |
@@ -33,7 +33,7 @@ Belirsizse (gereksinim id'si, beklenen süre, alan anlamı) tahmin etme, sor.
 | Mesaj mı Signals mı | Proje `[tool.asl] signals` tanımlıysa (variant'lı proje) ortak gereksinimler `signals` ile, her variant'ın sim istasyonunda koş (`--station=sim_a`, `sim_b`); variant'a özgü olan `@variant("A")`, olmayan alan `NotInVariant` (`kullanim/13`) |
 | Güç / operatör | `bench.power.on/off/cycle`, PSU'da `set` / `measure`; operatöre `bench.manual.step` / `verify` (`kullanim/12`) |
 | DUT durumu | Fazı seç: `powerup` (DUT kapalı başlar), `operational`, `malfunction` (sonda güç çevrimi) |
-| Reset | Varsayılan test başına; açılışı bir kez yapıp birkaç testte incelemek için `reset = "class"` |
+| Kapsam | Varsayılan test başına; grup / koşu boyu kurulum `for_suite` / `for_run` / `@precondition(scope=)`; `powerup` fazında DUT yalnızca grubun ilk testinden önce kapanır, sınıfın testleri aynı açılışı inceler (`kullanim/14`) |
 | Normal mi sağlamlık mı | `kinds=[Kind.NORMAL]` / `[Kind.ROBUSTNESS]`; DUT'a bozuk paket: `msg.inject(Fault...)`; DUT'tan bozuk paket beklenen testte `@allow("integrity")` ya da `rules.expect_violation` |
 
 ## 2. Yaz
@@ -95,8 +95,10 @@ class ModeTests(BenchTestCase):
 ```
 
 Kurallar:
-- Fixture: bench'e dokunan her testte `comm` (ya da onu çağıran `dut`, `rules`, `signals`) olsun. Yalnızca
-  `bench` / `adapter` isteyen test reset ve test sonu geri alma almaz (güç, filtre sonraki teste kalır).
+- Testin yaptığı her şey test sonunda geri alınır. Grup (sınıf / modül) ya da koşu boyu kalacak kurulum
+  `with bench.for_suite():` / `for_run()` içinde ya da `@precondition(fn, scope="suite")` ile; gücü açmak için
+  `@precondition(power_on)` (asla kapatmaz), DUT durumu için `dut_state(State.X)`. Güç ve DUT durumu geri alınmaz.
+  Alınan veri koşu boyu kalır: bu testinkiler `rx_history.this_case()` (`kullanim/14`).
 - Her test `@spec` alır: description `"This test case verifies that;"` ya da `"Bu test durumu;"` ile başlar
   (8+ kelime), requirements, level, technique, preconditions dolu (strict modda zorunlu).
 - Testi standarttaki test adımları gibi sıralı `with step("başlık", requirements=[...]):` bloklarına böl; her

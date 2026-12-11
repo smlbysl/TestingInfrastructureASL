@@ -9,6 +9,10 @@ simülasyonda simüle cihaz. Test değişmez; yalnızca istasyon / bench değiş
 |---|---|
 | `power.on()` / `off()` / `cycle(off_time=1.0)` | Aç / kapat / kapat-bekle-aç (trace'e not düşer) |
 | `power.is_on` | Son komut (`None`: henüz bilinmiyor) |
+| `power.ensure_on() -> bool` / `read_on()` | Açık değilse aç, kapatma (ön koşul `power_on` bunu kullanır) / açık mı (PSU'da kaynağa sorar) |
+
+Güç açık / kapalı durumu testten sonra geri alınmaz; testin istediği durumu ön koşul kurar (`14`). PSU değerleri
+(`set`) test sonunda geri alınır; `bench.for_suite()` içinde verilen değer grup boyunca kalır.
 
 Türler (`asl_testing/power.py`):
 

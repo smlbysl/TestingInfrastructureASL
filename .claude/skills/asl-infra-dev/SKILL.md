@@ -33,14 +33,14 @@ Kod ile doküman çelişirse kod doğrudur; dokümandaki farkı not et ve düzel
 | Comm | `comm.py` | **Değişmez** (kullanıcı ilkesi); yeni iş yanına katman olarak gelir |
 | Adaptör | `adapter/` (base: `Adapter` 4 metot + `Polled`; httpcom/; link/: `LinkAdapter` yeni fiziksel hat tabanı; set.py, filters.py) | HttpCom: Fake / Real, config_check, test sonunda config/filtre geri alma; seri, UDP; AdapterSet |
 | İstasyon | `station/` (file, via, httpcom, tool) | toml, `asl-station` |
-| Bench | `bench.py`, `power.py`, `psu/`, `manual.py`, `node.py`, `dut.py` | Test istasyonu ve parçaları |
+| Bench | `bench.py`, `run.py` (paylaşılan bench), `bench_info.py`, `scope.py` (for_suite / for_run), `preconditions.py`, `power.py`, `psu/`, `manual.py`, `node.py`, `dut.py` | Test istasyonu ve parçaları; kapsam: test / suite (test grubu) / run, güç ve DUT durumu geri alınmaz, history koşu boyu |
 | Test yürütme | `pytest_plugin.py`, `testcase.py` (BenchTestCase), `marks.py`, `rules.py`, `checks.py`, `spec.py`, `strict.py`, `trace.py`, `report.py`, `html_report.py` | pytest ve unittest aynı davranır |
 | Signals | `signals/` | Variant'tan bağımsız model |
 | Servisler | `services/` (comm_logger, monitor) | |
 
 ## 1. Analiz
 
-1. Taban çizgisi: `python -m pytest -q` (e717185'te 396 geçer, 6 atlanır; `pyserial` yoksa seri testleri
+1. Taban çizgisi: `python -m pytest -q` (7c5cfd3'te 408 geçer, 6 atlanır; `pyserial` yoksa seri testleri
    atlanır). Sayıyı not et.
 2. İstenen konunun kodunu, testlerini ve DESIGN bölümünü oku; çağıranları bul (`grep -rn`).
 3. Raporla: bugün ne var (imza + dosya:satır), ne eksik, hangi kararlar etkileniyor, riskler (thread, geriye

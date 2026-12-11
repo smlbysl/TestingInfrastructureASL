@@ -31,8 +31,9 @@ INTERNAL = {"begin", "end", "attach", "enter_phase", "leave_phase", "on_action",
             "take_failures", "summary", "variants_of", "skip_variant", "predicate", "opened", "spec_of",
             "report_id", "strict_validators", "parse_revision", "requirement_revision", "revisions",
             "project_channels", "msg_name", "run_station", "next_seq", "used_up", "apply_fault",
-            "reads", "manual_for", "subscriptions", "push"}
-MODULES = ["comm", "bench", "run", "services.comm_logger", "services.monitor.service", "dut", "node", "rules", "checks", "marks", "signals.view", "testcase", "power",
+            "reads", "manual_for", "subscriptions", "push", "keep_begin", "keep_since", "undo_kept",
+            "begin_case"}
+MODULES = ["comm", "bench", "run", "preconditions", "scope", "services.comm_logger", "services.monitor.service", "dut", "node", "rules", "checks", "marks", "signals.view", "testcase", "power",
            "manual", "trace", "spec", "message.base", "message.history", "message.fault", "adapter.base"]
 
 missing = [n for n in asl_testing.__all__ if not has(n)]

@@ -1,6 +1,6 @@
 # Açık noktalar: local AI işleri ve kalan açıklar
 
-Kod: `v2.2-adapter-bench-dev` @ `e717185` (396 test geçiyor). Arayüz (GUI) işi bu listede yok.
+Kod: `v2.2-adapter-bench-dev` @ `7c5cfd3` (408 test geçiyor). Arayüz (GUI) işi bu listede yok.
 
 Altyapıda kodla kapatılabilen açıklar kapatıldı: unittest tabanı (`BenchTestCase`), config kontrolü ve test
 sonunda geri alma, INIT (503) bekleme, filtre kilidi, hata enjeksiyonu (`Fault`), `Condition` ile bekleme,
@@ -109,7 +109,6 @@ maddenin sonunda `python -m pytest -q` (repo testleri) de geçmeli.
 | A7 | Pure-Python CRC yavaş (46 bayt ~33 µs) | Projede `binascii.crc_hqx` |
 | A8 | ICD / ağ tanımından sınıf üretimi yok (Tasarım 6) | YAML + şema + kod üretimi |
 | A9 | HttpCom olmadan 1553 yok; UDP'de bir portta birden fazla kanal yok | Gerekirse ayrı sürücü |
-| A11 | pytest'te reset / test sonu geri alma `comm` fixture'ında: yalnızca `bench` ya da `adapter` isteyen test test penceresi almaz: kuralları, check kararı, geri alma ve `end_problems` yok; değişikliği (güç / filtre / config) `comm` isteyen bir sonraki testin reset'ine kadar kalır (denendi) | Test penceresini autouse bir fixture'a taşı ya da `bench` / `adapter` fixture'ı da açsın; şimdilik testte `comm` iste (`kullanim/06`) |
 | A12 | Adım başlıkları terminale / log.txt'ye yazılmıyor (yalnızca doğrulama satırları); VS Code'dan koşan adımları göremiyor | `step` girişinde / çıkışında `[STEP n] başlık ... PASSED/FAILED` log satırı |
 
 ## B. Bilinçli olarak yapılmayanlar (kullanıcı kararı)

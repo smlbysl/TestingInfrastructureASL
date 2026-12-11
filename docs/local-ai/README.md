@@ -1,7 +1,7 @@
 # asl_testing: local AI için konu dosyaları
 
-Kaynak: repo `smlbysl/testinginfrastructureasl`, dal `v2.2-adapter-bench-dev`, commit `e717185`
-(396 test geçiyor, 6 atlanan). Dosyalar o koda göre yazıldı.
+Kaynak: repo `smlbysl/testinginfrastructureasl`, dal `v2.2-adapter-bench-dev`, commit `7c5cfd3`
+(408 test geçiyor, 6 atlanan). Dosyalar o koda göre yazıldı.
 
 ## Nasıl kullanılır
 
@@ -27,6 +27,7 @@ Kaynak: repo `smlbysl/testinginfrastructureasl`, dal `v2.2-adapter-bench-dev`, c
 | `11_yeni_protokol_ekleme.md` | HttpCom'a yeni protokol (CAN, CameraLink ...): HttpCom'u taramak, kodlanacak yerler, testler |
 | `12_guc_ve_operator.md` | `bench.power` (PSU / operatör / röle), `[power]`, güç kaynağı modeli ekleme, `bench.manual` |
 | `13_variant.md` | Variant'lı proje adım adım: model + eşleme, variant seçimi, ortak ve variant'a özgü test, yeni variant |
+| `14_kapsamlar.md` | Test / suite (test grubu) / koşu kapsamı: `for_suite`, `for_run`, `@precondition(scope=)`, `power_on`, `dut_state`, koşu boyu history |
 
 ## Eksikler (eksikler/)
 
