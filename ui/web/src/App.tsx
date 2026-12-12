@@ -111,6 +111,8 @@ export default function App() {
   const [mode, setMode] = useState<'detecting' | 'demo' | 'live'>('detecting');
   const live = mode === 'live';
   const [project, setProject] = useState<L.ServerProject | null>(null);
+  const [defaultStation, setDefaultStation] = useState('');
+  const stationsLoaded = useRef(false);
   const [serverStatus, setServerStatus] = useState<L.ServerStatus | null>(null);
   const [liveRun, setLiveRun] = useState<string | null>(null);
   const liveRunRef = useRef<string | null>(null);
@@ -157,7 +159,10 @@ export default function App() {
     const byId: Record<string, StationConfig> = {};
     mapped.forEach((s) => (byId[s.id] = s));
     setStations(byId);
-    setActiveStationId(byId[data.default] ? data.default : mapped[0].id);
+    setDefaultStation(data.default || '');
+    const first = !stationsLoaded.current;
+    stationsLoaded.current = true;
+    setActiveStationId((cur) => (!first && byId[cur] ? cur : byId[data.default] ? data.default : mapped[0].id));
   };
 
   useEffect(() => {
@@ -1438,6 +1443,20 @@ export default function App() {
                   s.id === srvId ? { ...s, enabled: !s.enabled } : s
                 ),
               });
+            }}
+            editor={{
+              live,
+              defaultStation,
+              defaults: (project?.tool_asl as Record<string, any>) ?? {},
+              onStationsChanged: async () => {
+                await loadStations();
+                try {
+                  setProject(await L.api<L.ServerProject>('project'));
+                } catch {
+                  /* the editor shows its own message */
+                }
+              },
+              onApply: () => stationTool('apply'),
             }}
             onApplyStation={() => (live ? void stationTool('apply') : setLocalOverridesCount(0))}
           />

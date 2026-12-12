@@ -12,6 +12,12 @@ API (JSON):
     GET  /api/project                   root, [tool.asl], stations folder, results folder
     GET  /api/stations                  every station file (lines, power, httpcom; secrets as ***)
     POST /api/stations/<name>/<cmd>     asl-station status | check | apply (apply only while no run goes)
+    GET  /api/schema                    what the station editor offers (vias, settings, power types ...)
+    GET  /api/stations/<name>/file      the file as written (name "local": local.toml), and its text
+    POST /api/stations/<name>/validate  the check of a run on the file as it is: problems, project channels
+    POST /api/stations/<name>/save      {data, station, force, dry_run}: checked, then written (comments stay)
+    POST /api/stations                  {name, copy_from}: a new station file
+    POST /api/default-station           {name}: [tool.asl] station of pyproject.toml
     GET  /api/tests[?refresh=1]         collected tests with their @spec (pytest --collect-only, cached)
     GET  /api/source?path=tests/x.py    a text file of the project (read only)
     GET  /api/runs                      runs of the results folder, newest first
@@ -40,7 +46,7 @@ from typing import Optional
 from urllib.parse import parse_qs, unquote, urlparse
 
 from asl_testing.station.errors import StationError
-from asl_testing.ui import instance, launcher
+from asl_testing.ui import instance, launcher, station_edit
 from asl_testing.ui.project import Project
 from asl_testing.ui.runner import Busy, Runner
 from asl_testing.ui.runs import Runs
@@ -143,6 +149,10 @@ class Handler(BaseHTTPRequestHandler):
                                "default": app.project.settings.get("station", "")})
         if len(parts) == 2 and parts[0] == "stations":
             return self._json(app.project.station(parts[1]))
+        if parts == ["schema"]:
+            return self._json(station_edit.schema())
+        if len(parts) == 3 and parts[0] == "stations" and parts[2] == "file":
+            return self._json(station_edit.read(app.project.stations_dir, parts[1]))
         if parts == ["tests"]:
             return self._json(app.tests(refresh=q("refresh") == "1"))
         if parts == ["source"]:
@@ -190,6 +200,23 @@ class Handler(BaseHTTPRequestHandler):
                                                    keyword=str(body.get("keyword") or "")))
             if parts[1:] == ["run", "stop"]:
                 return self._json(app.runner.stop())
+            editing = parts[1:] in (["stations"], ["default-station"]) or (
+                len(parts) == 4 and parts[1] == "stations" and parts[3] == "save" and not body.get("dry_run"))
+            if editing and app.runner.status()["busy"]:
+                raise Busy("a run is going: station files are locked until it ends")
+            if parts[1:] == ["stations"]:
+                return self._json(station_edit.create(app.project, str(body.get("name") or ""),
+                                                      str(body.get("copy_from") or "")))
+            if parts[1:] == ["default-station"]:
+                return self._json(station_edit.set_default(app.project, str(body.get("name") or "")))
+            if len(parts) == 4 and parts[1] == "stations" and parts[3] == "save":
+                if not isinstance(body.get("data"), dict):
+                    raise ValueError("data: the content of the file expected")
+                return self._json(station_edit.save(app.project, parts[2], body["data"],
+                                                    station=str(body.get("station") or ""),
+                                                    force=bool(body.get("force")), dry_run=bool(body.get("dry_run"))))
+            if len(parts) == 4 and parts[1] == "stations" and parts[3] == "validate":
+                return self._json(station_edit.validate(app.project, parts[2]))
             if len(parts) == 4 and parts[1] == "stations" and parts[3] in ("status", "check", "apply"):
                 if parts[3] == "apply" and app.runner.status()["busy"]:
                     raise Busy("a run is going: apply changes the station")
@@ -197,6 +224,8 @@ class Handler(BaseHTTPRequestHandler):
             self._error(404, "unknown path")
         except Busy as error:
             self._error(409, str(error))
+        except FileNotFoundError as error:
+            self._error(404, str(error))
         except (ValueError, StationError) as error:
             self._error(400, str(error))
         except Exception as error:                      # noqa: BLE001

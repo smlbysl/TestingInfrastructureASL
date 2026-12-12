@@ -59,6 +59,25 @@ Hayır, sabit bir klasör yapısı yok. Arayüz projeyi testlerin kullandığı 
 Bench ayrı bir dosya değildir: projede istediğin yerde duran bir Python sınıfıdır, `[tool.asl] bench` ya da
 istasyon dosyasındaki `bench` ile gösterilir. Örnek: `examples/station_project`.
 
+## İstasyon dosyasını arayüzden düzenleme
+
+Bench sekmesi → **İstasyon dosyası**. İstasyon seçilir; `stations/<ad>.toml` ya da `local.toml` (bu bilgisayara
+özel, her istasyonun üstüne yazılır) düzenlenir.
+
+- **Proje ve Bench:** `project`, `channels`, `bench = "modül:Sınıf"`, `variant`, `signals`. Boş alan
+  `[tool.asl]` değerini kullanır. DUT, node ve kurallar Bench sınıfının kodundadır; burada yalnızca sınıf seçilir.
+- **Arayüzler:** projenin her kanalı bir satır. `via` (sim / httpcom / serial / udp) ve ona uygun ayarlar;
+  httpcom için INI ayarları ve `config` (HttpCom arayüz config'i). Satırı olmayan kanal ve kanalı olmayan satır
+  işaretlenir.
+- **HttpCom**, **Güç kaynağı** (tip, bağlantı, `switch`, çıkış değerleri) ve **Operatör (manual)**.
+- **Yeni / Kopyala** yeni istasyon dosyası açar, **Varsayılan yap** `pyproject.toml` `[tool.asl] station`'ı yazar.
+
+Kaydetmeden önce koşunun yaptığı kontrolün aynısı ayrı süreçte çalışır (proje kanalları, via ayarları, güç).
+Sorun varsa dosya yazılmaz, sorunlar listelenir ("Yine de kaydet" ile yazılabilir). Yazma `tomlkit` ile olur:
+dosyadaki yorumlar ve sıra korunur (`pip install tomlkit` ya da `asl-testing[ui]`). Eski hali
+`<results>/.station-backup/` içine kopyalanır. **Kaydet + apply** kaydettikten sonra `asl-station apply` çalıştırır.
+Koşu sürerken kaydetme kilitlidir.
+
 ## Canlı mod ve demo
 
 Sayfa sunucudan açılırsa **Canlı** moddadır (menü çubuğunda rozet). Dosya olarak ya da önizleme olarak
@@ -110,4 +129,3 @@ Yeni metin eklerken Türkçe metni `t("...")` içine yaz, İngilizcesini `src/i1
 - Etkileşimli Bench (arayüzden mesaj gönderme, güç/kanal/düğüm açıp kapama): menüde görünür, canlı modda kapalı.
 - Measurement grafiği için gerçek sinyal verisi.
 - Mesaj kayıt defteri (Trace'te mesaj ayrıntısı).
-- İstasyon dosyalarını arayüzden düzenleme.

@@ -2,6 +2,7 @@
 
 __author__ = "İsmail Baysal"
 
+import importlib.util
 import json
 import os
 import shutil
@@ -176,6 +177,100 @@ class LiveLogTests(unittest.TestCase):
             self.assertEqual(list((tmp / "r").glob("*/live.jsonl")), [])
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+
+
+@unittest.skipUnless(importlib.util.find_spec("tomlkit"), "tomlkit is not installed")
+class StationEditTests(unittest.TestCase):
+    """Station files edited through the API: checked first, comments stay, locked while a run goes."""
+
+    get = UiTests.get
+    post = UiTests.post
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.root = self.tmp / "project"
+        shutil.copytree(EXAMPLE, self.root, ignore=shutil.ignore_patterns("results", "__pycache__"))
+        self.server = serve(str(self.root), port=0)
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.stations = self.root / "stations"
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def error(self, path, data):
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.post(path, data)
+        return caught.exception.code
+
+    def test_schema_and_file(self):
+        schema = self.get("/api/schema")
+        self.assertEqual(sorted(schema["vias"]), ["httpcom", "serial", "sim", "udp"])
+        self.assertIn("sim", schema["power_types"])
+        self.assertIn("buffersize", [f["name"] for f in schema["httpcom_configs"]["rs422"]])
+        file = self.get("/api/stations/lab1/file")
+        self.assertIn("ethernet.p1", file["data"]["interfaces"])                # [interfaces."ethernet.p1"] too
+        self.assertIn("# lab1", file["text"])
+        self.assertFalse(self.get("/api/stations/local/file")["exists"])
+        check = self.post("/api/stations/lab1/validate")
+        self.assertEqual(check["problems"], [])
+        self.assertEqual([c["key"] for c in check["channels"]], ["rs422.p1", "rs485.p1", "ethernet.p1", "ethernet.p2"])
+
+    def test_save_keeps_comments(self):
+        data = self.get("/api/stations/lab1/file")["data"]
+        data["interfaces"]["rs422.p1"]["baudrate"] = 9600
+        before = (self.stations / "lab1.toml").read_text(encoding="utf-8")
+        dry = self.post("/api/stations/lab1/save", {"data": data, "dry_run": True})
+        self.assertFalse(dry["saved"])
+        self.assertIn("baudrate = 9600", dry["text"])
+        self.assertEqual((self.stations / "lab1.toml").read_text(encoding="utf-8"), before)    # nothing written
+        done = self.post("/api/stations/lab1/save", {"data": data})
+        self.assertTrue(done["saved"], done["problems"])
+        text = (self.stations / "lab1.toml").read_text(encoding="utf-8")
+        self.assertIn("# servis çalışıyorsa burada cevap verir", text)
+        self.assertIn('"rs422.p1" = { via = "httpcom", com = "COM3", baudrate = 9600', text)
+        self.assertEqual(text.count("\n"), before.count("\n"))
+        self.assertTrue(Path(done["backup"]).is_file())
+
+    def test_problems_block_the_save(self):
+        data = self.get("/api/stations/lab2/file")["data"]
+        data["interfaces"]["ethernet.p1"]["via"] = "serial"                    # serial does not carry ethernet
+        del data["interfaces"]["rs485.p1"]                                      # a channel without a line
+        before = (self.stations / "lab2.toml").read_text(encoding="utf-8")
+        result = self.post("/api/stations/lab2/save", {"data": data})
+        self.assertFalse(result["saved"])
+        self.assertTrue(any("ethernet.p1" in p for p in result["problems"]), result["problems"])
+        self.assertTrue(any("rs485.p1" in p for p in result["problems"]), result["problems"])
+        self.assertEqual((self.stations / "lab2.toml").read_text(encoding="utf-8"), before)
+        self.assertTrue(self.post("/api/stations/lab2/save", {"data": data, "force": True})["saved"])
+
+    def test_local_create_default(self):
+        result = self.post("/api/stations/local/save", {"data": {"interfaces": {"rs422.p1": {"com": "COM7"}}},
+                                                        "station": "lab2"})
+        self.assertTrue(result["saved"], result["problems"])
+        self.assertIn("COM7", (self.stations / "local.toml").read_text(encoding="utf-8"))
+        self.post("/api/stations", {"name": "lab9", "copy_from": "lab2"})
+        self.assertEqual((self.stations / "lab9.toml").read_text(encoding="utf-8"),
+                         (self.stations / "lab2.toml").read_text(encoding="utf-8"))
+        self.post("/api/stations", {"name": "empty"})
+        self.assertIn("[interfaces]", (self.stations / "empty.toml").read_text(encoding="utf-8"))
+        self.assertEqual(self.error("/api/stations", {"name": "lab9"}), 400)                  # exists
+        self.assertEqual(self.error("/api/stations", {"name": "../x"}), 400)
+        self.assertEqual(self.error("/api/stations", {"name": "local"}), 400)
+        self.post("/api/default-station", {"name": "lab9"})
+        pyproject = (self.root / "pyproject.toml").read_text(encoding="utf-8")
+        self.assertIn('station = "lab9"', pyproject)
+        self.assertEqual(self.get("/api/stations")["default"], "lab9")
+
+    def test_locked_while_a_run_goes(self):
+        app = self.server.RequestHandlerClass.app
+        app.runner.status = lambda: {"busy": True}
+        data = self.get("/api/stations/sim/file")["data"]
+        self.assertEqual(self.error("/api/stations/sim/save", {"data": data}), 409)
+        self.assertEqual(self.error("/api/stations", {"name": "new"}), 409)
+        self.assertFalse(self.post("/api/stations/sim/save", {"data": data, "dry_run": True})["saved"])  # a check is fine
 
 
 class InstanceTests(unittest.TestCase):
