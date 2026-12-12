@@ -15,7 +15,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from asl_testing.ui.server import serve
+from asl_testing.ui import instance, launcher
+from asl_testing.ui.server import main as server_main, serve
 
 REPO = Path(__file__).resolve().parents[1]
 EXAMPLE = REPO / "examples" / "station_project"
@@ -175,6 +176,99 @@ class LiveLogTests(unittest.TestCase):
             self.assertEqual(list((tmp / "r").glob("*/live.jsonl")), [])
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+
+
+class InstanceTests(unittest.TestCase):
+    """One interface per project: a second start finds the running one."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.root = self.tmp / "p"
+        shutil.copytree(EXAMPLE, self.root, ignore=shutil.ignore_patterns("results", "__pycache__"))
+
+    def tearDown(self):
+        instance.note_path(self.root).unlink(missing_ok=True)
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_running_and_stale(self):
+        self.assertIsNone(instance.running(self.root))
+        server = serve(str(self.root), port=0)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            port = server.server_address[1]
+            instance.write(self.root, port, "127.0.0.1", f"http://127.0.0.1:{port}/", "")
+            self.assertEqual(instance.running(self.root)["port"], port)
+            self.assertEqual(server_main(["--root", str(self.root)]), 0)          # finds it, starts nothing
+            other = self.tmp / "other"
+            shutil.copytree(EXAMPLE, other, ignore=shutil.ignore_patterns("results", "__pycache__"))
+            note = json.loads(instance.note_path(self.root).read_text(encoding="utf-8"))
+            instance.note_path(other).write_text(json.dumps(note), encoding="utf-8")
+            self.assertIsNone(instance.running(other))                            # answers for another root
+            self.assertFalse(instance.note_path(other).exists())
+        finally:
+            server.shutdown()
+            server.server_close()
+        self.assertIsNone(instance.running(self.root))                            # no answer: stale note
+        self.assertFalse(instance.note_path(self.root).exists())
+        instance.write(self.root, 1, "127.0.0.1", "x", "")
+        instance.remove(self.root)                                                # own note: removed
+        self.assertFalse(instance.note_path(self.root).exists())
+
+    def test_busy_port_is_refused(self):
+        server = serve(str(self.root), port=0)
+        try:
+            self.assertFalse(instance.port_free("127.0.0.1", server.server_address[1]))
+            with self.assertRaises(OSError):
+                serve(str(self.root), port=server.server_address[1])
+        finally:
+            server.server_close()
+
+
+class InitTests(unittest.TestCase):
+    """asl-ui init writes the start files once and keeps the user's files."""
+
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        (self.root / "pyproject.toml").write_text("[tool.asl]\n", encoding="utf-8")
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def test_files(self):
+        lines = launcher.init(self.root)
+        self.assertEqual([line.split()[0] for line in lines], ["wrote"] * 3)
+        bat = (self.root / "asl-ui.bat").read_bytes()
+        self.assertIn(b"\r\n", bat)
+        self.assertIn(b"-m asl_testing.ui --root", bat)
+        self.assertIn(b'".venv"', bat)
+        tasks = json.loads((self.root / ".vscode" / "tasks.json").read_text(encoding="utf-8"))
+        task = tasks["tasks"][0]
+        self.assertEqual(task["command"], "${command:python.interpreterPath}")
+        self.assertEqual(task["args"][:4], ["-m", "asl_testing.ui", "--root", "${workspaceFolder}"])
+        again = launcher.init(self.root)
+        self.assertEqual([line.split()[0] for line in again], ["kept"] * 3)
+        self.assertEqual(len(json.loads((self.root / ".vscode" / "tasks.json").read_text("utf-8"))["tasks"]), 1)
+
+    def test_existing_tasks(self):
+        vscode = self.root / ".vscode"
+        vscode.mkdir()
+        (vscode / "tasks.json").write_text(json.dumps({"version": "2.0.0", "tasks": [{"label": "mine"}]}),
+                                           encoding="utf-8")
+        launcher.init(self.root)
+        labels = [t["label"] for t in json.loads((vscode / "tasks.json").read_text("utf-8"))["tasks"]]
+        self.assertEqual(labels, ["mine", launcher.TASK_LABEL])
+        jsonc = "// comment\n{}"
+        (vscode / "tasks.json").write_text(jsonc, encoding="utf-8")
+        lines = launcher.init(self.root)
+        self.assertEqual((vscode / "tasks.json").read_text("utf-8"), jsonc)        # untouched
+        self.assertIn("by hand", lines[-1])
+
+    def test_project_in_subfolder(self):
+        sub = self.root / "proj"
+        sub.mkdir()
+        launcher.init(sub, self.root / ".vscode")
+        task = json.loads((self.root / ".vscode" / "tasks.json").read_text("utf-8"))["tasks"][0]
+        self.assertEqual(task["args"][3], "${workspaceFolder}/proj")
 
 
 if __name__ == "__main__":

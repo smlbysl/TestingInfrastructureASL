@@ -29,6 +29,7 @@ import argparse
 import json
 import mimetypes
 import secrets
+import signal
 import sys
 import threading
 import time
@@ -39,6 +40,7 @@ from typing import Optional
 from urllib.parse import parse_qs, unquote, urlparse
 
 from asl_testing.station.errors import StationError
+from asl_testing.ui import instance, launcher
 from asl_testing.ui.project import Project
 from asl_testing.ui.runner import Busy, Runner
 from asl_testing.ui.runs import Runs
@@ -215,43 +217,110 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, file.read_bytes(), kind)
 
 
+class _Server(ThreadingHTTPServer):
+    daemon_threads = True
+    # On Windows SO_REUSEADDR lets a second server bind a port that is in use: never ask for it there.
+    allow_reuse_address = sys.platform != "win32"
+
+
 def serve(root: Optional[str] = None, host: str = "127.0.0.1", port: int = 8765, token: str = "",
           results: Optional[str] = None, open_browser: bool = False) -> ThreadingHTTPServer:
     project = Project(Path(root) if root else None, results=results)
     handler = type("AslHandler", (Handler,), {"app": App(project, token)})
-    server = ThreadingHTTPServer((host, port), handler)
-    server.daemon_threads = True
-    return server
+    return _Server((host, port), handler)
+
+
+DEFAULT_PORT = 8765
+PORT_TRIES = 20
+
+
+def _bind(args) -> ThreadingHTTPServer:
+    """Starts on --port; without --port, on the first free port from 8765 on."""
+    ports = [args.port] if args.port else range(DEFAULT_PORT, DEFAULT_PORT + PORT_TRIES)
+    last = None
+    for port in ports:
+        try:
+            return serve(args.root, args.host, port, args.token, args.results)
+        except OSError as error:
+            last = error
+    raise SystemExit(f"asl-ui: no free port ({ports[0]}..{ports[-1]}): {last}")
 
 
 def main(argv: Optional[list] = None) -> int:
-    parser = argparse.ArgumentParser(prog="asl-ui", description="Web interface of a test project.")
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["init"]:
+        return _init(argv[1:])
+    parser = argparse.ArgumentParser(prog="asl-ui", description="Web interface of a test project. "
+                                     "'asl-ui init' writes asl-ui.bat / asl-ui.sh and a VS Code task.")
     parser.add_argument("--root", help="project folder (default: nearest pyproject.toml / pytest.ini upwards)")
     parser.add_argument("--host", default="127.0.0.1", help="address to listen on (0.0.0.0: other computers too)")
-    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--port", type=int, default=0, help=f"port (default: first free from {DEFAULT_PORT})")
     parser.add_argument("--token", default="", help="required by every API call (X-ASL-Token or ?token=)")
     parser.add_argument("--results", help="results folder (default: asl_results of the pytest ini, else results)")
     parser.add_argument("--open", action="store_true", help="open the page in the browser")
+    parser.add_argument("--new", action="store_true", help="start even if this project's interface is running")
     args = parser.parse_args(argv)
+    root = Project(Path(args.root) if args.root else None, results=args.results).root
+
+    if not args.new:
+        note = instance.running(root)
+        if note:
+            print(f"asl-ui: already running for {root}: {note['url']}")
+            if args.open:
+                webbrowser.open(note["url"])
+            return 0
+
     if args.host not in ("127.0.0.1", "localhost", "::1") and not args.token:
         print("asl-ui: listening on other computers without --token: anyone on the network can start runs",
               file=sys.stderr)
-    server = serve(args.root, args.host, args.port, args.token, args.results)
+    args.root = str(root)
+    server = _bind(args)
     app = server.RequestHandlerClass.app
-    url = f"http://{'127.0.0.1' if args.host in ('0.0.0.0', '::') else args.host}:{args.port}/"
+    port = server.server_address[1]
+    local = "127.0.0.1" if args.host in ("0.0.0.0", "::", "") else args.host
+    url = f"http://{local}:{port}/"
     if args.token:
         url += f"?token={args.token}"
+    instance.write(root, port, local, url, args.token)
     print(f"asl-ui: project {app.project.root}")
     print(f"asl-ui: {url}  (Ctrl+C stops)")
     if args.open:
         webbrowser.open(url)
+    _stop_on_signals()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        instance.remove(root)
         app.runner.stop(wait=5)
         server.server_close()
+    return 0
+
+
+def _stop(signum, frame):
+    raise KeyboardInterrupt
+
+
+def _stop_on_signals() -> None:
+    """kill / closing the console window (SIGBREAK on Windows) stops like Ctrl+C: the run and the note go too."""
+    for name in ("SIGTERM", "SIGBREAK", "SIGHUP"):
+        if hasattr(signal, name):
+            try:
+                signal.signal(getattr(signal, name), _stop)
+            except (ValueError, OSError):           # not the main thread
+                pass
+
+
+def _init(argv: list) -> int:
+    parser = argparse.ArgumentParser(prog="asl-ui init", description="Writes asl-ui.bat (double click), "
+                                     "asl-ui.sh and the VS Code task. Existing files are kept.")
+    parser.add_argument("--root", help="project folder (default: nearest pyproject.toml / pytest.ini upwards)")
+    parser.add_argument("--vscode", help="the .vscode folder to use (default: <root>/.vscode)")
+    args = parser.parse_args(argv)
+    root = Project(Path(args.root) if args.root else None).root
+    for line in launcher.init(root, Path(args.vscode) if args.vscode else None):
+        print(line)
     return 0
 
 

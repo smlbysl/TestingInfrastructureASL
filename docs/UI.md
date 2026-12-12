@@ -7,9 +7,33 @@ Arayüz Türkçe ve İngilizce (menü çubuğunun sağındaki TR | EN).
 
 ## Çalıştırma
 
+Önce projenin sanal ortamına (venv) altyapıyı kur: `pip install -e <asl_testing reposu>`.
+Sonra proje kökünde bir kez:
+
 ```bash
-pip install -e .                 # asl-ui komutu gelir
-asl-ui --root yol/proje --open   # varsayılan http://127.0.0.1:8765
+asl-ui init        # ya da: python -m asl_testing.ui init
+```
+
+Bu üç dosya yazar (var olan dosyanın üstüne yazmaz):
+
+| Dosya | Ne işe yarar |
+|---|---|
+| `asl-ui.bat` | Windows'ta **çift tıkla**. Projedeki `.venv` / `venv` / `env` (ya da bir üst klasördekini) bulur, arayüzü başlatır, tarayıcıyı açar. Pencereyi kapatınca arayüz durur. |
+| `asl-ui.sh` | Linux / macOS / sunucu için aynısı. |
+| `.vscode/tasks.json` | VS Code görevi **"ASL: Arayüzü aç / Open interface"**. VS Code'da seçili Python yorumlayıcısını (venv) kullanır. |
+
+**VS Code'da:** `Ctrl+Shift+P` → *Tasks: Run Task* → *ASL: Arayüzü aç*. Sayfa tarayıcıda açılır. VS Code
+içinde görmek istersen `Ctrl+Shift+P` → *Simple Browser: Show* → terminalde yazan adres
+(`http://127.0.0.1:8765/`). Testleri yine VS Code'un Test panelinden koşabilirsin; arayüz o koşuyu da canlı
+gösterir. `tasks.json` yorum satırı içeriyorsa dokunulmaz, görev metni ekrana yazılır, elle eklersin.
+
+**Proje başına tek arayüz:** Arayüz zaten açıksa ikinci başlatma yeni sunucu açmaz, var olan sayfayı açar
+(`--new` ile yine de yenisi açılır). 8765 doluysa sıradaki boş port seçilir.
+
+Elle başlatmak için:
+
+```bash
+asl-ui --root yol/proje --open
 python -m asl_testing.ui --root yol/proje   # aynısı
 ```
 
@@ -17,9 +41,12 @@ python -m asl_testing.ui --root yol/proje   # aynısı
 |---|---|
 | `--root` | Proje kökü. Verilmezse bulunduğun klasörden yukarı doğru `pyproject.toml` / `pytest.ini` aranır. |
 | `--results` | Sonuç klasörü. Verilmezse `asl_results` (pytest ayarı), o da yoksa `results`. |
-| `--host`, `--port` | Dinlenecek adres. Varsayılan yalnızca bu bilgisayar (127.0.0.1). |
+| `--host`, `--port` | Dinlenecek adres. Varsayılan yalnızca bu bilgisayar (127.0.0.1), port 8765'ten itibaren ilk boş port. |
 | `--token` | Erişim anahtarı. Sayfa `http://adres:port/?token=...` ile açılır. |
 | `--open` | Tarayıcıyı açar. |
+| `--new` | Bu projenin arayüzü açık olsa da yenisini başlatır. |
+
+Arayüzsüz kullanım değişmez: `pytest` ve VS Code Test paneli eskisi gibi çalışır, arayüz açık olmak zorunda değil.
 
 ## Dosya yapısı gerekiyor mu?
 
