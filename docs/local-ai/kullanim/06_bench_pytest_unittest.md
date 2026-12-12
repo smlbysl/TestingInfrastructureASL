@@ -122,10 +122,14 @@ Ortam: `ASL_STATION`, `ASL_BENCH` (+ `ASL_BENCHES`), `ASL_HARDWARE=1`, `ASL_TIME
 Koşma:
 ```
 python -m unittest discover -s tests                     [tool.asl] station
+python -m asl_testing.unittest_report discover -s tests -t .   aynısı + results/<koşu>/ raporu
 ASL_STATION=lab1 python -m unittest discover -s tests    (Windows: set ASL_STATION=lab1)
 pytest tests/test_x_unittest.py --station=lab1           unittest sınıfları + rapor klasörleri
 ```
-Düz unittest rapor klasörü üretmez; rapor için pytest ile koş.
+Düz unittest de aynı rapor klasörünü üretir: `python -m asl_testing.unittest_report discover -s tests -t .`
+(unittest argümanları aynı; önüne `--results DIR`, `--no-traffic`, `--no-html`). Kod içinden:
+`unittest.main(testRunner=ReportRunner())` (`from asl_testing.unittest_report import ReportRunner`).
+`python -m unittest` (raporsuz) de çalışmaya devam eder.
 Bir pytest koşusu tek bench açar: kendi bench'ini kuran `examples/usage` başka testlerle birlikte koşulursa
 atlanır, ayrı koş (`pytest examples/usage`).
 

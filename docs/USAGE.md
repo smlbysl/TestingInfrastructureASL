@@ -82,7 +82,8 @@ pytest --bench=lab1        # gerçek HttpCom istasyonu; testler aynı
 pytest -k SRS-123          # bu gereksinimi doğrulayan testler
 pytest -m requirement      # @spec'li testler
 ```
-unittest'te istasyon `ASL_STATION=lab1` (ya da `ASL_BENCH=lab1`) ile seçilir.
+unittest'te istasyon `ASL_STATION=lab1` (ya da `ASL_BENCH=lab1`) ile seçilir. Rapor klasörü için
+`python -m asl_testing.unittest_report discover -s tests -t .` (pytest'teki `results/<koşu>/` ile aynı dosyalar).
 
 ```python
 from asl_testing import Change, Kind, Level, Technique, spec, step, verify
