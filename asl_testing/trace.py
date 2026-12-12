@@ -21,6 +21,7 @@ This module does not know pytest; the pytest plugin and the unittest base use it
 
 __author__ = "İsmail Baysal"
 
+import logging
 import threading
 import time
 from contextlib import contextmanager
@@ -31,6 +32,10 @@ from asl_testing.events.types import (DutStateChanged, InvalidReceived, LinkErro
                                       RxTimeout)
 
 EVENTS = (LinkError, RxOverflow, RxTimeout, RxRestored, InvalidReceived, DutStateChanged)   # events it records
+
+# Called with (trace, record) for every record as it is added (asl_testing.live writes live.jsonl).
+# A listener must be quick and must not raise; an exception is logged and the record is kept.
+listeners: list = []
 
 
 class StepError(TypeError):
@@ -65,6 +70,11 @@ class Trace:
         record.update(fields)
         with self._lock:
             self.records.append(record)
+        for listener in list(listeners):
+            try:
+                listener(self, record)
+            except Exception:                   # the live view must never break a test
+                logging.getLogger(__name__).exception("trace listener failed")
         return record
 
     def snapshot(self) -> list[dict]:

@@ -17,6 +17,7 @@ The only module that knows pytest. Turned on in pytest.ini:
     pytest --no-asl-traffic         # no results/<run>/traffic.csv
     pytest --no-asl-html            # no results/<run>/report.html (the page over report.json)
     pytest --asl-strict             # rules of the test standard (asl_testing/strict.py); ini asl_strict = true
+    pytest --no-asl-live            # no results/<run>/live.jsonl (what asl-ui follows during the run)
 
 Fixtures:
     bench      the opened bench of the run (session; closed at the end)
@@ -71,6 +72,7 @@ from asl_testing.bench import (Bench, close_shared_bench, opened_bench, run_stat
 from asl_testing.dut import DutNotReady
 from asl_testing.station.file import default_station
 from asl_testing.html_report import write_html
+from asl_testing.live import LiveLog
 from asl_testing.report import RunReport, collect_baseline, read_revisions
 from asl_testing.services.comm_logger import CommLogger
 from asl_testing.spec import TC_NAME, report_id, spec_of
@@ -82,6 +84,7 @@ _RULE_ERRORS = pytest.StashKey[list]()
 _GATE = pytest.StashKey[str]()                  # first failed powerup test
 _TC_ID = pytest.StashKey[str]()
 _EXPORT = pytest.StashKey[dict]()               # requirement export: id -> revision
+_LIVE = pytest.StashKey[LiveLog]()              # results/<run>/live.jsonl (asl-ui follows the run)
 LOG_FORMAT = "%(asctime)s.%(msecs)03d %(levelname)-7s %(name)s: %(message)s"
 _test_folder = None                             # folder of the running test (CommLogger writes its traffic.csv)
 _loggers: list = []
@@ -107,6 +110,7 @@ def pytest_addoption(parser):
     group.addoption("--no-asl-html", action="store_true", help="no report.html (the page over report.json)")
     group.addoption("--no-asl-traffic", action="store_true", help="no traffic.csv of the run")
     group.addoption("--asl-strict", action="store_true", help="rules of the test standard (asl_testing.strict)")
+    group.addoption("--no-asl-live", action="store_true", help="no results/<run>/live.jsonl (asl-ui live view)")
     parser.addini("asl_strict", type="bool", default=False, help="rules of the test standard (asl_testing.strict)")
     parser.addini("asl_benches", type="args", default=[], help="modules of the benches, e.g. benches.sim")
     parser.addini("asl_results", default="results", help="folder of the reports")
@@ -142,6 +146,10 @@ def pytest_configure(config):
         report.baseline = collect_baseline(str(config.rootpath), export, station=run_station() or None,
                                            strict=strict.enabled or None)
         config.stash[_REPORT] = report
+        if not config.getoption("--no-asl-live") and not config.option.collectonly:
+            live = LiveLog(report.folder)
+            config.stash[_LIVE] = live
+            config.add_cleanup(live.close)
         handler = logging.FileHandler(report.folder / "test.log", encoding="utf-8")
         handler.setFormatter(logging.Formatter(LOG_FORMAT, datefmt="%Y-%m-%dT%H:%M:%S"))
         logging.getLogger().addHandler(handler)
@@ -168,6 +176,13 @@ def pytest_collection_modifyitems(config, items):
             item.add_marker(skip)
     if strict.enabled:
         _strict_collection(items, config.stash.get(_EXPORT, {}))
+
+
+def pytest_collection_finish(session):
+    live = session.config.stash.get(_LIVE, None)
+    if live is not None and not session.config.option.collectonly:
+        report = session.config.stash[_REPORT]
+        live.run_start(station=run_station() or "", bench=report.bench, total=len(session.items))
 
 
 def _name(item) -> str:
@@ -360,6 +375,11 @@ def _asl_record(request):
         handler.setFormatter(logging.Formatter(LOG_FORMAT, datefmt="%H:%M:%S"))
         logging.getLogger().addHandler(handler)
     info = spec_of(getattr(request.node, "obj", None))
+    live = request.config.stash.get(_LIVE, None)
+    if live is not None:
+        live.test_start(request.node.nodeid, request.node.stash.get(_TC_ID, ""),
+                        getattr(info, "title", "") if info is not None else "",
+                        info.requirements if info is not None else ())
     trace.begin(request.node.nodeid, request.node.stash.get(_TC_ID, request.node.nodeid),
                 info.requirements if info is not None else ())
     try:
@@ -441,6 +461,10 @@ def _finish(item) -> None:
     group = getattr(getattr(item, "cls", None), "suite", None)
     if spec_dict is not None and not spec_dict.get("suite") and isinstance(group, str):
         spec_dict["suite"] = group              # class attribute suite = "DEV.Modes": the suite of its @specs
+    live = item.config.stash.get(_LIVE, None)
+    if live is not None:
+        live.test_end(item.nodeid, item.stash.get(_TC_ID, ""), result.get("outcome", "passed"), result["duration"],
+                      result.get("message", ""))
     report.add_test(id=item.nodeid, outcome=result.get("outcome", "passed"), duration_s=result["duration"],
                     spec=spec_dict, message=result.get("message", ""),
                     trace=result.get("trace", []), folder=result.get("folder"), rules=result.get("rules"),
@@ -461,6 +485,9 @@ def _message(rep, call) -> str:
 
 def pytest_sessionfinish(session):
     report = session.config.stash.get(_REPORT, None)
+    live = session.config.stash.get(_LIVE, None)
+    if live is not None and report is not None and not session.config.option.collectonly:
+        live.run_end(report.as_dict()["run"]["summary"])
     if report is not None and report.tests:
         report.write()
         if not session.config.getoption("--no-asl-html"):

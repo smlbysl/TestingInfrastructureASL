@@ -1,0 +1,259 @@
+"""asl-ui: the web interface of a test project (configuration and monitoring).
+
+    asl-ui                              project of the current folder, http://127.0.0.1:8765
+    asl-ui --root ../my_project --open  another project; opens the browser
+    asl-ui --host 0.0.0.0 --token XYZ   on a server: other computers connect (the token is required)
+
+Only the Python standard library is used. The page (React, built into asl_testing/ui/static) talks to the API
+below; with no server behind it the same page shows demo data.
+
+API (JSON):
+    GET  /api/status                    who owns the hardware: idle / ui (run started here) / external (VS Code ...)
+    GET  /api/project                   root, [tool.asl], stations folder, results folder
+    GET  /api/stations                  every station file (lines, power, httpcom; secrets as ***)
+    POST /api/stations/<name>/<cmd>     asl-station status | check | apply (apply only while no run goes)
+    GET  /api/tests[?refresh=1]         collected tests with their @spec (pytest --collect-only, cached)
+    GET  /api/source?path=tests/x.py    a text file of the project (read only)
+    GET  /api/runs                      runs of the results folder, newest first
+    GET  /api/runs/<run>                summary; /report: report.json; /live?offset=N, /traffic?offset=N: what is new
+    GET  /api/runs/<run>/file/<name>    report.html, report.json, traffic.csv, trace_matrix.csv, test.log
+    POST /api/run                       {station, tests: [node ids], phase, strict, keyword}: starts pytest
+    POST /api/run/stop                  stops it like Ctrl+C
+
+A POST must carry the header X-ASL: 1 (a page of another site cannot send it without asking first).
+"""
+
+__author__ = "İsmail Baysal"
+
+import argparse
+import json
+import mimetypes
+import secrets
+import sys
+import threading
+import time
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Optional
+from urllib.parse import parse_qs, unquote, urlparse
+
+from asl_testing.station.errors import StationError
+from asl_testing.ui.project import Project
+from asl_testing.ui.runner import Busy, Runner
+from asl_testing.ui.runs import Runs
+
+STATIC = Path(__file__).resolve().parent / "static"
+RUN_FILES = {"report.html", "report.json", "traffic.csv", "trace_matrix.csv", "test.log", "results.jsonl",
+             "live.jsonl"}
+VERSION = "1"
+
+
+class App:
+    def __init__(self, project: Project, token: str = ""):
+        self.project = project
+        self.runs = Runs(project.results)
+        self.runner = Runner(project, self.runs)
+        self.token = token
+        self._tests: Optional[dict] = None
+        self._tests_lock = threading.Lock()
+
+    def tests(self, refresh: bool = False) -> dict:
+        with self._tests_lock:
+            if self._tests is None or refresh:
+                self._tests = {**self.project.tests(), "collected": time.time()}
+            return self._tests
+
+
+class Handler(BaseHTTPRequestHandler):
+    app: App                                            # set by serve()
+    server_version = "asl-ui/" + VERSION
+
+    def log_message(self, fmt, *args):                  # quiet: the API is polled
+        pass
+
+    # ---------------------------------------------------------------- plumbing
+
+    def _send(self, code: int, body: bytes, kind: str = "application/json; charset=utf-8", extra=None) -> None:
+        self.send_response(code)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def _json(self, data, code: int = 200) -> None:
+        self._send(code, json.dumps(data, ensure_ascii=False, default=str).encode("utf-8"))
+
+    def _error(self, code: int, message: str) -> None:
+        self._json({"error": message}, code)
+
+    def _authorized(self, query: dict) -> bool:
+        token = self.app.token
+        if not token:
+            return True
+        given = self.headers.get("X-ASL-Token") or (query.get("token") or [""])[0]
+        return secrets.compare_digest(given, token)
+
+    def _body(self) -> dict:
+        length = int(self.headers.get("Content-Length") or 0)
+        if length > 1_000_000:
+            raise ValueError("body too large")
+        raw = self.rfile.read(length) if length else b"{}"
+        data = json.loads(raw or b"{}")
+        if not isinstance(data, dict):
+            raise ValueError("JSON object expected")
+        return data
+
+    # ---------------------------------------------------------------- GET
+
+    def do_HEAD(self):
+        self.do_GET()
+
+    def do_GET(self):
+        url = urlparse(self.path)
+        query = parse_qs(url.query)
+        parts = [unquote(p) for p in url.path.split("/") if p]
+        if parts[:1] != ["api"]:
+            return self._static(url.path)
+        if not self._authorized(query):
+            return self._error(401, "token required")
+        try:
+            self._get(parts[1:], query)
+        except (FileNotFoundError, StationError) as error:
+            self._error(404, str(error))
+        except Exception as error:                      # noqa: BLE001 - the interface shows it
+            self._error(500, f"{type(error).__name__}: {error}")
+
+    def _get(self, parts: list, query: dict) -> None:
+        app = self.app
+        q = lambda k, d="": (query.get(k) or [d])[0]                                  # noqa: E731
+        if parts == ["status"]:
+            return self._json({**app.runner.status(), "version": VERSION})
+        if parts == ["project"]:
+            return self._json(app.project.info())
+        if parts == ["stations"]:
+            return self._json({"stations": app.project.stations(),
+                               "default": app.project.settings.get("station", "")})
+        if len(parts) == 2 and parts[0] == "stations":
+            return self._json(app.project.station(parts[1]))
+        if parts == ["tests"]:
+            return self._json(app.tests(refresh=q("refresh") == "1"))
+        if parts == ["source"]:
+            return self._json({"path": q("path"), "text": app.project.source(q("path"))})
+        if parts == ["runs"]:
+            return self._json({"runs": app.runs.list(), "results": str(app.project.results)})
+        if len(parts) >= 2 and parts[0] == "runs":
+            run = parts[1]
+            if len(parts) == 2:
+                return self._json(app.runs.summary(run))
+            if parts[2:] == ["report"]:
+                return self._json(app.runs.report(run))
+            if parts[2:] in (["live"], ["traffic"]):
+                name = "live.jsonl" if parts[2] == "live" else "traffic.csv"
+                return self._json(app.runs.tail(run, name, int(q("offset", "0") or 0)))
+            if len(parts) == 4 and parts[2] == "file" and parts[3] in RUN_FILES:
+                path = app.runs._path(run) / parts[3]
+                if not path.is_file():
+                    raise FileNotFoundError(parts[3])
+                kind = mimetypes.guess_type(path.name)[0] or "text/plain"
+                extra = {} if path.suffix == ".html" else {"Content-Disposition": f'attachment; filename="{path.name}"'}
+                return self._send(200, path.read_bytes(), kind + ("; charset=utf-8" if kind.startswith("text") else ""),
+                                  extra)
+        self._error(404, "unknown path")
+
+    # ---------------------------------------------------------------- POST
+
+    def do_POST(self):
+        url = urlparse(self.path)
+        query = parse_qs(url.query)
+        parts = [unquote(p) for p in url.path.split("/") if p]
+        if parts[:1] != ["api"]:
+            return self._error(404, "unknown path")
+        if self.headers.get("X-ASL") != "1":
+            return self._error(403, "header X-ASL: 1 required")
+        if not self._authorized(query):
+            return self._error(401, "token required")
+        app = self.app
+        try:
+            body = self._body()
+            if parts[1:] == ["run"]:
+                return self._json(app.runner.start(station=str(body.get("station") or ""),
+                                                   tests=body.get("tests") or [], phase=str(body.get("phase") or ""),
+                                                   strict=bool(body.get("strict")),
+                                                   keyword=str(body.get("keyword") or "")))
+            if parts[1:] == ["run", "stop"]:
+                return self._json(app.runner.stop())
+            if len(parts) == 4 and parts[1] == "stations" and parts[3] in ("status", "check", "apply"):
+                if parts[3] == "apply" and app.runner.status()["busy"]:
+                    raise Busy("a run is going: apply changes the station")
+                return self._json(app.project.station_tool(parts[3], parts[2]))
+            self._error(404, "unknown path")
+        except Busy as error:
+            self._error(409, str(error))
+        except (ValueError, StationError) as error:
+            self._error(400, str(error))
+        except Exception as error:                      # noqa: BLE001
+            self._error(500, f"{type(error).__name__}: {error}")
+
+    # ---------------------------------------------------------------- page
+
+    def _static(self, path: str) -> None:
+        rel = path.lstrip("/") or "index.html"
+        file = (STATIC / rel).resolve()
+        if not file.is_relative_to(STATIC) or not file.is_file():
+            file = STATIC / "index.html"                # the page handles its own views
+        if not file.is_file():
+            return self._send(200, b"asl-ui: the page is not built (ui/web: npm run build)", "text/plain")
+        kind = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
+        if kind.startswith("text/") or kind in ("application/javascript",):
+            kind += "; charset=utf-8"
+        self._send(200, file.read_bytes(), kind)
+
+
+def serve(root: Optional[str] = None, host: str = "127.0.0.1", port: int = 8765, token: str = "",
+          results: Optional[str] = None, open_browser: bool = False) -> ThreadingHTTPServer:
+    project = Project(Path(root) if root else None, results=results)
+    handler = type("AslHandler", (Handler,), {"app": App(project, token)})
+    server = ThreadingHTTPServer((host, port), handler)
+    server.daemon_threads = True
+    return server
+
+
+def main(argv: Optional[list] = None) -> int:
+    parser = argparse.ArgumentParser(prog="asl-ui", description="Web interface of a test project.")
+    parser.add_argument("--root", help="project folder (default: nearest pyproject.toml / pytest.ini upwards)")
+    parser.add_argument("--host", default="127.0.0.1", help="address to listen on (0.0.0.0: other computers too)")
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--token", default="", help="required by every API call (X-ASL-Token or ?token=)")
+    parser.add_argument("--results", help="results folder (default: asl_results of the pytest ini, else results)")
+    parser.add_argument("--open", action="store_true", help="open the page in the browser")
+    args = parser.parse_args(argv)
+    if args.host not in ("127.0.0.1", "localhost", "::1") and not args.token:
+        print("asl-ui: listening on other computers without --token: anyone on the network can start runs",
+              file=sys.stderr)
+    server = serve(args.root, args.host, args.port, args.token, args.results)
+    app = server.RequestHandlerClass.app
+    url = f"http://{'127.0.0.1' if args.host in ('0.0.0.0', '::') else args.host}:{args.port}/"
+    if args.token:
+        url += f"?token={args.token}"
+    print(f"asl-ui: project {app.project.root}")
+    print(f"asl-ui: {url}  (Ctrl+C stops)")
+    if args.open:
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        app.runner.stop(wait=5)
+        server.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
