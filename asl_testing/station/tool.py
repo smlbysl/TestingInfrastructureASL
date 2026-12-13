@@ -13,6 +13,7 @@ What is looked at:
     httpcom config      config = {...} of the lines (needs client = ...)   apply: post the config
     serial lines        the COM port exists (Moxa: by serial number)       apply: open and close it
     udp lines           the local port is free                             apply: open and close it
+    other vias          their status / apply hooks (station/via.py), if they have them
     power               the supply answers, [power.output.N] values set    apply: set them (outputs not switched)
 
 A test run does only the quick part (ready(): service runs, INI in sync) and stops with "run asl-station apply"
@@ -22,7 +23,6 @@ when the station is not ready; the adapter writes the configs when it opens.
 __author__ = "İsmail Baysal"
 
 import argparse
-import socket
 import sys
 from dataclasses import dataclass
 from typing import Optional, Union
@@ -30,7 +30,8 @@ from typing import Optional, Union
 from asl_testing.station.errors import StationError
 from asl_testing.station.file import Station
 from asl_testing.station.httpcom import HttpComSide
-from asl_testing.station.via import httpcom_config, serial_port, udp_settings
+from asl_testing.station.via import find_via
+from asl_testing.station.vias.httpcom import httpcom_config
 
 
 @dataclass
@@ -45,6 +46,13 @@ class Item:
 
 def _station(station: Union[str, Station]) -> Station:
     return station if isinstance(station, Station) else Station.load(station)
+
+
+def _other_lines(st: Station, channels):
+    """(Via, {channel: line settings}) of every via of the station except httpcom (HttpComSide looks at that)."""
+    for name in dict.fromkeys(st.lines[ch.key]["via"] for ch in channels if ch.key in st.lines):
+        if name != "httpcom":
+            yield find_via(name, st.root), st.lines_via(name, channels)
 
 
 def _channels(st: Station):
@@ -70,10 +78,11 @@ def status(station: Union[str, Station]) -> list[Item]:
             diffs = side.ini_differences()
             items.append(Item("httpcom INI", not diffs, "; ".join(diffs) or str(side.ini_path)))
         items += _config_items(st, side, running)
-    for ch, line in st.lines_via("serial", channels).items():
-        items.append(_serial_item(ch, line))
-    for ch, line in st.lines_via("udp", channels).items():
-        items.append(_udp_item(ch, line))
+    for kind, lines in _other_lines(st, channels):
+        if kind.status is not None:
+            for ch, line in lines.items():
+                ok, detail = kind.status(ch, line)
+                items.append(Item(f"{ch.key} {kind.name}", bool(ok), detail))
     if st.power:
         items += _power_items(st.power)
     return items
@@ -114,30 +123,6 @@ def _config_items(st: Station, side: HttpComSide, running: bool) -> list[Item]:
         items.append(Item(name, not diffs, "; ".join(diffs)))
     return items
 
-
-def _serial_item(ch, line) -> Item:
-    try:
-        device = serial_port(line).device()
-    except Exception as error:
-        return Item(f"{ch.key} serial", False, str(error))
-    try:
-        from serial.tools import list_ports
-        names = {p.device for p in list_ports.comports()}
-    except ImportError:
-        return Item(f"{ch.key} serial", False, "pyserial is not installed (pip install pyserial)")
-    if device in names or "://" in device:
-        return Item(f"{ch.key} serial", True, device)
-    return Item(f"{ch.key} serial", False, f"{device} not found (ports: {', '.join(sorted(names)) or 'none'})")
-
-
-def _udp_item(ch, line) -> Item:
-    local = udp_settings(line).local
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-            sock.bind(local)
-    except OSError as error:
-        return Item(f"{ch.key} udp", False, f"local {local[0]}:{local[1]} not free: {error}")
-    return Item(f"{ch.key} udp", True, f"local {local[0]}:{local[1]}")
 
 
 def _power_items(settings: dict) -> list[Item]:
@@ -211,34 +196,14 @@ def apply(station: Union[str, Station], log=print) -> list[Item]:
                     ch = next(c for c in side.channels if item.what == f"{c.key} config")
                     log(f"{ch.key}: config {item.detail}")
                     adapter.set_config(ch, **st.settings(ch)["config"])   # only the keys of the file
-    for ch, line in st.lines_via("serial", channels).items():
-        _try_serial(ch, line, log)
-    for ch, line in st.lines_via("udp", channels).items():
-        _try_udp(ch, line, log)
+    for kind, lines in _other_lines(st, channels):
+        if kind.apply is not None:
+            for ch, line in lines.items():
+                kind.apply(ch, line, log)
     if st.power:
         _apply_power(st.power, log)
     return check(st)
 
-
-def _try_serial(ch, line, log) -> None:
-    port = serial_port(line)
-    try:
-        import serial
-        conn = serial.serial_for_url(port.device(), **port.line_settings())
-        conn.close()
-        log(f"{ch.key}: {port.device()} opened and closed")
-    except Exception as error:
-        log(f"{ch.key}: cannot open the serial port: {error}")
-
-
-def _try_udp(ch, line, log) -> None:
-    local = udp_settings(line).local
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-            sock.bind(local)
-        log(f"{ch.key}: local {local[0]}:{local[1]} opened and closed")
-    except OSError as error:
-        log(f"{ch.key}: cannot open local {local[0]}:{local[1]}: {error}")
 
 
 # ---------------------------------------------------------------- command line

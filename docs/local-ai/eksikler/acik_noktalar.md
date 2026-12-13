@@ -92,6 +92,9 @@ maddenin sonunda `python -m pytest -q` (repo testleri) de geçmeli.
 | Ne | Doğrulama |
 |---|---|
 | CPX400DP sürücüsü | `asl-station status <ist>` → `OK power: <kimlik>`; `bench.power.set` / `measure` ölçümle |
+| Genesys GEN60-40 sürücüsü | LAN: `type = "genesys"`, `host`; `asl-station status` kimlik "LAMBDA,GEN60-40,..." döner; `OUTP:STAT?` cevabı ("ON"/"1") ve `OUTP:PROT:CLE` (reset_trips) cihazda denenir. Seri: adres / baud ön panelden, `transport = "serial"`; her set "OK" döner. OVP ↔ gerilim %5 kuralı. Tutmazsa `psu/genesys.py` |
+| N5765A sürücüsü | `type = "n5700"`, `host` (5025); `*IDN?` modeli N5765A; `OUTP?` 0/1; USB için `transport = "visa"`. Tutmazsa `psu/n5700.py` sınıf alanları |
+| AF-R400D | Arka panelde haberleşme portu var mı bakılır (ön panelde yok). Port ve kılavuz bulunursa `ScpiPsu`'dan ya da `Psu`'dan tek dosya; yoksa `ManualPower` / röle |
 | USB Moxa seri | `pip install pyserial`; `tests/test_serial_adapter.py` atlanmadan geçer; `SerialPort.find(seri_no)` |
 | UDP gerçek cihaz | `examples/station_project` lab2 / lab3 istasyonuyla loopback |
 | Signals variant'ları | `pytest --station=lab_a` / `lab_b`; `lab_b`'deki `card = 0` uydurma INI anahtarı L4'e göre düzeltilir |
@@ -103,8 +106,7 @@ maddenin sonunda `python -m pytest -q` (repo testleri) de geçmeli.
 | A1 | Thread güvenliği GIL'e dayanıyor (B13) | Free-threaded Python'da import sırasında hata |
 | A2 | Aynı kanalda iki aile aynı imzayla eşleşebilir; imzasız iki RX mesajı yok; uzunluk = imza çakışması | ICD'de ayırt edici alan ya da projenin tanıma fonksiyonu |
 | A3 | Düz yazmada `after_send` istek bitini silebilir (B12) | `locked_update` kuralı; isteğe bağlı bit bit `after_send` |
-| A4 | Düz `python -m unittest` rapor klasörü üretmez | Rapor için pytest ile koş; gerekirse unittest `TestResult` raporu |
-| A5 | HttpCom protokolleri kodda üç yerde sabit (adaptörün `protocols` sözlüğü, `LINK_PROTOCOLS`, `station/via.py` `config_type`) | Protokol kayıt tablosu (`kullanim/11`, isteğe bağlı ilk adım) |
+| A5 | HttpCom protokolleri kodda üç yerde sabit (adaptörün `protocols` sözlüğü, `LINK_PROTOCOLS`, `station/vias/httpcom.py` `config_type`) | Protokol kayıt tablosu (`kullanim/11`, isteğe bağlı ilk adım) |
 | A6 | Monitor zaman ekseni host saati | Gerekirse HttpCom zamanı |
 | A7 | Pure-Python CRC yavaş (46 bayt ~33 µs) | Projede `binascii.crc_hqx` |
 | A8 | ICD / ağ tanımından sınıf üretimi yok (Tasarım 6) | YAML + şema + kod üretimi |

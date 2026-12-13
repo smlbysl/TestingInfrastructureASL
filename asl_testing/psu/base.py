@@ -12,10 +12,18 @@ _methods below). It is chosen in the station file:
     [power]
     type = "cpx400dp"
     host = "10.0.0.5"                 # transport = "tcp" (default of the model), "serial", "visa"
+
+type is the name of a model of the library (a file asl_testing/psu/<name>.py, found without importing it
+anywhere), or "module:Class" for a model written outside the library (a Psu subclass on the Python path):
+
+    type = "lab_psus.my_supply:MySupply"
 """
 
 __author__ = "İsmail Baysal"
 
+import importlib
+import inspect
+import pkgutil
 from dataclasses import dataclass
 from typing import Iterable, Optional, Union
 
@@ -55,10 +63,23 @@ class Psu:
     default_transport = "tcp"
     default_port: Optional[int] = None
     tolerance = 0.011               # a set value read back must be this close (V / A)
+    terminator = "\n"               # end of a command / an answer line (see terminator_for)
 
     def __init__(self, transport: Optional[Transport] = None, verify: bool = True):
         self.transport = transport
         self.verify = verify        # read the setting back after a set
+
+    @classmethod
+    def rated(cls, settings: dict) -> tuple[int, float, float]:
+        """(outputs, max voltage, max current) of a [power] section, before anything is opened; a model whose
+        ratings depend on a setting (model = "GEN60-40") answers from it."""
+        return cls.outputs, cls.max_voltage, cls.max_current
+
+    @classmethod
+    def terminator_for(cls, kind: Optional[str]) -> str:
+        """Line end on a transport kind ("tcp", "serial" ...); a model whose serial protocol ends lines with
+        a carriage return answers "\r" for "serial"."""
+        return cls.terminator
 
     # ---------------------------------------------------------------- interface
 
@@ -162,10 +183,38 @@ class Psu:
 POWER_KEYS = {"type", "transport", "switch", "output", "off_time", "verify"}
 
 
+def model_names() -> list[str]:
+    """Models of the library: the registered ones and the files of asl_testing/psu that are not helpers."""
+    import asl_testing.psu as package
+    helpers = {"base", "errors", "transport"}
+    files = {m.name for m in pkgutil.iter_modules(package.__path__) if m.name not in helpers}
+    return sorted(set(PSU_TYPES) | files)
+
+
 def psu_class(settings: dict) -> type:
+    """[power] type = "name" (a model of the library) or "module:Class" (a model anywhere on the Python path)."""
     name = settings.get("type")
+    if not isinstance(name, str) or not name:
+        raise PsuError(f"[power] type = {name!r}: a model name or \"module:Class\" expected")
+    if ":" in name:
+        module, _, attr = name.partition(":")
+        try:
+            cls = getattr(importlib.import_module(module), attr)
+        except (ImportError, AttributeError) as error:
+            raise PsuError(f"[power] type = {name!r}: {error}") from None
+        if not (isinstance(cls, type) and issubclass(cls, Psu)):
+            raise PsuError(f"[power] type = {name!r}: not a Psu subclass")
+        if not cls.__dict__.get("type_name"):
+            cls.type_name = name
+        return cls
+    if name not in PSU_TYPES and name.replace("_", "").isalnum():
+        try:                                           # a model file of the library: psu/<name>.py
+            importlib.import_module(f"asl_testing.psu.{name}")
+        except ModuleNotFoundError as error:
+            if error.name != f"asl_testing.psu.{name}":
+                raise
     if name not in PSU_TYPES:
-        raise PsuError(f"[power] type = {name!r}: unknown (types: {', '.join(sorted(PSU_TYPES))})")
+        raise PsuError(f"[power] type = {name!r}: unknown (types: {', '.join(model_names())}, or \"module:Class\")")
     return PSU_TYPES[name]
 
 
@@ -176,8 +225,10 @@ def check_power(settings: dict) -> list[str]:
     except PsuError as error:
         return [str(error)]
     problems = []
-    outputs = int(settings["outputs"]) if "outputs" in getattr(cls, "keys", ()) and "outputs" in settings \
-        else cls.outputs
+    try:
+        outputs, max_voltage, max_current = cls.rated(settings)
+    except PsuError as error:
+        return [f"[power] {error}"]
     kind = settings.get("transport", cls.default_transport)
     keys = set(POWER_KEYS) | set(getattr(cls, "keys", ()))
     if kind is not None:
@@ -201,10 +252,10 @@ def check_power(settings: dict) -> list[str]:
         for key, value in values.items():
             if key not in ("voltage", "current", "ovp"):
                 problems.append(f"[power.output.{name}] {key}: voltage, current or ovp expected")
-            elif key == "voltage" and not 0 <= value <= cls.max_voltage:
-                problems.append(f"[power.output.{name}] voltage {value} out of range (0..{cls.max_voltage})")
-            elif key == "current" and not 0 <= value <= cls.max_current:
-                problems.append(f"[power.output.{name}] current {value} out of range (0..{cls.max_current})")
+            elif key == "voltage" and not 0 <= value <= max_voltage:
+                problems.append(f"[power.output.{name}] voltage {value} out of range (0..{max_voltage})")
+            elif key == "current" and not 0 <= value <= max_current:
+                problems.append(f"[power.output.{name}] current {value} out of range (0..{max_current})")
     return problems
 
 
@@ -232,6 +283,8 @@ def make_psu(settings: dict) -> Psu:
     if kind is not None:
         tcls = TRANSPORTS[kind]
         args = {k: settings[k] for k in tcls.keys if k in settings}
+        if "terminator" in inspect.signature(tcls).parameters:
+            args.setdefault("terminator", cls.terminator_for(kind))
         if kind == "tcp" and "port" not in args and cls.default_port is not None:
             args["port"] = cls.default_port
         transport = tcls(**args)

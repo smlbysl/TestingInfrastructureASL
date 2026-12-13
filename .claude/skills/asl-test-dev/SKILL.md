@@ -20,6 +20,7 @@ Altyapı sürümü (asl-infra-dev günceller): `v2.2-adapter-bench-dev` @ `7c5cf
 | Eksikler | `docs/local-ai/eksikler/acik_noktalar.md` (desteklenmeyen bir şeye test yazma) |
 | Projenin tanımları | `dev/` (ya da `projects/<proje>/`): `messages.py`, `channels.py`, `dut.py`, `nodes.py`, `signals/` |
 | İstasyonlar | `stations/*.toml`, `pyproject.toml [tool.asl]` |
+| Kütüphanede olmayan adaptör | Projede bir `Adapter` / `LinkAdapter` sınıfı, istasyonda `via = "modül:Sınıf"`; altyapıya dokunma (`kullanim/02` "Yeni adaptör ekleme") |
 | Örnek testler | `examples/usage/`, `examples/bench_project/tests/`, `examples/signals_project/tests/` |
 
 Kullanıcıdan gelenler: gereksinimler (id + metin), test edilecek davranış, hangi istasyon / variant.
@@ -31,7 +32,7 @@ Belirsizse (gereksinim id'si, beklenen süre, alan anlamı) tahmin etme, sor.
 |---|---|
 | pytest mi unittest mi | Kullanıcı söylemediyse pytest. unittest ise `BenchTestCase` ya da projenin ondan türeyen tabanı (`kullanim/06`) |
 | Mesaj mı Signals mı | Proje `[tool.asl] signals` tanımlıysa (variant'lı proje) ortak gereksinimler `signals` ile, her variant'ın sim istasyonunda koş (`--station=sim_a`, `sim_b`); variant'a özgü olan `@variant("A")`, olmayan alan `NotInVariant` (`kullanim/13`) |
-| Güç / operatör | `bench.power.on/off/cycle`, PSU'da `set` / `measure`; operatöre `bench.manual.step` / `verify` (`kullanim/12`) |
+| Güç / operatör | `bench.power.on/off/cycle`, PSU'da `set` / `measure`; operatöre `bench.manual.step` / `verify` (`kullanim/12`). Kaynak modeli testte değil istasyonda: `[power] type = "cpx400dp" \| "genesys" \| "n5700" \| "scpi" \| "modül:Sınıf"` |
 | DUT durumu | Fazı seç: `powerup` (DUT kapalı başlar), `operational`, `malfunction` (sonda güç çevrimi) |
 | Kapsam | Varsayılan test başına; grup / koşu boyu kurulum `for_suite` / `for_run` / `@precondition(scope=)`; `powerup` fazında DUT yalnızca grubun ilk testinden önce kapanır, sınıfın testleri aynı açılışı inceler (`kullanim/14`) |
 | Normal mi sağlamlık mı | `kinds=[Kind.NORMAL]` / `[Kind.ROBUSTNESS]`; DUT'a bozuk paket: `msg.inject(Fault...)`; DUT'tan bozuk paket beklenen testte `@allow("integrity")` ya da `rules.expect_violation` |

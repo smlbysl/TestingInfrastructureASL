@@ -12,7 +12,7 @@ __author__ = "İsmail Baysal"
 
 import atexit
 import os
-from typing import TYPE_CHECKING, Iterable, Optional
+from typing import TYPE_CHECKING, Callable, Iterable, Optional
 
 from asl_testing.station.file import default_station
 
@@ -22,6 +22,7 @@ if TYPE_CHECKING:
 
 _shared: Optional["Bench"] = None
 _choice: Optional[tuple] = None
+_on_open: list = []                                        # when_opened() functions
 _run = {"station": None, "folder": None, "check": True}     # use_station() of the run (pytest --station ...)
 
 
@@ -58,31 +59,44 @@ def shared_bench() -> "Bench":
     from asl_testing.bench import Bench
     global _shared
     if _shared is None:
-        name, modules = _choice or (os.environ.get("ASL_BENCH", ""),
-                                    tuple(os.environ.get("ASL_BENCHES", "").replace(",", " ").split()))
-        if isinstance(name, type):                          # use_bench(Lab2Bench)
-            _shared = name().open()
-            atexit.register(close_shared_bench)
-            return _shared
-        station = run_station()
-        if station:                                         # a station file: its bench (or a plain Bench)
-            Bench.load(modules)
-            _shared = Bench.for_station(station).open()
-            atexit.register(close_shared_bench)
-            return _shared
-        station = default_station()                         # [tool.asl] station of pyproject.toml
-        if station and not name:
-            Bench.load(modules)
-            _shared = Bench.for_station(station).open()
-            atexit.register(close_shared_bench)
-            return _shared
-        if not name:
-            raise RuntimeError("no bench selected: pytest --bench=<name> / --station=<name>, or ASL_BENCH=<name> "
-                               "(and ASL_BENCHES)")
-        Bench.load(modules)
-        _shared = Bench.find(name)().open()
+        _shared = _open_selected(Bench)
         atexit.register(close_shared_bench)
+        for fn in list(_on_open):
+            fn(_shared)
     return _shared
+
+
+def _open_selected(Bench) -> "Bench":
+    name, modules = _choice or (os.environ.get("ASL_BENCH", ""),
+                                tuple(os.environ.get("ASL_BENCHES", "").replace(",", " ").split()))
+    if isinstance(name, type):                              # use_bench(Lab2Bench)
+        return name().open()
+    station = run_station()
+    if station:                                             # a station file: its bench (or a plain Bench)
+        Bench.load(modules)
+        return Bench.for_station(station).open()
+    station = default_station()                             # [tool.asl] station of pyproject.toml
+    if station and not name:
+        Bench.load(modules)
+        return Bench.for_station(station).open()
+    if not name:
+        raise RuntimeError("no bench selected: pytest --bench=<name> / --station=<name>, or ASL_BENCH=<name> "
+                           "(and ASL_BENCHES)")
+    Bench.load(modules)
+    return Bench.find(name)().open()
+
+
+def when_opened(fn: Callable[["Bench"], None]) -> None:
+    """fn(bench) right after the shared bench is opened (at once if it is open already), e.g. a run report that
+    adds its traffic logger (asl_testing.unittest_report)."""
+    _on_open.append(fn)
+    if _shared is not None:
+        fn(_shared)
+
+
+def forget_when_opened(fn) -> None:
+    if fn in _on_open:
+        _on_open.remove(fn)
 
 
 def opened_bench() -> Optional["Bench"]:
