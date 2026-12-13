@@ -207,8 +207,8 @@ class StationEditTests(unittest.TestCase):
 
     def test_schema_and_file(self):
         schema = self.get("/api/schema")
-        self.assertEqual(sorted(schema["vias"]), ["httpcom", "serial", "sim", "udp"])
-        self.assertIn("sim", schema["power_types"])
+        self.assertTrue({"httpcom", "serial", "sim", "udp"} <= set(schema["vias"]))
+        self.assertTrue({"sim", "cpx400dp", "genesys", "n5700"} <= set(schema["power_types"]))
         self.assertIn("buffersize", [f["name"] for f in schema["httpcom_configs"]["rs422"]])
         file = self.get("/api/stations/lab1/file")
         self.assertIn("ethernet.p1", file["data"]["interfaces"])                # [interfaces."ethernet.p1"] too

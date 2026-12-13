@@ -283,10 +283,11 @@ def validate(project, name: str, replace: Optional[dict] = None, timeout: float 
 # ---------------------------------------------------------------- what the editor offers
 
 def schema() -> dict:
-    from asl_testing.psu.base import POWER_KEYS, PSU_TYPES
+    from asl_testing.psu.base import POWER_KEYS, PSU_TYPES, model_names, psu_class
     from asl_testing.psu.transport import TRANSPORTS
-    from asl_testing.station.via import VIAS
+    from asl_testing.station.via import load_builtin
 
+    VIAS = load_builtin()                               # every file of station/vias/
     vias = {}
     for name, kind in VIAS.items():
         vias[name] = {"keys": None if kind.keys is None else sorted(kind.keys),
@@ -307,8 +308,13 @@ def schema() -> dict:
                                  for f in fields(cls.config_type)]
     except Exception:                                   # noqa: BLE001 - the editor works without them
         pass
+    for name in model_names():                          # every model file of psu/ registers itself
+        try:
+            psu_class({"type": name})
+        except Exception:                               # noqa: BLE001 - a helper module, not a model
+            pass
     power = {}
-    for name, cls in PSU_TYPES.items():
+    for name, cls in sorted(PSU_TYPES.items()):
         power[name] = {"keys": sorted(getattr(cls, "keys", ())), "outputs": cls.outputs,
                        "transport": cls.default_transport, "max_voltage": _finite(cls.max_voltage),
                        "max_current": _finite(cls.max_current)}

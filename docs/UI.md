@@ -66,10 +66,10 @@ Bench sekmesi → **İstasyon dosyası**. İstasyon seçilir; `stations/<ad>.tom
 
 - **Proje ve Bench:** `project`, `channels`, `bench = "modül:Sınıf"`, `variant`, `signals`. Boş alan
   `[tool.asl]` değerini kullanır. DUT, node ve kurallar Bench sınıfının kodundadır; burada yalnızca sınıf seçilir.
-- **Arayüzler:** projenin her kanalı bir satır. `via` (sim / httpcom / serial / udp) ve ona uygun ayarlar;
+- **Arayüzler:** projenin her kanalı bir satır. `via` (sim / httpcom / serial / udp ya da kütüphane dışı "modül:Sınıf") ve ona uygun ayarlar;
   httpcom için INI ayarları ve `config` (HttpCom arayüz config'i). Satırı olmayan kanal ve kanalı olmayan satır
   işaretlenir.
-- **HttpCom**, **Güç kaynağı** (tip, bağlantı, `switch`, çıkış değerleri) ve **Operatör (manual)**.
+- **HttpCom**, **Güç kaynağı** (tip: cpx400dp, genesys, n5700, scpi, sim ya da "modül:Sınıf"; bağlantı, `switch`, çıkış değerleri) ve **Operatör (manual)**.
 - **Yeni / Kopyala** yeni istasyon dosyası açar, **Varsayılan yap** `pyproject.toml` `[tool.asl] station`'ı yazar.
 
 Kaydetmeden önce koşunun yaptığı kontrolün aynısı ayrı süreçte çalışır (proje kanalları, via ayarları, güç).

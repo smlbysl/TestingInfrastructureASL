@@ -83,9 +83,18 @@ const setKey = (obj: Data, key: string, text: string): Data => {
 
 /** Bir via'nın hat türüne göre gösterilecek ayarları. */
 const lineKeys = (schema: Schema, via: string, link: string): string[] => {
+  if (!schema.vias[via]) return []; // "modül:Sınıf": ayarları dosyadakiler + "+ ayar"
   if (via === 'httpcom') return SERIAL_LINKS.includes(link) ? ['com', 'baudrate', 'interface'] : link === 'ethernet' ? ['ip', 'port', 'local_port', 'interface'] : ['interface'];
   if (via === 'serial') return ['com', 'baudrate', 'parity', 'bytesize', 'stopbits', 'serial', 'index'];
   return schema.vias[via]?.keys?.filter((k) => k !== 'config') ?? [];
+};
+
+const CUSTOM = '__custom__';
+
+/** "modül:Sınıf" değerini sorar (kütüphane dışı via / güç kaynağı). */
+const askSpec = (question: string, current: string): string | null => {
+  const v = window.prompt(question, current.includes(':') ? current : '')?.trim();
+  return v && v.includes(':') ? v : null;
 };
 
 const viasFor = (schema: Schema, link: string) =>
@@ -285,7 +294,20 @@ export const StationEditor: React.FC<Props> = ({
   const power: Data | undefined = data.power;
   const powerType = power?.type ? schema.power_types[power.type] : undefined;
   const transport: string = power?.transport ?? powerType?.transport ?? 'tcp';
-  const outputs = Number(power?.outputs ?? powerType?.outputs ?? 1);
+  const outputs = Math.max(
+    Number(power?.outputs ?? powerType?.outputs ?? 1),
+    ...Object.keys(power?.output ?? {}).map((n) => parseInt(n, 10)).filter((n) => !isNaN(n))
+  );
+  const knownPowerKeys = [
+    ...(powerType?.transport || !powerType ? schema.transports[transport]?.keys ?? [] : []),
+    ...(powerType?.keys ?? []),
+    'off_time',
+    'verify',
+  ];
+  const powerKeys = [
+    ...knownPowerKeys,
+    ...Object.keys(power ?? {}).filter((k) => !knownPowerKeys.includes(k) && !['type', 'transport', 'switch', 'output'].includes(k)),
+  ];
   const httpcomUsed = Object.values(lines).some((l: any) => l?.via === 'httpcom') || !!data.httpcom;
 
   return (
@@ -449,12 +471,18 @@ export const StationEditor: React.FC<Props> = ({
                       <span className="text-[10px] font-mono px-1 rounded bg-slate-100 dark:bg-slate-800 text-slate-500">{link}</span>
                       <div className="flex-1" />
                       <select
-                        className={`${inputBase} w-28`}
+                        className={`${inputBase} min-w-28 max-w-[22rem]`}
                         value={via}
                         disabled={readOnly}
                         onChange={(e) => {
-                          const next: Data = { via: e.target.value };
-                          if (!e.target.value) delete next.via;
+                          let value = e.target.value;
+                          if (value === CUSTOM) {
+                            const spec = askSpec(t('Kütüphane dışı via: "modül:Sınıf" (Adapter sınıfı ya da @via kaydı)'), via);
+                            if (!spec) return;
+                            value = spec;
+                          }
+                          const next: Data = { via: value };
+                          if (!value) delete next.via;
                           setLine(key, next);
                         }}
                       >
@@ -464,6 +492,8 @@ export const StationEditor: React.FC<Props> = ({
                             {v}
                           </option>
                         ))}
+                        {via && !viasFor(schema, link).includes(via) && <option value={via}>{via}</option>}
+                        <option value={CUSTOM}>{t('modül:Sınıf…')}</option>
                       </select>
                       <button
                         type="button"
@@ -483,13 +513,13 @@ export const StationEditor: React.FC<Props> = ({
                       {[...keys, ...extra].map((k) => (
                         <Field key={k} label={k} value={line[k]} disabled={readOnly} onChange={(v) => setLine(key, setKey(line, k, v))} />
                       ))}
-                      {(via === 'httpcom' || schema.vias[via]?.free) && (
+                      {(via === 'httpcom' || schema.vias[via]?.free || (!!via && !schema.vias[via])) && (
                         <button
                           type="button"
                           className="self-end text-[10px] text-sky-500 hover:underline text-left disabled:opacity-40"
                           disabled={readOnly}
                           onClick={() => {
-                            const k = window.prompt(t('INI ayarının adı (HttpCom satırı):'))?.trim();
+                            const k = window.prompt(via === 'httpcom' ? t('INI ayarının adı (HttpCom satırı):') : t('Ayarın adı:'))?.trim();
                             if (!k || k in line) return;
                             const v = window.prompt(fill(t('{k} değeri:'), { k }));
                             if (v !== null && v.trim() !== '') setLine(key, { ...line, [k]: parseValue(v) });
@@ -581,15 +611,30 @@ export const StationEditor: React.FC<Props> = ({
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
                   <label className="flex flex-col gap-0.5">
                     <span className="text-[10px] font-mono text-slate-400">type</span>
-                    <select className={inputCls} value={power.type ?? ''} disabled={readOnly} onChange={(e) => setData({ ...data, power: { ...power, type: e.target.value } })}>
+                    <select
+                      className={inputCls}
+                      value={power.type ?? ''}
+                      disabled={readOnly}
+                      onChange={(e) => {
+                        let value = e.target.value;
+                        if (value === CUSTOM) {
+                          const spec = askSpec(t('Kütüphane dışı güç kaynağı: "modül:Sınıf" (Psu alt sınıfı)'), power.type ?? '');
+                          if (!spec) return;
+                          value = spec;
+                        }
+                        setData({ ...data, power: { ...power, type: value } });
+                      }}
+                    >
                       {Object.keys(schema.power_types).map((p) => (
                         <option key={p} value={p}>
                           {p}
                         </option>
                       ))}
+                      {power.type && !schema.power_types[power.type] && <option value={power.type}>{power.type}</option>}
+                      <option value={CUSTOM}>{t('modül:Sınıf…')}</option>
                     </select>
                   </label>
-                  {powerType?.transport && (
+                  {(powerType?.transport || !powerType) && (
                     <label className="flex flex-col gap-0.5">
                       <span className="text-[10px] font-mono text-slate-400">transport</span>
                       <select
@@ -598,7 +643,7 @@ export const StationEditor: React.FC<Props> = ({
                         disabled={readOnly}
                         onChange={(e) => setData({ ...data, power: setKey(power, 'transport', e.target.value) })}
                       >
-                        <option value="">{fill(t('(varsayılan: {d})'), { d: powerType.transport })}</option>
+                        <option value="">{powerType?.transport ? fill(t('(varsayılan: {d})'), { d: powerType.transport }) : t('(sınıfın varsayılanı)')}</option>
                         {Object.keys(schema.transports).map((x) => (
                           <option key={x} value={x}>
                             {x}
@@ -607,10 +652,10 @@ export const StationEditor: React.FC<Props> = ({
                       </select>
                     </label>
                   )}
-                  {[...(powerType?.transport ? schema.transports[transport]?.keys ?? [] : []), ...(powerType?.keys ?? []), 'off_time', 'verify'].map((k) => (
+                  {powerKeys.map((k) => (
                     <Field
                       key={k}
-                      label={k + (schema.transports[transport]?.required.includes(k) && powerType?.transport ? ' *' : '')}
+                      label={k + (schema.transports[transport]?.required.includes(k) && (powerType?.transport || !powerType) ? ' *' : '')}
                       value={power[k]}
                       disabled={readOnly}
                       onChange={(v) => setData({ ...data, power: setKey(power, k, v) })}
@@ -633,6 +678,21 @@ export const StationEditor: React.FC<Props> = ({
                       setData({ ...data, power: p });
                     }}
                   />
+                  {!powerType && (
+                    <button
+                      type="button"
+                      className="self-end text-[10px] text-sky-500 hover:underline text-left disabled:opacity-40"
+                      disabled={readOnly}
+                      onClick={() => {
+                        const k = window.prompt(t('Ayarın adı:'))?.trim();
+                        if (!k || k in power) return;
+                        const v = window.prompt(fill(t('{k} değeri:'), { k }));
+                        if (v !== null && v.trim() !== '') setData({ ...data, power: { ...power, [k]: parseValue(v) } });
+                      }}
+                    >
+                      + {t('ayar')}
+                    </button>
+                  )}
                 </div>
                 <table className="w-full text-xs">
                   <thead>

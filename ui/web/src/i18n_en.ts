@@ -417,4 +417,9 @@ export const EN: Record<string, string> = {
   "İstasyon dosyası (repoda)": "Station file (in the repository)",
   "İstasyon dosyası düzenleyici": "Station file editor",
   "“Doğrula ve önizle” kaydedilecek metni gösterir (yorumlar korunur).": "“Check and preview” shows the text to be saved (comments stay).",
+  "Kütüphane dışı via: \"modül:Sınıf\" (Adapter sınıfı ya da @via kaydı)": "Via outside the library: \"module:Class\" (an Adapter class or a @via registration)",
+  "Kütüphane dışı güç kaynağı: \"modül:Sınıf\" (Psu alt sınıfı)": "Power supply outside the library: \"module:Class\" (a Psu subclass)",
+  "modül:Sınıf…": "module:Class…",
+  "Ayarın adı:": "Name of the setting:",
+  "(sınıfın varsayılanı)": "(the class's default)",
 };
