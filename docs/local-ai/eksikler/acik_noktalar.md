@@ -103,7 +103,7 @@ maddenin sonunda `python -m pytest -q` (repo testleri) de geçmeli.
 | A1 | Thread güvenliği GIL'e dayanıyor (B13) | Free-threaded Python'da import sırasında hata |
 | A2 | Aynı kanalda iki aile aynı imzayla eşleşebilir; imzasız iki RX mesajı yok; uzunluk = imza çakışması | ICD'de ayırt edici alan ya da projenin tanıma fonksiyonu |
 | A3 | Düz yazmada `after_send` istek bitini silebilir (B12) | `locked_update` kuralı; isteğe bağlı bit bit `after_send` |
-| A5 | HttpCom protokolleri kodda üç yerde sabit (adaptörün `protocols` sözlüğü, `LINK_PROTOCOLS`, `station/via.py` `config_type`) | Protokol kayıt tablosu (`kullanim/11`, isteğe bağlı ilk adım) |
+| A5 | HttpCom protokolleri kodda üç yerde sabit (adaptörün `protocols` sözlüğü, `LINK_PROTOCOLS`, `station/vias/httpcom.py` `config_type`) | Protokol kayıt tablosu (`kullanim/11`, isteğe bağlı ilk adım) |
 | A6 | Monitor zaman ekseni host saati | Gerekirse HttpCom zamanı |
 | A7 | Pure-Python CRC yavaş (46 bayt ~33 µs) | Projede `binascii.crc_hqx` |
 | A8 | ICD / ağ tanımından sınıf üretimi yok (Tasarım 6) | YAML + şema + kod üretimi |

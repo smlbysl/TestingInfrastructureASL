@@ -15,7 +15,7 @@ Kaynak: repo `smlbysl/testinginfrastructureasl`, dal `v2.2-adapter-bench-dev`, c
 | Dosya | Konu |
 |---|---|
 | `01_mesaj_yapilari.md` | Mesaj tanımı, alan tipleri, endian, imza, gönderme / bekleme / geçmiş, hata enjeksiyonu |
-| `02_kanallar_ve_istasyon.md` | Mantıksal kanal, framing / splitter, istasyon dosyası (`via`), AdapterSet, alma filtresi |
+| `02_kanallar_ve_istasyon.md` | Mantıksal kanal, framing / splitter, istasyon dosyası (`via`), yeni adaptör ekleme (`@via` / `"modül:Sınıf"`), AdapterSet, alma filtresi |
 | `03_httpcom_adaptor_scriptsiz.md` | Script object (`scriptObject.apiWrapper`) olmadan HttpCom adaptörü yazmak |
 | `04_httpcom_init_config.md` | HttpCom açılış, INIT bekleme, INI ve config kontrolü (`config_check`), config setleme ve geri alma |
 | `05_dosya_ve_klasorler.md` | Proje kökü, istasyon klasörü, local.toml, INI yolu, sonuç klasörleri |

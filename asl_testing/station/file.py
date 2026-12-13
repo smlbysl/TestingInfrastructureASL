@@ -26,7 +26,8 @@
     voltage = 28.0
     current = 1.5
 
-The name of a line is the channel's logical name (Channel("rs422.p1")); via says what carries it (station/via.py)
+The name of a line is the channel's logical name (Channel("rs422.p1")); via says what carries it (a built-in name
+such as "serial", or "module:Class" of an adapter outside the library; station/via.py)
 and the rest are the settings of that line. For HttpCom the settings go to its INI (asl-station apply) and
 config = {...} to its interface config (when the adapter opens). stations/local.toml (not in the repository) is
 laid over the selected file.
@@ -48,7 +49,8 @@ from typing import Any, Iterable, Optional, Union
 from asl_testing.adapter.base import Adapter
 from asl_testing.channel.channel import Channel, Link
 from asl_testing.station.errors import StationError
-from asl_testing.station.via import VIAS, httpcom_config, httpcom_number
+from asl_testing.station.via import find_via
+from asl_testing.station.vias.httpcom import httpcom_config, httpcom_number
 
 LINKS = [link.value for link in Link]
 TOP_KEYS = {"project", "channels", "bench", "httpcom", "interfaces", "power", "manual", "signals", "variant"}
@@ -246,9 +248,10 @@ class Station:
             if ch is None:
                 problems.append(f"{key}: the project has no such channel")
                 continue
-            kind = VIAS.get(line["via"])
-            if kind is None:
-                problems.append(f"{key}: unknown via {line['via']!r} (via: {', '.join(sorted(VIAS))})")
+            try:
+                kind = find_via(line["via"], self.root)
+            except StationError as error:
+                problems.append(f"{key}: {error}")
                 continue
             settings = {k: v for k, v in line.items() if k != "via"}
             if kind.keys is not None:
@@ -281,7 +284,7 @@ class Station:
         self.check(channels)
         built = {}
         for name in dict.fromkeys(self.lines[ch.key]["via"] for ch in channels):
-            built[name] = VIAS[name].build(self.lines_via(name, channels), self, bench)
+            built[name] = find_via(name, self.root).build(self.lines_via(name, channels), self, bench)
         return built
 
     def _message(self, problems: list[str]) -> str:

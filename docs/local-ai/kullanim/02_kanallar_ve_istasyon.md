@@ -69,8 +69,52 @@ client = "dev.station_tools:make_client"
 - Bench açılırken dosya kanallarla karşılaştırılır; hatalar tek `StationError`'da (satırı olmayan kanal,
   kanalı olmayan satır, bilinmeyen anahtar, link'e uymayan via, aynı port iki satırda).
 - Aynı protokolde iki hat aynı numaraya düşerse (`rs422.p1`, `rs485.p1`) birine `interface = N`.
-- Yeni sürücü türü: `@via(ad, keys, links, check, place)` (`asl_testing/station/via.py`).
+- Yeni sürücü türü: aşağıdaki "Yeni adaptör ekleme" bölümü.
 - Diğer bölümler: `[power]` (07 / güç), `[manual]` (`ask`, `confirm` = "modül:fn" ya da `auto = true`).
+
+## Yeni adaptör ekleme (altyapıda başka dosya değişmez)
+
+Kural: yeni bir adaptör türü, altyapının başka hiçbir dosyasına dokunmadan eklenir. İki yol var.
+
+**1. Kütüphanenin içinde: tek dosya + `@via`.** `asl_testing/station/vias/` içindeki her dosya kendiliğinden
+yüklenir (`serial.py`, `udp.py`, `httpcom.py`, `sim.py` böyle). Yeni tür bu klasöre yeni bir dosyadır:
+```python
+# asl_testing/station/vias/usbcard.py
+from asl_testing.adapter.link import LinkAdapter
+from asl_testing.station.via import via
+
+@via("usbcard", keys=("device", "baudrate"), links=("rs422", "rs485"))
+class UsbCardAdapter(LinkAdapter):          # kurucu: {Channel: o satırın ayarları}
+    def port_key(self, settings): return settings["device"]
+    def connect(self, settings): ...
+    def read(self, conn): ...
+    def write(self, conn, settings, wire): ...
+```
+```toml
+"rs422.p3" = { via = "usbcard", device = "card0", baudrate = 115200 }
+```
+
+**2. Kütüphanenin dışında: istasyon dosyasında `"modül:Sınıf"`.** Hiçbir kayıt gerekmez; sınıf projede durur:
+```toml
+"rs422.p3" = { via = "dev.usbcard:UsbCardAdapter", device = "card0" }
+```
+Adaptörün adı via'nın yazıldığı haliyle: `bench.adapters_by_name["dev.usbcard:UsbCardAdapter"]`.
+
+| Kancalar | `@via(...)` argümanı | `"modül:Sınıf"` sınıf niteliği | Ne zaman |
+|---|---|---|---|
+| Satırın alabildiği ayarlar | `keys=(...)` (`None`: hepsi) | `station_keys` | `check`: bilinmeyen anahtar |
+| Taşıdığı link'ler | `links=(...)` (`None`: hepsi) | `station_links` | `check`: link uymazsa |
+| Ek denetim | `check=fn(kanal, satır) -> [sorun]` | `check_line` | `check` |
+| Tekil kaynak | `place=fn(kanal, satır)` | `line_place` | aynı yer iki satırda: hata |
+| `asl-station status` | `status=fn(kanal, satır) -> (ok, açıklama)` | `line_status` | status / check |
+| `asl-station apply` | `apply=fn(kanal, satır, log)` | `line_apply` | apply |
+
+- Kurma: sınıfta `from_station(lines, station, bench)` varsa o, yoksa `Sınıf(lines)`; `lines` = `{Channel: ayarlar}`
+  (`LinkAdapter` kurucusu tam bunu bekler). `@via` bir kurma fonksiyonunu da süsleyebilir:
+  `@via("ad") def build(lines, station, bench) -> Adapter`; istasyonda `"modül:fonksiyon"` da olur.
+- `@via` ile süslenmiş bir sınıf `"modül:Sınıf"` ile gösterilirse kaydındaki ayarlar kullanılır.
+- Bilinmeyen ad ya da içe aktarılamayan `"modül:Sınıf"` `check`'te tek `StationError`'da listelenir.
+- Sınır: yeni bir **link** türü (ör. CAN) için `Link` enum'una ad eklemek gerekir (`channel/channel.py`).
 
 ## Klasik yol (toml'suz)
 

@@ -20,6 +20,7 @@ Altyapı sürümü (asl-infra-dev günceller): `v2.2-adapter-bench-dev` @ `7c5cf
 | Eksikler | `docs/local-ai/eksikler/acik_noktalar.md` (desteklenmeyen bir şeye test yazma) |
 | Projenin tanımları | `dev/` (ya da `projects/<proje>/`): `messages.py`, `channels.py`, `dut.py`, `nodes.py`, `signals/` |
 | İstasyonlar | `stations/*.toml`, `pyproject.toml [tool.asl]` |
+| Kütüphanede olmayan adaptör | Projede bir `Adapter` / `LinkAdapter` sınıfı, istasyonda `via = "modül:Sınıf"`; altyapıya dokunma (`kullanim/02` "Yeni adaptör ekleme") |
 | Örnek testler | `examples/usage/`, `examples/bench_project/tests/`, `examples/signals_project/tests/` |
 
 Kullanıcıdan gelenler: gereksinimler (id + metin), test edilecek davranış, hangi istasyon / variant.
