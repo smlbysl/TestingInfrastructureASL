@@ -1931,7 +1931,8 @@ client = "dev.station_tools:make_client"       # function(ayarlar) -> HttpClient
 [psu]
 address = "TCPIP::10.0.0.5"
 ```
-- `via` kayıt tablosundan (`station/via.py`, `@via(ad, keys, links, check, place)`): `httpcom`, `serial`, `udp`,
+- `via` kayıt tablosundan (`station/via.py`, `@via(ad, keys, links, check, place, status, apply)`; türler
+  `station/vias/` altında dosya başına, kendiliğinden yüklenir; kütüphane dışı `via = "modül:Sınıf"`): `httpcom`, `serial`, `udp`,
   `sim`. Her tür aldığı anahtarları, taşıdığı link'leri, kendi denetimini ve "yer"ini (COM portu, yerel UDP portu,
   HttpCom protokol + no) söyler; aynı yer iki satırda hatadır. Bench her via için bir adaptör kurar
   (`bench.adapters_by_name["serial"]`); birden fazlaysa AdapterSet.

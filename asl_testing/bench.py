@@ -70,7 +70,7 @@ With more than one adapter the bench puts them in an AdapterSet (asl_testing/ada
 every channel to its adapter; Comm, messages and tests do not change.
 
     bench.adapter                       # the set (or the only adapter)
-    bench.adapters_by_name["moxa"]      # one adapter (station file: by via, "serial", "udp", "httpcom")
+    bench.adapters_by_name["moxa"]      # one adapter (station file: by via, "serial", "udp", "httpcom", "module:Class")
     bench.adapter.adapter_of(MyChannels.CONTROL)
 
 Before it opens anything, a bench with a station file checks the file against the project's channels and

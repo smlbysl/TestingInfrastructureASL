@@ -37,7 +37,7 @@ from typing import Iterable, Optional
 
 from asl_testing.channel.channel import Channel
 from asl_testing.station.errors import StationError
-from asl_testing.station.via import httpcom_number, httpcom_protocol
+from asl_testing.station.vias.httpcom import httpcom_number, httpcom_protocol
 
 
 @dataclass(frozen=True)

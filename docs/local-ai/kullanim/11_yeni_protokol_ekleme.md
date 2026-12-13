@@ -34,7 +34,7 @@ Mesaj tarafı: bir paketin baytları nasıl görünmeli? CAN için öneri 1553 d
 | a | `asl_testing/channel/channel.py` | `Link` enum'una değer (`CAN = "can"`); çok baytlı alan çeviren protokolde `byte_order` alanlı kanal sınıfı (`Mil1553Channel` gibi: `class CanChannel(Channel): default_link = Link.CAN; byte_order: str = "little"`) |
 | b | `asl_testing/adapter/httpcom/protocols.py` | `CanConfig(InterfaceConfig)` + `CanProtocol(Protocol)`: `path`, `timeout`, `config_type`; gövde farklıysa `encode` / `decode` / `to_list` / `to_bytes` / `simulate` |
 | c | `asl_testing/adapter/httpcom/adapter.py` | `HttpComAdapter.__init__` `self.protocols` sözlüğüne, `LINK_PROTOCOLS`'a `Link.CAN: "can"` |
-| d | `asl_testing/station/via.py` | `config_type()` sözlüğüne protokol (istasyonda `config = {...}` denetimi) |
+| d | `asl_testing/station/vias/httpcom.py` | `config_type()` sözlüğüne protokol (istasyonda `config = {...}` denetimi) |
 | e | `asl_testing/__init__.py` | `CanProtocol`, `CanConfig` (ve kanal sınıfı) dışa aktarım |
 | f | proje `IniFormat.sections` | `line.protocol == "can"` satırları için INI bölümü (L4) |
 | g | `asl_testing/adapter/httpcom/real.py` | Değişmez; yalnızca wrapper'ın bu protokolü `set_protocol_type(path)` ile seçtiğini doğrula |
@@ -99,4 +99,4 @@ yeni "Tasarım N: <protokol>" (tarama tablosu + kararlar), `eksikler/acik_noktal
 Sonra `asl-test-dev` skill'ine, test yazarın bilmesi gereken bir şey varsa (ör. CAN mesajında `dlc`).
 
 Kaynak: `asl_testing/adapter/httpcom/{protocols,adapter,fake}.py`, `asl_testing/channel/channel.py`,
-`asl_testing/station/via.py`, `tests/test_protocol.py`, `tests/test_mil1553.py`.
+`asl_testing/station/vias/httpcom.py`, `tests/test_protocol.py`, `tests/test_mil1553.py`.

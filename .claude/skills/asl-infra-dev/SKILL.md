@@ -32,7 +32,7 @@ Kod ile doküman çelişirse kod doğrudur; dokümandaki farkı not et ve düzel
 | Olaylar | `events/` | EventBus, olay tipleri |
 | Comm | `comm.py` | **Değişmez** (kullanıcı ilkesi); yeni iş yanına katman olarak gelir |
 | Adaptör | `adapter/` (base: `Adapter` 4 metot + `Polled`; httpcom/; link/: `LinkAdapter` yeni fiziksel hat tabanı; set.py, filters.py) | HttpCom: Fake / Real, config_check, test sonunda config/filtre geri alma; seri, UDP; AdapterSet |
-| İstasyon | `station/` (file, via, httpcom, tool) | toml, `asl-station` |
+| İstasyon | `station/` (file, via = kayıt tablosu, vias/ = adaptör türleri dosya başına, httpcom, tool) | toml, `asl-station`; yeni adaptör türü = `vias/` altına tek dosya + `@via`, ya da istasyonda `via = "modül:Sınıf"` |
 | Bench | `bench.py`, `run.py` (paylaşılan bench), `bench_info.py`, `scope.py` (for_suite / for_run), `preconditions.py`, `power.py`, `psu/`, `manual.py`, `node.py`, `dut.py` | Test istasyonu ve parçaları; kapsam: test / suite (test grubu) / run, güç ve DUT durumu geri alınmaz, history koşu boyu |
 | Test yürütme | `pytest_plugin.py`, `testcase.py` (BenchTestCase), `marks.py`, `rules.py`, `checks.py`, `spec.py`, `strict.py`, `trace.py`, `report.py`, `html_report.py` | pytest ve unittest aynı davranır |
 | Signals | `signals/` | Variant'tan bağımsız model |
@@ -56,9 +56,11 @@ Seçenek varsa bir tanesini öner. **Kullanıcı onaylamadan kodlama.**
 Kullanıcının ilkeleri (tasarımda uygula):
 - Olabildiğince sade; aşırı koruma ve gereksiz katman yok. Eski yapı takip edilebilir kalsın.
 - Comm değişmez; eski testler Bench'siz eski haliyle koşabilmeli; eski adlar mümkünse çalışmaya devam eder.
-- Modüler: her donanım / model tek dosya, kayıt tablosuyla (`@via`, `@psu_type` gibi). Güç kaynağı modeli
-  `asl_testing/psu/<ad>.py` dosya adıyla kendiliğinden bulunur; kütüphane dışı model istasyonda
-  `type = "modül:Sınıf"`. SCPI kaynak `ScpiPsu`'dan türer (`kullanim/12`).
+- Modüler: her donanım / model tek dosya, kayıt tablosuyla (`@via`, `@psu_type` gibi). **Yeni adaptör, güç modeli
+  ya da servis altyapının başka hiçbir dosyası değiştirilmeden eklenebilmeli**: kütüphane içinde tek dosya + kayıt
+  dekoratörü, ya da kütüphane dışından istasyon dosyasında `"modül:Sınıf"`. Sabit ad listesi / if-elif zinciri yazma.
+  Güç kaynağı modeli `asl_testing/psu/<ad>.py` dosya adıyla kendiliğinden bulunur; SCPI kaynak `ScpiPsu`'dan
+  türer (`kullanim/12`).
 - Ad kuralı: servis **HttpCom**; kod, doküman ve örneklerde projeye özgü ad yok (DEV, MODE_A, SRS-101).
 - pytest ve unittest aynı yetenekte olmalı.
 
@@ -81,7 +83,7 @@ makinesinde yapılır. Her işin üç parçası var; sırayla uygula:
 1. **Bul:** maddede yazan bilgiyi gerçek kaynaktan çıkar (HttpClient / wrapper kaynağı, servis klasörü, INI,
    servis cevabı). Bulduğunu kaynağıyla (dosya:satır ya da istek/cevap) not et; bulamadığını uydurma,
    kullanıcıya sor.
-2. **Kodla:** maddede adı geçen dosyaya (ör. `adapter/httpcom/real.py`, `station/via.py`, `httpcom` config
+2. **Kodla:** maddede adı geçen dosyaya (ör. `adapter/httpcom/real.py`, `station/vias/<tür>.py`, `httpcom` config
    sınıfları); yer tutucu anahtarı gerçeğiyle değiştir, sahte (Fake) tarafı da aynı davranışa getir.
 3. **Doğrula:** maddedeki kabul testi. HttpCom için `real_httpcom/` kabul testleri (`pytest real_httpcom`)
    gerçek servise karşı; bu testleri yeşile çekmek için değiştirme, kod yanlışsa kodu düzelt, test yanlışsa
@@ -97,7 +99,7 @@ Rehber `kullanim/11_yeni_protokol_ekleme.md`. Sıra:
 1. HttpCom'u tara: protokol adı (`set_protocol_type` yolu), interface numaralandırması, gönderme / alma
    gövdesi, config ve filtre anahtarları. Rehberdeki tarama tablosunu doldur.
 2. `Link` enum'a ad, protokol config sınıfı (alan adı = HttpCom anahtarı, `to_body` / `from_body`),
-   `LINK_PROTOCOLS` ve `HttpComAdapter` `protocols` eşlemesi, `station/via.py` `config_type`.
+   `LINK_PROTOCOLS` ve `HttpComAdapter` `protocols` eşlemesi, `station/vias/httpcom.py` `config_type`.
 3. Gerekirse kanal sınıfı (ör. byte sırası) ve proje mesaj tabanı deseni.
 4. Fake HttpCom'a ekle; `tests/test_<protokol>.py` (gönder, al, inject, config yaz/oku).
 5. Gerçek servisle `real_httpcom/` altına kabul testi; rehberdeki doküman listesini güncelle.
