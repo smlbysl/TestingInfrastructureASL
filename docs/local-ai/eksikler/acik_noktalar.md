@@ -22,14 +22,17 @@ maddenin sonunda `python -m pytest -q` (repo testleri) de geçmeli.
 ### L0. HttpCom servisini kütüphaneye göm (kullanıcı kararı, 2026-12-13)
 - **Bul:** kullanıcının vereceği servis dosyaları (program, INI, gerekli DLL'ler), program adı, cevap verdiği
   url, durdurma komutu.
-- **Kodla:** dosyaları `asl_testing/adapter/httpcom/service/` içine koy; `service/defaults.toml`'da `url`, `ini`,
-  `start`, `stop` satırlarını aç (`{asl}/adapter/httpcom/service/...`). INI biçimi ve istemci yazılınca (L4,
+- **Kodla:** dosyaları `asl_testing/adapter/httpcom/service/` içine koy ve GitLab'a pushla; `service/defaults.toml`'da
+  `url`, `ini`, `start`, `stop` satırlarını aç (`{asl}/adapter/httpcom/service/...`). Varsayılan **exe modu**
+  (`start` = exe, arka planda; `stop` = `taskkill /IM <exe> /F`; yönetici gerekmez); Windows servisi modu yalnızca
+  istasyonda ezme (`sc start/stop <ad>`). INI biçimi ve istemci yazılınca (L4,
   L2) `ini_format = "asl_testing.adapter.httpcom.ini:HttpComIni"`, `client =
-  "asl_testing.adapter.httpcom.client:make_client"` satırlarını da aç. Büyük ikili dosyalar için git LFS'i
-  kullanıcıya sor. Ayrıntı: `kullanim/03` "Gömülü servis".
+  "asl_testing.adapter.httpcom.client:make_client"` satırlarını da aç. Git LFS kullanılırsa pip kuran her makinede
+  `git lfs install` gerekir (yoksa işaretçi dosyalar gelir); kullanıcıya sor. Ayrıntı: `kullanim/03` "Gömülü servis".
 - **Doğrula:** istasyon dosyasında `[httpcom]` yolu yazmadan `asl station status lab1` gömülü yolları
   `(embedded)` diye gösterir; `asl station apply lab1` servisi başlatır; başka bir bilgisayarda yeni venv +
-  `pip install -e <repo>` ile aynısı.
+  `pip install -e <repo>` ile aynısı; editable olmayan `pip install <repo>` sonrası dosyalar
+  `site-packages/asl_testing/adapter/httpcom/service/` altında (package data).
 
 ### L1. HttpClient (script nesnesi wrapper'ı) doğrulaması
 - **Bul:** wrapper'ın gerçek metot adları ve imzaları (`post`, `get_messages`, `delete_message`, `get_config`,

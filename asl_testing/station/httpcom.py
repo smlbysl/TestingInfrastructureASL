@@ -28,6 +28,7 @@ __author__ = "İsmail Baysal"
 import configparser
 import shlex
 import subprocess
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -119,6 +120,17 @@ def resolve_path(text: str, root: Optional[Path]) -> Path:
     return path if path.is_absolute() or root is None else root / path
 
 
+def _detached() -> dict:
+    """Popen arguments for a program that keeps running alone: no console of ours, no shared output (a test
+    run or asl station apply may end while the HttpCom exe goes on)."""
+    found = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    if sys.platform == "win32":
+        found["creationflags"] = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+    else:
+        found["start_new_session"] = True
+    return found
+
+
 class Service:
     """How the HttpCom service is asked, started and stopped. The default runs commands and asks the url.
 
@@ -173,7 +185,7 @@ class Service:
         if (program.is_absolute() or "/" in parts[0] or "\\" in parts[0]) and not program.exists():
             raise StationError(f"HttpCom program not found: {program} ([httpcom] start = {command!r}; the embedded "
                                f"service goes to {SERVICE_DIR}, see its README.md)")
-        subprocess.Popen(parts, cwd=self._cwd())
+        subprocess.Popen(parts, cwd=self._cwd(), **_detached())       # runs on after this process (exe mode)
 
     def stop(self) -> None:
         command = self.settings.get("stop")

@@ -24,7 +24,16 @@ alır, test projeleri yol yazmaz.
 Çözüm sırası: `defaults.toml` < istasyonun `[httpcom]` < `local.toml`. `asl station status <ad>` her anahtarın
 gerçek değerini ve nereden geldiğini yazar (`start = C:/.../HttpCom.exe (embedded)`). Yol yazımı:
 `{asl}/adapter/httpcom/service/HttpCom.exe` (paket), `tools/x.exe` (proje köküne göre), mutlak yol. Program
-yoksa `start` açık bir hata verir. Servis dosyaları büyükse git LFS düşünülebilir (kullanıcıya sor).
+yoksa `start` açık bir hata verir.
+
+Çalışma biçimi (kullanıcı: HttpCom hem exe hem Windows servisi olarak çalışır): **varsayılan exe**. `start` exe'yi
+arka planda, bizim sürecimizden bağımsız başlatır (yönetici gerekmez, koşu bitince de çalışır), `stop =
+"taskkill /IM <program>.exe /F"` kapatır. Servis modu isteğe bağlı ezmedir: istasyonda `start = "sc start <ad>"`,
+`stop = "sc stop <ad>"` (yönetici gerekir).
+
+Dosyalar GitLab'a pushlanır. Git LFS kullanılırsa pip ile kuran her makinede `git lfs install` gerekir (yoksa
+işaretçi dosyalar gelir). Package data `adapter/httpcom/service/**`: editable olmayan `pip install <repo>` ile
+de geldiğini temiz venv'de doğrula.
 
 Bitince: `examples/httpcom_project/stations/lab1.toml`'daki `ini_format` / `client` satırları ve
 `dev/httpcom.py` silinir (gömülü olanlar gelir); `pyproject.toml` package-data `adapter/httpcom/service/**`

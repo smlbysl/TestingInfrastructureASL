@@ -1,16 +1,20 @@
-# Gömülü HttpCom servisinin varsayılan [httpcom] ayarları. İstasyon dosyasının [httpcom] bölümü bunların üstüne
-# yazılır: istasyon dosyasında yalnızca değiştirmek istediğiniz anahtarı yazarsınız.
+# Gömülü HttpCom'un varsayılan [httpcom] ayarları. İstasyon dosyasının [httpcom] bölümü bunların üstüne yazılır:
+# istasyon dosyasında yalnızca değiştirmek istediğiniz anahtarı yazarsınız.
 #
 #   {asl}       asl_testing paketinin kurulu olduğu klasör (pip install -e: reponun asl_testing/ klasörü)
 #   göreli yol  proje köküne göre (pyproject.toml klasörü)
 #
-# YER TUTUCU: servis dosyaları bu klasöre konunca local AI aşağıdaki satırları açıp gerçek değerleri yazar
-# (docs/local-ai/kullanim/03_httpcom_adaptor_scriptsiz.md, "Gömülü servis"). Açılmamış satırın etkisi yoktur.
+# Varsayılan EXE modu: program arka planda başlatılır (yönetici yetkisi gerekmez), durdurmak süreci kapatır.
+# Windows servisi olarak kurulu çalıştırmak isteyen istasyon dosyasında start / stop'u ezer:
+#   start = "sc start <servis adı>"      stop = "sc stop <servis adı>"      (yönetici yetkisi gerekir)
+#
+# YER TUTUCU: dosyalar bu klasöre konunca local AI aşağıdaki satırları açıp gerçek adları yazar
+# (docs/local-ai/kullanim/03_httpcom_adaptor_scriptsiz.md "Gömülü servis", eksikler L0). Açılmamış satırın etkisi yok.
 
-# url = "http://127.0.0.1:8080"                                  # servisin cevap verdiği adres
-# ini = "{asl}/adapter/httpcom/service/<INI dosyası>"            # servisin INI dosyası
-# start = "{asl}/adapter/httpcom/service/<program>"              # servisi başlatan komut
-# stop = "taskkill /IM <program adı> /F"                         # INI değişince yeniden başlatmak için
+# url = "http://127.0.0.1:8080"                                  # HttpCom'un cevap verdiği adres
+# ini = "{asl}/adapter/httpcom/service/<INI dosyası>"            # HttpCom'un okuduğu INI
+# start = "{asl}/adapter/httpcom/service/<program>.exe"          # exe modu: arka planda başlatılır
+# stop = "taskkill /IM <program>.exe /F"                         # exe modu: süreci kapatır (INI değişince yeniden başlatma)
 # ready_timeout = 30
 # ini_format = "asl_testing.adapter.httpcom.ini:HttpComIni"      # INI biçimi (local AI yazar)
 # client = "asl_testing.adapter.httpcom.client:make_client"      # HTTP istemcisi (local AI yazar)
