@@ -30,6 +30,7 @@ phases   = ["powerup", "operational", "malfunction"]
 strict   = false                         # test standardı kuralları (10)
 requirements = "export.csv"              # gereksinim dışa aktarımı (id, revision); proje köküne göre
 station_check = true                     # bench açılırken servis / INI hazır mı; değilse durur
+station_apply = false                    # true: bench açılırken eksik olanı kendisi kurar (asl station apply)
 hardware = false                         # @pytest.mark.hardware / HardwareTestCase koşsun mu
 timeout  = 1.0                           # BenchTestCase expect_* bekleme süresi (s)
 
@@ -42,7 +43,8 @@ Bilinmeyen anahtar → hata (yazım yanlışı sessizce geçmez).
 
 ## İstasyon dosyası ezer
 
-`station_check`, `strict`, `requirements`, `hardware` ve `[report]` istasyon dosyasında da yazılabilir; o
+`station_check`, `station_apply`, `strict`, `requirements`, `hardware` ve `[report]` istasyon dosyasında da
+yazılabilir; o
 istasyon seçilince `[tool.asl]`'in üstüne geçer (tablolar anahtar anahtar birleşir). `local.toml` da ezer.
 
 ```toml
@@ -53,11 +55,20 @@ hardware = true                # donanım testleri bu istasyonda koşar
 files = ["json", "html"]
 ```
 
+## Otomatik kurulum: `station_apply = true`
+
+İstasyon dosyasında (ya da `[tool.asl]`) açıksa her koşu açılışında (pytest, unittest, VS Code, arayüz) bench,
+kontrol yerine `asl station apply`'ın aynısını yapar: servis kapalıysa başlatır, INI farklıysa yazar ve servisi
+yeniden başlatır, config ve güç değerlerini gönderir. Hazırsa hiçbir şey yapmaz (yalnızca kontrol süresi).
+Kuramazsa koşu `StationError` ile durur. `asl ui init`'in yazdığı `asl-ui.bat` / `asl-ui.sh` arayüzü açmadan
+önce `asl station apply --auto` çalıştırır: varsayılan istasyonda `station_apply = true` ise kurar, değilse bir şey
+yapmaz. (Eski bir `asl-ui.bat` varsa silip `asl ui init` ile yeniden yazdırın.)
+
 ## Komutlar: `asl`
 
 | Komut | Ne yapar |
 |---|---|
-| `asl station status\|check\|apply <ad>` | İstasyon: her parça OK / DIFF + kullanılan gerçek yollar / yalnızca farklar / kur (HttpCom, INI, config, seri, UDP, güç) |
+| `asl station status\|check\|apply [<ad>] [--auto]` | İstasyon: her parça OK / DIFF + kullanılan gerçek yollar / yalnızca farklar / kur (HttpCom, INI, config, seri, UDP, güç) |
 | `asl ui [init] [--open] [--root] [--results]` | Arayüz (docs/UI.md); `init` çift tıklanan `asl-ui.bat` / `asl-ui.sh` ve VS Code görevi yazar |
 | `asl unittest <unittest argümanları>` | unittest + `results/<koşu>/` raporu (`asl unittest discover -s tests -t .`) |
 | `asl report <results/koşu> [-o x.html]` | report.html'i yeniden üret |

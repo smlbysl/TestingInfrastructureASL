@@ -2,7 +2,8 @@
 
     # stations/lab2.toml          pytest --station=lab2   (unittest: ASL_STATION=lab2)
     station_check = true                         # optional run settings of this station (asl_testing/settings.py):
-                                                 # station_check, strict, requirements, hardware, [report]
+                                                 # station_check, station_apply, strict, requirements,
+                                                 # hardware, [report]
     project  = "dev.project:DevProject"          # message base of the project (module:class)
     channels = "dev.channels:DevChannels"        # optional: ChannelSet (default: the channels of the messages)
     bench    = "dev.benches:LabBench"            # optional: a Bench class that adds to the station (power ...)
@@ -56,7 +57,7 @@ from asl_testing.station.vias.httpcom import httpcom_config, httpcom_number
 
 LINKS = [link.value for link in Link]
 TOP_KEYS = {"project", "channels", "bench", "httpcom", "interfaces", "power", "manual", "signals", "variant",
-            "station_check", "strict", "requirements", "hardware", "report"}     # the last five: settings.RUN_KEYS
+            "station_check", "station_apply", "strict", "requirements", "hardware", "report"}   # settings.RUN_KEYS
 
 
 # ---------------------------------------------------------------- where

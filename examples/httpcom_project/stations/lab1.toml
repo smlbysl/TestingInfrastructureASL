@@ -8,7 +8,8 @@
 # "<<YER TUTUCU>>" ile işaretli değerler bilinmiyor: local AI'da doldurulacak (README: Doldurulacaklar).
 # Bu bilgisayara özel değerler (COM no, IP, kurulum klasörü) stations/local.toml'a (repoya girmez).
 
-# station_check = false                        # açılışta servis / INI kontrolünü atla (INI biçimi yazılana kadar)
+station_apply = true                            # her koşu açılışında eksik olanı kur (servis, INI, config); hazırsa bir şey yapmaz
+# station_check = false                        # ya da: açılışta servis / INI kontrolünü atla (INI biçimi yazılana kadar)
 
 [httpcom]
 # url, ini, start, stop: asl_testing'e gömülü HttpCom servisinden gelir

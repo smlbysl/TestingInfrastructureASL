@@ -18,7 +18,7 @@ Bu üç dosya yazar (var olan dosyanın üstüne yazmaz):
 
 | Dosya | Ne işe yarar |
 |---|---|
-| `asl-ui.bat` | Windows'ta **çift tıkla**. Projedeki `.venv` / `venv` / `env` (ya da bir üst klasördekini) bulur, arayüzü başlatır, tarayıcıyı açar. Pencereyi kapatınca arayüz durur. |
+| `asl-ui.bat` | Windows'ta **çift tıkla**. Önce `asl station apply --auto` (istasyonda `station_apply = true` ise istasyonu kurar). Projedeki `.venv` / `venv` / `env` (ya da bir üst klasördekini) bulur, arayüzü başlatır, tarayıcıyı açar. Pencereyi kapatınca arayüz durur. |
 | `asl-ui.sh` | Linux / macOS / sunucu için aynısı. |
 | `.vscode/tasks.json` | VS Code görevi **"ASL: Arayüzü aç / Open interface"**. VS Code'da seçili Python yorumlayıcısını (venv) kullanır. |
 

@@ -14,6 +14,8 @@ HttpCom'un üç ayar katmanı var; her biri ayrı yerde tutulur ve ayrı zamanda
 2. `ready(station)`: HttpCom `url`'de cevap veriyor mu, INI dosyası istasyonla aynı mı. Değilse
    `StationError: station lab1 is not ready ... run: asl station apply lab1`.
    Kapatmak: istasyon dosyasında (ya da `[tool.asl]`) `station_check = false`, kodda `Bench.check_station = False`.
+   Kontrol yerine kendisi kursun: `station_apply = true` (servisi başlatır, INI / config yazar; hazırsa bir şey
+   yapmaz; 15_ayarlar.md).
 3. Adaptör açılır (`HttpComAdapter.open`): kanal / arayüz çakışması denetlenir; HttpCom **INIT modundaysa
    (503)** 0,5 s arayla `ready_timeout` (varsayılan 30 s) boyunca beklenir; `configs` `config_check`'e göre
    işlenir; tamponlar silinir (`flush` → DELETE); okuma thread'leri başlar. HttpCom cevap vermezse okuma

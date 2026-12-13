@@ -10,6 +10,7 @@
     strict   = false                         # rules of the test standard (asl_testing.strict)
     requirements = "export.csv"              # requirement export (id, revision): impact, strict check
     station_check = true                     # bench open: stop if the station is not ready (asl station check)
+    station_apply = false                    # bench open: set up what is missing (asl station apply), then go
     hardware = false                         # run the hardware tests (pytest.mark.hardware, HardwareTestCase)
     timeout  = 1.0                           # default wait of the expect_* helpers (s)
 
@@ -37,9 +38,9 @@ from typing import Optional
 PHASES = ["powerup", "operational", "malfunction"]
 REPORT_FILES = ("json", "html", "traffic", "live")
 DEFAULTS = {"station": None, "benches": [], "stations": None, "phases": PHASES, "strict": False,
-            "requirements": None, "station_check": True, "hardware": False, "timeout": 1.0,
+            "requirements": None, "station_check": True, "station_apply": False, "hardware": False, "timeout": 1.0,
             "report": {"folder": "results", "files": list(REPORT_FILES)}}
-RUN_KEYS = ("station_check", "strict", "requirements", "hardware", "report")    # a station file may give these again
+RUN_KEYS = ("station_check", "station_apply", "strict", "requirements", "hardware", "report")    # a station file may give these again
 TOOL_KEYS = {"project", "channels", "bench", "signals", "variant", *DEFAULTS}
 
 REMOVED_ENV = {

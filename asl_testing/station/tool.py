@@ -213,9 +213,24 @@ def apply(station: Union[str, Station], log=print) -> list[Item]:
 def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog="asl station", description="Checks and sets up a test station.")
     parser.add_argument("command", choices=("status", "check", "apply"))
-    parser.add_argument("station", help="name (stations/<name>.toml) or path of the station file")
+    parser.add_argument("station", nargs="?", help="name (stations/<name>.toml) or path of the station file "
+                                                   "(default: ASL_STATION, else [tool.asl] station)")
+    parser.add_argument("--auto", action="store_true",
+                        help="apply only if the station says station_apply = true (asl-ui.bat runs this)")
     args = parser.parse_args(argv)
+    if not args.station:
+        from asl_testing.run import selected_name
+        args.station = selected_name()
+        if not args.station:
+            print("asl station: no station given and no [tool.asl] station", file=sys.stderr)
+            return 2
     try:
+        if args.auto:
+            from asl_testing.settings import is_station_file, run_settings
+            if args.command != "apply":
+                parser.error("--auto goes with apply")
+            if not is_station_file(args.station) or not run_settings(args.station)["station_apply"]:
+                return 0                                    # not asked for: nothing to do
         if args.command == "status":
             items = status(args.station)
             for item in items:

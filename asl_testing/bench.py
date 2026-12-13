@@ -76,7 +76,8 @@ every channel to its adapter; Comm, messages and tests do not change.
 
 Before it opens anything, a bench with a station file checks the file against the project's channels and
 asks ready() (HttpCom runs, its INI is in sync); if not, it stops with "run: asl station apply <name>"
-(station_check = false in the station file or [tool.asl] skips it).
+(station_check = false in the station file or [tool.asl] skips it). station_apply = true does the apply itself
+instead: starts the service, writes the INI / configs, sets the power values; nothing if already ready.
 
 The bench connects Comm to the trace (asl_testing/trace.py) once at open: actions and link problems of a
 test are recorded without code in the test. It also holds the rule engine (bench.rules, asl_testing/rules.py):
@@ -107,6 +108,7 @@ from asl_testing.rules import ExtraBytes, Integrity, LinkOk, NoUnknown, Rule, Ru
 from asl_testing.adapter.base import Adapter
 from asl_testing.adapter.set import AdapterSet
 from asl_testing.station import Station, StationError, channels_of, ready
+from asl_testing.station.tool import apply as station_apply
 from asl_testing.station.file import import_object
 from asl_testing.signals import Signals
 from asl_testing.comm import Comm
@@ -301,7 +303,14 @@ class Bench:
         self._select_variant()
         if self.station is not None:
             self.station.check(self.project_channels())     # before anything is opened
-            if self.check_station and run_settings(self.station)["station_check"]:
+            settings = run_settings(self.station)
+            if settings["station_apply"]:                   # set up what is missing; nothing if ready
+                left = station_apply(self.station, log=lambda text: self.log.info("station %s: %s",
+                                                                                  self.station.name, text))
+                if left:
+                    raise StationError(f"station {self.station.name}: station_apply could not set up: " +
+                                       "; ".join(str(item) for item in left))
+            elif self.check_station and settings["station_check"]:
                 problems = ready(self.station)
                 if problems:
                     raise StationError(f"station {self.station.name} is not ready: " + "; ".join(problems) +

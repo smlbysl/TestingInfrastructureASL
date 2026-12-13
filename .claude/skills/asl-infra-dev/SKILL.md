@@ -35,7 +35,7 @@ Kod ile doküman çelişirse kod doğrudur; dokümandaki farkı not et ve düzel
 | İstasyon | `station/` (file, via = kayıt tablosu, vias/ = adaptör türleri dosya başına, httpcom, tool) | toml, `asl station`; yeni adaptör türü = `vias/` altına tek dosya + `@via`, ya da istasyonda `via = "modül:Sınıf"` |
 | Bench | `bench.py`, `run.py` (paylaşılan bench), `bench_info.py`, `scope.py` (for_suite / for_run), `preconditions.py`, `power.py`, `psu/`, `manual.py`, `node.py`, `dut.py` | Test istasyonu ve parçaları; kapsam: test / suite (test grubu) / run, güç ve DUT durumu geri alınmaz, history koşu boyu |
 | Test yürütme | `pytest_plugin.py`, `testcase.py` (BenchTestCase), `marks.py`, `rules.py`, `checks.py`, `spec.py`, `strict.py`, `trace.py`, `report.py`, `html_report.py`, `unittest_report.py` | pytest ve unittest aynı davranır |
-| Ayarlar / komut | `settings.py` (`[tool.asl]` + istasyon dosyası, kaldırılanlar tablosu), `cli.py` (`asl` komutu) | Komut satırında yalnızca `--station`; yeni ayar = `settings.py` DEFAULTS'a anahtar (seçenek / ortam değişkeni EKLEME) |
+| Ayarlar / komut | `settings.py` (`[tool.asl]` + istasyon dosyası; `station_apply` açılışta otomatik kurulum; kaldırılanlar tablosu), `cli.py` (`asl` komutu) | Komut satırında yalnızca `--station`; yeni ayar = `settings.py` DEFAULTS'a anahtar (seçenek / ortam değişkeni EKLEME) |
 | Arayüz | `ui/` (sunucu), `ui/web/` (React), `ui/static/` (derlenmiş) | `asl ui`; `docs/UI.md`, `kullanim/16` |
 | Signals | `signals/` | Variant'tan bağımsız model |
 | Servisler | `services/` (comm_logger, monitor) | |

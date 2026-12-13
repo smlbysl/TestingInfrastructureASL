@@ -273,6 +273,38 @@ class StationToolTests(unittest.TestCase):
         bench = HttpBench(station=self.station).open()
         bench.close()
 
+    def test_bench_sets_up_the_station_with_station_apply(self):
+        class HttpBench(Bench):
+            projects = [ProjectBase]
+            channels = Lines
+
+            def create_httpcom(self, channels, st):
+                return FakeHttpComAdapter(channels=channels, interfaces=st.httpcom_interfaces(channels))
+
+        self.station.data["station_apply"] = True               # station_apply = true in the file
+        bench = HttpBench(station=self.station).open()          # not ready: started, INI written, config posted
+        bench.close()
+        self.assertEqual((FakeService.starts, FakeService.stops), (2, 1))
+        self.assertEqual(ready(self.station), [])
+        FakeService.starts = FakeService.stops = 0
+        HttpBench(station=self.station).open().close()          # ready: nothing is done again
+        self.assertEqual((FakeService.starts, FakeService.stops), (0, 0))
+
+    def test_command_line_auto_applies_only_when_asked(self):
+        folder = Path(tempfile.mkdtemp())
+        (folder / "lab.toml").write_text('channels = "tests.test_station:Lines"\n[interfaces]\n'
+                                         '"rs422.p1" = { via = "sim" }\n', encoding="utf-8")
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(main(["apply", "--auto", str(folder / "lab.toml")]), 0)
+        self.assertEqual(out.getvalue(), "")                    # station_apply not set: nothing
+        (folder / "lab.toml").write_text('station_apply = true\nchannels = "tests.test_station:Lines"\n'
+                                         '[interfaces]\n"rs422.p1" = { via = "sim" }\n"rs485.p2" = { via = "sim" }\n'
+                                         '"ethernet.p1" = { via = "sim" }\n', encoding="utf-8")
+        with redirect_stdout(out):
+            self.assertEqual(main(["apply", "--auto", str(folder / "lab.toml")]), 0)
+        self.assertIn("station ready", out.getvalue())
+
     def test_command_line_exit_codes(self):
         folder = Path(tempfile.mkdtemp())
         (folder / "ok.toml").write_text('channels = "tests.test_station:Lines"\n[interfaces]\n'

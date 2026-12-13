@@ -2449,5 +2449,8 @@ komut; günlük işte üçü gerekiyordu. Kararlar (hepsi onaylandı):
    (`asl_testing/adapter/httpcom/service/`, `defaults.toml` varsayılanları, istasyon ezer); `asl station status`
    gerçek yolları ve kaynağını yazar. Servis dosyalarını ve gerçek INI / istemciyi local AI koyar (eksikler L0).
 
+7. `station_apply = true` (kullanıcı, aynı gün): bench açılışı kontrol yerine idempotent apply yapar;
+   `asl-ui.bat` / `.sh` arayüzden önce `asl station apply --auto` çalıştırır.
+
 Kaldırılan seçenekler gizli olarak tanımlı kalır, yalnızca "yerine şunu kullan" hatası vermek için.
 

@@ -341,6 +341,7 @@ class InitTests(unittest.TestCase):
         bat = (self.root / "asl-ui.bat").read_bytes()
         self.assertIn(b"\r\n", bat)
         self.assertIn(b"-m asl_testing.ui --root", bat)
+        self.assertIn(b"-m asl_testing.cli station apply --auto", bat)                # station_apply = true
         self.assertIn(b'".venv"', bat)
         tasks = json.loads((self.root / ".vscode" / "tasks.json").read_text(encoding="utf-8"))
         task = tasks["tasks"][0]

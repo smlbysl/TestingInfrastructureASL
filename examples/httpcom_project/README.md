@@ -83,7 +83,10 @@ Raporlar `results/<tarih_saat>/`: `report.html` (tarayıcıda açılır), `repor
 
 Bench açılırken: HttpCom cevap veriyor mu, INI istasyonla aynı mı (değilse "run: asl station apply lab1"),
 INIT modundaysa (503) `ready_timeout` kadar beklenir, `config = {...}` yazılıp geri okunur, tamponlar silinir.
-Bu kontrolü atlamak için istasyon dosyasına `station_check = false` yazılır (komut satırı seçeneği yok).
+lab1.toml'da `station_apply = true` olduğu için bench kontrol etmekle kalmaz, eksik olanı kendisi kurar (servisi
+başlatır, INI / config yazar; hazırsa bir şey yapmaz); `asl station apply lab1`'i elle çalıştırmak gerekmez.
+`asl ui init`'in yazdığı `asl-ui.bat` da arayüzü açmadan önce aynısını yapar. Kontrolü tümden atlamak için
+`station_apply` silinip `station_check = false` yazılır.
 
 ### HttpCom servisi nerede
 
@@ -105,7 +108,7 @@ için `--phase`, `-k`, `-m`. Gerisi dosyada:
 | Nerede | Anahtar | Ne |
 |---|---|---|
 | `pyproject.toml [tool.asl]` | `project`, `channels`, `bench`, `station`, `benches`, `stations` | proje, varsayılan istasyon, adıyla seçilen bench'ler, istasyon klasörü |
-| `[tool.asl]` ya da istasyon dosyası | `station_check`, `strict`, `requirements`, `hardware` | hazırlık kontrolü, standart kuralları, gereksinim dosyası, donanım testleri |
+| `[tool.asl]` ya da istasyon dosyası | `station_check`, `station_apply`, `strict`, `requirements`, `hardware` | hazırlık kontrolü / otomatik kurulum, standart kuralları, gereksinim dosyası, donanım testleri |
 | `[tool.asl.report]` ya da istasyonda `[report]` | `folder`, `files` | rapor klasörü; `["json","html","traffic","live"]`, `[]` = rapor yok |
 | `[tool.asl]` | `phases`, `timeout` | faz sırası, expect_* bekleme süresi |
 
@@ -138,7 +141,8 @@ servisin `defaults.toml`'u onları verir.
 
 `config = {...}` satırları lab1.toml'da yorum içinde: config yolu (4) bulunmadan açılırsa bench açılışta
 "config_path bilinmiyor" hatası verir. Mesaj istekleri (POST / GET / DELETE `.../messages`) bilinen yollardır:
-lab1.toml'da `station_check = false` açılarak INI biçimi yazılmadan da mesajlaşma denenebilir.
+lab1.toml'da `station_apply` silinip `station_check = false` açılarak INI biçimi yazılmadan da mesajlaşma
+denenebilir.
 
 ## Mesaj ve test yazma
 

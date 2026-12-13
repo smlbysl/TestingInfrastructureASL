@@ -27,6 +27,8 @@ cd /d "%~dp0"
 set "PY="
 for %%V in ({venvs}) do if not defined PY if exist "%%~V\Scripts\python.exe" set "PY=%%~V\Scripts\python.exe"
 if not defined PY set "PY=python"
+rem station_apply = true: set up the default station first (HttpCom, INI, config, power); nothing if ready
+"%PY%" -m asl_testing.cli station apply --auto
 "%PY%" -m asl_testing.ui --root "%~dp0." --open %*
 if errorlevel 1 pause
 """
@@ -38,6 +40,8 @@ PY=python3
 for v in {venvs}; do
   if [ -x "$v/bin/python" ]; then PY="$v/bin/python"; break; fi
 done
+# station_apply = true: set up the default station first (HttpCom, INI, config, power); nothing if ready
+"$PY" -m asl_testing.cli station apply --auto
 exec "$PY" -m asl_testing.ui --root "$(pwd)" --open "$@"
 """
 
