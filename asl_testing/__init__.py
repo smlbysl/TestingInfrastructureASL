@@ -39,7 +39,7 @@ from asl_testing.marks import PreconditionFailed, allow, precondition, use_rules
 from asl_testing.preconditions import dut_state, power_on
 from asl_testing.node import Node, on
 from asl_testing.power import ManualPower, Power, PsuPower, SwitchPower
-from asl_testing.psu import Cpx400dp, Psu, PsuError, SimPsu, make_psu
+from asl_testing.psu import Cpx400dp, Genesys, N5700, Psu, PsuError, ScpiPsu, SimPsu, make_psu
 from asl_testing.rules import rule
 from asl_testing.signals import (From, Group, Interface, Key, Last, NotInVariant, Signals, SignalsError, To,
                                  Variant, Window, check_signals)
@@ -89,7 +89,7 @@ from asl_testing.services.monitor import MonitorService
 __all__ = [
     "Comm", "Bench", "rules", "rule", "marks", "use_rules", "allow", "precondition", "PreconditionFailed",
     "power_on", "dut_state",
-    "Manual", "Power", "PsuPower", "ManualPower", "SwitchPower", "Psu", "PsuError", "Cpx400dp", "SimPsu", "make_psu", "Node", "on", "trace", "step", "check", "expect", "require", "verify", "measure", "THIS_CASE", "case_mark", "Logic", "CheckError", "CheckFailed", "CheckedTestCase", "BenchTestCase", "HardwareTestCase", "strict", "spec", "Spec", "Change", "Kind", "Level", "Priority", "Technique", "BaseMessageStructure", "Signature", "Timing", "Direction",
+    "Manual", "Power", "PsuPower", "ManualPower", "SwitchPower", "Psu", "PsuError", "Cpx400dp", "Genesys", "N5700", "ScpiPsu", "SimPsu", "make_psu", "Node", "on", "trace", "step", "check", "expect", "require", "verify", "measure", "THIS_CASE", "case_mark", "Logic", "CheckError", "CheckFailed", "CheckedTestCase", "BenchTestCase", "HardwareTestCase", "strict", "spec", "Spec", "Change", "Kind", "Level", "Priority", "Technique", "BaseMessageStructure", "Signature", "Timing", "Direction",
     "FieldType", "LengthType", "CounterType", "ChecksumType", "AsciiType", "MessageHistory", "Record",
     "Channel", "ChannelSet", "Link", "EthernetChannel", "Rs232Channel", "Rs422Channel", "Rs485Channel",
     "Mil1553Channel",

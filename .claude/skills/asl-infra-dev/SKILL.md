@@ -56,7 +56,9 @@ Seçenek varsa bir tanesini öner. **Kullanıcı onaylamadan kodlama.**
 Kullanıcının ilkeleri (tasarımda uygula):
 - Olabildiğince sade; aşırı koruma ve gereksiz katman yok. Eski yapı takip edilebilir kalsın.
 - Comm değişmez; eski testler Bench'siz eski haliyle koşabilmeli; eski adlar mümkünse çalışmaya devam eder.
-- Modüler: her donanım / model tek dosya, kayıt tablosuyla (`@via`, `@psu_type` gibi).
+- Modüler: her donanım / model tek dosya, kayıt tablosuyla (`@via`, `@psu_type` gibi). Güç kaynağı modeli
+  `asl_testing/psu/<ad>.py` dosya adıyla kendiliğinden bulunur; kütüphane dışı model istasyonda
+  `type = "modül:Sınıf"`. SCPI kaynak `ScpiPsu`'dan türer (`kullanim/12`).
 - Ad kuralı: servis **HttpCom**; kod, doküman ve örneklerde projeye özgü ad yok (DEV, MODE_A, SRS-101).
 - pytest ve unittest aynı yetenekte olmalı.
 

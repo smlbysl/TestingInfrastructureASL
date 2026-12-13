@@ -92,6 +92,9 @@ maddenin sonunda `python -m pytest -q` (repo testleri) de geçmeli.
 | Ne | Doğrulama |
 |---|---|
 | CPX400DP sürücüsü | `asl-station status <ist>` → `OK power: <kimlik>`; `bench.power.set` / `measure` ölçümle |
+| Genesys GEN60-40 sürücüsü | LAN: `type = "genesys"`, `host`; `asl-station status` kimlik "LAMBDA,GEN60-40,..." döner; `OUTP:STAT?` cevabı ("ON"/"1") ve `OUTP:PROT:CLE` (reset_trips) cihazda denenir. Seri: adres / baud ön panelden, `transport = "serial"`; her set "OK" döner. OVP ↔ gerilim %5 kuralı. Tutmazsa `psu/genesys.py` |
+| N5765A sürücüsü | `type = "n5700"`, `host` (5025); `*IDN?` modeli N5765A; `OUTP?` 0/1; USB için `transport = "visa"`. Tutmazsa `psu/n5700.py` sınıf alanları |
+| AF-R400D | Arka panelde haberleşme portu var mı bakılır (ön panelde yok). Port ve kılavuz bulunursa `ScpiPsu`'dan ya da `Psu`'dan tek dosya; yoksa `ManualPower` / röle |
 | USB Moxa seri | `pip install pyserial`; `tests/test_serial_adapter.py` atlanmadan geçer; `SerialPort.find(seri_no)` |
 | UDP gerçek cihaz | `examples/station_project` lab2 / lab3 istasyonuyla loopback |
 | Signals variant'ları | `pytest --station=lab_a` / `lab_b`; `lab_b`'deki `card = 0` uydurma INI anahtarı L4'e göre düzeltilir |

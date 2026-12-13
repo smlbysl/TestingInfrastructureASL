@@ -31,7 +31,7 @@ Belirsizse (gereksinim id'si, beklenen süre, alan anlamı) tahmin etme, sor.
 |---|---|
 | pytest mi unittest mi | Kullanıcı söylemediyse pytest. unittest ise `BenchTestCase` ya da projenin ondan türeyen tabanı (`kullanim/06`) |
 | Mesaj mı Signals mı | Proje `[tool.asl] signals` tanımlıysa (variant'lı proje) ortak gereksinimler `signals` ile, her variant'ın sim istasyonunda koş (`--station=sim_a`, `sim_b`); variant'a özgü olan `@variant("A")`, olmayan alan `NotInVariant` (`kullanim/13`) |
-| Güç / operatör | `bench.power.on/off/cycle`, PSU'da `set` / `measure`; operatöre `bench.manual.step` / `verify` (`kullanim/12`) |
+| Güç / operatör | `bench.power.on/off/cycle`, PSU'da `set` / `measure`; operatöre `bench.manual.step` / `verify` (`kullanim/12`). Kaynak modeli testte değil istasyonda: `[power] type = "cpx400dp" \| "genesys" \| "n5700" \| "scpi" \| "modül:Sınıf"` |
 | DUT durumu | Fazı seç: `powerup` (DUT kapalı başlar), `operational`, `malfunction` (sonda güç çevrimi) |
 | Kapsam | Varsayılan test başına; grup / koşu boyu kurulum `for_suite` / `for_run` / `@precondition(scope=)`; `powerup` fazında DUT yalnızca grubun ilk testinden önce kapanır, sınıfın testleri aynı açılışı inceler (`kullanim/14`) |
 | Normal mi sağlamlık mı | `kinds=[Kind.NORMAL]` / `[Kind.ROBUSTNESS]`; DUT'a bozuk paket: `msg.inject(Fault...)`; DUT'tan bozuk paket beklenen testte `@allow("integrity")` ya da `rules.expect_violation` |

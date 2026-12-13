@@ -2,9 +2,10 @@
 
     Transport          write(command), query(command) -> answer line, close()
     TcpTransport       host, port, timeout                 LAN socket (default of most supplies)
-    SerialTransport    com, baudrate, xonxoff, timeout     RS-232 or USB virtual COM (pyserial), 8N1
+    SerialTransport    com, baudrate, xonxoff, timeout     RS-232 / RS-485 or USB virtual COM (pyserial), 8N1
     VisaTransport      resource, timeout                   any VISA resource (pyvisa)
 
+Lines end with "\n" unless the model says otherwise (Psu.terminator_for, e.g. "\r" on a serial protocol).
 A driver only sends text commands; which transport carries them is a setting of the station file
 (transport = "tcp" | "serial" | "visa"). A new one is one registration: @transport("gpib") class ...
 """
@@ -87,9 +88,10 @@ class TcpTransport(Transport):
             raise PsuError(f"{self}: {command!r} not sent: {error}") from None
 
     def _read_line(self) -> str:
+        eol = self.terminator[-1:].encode("ascii")        # an answer ends like a command ("\n" or "\r")
         sock = self._connect()
         try:
-            while b"\n" not in self._buffer:
+            while eol not in self._buffer:
                 chunk = sock.recv(256)
                 if not chunk:
                     raise OSError("connection closed")
@@ -97,7 +99,7 @@ class TcpTransport(Transport):
         except OSError as error:                         # socket.timeout too
             self._drop()
             raise PsuError(f"{self}: no answer: {error}") from None
-        line, _, self._buffer = self._buffer.partition(b"\n")
+        line, _, self._buffer = self._buffer.partition(eol)
         return line.decode("ascii", "replace").strip()
 
     def _drop(self) -> None:
@@ -142,8 +144,9 @@ class SerialTransport(Transport):
         self._connect().write((command + self.terminator).encode("ascii"))
 
     def _read_line(self) -> str:
-        line = self._connect().readline()
-        if not line.endswith(b"\n"):
+        eol = self.terminator[-1:].encode("ascii")
+        line = self._connect().read_until(eol)
+        if not line.endswith(eol):
             raise PsuError(f"{self}: no answer")
         return line.decode("ascii", "replace").strip()
 
@@ -159,9 +162,9 @@ class VisaTransport(Transport):
     keys = ("resource", "timeout")
     required = ("resource",)
 
-    def __init__(self, resource: str, timeout: float = 2.0):
+    def __init__(self, resource: str, timeout: float = 2.0, terminator: str = "\n"):
         super().__init__()
-        self.resource, self.timeout = resource, float(timeout)
+        self.resource, self.timeout, self.terminator = resource, float(timeout), terminator
         self._inst = None
 
     def __str__(self) -> str:
@@ -176,8 +179,8 @@ class VisaTransport(Transport):
             try:
                 self._inst = pyvisa.ResourceManager().open_resource(self.resource)
                 self._inst.timeout = int(self.timeout * 1000)
-                self._inst.read_termination = "\n"
-                self._inst.write_termination = "\n"
+                self._inst.read_termination = self.terminator
+                self._inst.write_termination = self.terminator
             except Exception as error:
                 raise PsuError(f"cannot open {self.resource}: {error}") from None
         return self._inst

@@ -2038,6 +2038,16 @@ bitince geri gelmeli.
   - Bench üç yoldan kurulur: `DevBench` (istasyon dosyasını genişletir), `build_bench.py` (Python'dan kurar,
     terminal karşılıkları yorumda) ve `hand_benches.py` (toml'suz, elle).
 
+### Ek (2026-12-13): diğer modeller ve kütüphane dışı model
+
+Laboratuvardaki diğer kaynaklar eklendi, her biri tek dosya: `psu/scpi.py` (`ScpiPsu`, ortak SCPI komutları, tek
+çıkış; `type = "scpi"` olarak tek başına da kullanılır), `psu/genesys.py` (GEN<V>-<A>; LAN SCPI 8003, seri
+Genesys protokolü ADR + "OK", satır sonu CR), `psu/n5700.py` (N5765A; LAN 5025, USB / GPIB VISA ile).
+`type` artık dosya adıyla kendiliğinden bulunur (`asl_testing/psu/<ad>.py`, `__init__.py`'ye dokunmadan) ya da
+`"modül:Sınıf"` ile kütüphane dışından gelir. Sınırı ayara bağlı model `rated(settings)`, CR satır sonu
+`terminator_for(kind)` yazar. Emülatörler `sim.LineEmulator` tabanından, modelin kendi dosyasında. Hiçbiri gerçek
+cihazda denenmedi. AF-R400D: yayımlanmış programlama arayüzü bulunamadı, sürücü yazılmadı.
+
 ## Tasarım 13: Variant'tan bağımsız arayüz: Signals (kullanıcı, 2026-12-09; UYGULANDI)
 
 Katmanın adı **Signals** (kullanıcı kararı): testte `bench.signals`, altyapıda `asl_testing/signals/`.
