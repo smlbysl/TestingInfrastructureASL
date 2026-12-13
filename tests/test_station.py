@@ -101,12 +101,12 @@ class StationFileTests(unittest.TestCase):
             Station.load("other", root=self.root)
         self.assertIn("stations: lab", str(caught.exception))
 
-    def test_stations_dir_from_the_environment(self):
+    def test_stations_folder_from_tool_asl(self):
         other = self.root / "elsewhere"
         other.mkdir()
         (other / "x.toml").write_text('[interfaces]\n"rs422.p1" = { via = "sim" }\n', encoding="utf-8")
-        with mock.patch.dict(os.environ, {"ASL_STATIONS": str(other)}):
-            self.assertEqual(Station.load("x", root=self.root).lines, {"rs422.p1": {"via": "sim"}})
+        (self.root / "pyproject.toml").write_text('[tool.asl]\nstations = "elsewhere"\n', encoding="utf-8")
+        self.assertEqual(Station.load("x", root=self.root).lines, {"rs422.p1": {"via": "sim"}})
 
     def test_tool_asl_defaults_and_the_file_wins(self):
         (self.root / "pyproject.toml").write_text(
@@ -268,9 +268,9 @@ class StationToolTests(unittest.TestCase):
 
         with self.assertRaises(StationError) as caught:
             HttpBench(station=self.station).open()
-        self.assertIn("asl-station apply test", str(caught.exception))
-        with mock.patch.dict(os.environ, {"ASL_STATION_CHECK": "0"}):
-            bench = HttpBench(station=self.station).open()
+        self.assertIn("asl station apply test", str(caught.exception))
+        self.station.data["station_check"] = False              # station_check = false in the file
+        bench = HttpBench(station=self.station).open()
         bench.close()
 
     def test_command_line_exit_codes(self):
@@ -281,9 +281,9 @@ class StationToolTests(unittest.TestCase):
         (folder / "bad.toml").write_text('[interfaces]\n"rs422.p1" = { via = "modem" }\n', encoding="utf-8")
         out = io.StringIO()
         with redirect_stdout(out), mock.patch.dict(os.environ):
-            self.assertEqual(main(["check", "ok", "--stations-dir", str(folder)]), 0)
+            self.assertEqual(main(["check", str(folder / "ok.toml")]), 0)
             with mock.patch("sys.stderr", io.StringIO()):
-                self.assertEqual(main(["check", "bad", "--stations-dir", str(folder)]), 2)
+                self.assertEqual(main(["check", str(folder / "bad.toml")]), 2)
         self.assertIn("station ready", out.getvalue())
 
 

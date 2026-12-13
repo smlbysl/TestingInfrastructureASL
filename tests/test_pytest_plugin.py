@@ -18,10 +18,20 @@ ROOT = Path(__file__).resolve().parents[1]
 
 INI = """
 [pytest]
-addopts = -p asl_testing.pytest_plugin --bench=sim
-asl_benches = benches.sim
-asl_results = results
+addopts = -p asl_testing.pytest_plugin
 """
+
+TOOL_ASL = """
+[tool.asl]
+station = "sim"
+benches = ["benches.sim"]
+"""
+
+
+def write_project(folder: Path, extra: str = "") -> None:
+    """pytest.ini + pyproject.toml [tool.asl] of a sample project (extra: more [tool.asl] lines)."""
+    (folder / "pytest.ini").write_text(INI, encoding="utf-8")
+    (folder / "pyproject.toml").write_text(TOOL_ASL + extra, encoding="utf-8")
 
 TESTS = '''
 import pytest
@@ -55,13 +65,11 @@ class PluginTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.dir = Path(tempfile.mkdtemp())
-        (cls.dir / "pytest.ini").write_text(INI, encoding="utf-8")
+        write_project(cls.dir)
         (cls.dir / "test_sample.py").write_text(textwrap.dedent(TESTS), encoding="utf-8")
 
     def run_pytest(self, *args) -> subprocess.CompletedProcess:
         env = dict(os.environ, PYTHONPATH=str(ROOT))
-        env.pop("ASL_HARDWARE", None)
-        env.pop("ASL_BENCH", None)
         return subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *args],
                               cwd=self.dir, env=env, capture_output=True, text=True, timeout=60)
 
@@ -92,17 +100,43 @@ class PluginTests(unittest.TestCase):
         self.assertEqual(failed["outcome"], "failed")
         self.assertIn("no comut", failed["message"])
         self.assertEqual(failed["trace"][-1]["result"], "timeout")
-        self.assertIn("ASL_HARDWARE", tests["test_on_target"]["message"])
+        self.assertIn("hardware = true", tests["test_on_target"]["message"])
         self.assertEqual({r: [t["outcome"] for t in ts] for r, ts in data["requirements"].items()},
                          {"SRS-1": ["passed", "failed"], "SRS-2": ["passed"]})
 
     def test_select_by_requirement(self):
-        self.assertIn("1 passed", self.run_pytest("--no-asl-report", "-k", "SRS-2").stdout)
-        self.assertIn("2 deselected", self.run_pytest("--no-asl-report", "-m", "requirement").stdout)
+        self.assertIn("1 passed", self.run_pytest("-k", "SRS-2").stdout)
+        self.assertIn("2 deselected", self.run_pytest("-m", "requirement").stdout)
 
-    def test_unknown_bench(self):
-        result = self.run_pytest("--no-asl-report", "--bench=lab9", "-k", "test_send")
-        self.assertIn("no bench 'lab9'; known: sim", result.stdout)
+    def test_unknown_station(self):
+        result = self.run_pytest("--station=lab9", "-k", "test_send")
+        self.assertIn("no station file or bench 'lab9'", result.stdout)
+        self.assertIn("benches: sim", result.stdout)
+
+    def test_removed_options_say_what_replaces_them(self):
+        result = self.run_pytest("--bench=sim", "--no-station-check", "-k", "test_send")
+        out = result.stdout + result.stderr
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("--bench is removed: use --station=<name>", out)
+        self.assertIn("--no-station-check is removed: use station_check = false", out)
+
+    def test_removed_environment_variable_stops_the_run(self):
+        env = dict(os.environ, PYTHONPATH=str(ROOT), ASL_BENCH="lab1")
+        result = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-k", "test_send"],
+                                cwd=self.dir, env=env, capture_output=True, text=True, timeout=60)
+        self.assertIn("ASL_BENCH is no longer read: use ASL_STATION", result.stdout + result.stderr)
+
+    def test_report_files_setting(self):
+        folder = Path(tempfile.mkdtemp())
+        write_project(folder, '\n[tool.asl.report]\nfolder = "out"\nfiles = ["json"]\n')
+        (folder / "test_sample.py").write_text(textwrap.dedent(TESTS), encoding="utf-8")
+        env = dict(os.environ, PYTHONPATH=str(ROOT))
+        subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-k", "test_send"],
+                       cwd=folder, env=env, capture_output=True, text=True, timeout=60)
+        run = next((folder / "out").glob("*"))
+        self.assertTrue((run / "report.json").exists())
+        self.assertFalse((run / "report.html").exists())
+        self.assertFalse((run / "traffic.csv").exists())
 
 
 STANDARD_TESTS = '''
@@ -167,16 +201,14 @@ class StandardTests(unittest.TestCase):
 
     def project(self, tests: str) -> Path:
         folder = Path(tempfile.mkdtemp())
-        (folder / "pytest.ini").write_text(INI + "asl_strict = true\n", encoding="utf-8")
+        write_project(folder, 'strict = true\nrequirements = "export.csv"\n')
         (folder / "test_dev_modes.py").write_text(textwrap.dedent(tests), encoding="utf-8")
         (folder / "export.csv").write_text("id,revision\nSRS-101,A\nSRS-102,A\nSRS-103,A\n", encoding="utf-8")
         return folder
 
     def run_in(self, folder: Path, *args) -> subprocess.CompletedProcess:
         env = dict(os.environ, PYTHONPATH=str(ROOT))
-        env.pop("ASL_BENCH", None)
-        return subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
-                               "--asl-requirements=export.csv", *args],
+        return subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *args],
                               cwd=folder, env=env, capture_output=True, text=True, timeout=60)
 
     def test_checks_and_reports(self):
@@ -219,7 +251,7 @@ class StandardTests(unittest.TestCase):
 
     def test_strict_collection(self):
         folder = self.project(BAD_TESTS)
-        result = self.run_in(folder, "--no-asl-report")
+        result = self.run_in(folder)
         out = result.stdout + result.stderr
         self.assertIn("asl strict: 4 problem(s)", out)
         for text in ("test_tc001_no_spec: no @spec", "test_without_number: name is not test_tcNNN",

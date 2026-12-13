@@ -57,7 +57,6 @@ class Runner:
             if self.running() or self.runs.latest_running():
                 raise Busy("a run is going: the hardware has one owner")
             argv = [self.project.python, "-m", "pytest", "-p", "no:cacheprovider", "-q"]
-            argv.append(f"--asl-results={self.project.results}")      # where the interface reads the runs
             if station:
                 if station not in self.project.station_names():
                     raise ValueError(f"no station {station!r}")
@@ -67,7 +66,7 @@ class Runner:
                     raise ValueError(f"phase {phase!r}")
                 argv.append(f"--phase={phase}")
             if strict:
-                argv.append("--asl-strict")
+                argv += ["-p", "asl_testing.ui.strict_run"]
             if keyword:
                 argv += ["-k", keyword]
             for t in tests or []:

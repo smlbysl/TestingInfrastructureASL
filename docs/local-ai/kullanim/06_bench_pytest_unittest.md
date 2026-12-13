@@ -66,8 +66,8 @@ def test_tc003_data_report(comm, dut):
 |---|---|
 | `@pytest.mark.phase("powerup" \| "operational" \| "malfunction")` | DUT'un başlangıç durumu; testler faza göre sıralanır; `--phase` |
 | `@pytest.mark.rules(...)`, `@pytest.mark.allow("ad")` | Modül / test kuralları (08) |
-| `@pytest.mark.hardware` | Yalnızca `ASL_HARDWARE=1` |
-| `--station`, `--bench`, `--no-station-check`, `--asl-strict`, `--asl-requirements=csv` | 02, 04, 10 |
+| `@pytest.mark.hardware` | Yalnızca `hardware = true` (istasyon dosyası ya da `[tool.asl]`) |
+| `--station` (istasyon dosyası ya da bench adı), `--phase` | Tek seçenekler; gerisi ayar: 15_ayarlar.md |
 
 Sınıf kapsamlı reset (açılışı bir kez yapıp birkaç testte incelemek):
 ```python
@@ -115,19 +115,21 @@ class ModeTests(DevTestCase):
 | `expect_new`, `expect_sent`, `expect_value`, `expect_in_history`, `send_and_expect` | Aynısı, doğrular (`show=alan`) |
 | `expect_no_value`, `expect_silence`, `expect_not_sent` | Süre boyunca olmasın |
 | `own_comm(adapter)`, `replace(obj, ad, değer)` | Testin kendi Comm'u (süresince paylaşılan bench durur, sonra devam eder) / test sonuna kadar öznitelik değiştir |
-| `HardwareTestCase` | Yalnızca `ASL_HARDWARE=1` |
+| `HardwareTestCase` | Yalnızca `hardware = true` (istasyon dosyası ya da `[tool.asl]`) |
 
-Ortam: `ASL_STATION`, `ASL_BENCH` (+ `ASL_BENCHES`), `ASL_HARDWARE=1`, `ASL_TIMEOUT` (expect_* süresi).
+Ortam: yalnızca `ASL_STATION` (istasyon dosyası ya da bench adı). expect_* süresi `[tool.asl] timeout`.
+Kaldırılan değişkenler (`ASL_BENCH`, `ASL_BENCHES`, `ASL_STATIONS`, `ASL_STATION_CHECK`, `ASL_RESULTS`,
+`ASL_HARDWARE`, `ASL_TIMEOUT`) tanımlıysa koşu yerine geçeni söyleyerek durur (15_ayarlar.md).
 
 Koşma:
 ```
 python -m unittest discover -s tests                     [tool.asl] station
-python -m asl_testing.unittest_report discover -s tests -t .   aynısı + results/<koşu>/ raporu
+asl unittest discover -s tests -t .                      aynısı + results/<koşu>/ raporu
 ASL_STATION=lab1 python -m unittest discover -s tests    (Windows: set ASL_STATION=lab1)
 pytest tests/test_x_unittest.py --station=lab1           unittest sınıfları + rapor klasörleri
 ```
-Düz unittest de aynı rapor klasörünü üretir: `python -m asl_testing.unittest_report discover -s tests -t .`
-(unittest argümanları aynı; önüne `--results DIR`, `--no-traffic`, `--no-html`). Kod içinden:
+Düz unittest de aynı rapor klasörünü üretir: `asl unittest discover -s tests -t .`
+(unittest argümanları aynı; klasör ve dosyalar `[tool.asl.report]`'tan). Kod içinden:
 `unittest.main(testRunner=ReportRunner())` (`from asl_testing.unittest_report import ReportRunner`).
 `python -m unittest` (raporsuz) de çalışmaya devam eder.
 Bir pytest koşusu tek bench açar: kendi bench'ini kuran `examples/usage` başka testlerle birlikte koşulursa

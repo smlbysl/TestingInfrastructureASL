@@ -1,10 +1,10 @@
 # DEV test projesi: RS-422 ve Ethernet, gerçek HttpCom üzerinden (asl_testing pip ile kurulu).
 #
-#   pip install -e <asl_testing reposu>       asl_testing + asl-station komutu
+#   pip install -e <asl_testing reposu>       asl_testing + asl komutu (gömülü HttpCom servisi dahil)
 #   pip install -e .                          bu proje (dev paketi)
 #
 #   pytest                                    sim istasyonu (donanım yok, varsayılan)
-#   asl-station apply lab1                    HttpCom'u başlat, INI'yi yaz, config gönder
+#   asl station apply lab1                    HttpCom'u başlat, INI'yi yaz, config gönder
 #   pytest --station=lab1                     gerçek HttpCom   (unittest: ASL_STATION=lab1)
 
 [build-system]
@@ -26,6 +26,12 @@ project = "dev.messages:DevMessage"       # mesaj tabanı (modül:Sınıf); dev.
 channels = "dev.channels:DevChannels"     # kanal listesi
 bench = "dev.benches:DevBench"            # istasyonu genişleten bench (sim'de simüle cihaz)
 station = "sim"                           # --station / ASL_STATION verilmezse
+# Diğer ayarlar (hepsi isteğe bağlı; istasyon dosyası station_check / strict / requirements / hardware / [report] ezebilir):
+# strict = true                           # test standardı kuralları
+# requirements = "export.csv"             # gereksinim dışa aktarımı (id, revision)
+# [tool.asl.report]
+# folder = "results"
+# files = ["json", "html", "traffic", "live"]
 
 [tool.pytest.ini_options]
 addopts = "-p asl_testing.pytest_plugin"

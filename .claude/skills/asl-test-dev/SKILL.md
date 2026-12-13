@@ -16,12 +16,13 @@ Altyapı sürümü (asl-infra-dev günceller): `v2.2-adapter-bench-dev` @ `7c5cf
 | Ne | Nerede |
 |---|---|
 | Konu dosyaları | `docs/local-ai/kullanim/` (yalnızca işe gerekenler; liste `docs/local-ai/README.md`) |
-| Hangi konu hangi dosyada | mesaj / bekleme / Fault `01`; kanal, istasyon, filtre `02`; Bench, fixture, BenchTestCase `06`; DUT, düğüm `07`; kurallar `08`; Signals `09`; @spec, step, check, verify, strict, rapor `10`; güç, operatör `12`; variant `13`; test / suite / koşu kapsamı `14` |
+| Hangi konu hangi dosyada | mesaj / bekleme / Fault `01`; kanal, istasyon, filtre `02`; Bench, fixture, BenchTestCase `06`; DUT, düğüm `07`; kurallar `08`; Signals `09`; @spec, step, check, verify, strict, rapor `10`; güç, operatör `12`; variant `13`; test / suite / koşu kapsamı `14`; ayarlar ve `asl` komutu `15`; arayüz `16` |
 | Eksikler | `docs/local-ai/eksikler/acik_noktalar.md` (desteklenmeyen bir şeye test yazma) |
 | Projenin tanımları | `dev/` (ya da `projects/<proje>/`): `messages.py`, `channels.py`, `dut.py`, `nodes.py`, `signals/` |
-| İstasyonlar | `stations/*.toml`, `pyproject.toml [tool.asl]` |
+| İstasyonlar ve ayarlar | `stations/*.toml`, `pyproject.toml [tool.asl]` (station, benches, strict, requirements, hardware, `[tool.asl.report]`; `kullanim/15`). Komut satırı seçeneği yalnızca `--station` (unittest `ASL_STATION`), `--phase`, `-k`; `--bench`, `--asl-*`, `--no-asl-*`, `--no-station-check` ve `ASL_BENCH` vb. kaldırıldı |
 | Kütüphanede olmayan adaptör | Projede bir `Adapter` / `LinkAdapter` sınıfı, istasyonda `via = "modül:Sınıf"`; altyapıya dokunma (`kullanim/02` "Yeni adaptör ekleme") |
-| Örnek testler | `examples/usage/`, `examples/bench_project/tests/`, `examples/signals_project/tests/` |
+| Örnek testler | `examples/usage/`, `examples/bench_project/tests/`, `examples/signals_project/tests/`, `examples/httpcom_project/tests/` (RS-422 + Ethernet, gerçek HttpCom; başlangıç projesi) |
+| HttpCom | Servis ve gerçek adaptör kütüphanede (`asl_testing/adapter/httpcom/`, gömülü servis `service/`); istasyonda `[httpcom]` yolu yazılmaz, yalnızca ezilir (`{asl}/...`, proje köküne göre göreli) |
 
 Kullanıcıdan gelenler: gereksinimler (id + metin), test edilecek davranış, hangi istasyon / variant.
 Belirsizse (gereksinim id'si, beklenen süre, alan anlamı) tahmin etme, sor.
@@ -139,12 +140,14 @@ sorgusu (`rx_history.between`, `signals.status.history.changes`): örnekleri `ku
 
 ## 3. Koş ve kontrol et
 
-1. Donanımsız: `pytest tests/test_<konu>.py` (`[tool.asl] station = "sim"`). Gerekirse `--asl-strict`.
+1. Donanımsız: `pytest tests/test_<konu>.py` (`[tool.asl] station = "sim"`); unittest için
+   `asl unittest discover -s tests -t .`. Gerekirse `[tool.asl] strict = true`.
 2. Geçmeyen testte sebep: test mi, simüle DUT mu, altyapı mı. Altyapıysa düzeltme, rapora yaz.
 3. `results/<koşum>/` altında kontrol et: test klasörü `KONU-TC001_<HHMMSS>/` var, `result.json`'da
    adımlar ve check'ler, `trace_matrix.csv`'de gereksinimler beklenen durumda (`COVERED` / `NORMAL_ONLY` ...).
    Göz ile bakmak için `report.html` (koşum klasöründe).
-4. Gerçek istasyon kullanıcıdadır: komutu ver (`asl-station check <ist>`, `pytest --station=<ist>`), koşma.
+4. Gerçek istasyon kullanıcıdadır: komutu ver (`asl station status <ist>`, `asl station apply <ist>`,
+   `pytest --station=<ist>`), koşma. Arayüzden koşmak isterse `asl ui --open`.
 
 ## 4. Teslim
 

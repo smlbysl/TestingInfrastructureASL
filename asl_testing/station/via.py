@@ -55,8 +55,8 @@ class Via:
     links: Optional[frozenset]              # links it carries (None: any)
     check: Optional[Callable[[Channel, dict], list[str]]] = None    # (channel, line) -> problems
     place: Optional[Callable[[Channel, dict], object]] = None       # what a line takes; two lines: an error
-    status: Optional[Callable[[Channel, dict], tuple]] = None       # asl-station status: (ok, detail)
-    apply: Optional[Callable[..., None]] = None                     # asl-station apply: (channel, line, log)
+    status: Optional[Callable[[Channel, dict], tuple]] = None       # asl station status: (ok, detail)
+    apply: Optional[Callable[..., None]] = None                     # asl station apply: (channel, line, log)
 
 
 _VIAS: dict[str, Via] = {}          # registered by name (@via)

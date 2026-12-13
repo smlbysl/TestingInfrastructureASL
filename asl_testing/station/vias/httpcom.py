@@ -1,6 +1,6 @@
-"""via = "httpcom": the HttpCom service. The settings of the line go to its INI (asl-station apply),
+"""via = "httpcom": the HttpCom service. The settings of the line go to its INI (asl station apply),
 config = {...} to the HttpCom config of the interface (when the adapter opens). The service, INI and config
-are checked by asl-station itself (station/httpcom.py HttpComSide).
+are checked by asl station itself (station/httpcom.py HttpComSide).
 
     "rs422.p1"    = { via = "httpcom", com = "COM3", baudrate = 115200, config = { buffersize = 500 } }
     "ethernet.p1" = { via = "httpcom", ip = "192.168.1.50", port = 5000, local_port = 5001 }

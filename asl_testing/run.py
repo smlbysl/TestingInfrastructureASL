@@ -1,9 +1,13 @@
 """Shared bench of a test run (the pytest plugin and the unittest base use the same one) and the station of the run.
 
-    use_bench("lab1", ["benches.sim", "benches.lab1"])   # pytest: from --bench and asl_benches
-    shared_bench()                                       # opened at the first call; ASL_BENCH / ASL_BENCHES
-    close_shared_bench()                                 # if use_bench was not called
     use_station("lab2")                                  # pytest --station; else ASL_STATION
+    shared_bench()                                       # opened at the first call
+    close_shared_bench()
+    use_bench(Lab2Bench)                                 # Python: a Bench class (or a name of [tool.asl] benches)
+
+What is selected (one selector, asl_testing/settings.py): use_bench(...) from Python; else pytest --station /
+ASL_STATION; else [tool.asl] station. The name is a station file (stations/<name>.toml or a path): its bench or a
+plain Bench; or else the name of a Bench class of [tool.asl] benches (registered by name on import).
 
 The state of the run is kept here, apart from the Bench class (asl_testing/bench.py), which re-exports these.
 """
@@ -23,29 +27,40 @@ if TYPE_CHECKING:
 _shared: Optional["Bench"] = None
 _choice: Optional[tuple] = None
 _on_open: list = []                                        # when_opened() functions
-_run = {"station": None, "folder": None, "check": True}     # use_station() of the run (pytest --station ...)
+_run = {"station": None}                                   # use_station() of the run (pytest --station)
 
 
-def use_station(name=None, folder=None, check: bool = True) -> None:
-    """Station file of the run (pytest --station, --stations-dir, --no-station-check); without a name the
-    environment decides (ASL_STATION, ASL_STATIONS, ASL_STATION_CHECK=0)."""
-    _run.update(station=name, folder=folder, check=check)
+def use_station(name=None) -> None:
+    """Station (or bench name) of the run, from pytest --station; without a name ASL_STATION decides."""
+    _run.update(station=name)
 
 
 def run_station():
-    """Station of the run: use_station(), else ASL_STATION, else None."""
+    """Selection of the run: use_station(), else ASL_STATION, else None (then [tool.asl] station)."""
     return _run["station"] or os.environ.get("ASL_STATION") or None
 
 
-def use_bench(name, modules: Iterable[str] = (), default: bool = False) -> None:
-    """Selects the bench of the run (before the first shared_bench()): a name (the modules are imported) or a
-    Bench class (unittest: use_bench(Lab2Bench); its station: ASL_STATION or its class default).
+def selected_name():
+    """Name of the run's station or bench: use_station() / ASL_STATION, else [tool.asl] station."""
+    return run_station() or default_station()
 
-    default=True: only if nothing selected it yet (pytest --bench, ASL_BENCH), e.g. the default of a project
-    for plain unittest runs.
+
+def run_station_file():
+    """The selected name if it is a station file (else None: a bench name or nothing)."""
+    from asl_testing.settings import is_station_file
+    name = selected_name()
+    return name if name and is_station_file(name) else None
+
+
+def use_bench(name, modules: Iterable[str] = (), default: bool = False) -> None:
+    """Selects the bench of the run from Python (before the first shared_bench()): a name (the modules are
+    imported) or a Bench class (unittest: use_bench(Lab2Bench); its station: ASL_STATION or its class default).
+
+    default=True: only if nothing selected it yet (use_bench, pytest --station, ASL_STATION), e.g. the default
+    of a project for plain unittest runs.
     """
     global _choice
-    if default and (_choice is not None or os.environ.get("ASL_BENCH")):
+    if default and (_choice is not None or run_station()):
         return
     _choice = (name, tuple(modules))
 
@@ -53,8 +68,8 @@ def use_bench(name, modules: Iterable[str] = (), default: bool = False) -> None:
 def shared_bench() -> "Bench":
     """The opened bench of the run: opened at the first call (closed by close_shared_bench or at exit).
 
-    Selected by: use_bench(BenchClass); else a station file (pytest --station, ASL_STATION): its bench or a
-    plain Bench; else use_bench(name) / ASL_BENCH (name), ASL_BENCHES (modules, separated by spaces or commas).
+    Selected by: use_bench(BenchClass); else the name of pytest --station / ASL_STATION / use_bench(name) /
+    [tool.asl] station: a station file (its bench or a plain Bench) or a Bench name of [tool.asl] benches.
     """
     from asl_testing.bench import Bench
     global _shared
@@ -67,23 +82,20 @@ def shared_bench() -> "Bench":
 
 
 def _open_selected(Bench) -> "Bench":
-    name, modules = _choice or (os.environ.get("ASL_BENCH", ""),
-                                tuple(os.environ.get("ASL_BENCHES", "").replace(",", " ").split()))
+    from asl_testing.settings import check_environment, project_settings, station_file
+    check_environment()
+    benches = tuple(project_settings()["benches"])
+    name, modules = _choice or ("", ())
     if isinstance(name, type):                              # use_bench(Lab2Bench)
         return name().open()
-    station = run_station()
-    if station:                                             # a station file: its bench (or a plain Bench)
-        Bench.load(modules)
-        return Bench.for_station(station).open()
-    station = default_station()                             # [tool.asl] station of pyproject.toml
-    if station and not name:
-        Bench.load(modules)
-        return Bench.for_station(station).open()
+    name = run_station() or name or default_station()
     if not name:
-        raise RuntimeError("no bench selected: pytest --bench=<name> / --station=<name>, or ASL_BENCH=<name> "
-                           "(and ASL_BENCHES)")
-    Bench.load(modules)
-    return Bench.find(name)().open()
+        raise RuntimeError("no station selected: pytest --station=<name>, ASL_STATION=<name> or [tool.asl] station")
+    Bench.load((*benches, *modules))
+    station = station_file(name)
+    if station is not None:                                 # a station file: its bench (or a plain Bench)
+        return Bench.for_station(station).open()
+    return Bench.find(name)().open()                        # a Bench class by name
 
 
 def when_opened(fn: Callable[["Bench"], None]) -> None:

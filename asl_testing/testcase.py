@@ -6,7 +6,7 @@
         phase = "operational"
         def test_tc001_mode(self): ...
 
-The bench: open_bench() (default asl_testing.bench.shared_bench: use_bench(...), ASL_STATION, ASL_BENCH,
+The bench: open_bench() (default asl_testing.bench.shared_bench: use_bench(...), ASL_STATION,
 [tool.asl] station). A project gives a default in its own base:
 
     class DevTestCase(BenchTestCase):
@@ -47,11 +47,9 @@ Every expect_* is a check in the trace of the test (pass / fail with the reason)
 to report.json. check(what=, expected=, actual=, logic=) (asl_testing.checks) is soft: the test FAILs after its
 body with every failed check. Steps: `with step("...", requirements=[...]):`.
 
-Environment:
-    ASL_STATION=lab1   station file of the run (stations/lab1.toml)
-    ASL_BENCH=lab1     bench of the run by name (ASL_BENCHES=benches.lab1: the modules of the benches)
-    ASL_HARDWARE=1     run HardwareTestCase tests
-    ASL_TIMEOUT=1.0    default wait time of the expect_* helpers (seconds)
+Environment: ASL_STATION=lab1 (a station file, or a bench name of [tool.asl] benches). Settings
+(asl_testing/settings.py): hardware = true (station file or [tool.asl]) runs HardwareTestCase tests;
+[tool.asl] timeout = 1.0 is the default wait of the expect_* helpers (seconds).
 """
 
 __author__ = "İsmail Baysal"
@@ -66,11 +64,21 @@ from asl_testing.bench import Bench, shared_bench
 from asl_testing.message.history import case_mark
 from asl_testing.checks import CheckedTestCase
 from asl_testing.comm import Comm
+from asl_testing.run import run_station_file
+from asl_testing.settings import project_settings, run_settings
 
 Condition = Callable[[object], bool]
 
-HARDWARE = os.environ.get("ASL_HARDWARE") == "1"
-TIMEOUT = float(os.environ.get("ASL_TIMEOUT", "1.0"))
+
+
+def _timeout() -> float:
+    try:
+        return float(project_settings()["timeout"])
+    except Exception:                       # no project / a wrong setting: the bench open reports it
+        return 1.0
+
+
+TIMEOUT = _timeout()                        # [tool.asl] timeout
 
 
 class BenchTestCase(CheckedTestCase):
@@ -309,6 +317,12 @@ class BenchTestCase(CheckedTestCase):
                 f"last {len(shown)}: {shown}" + (f", {dropped} dropped" if dropped else ""))
 
 
-@unittest.skipUnless(HARDWARE, "hardware tests: set ASL_HARDWARE=1")
 class HardwareTestCase(BenchTestCase):
-    """Base for tests that run against the real target. Skipped unless ASL_HARDWARE=1."""
+    """Base for tests that run against the real target. Skipped unless hardware = true (the selected station
+    file or [tool.asl])."""
+
+    @classmethod
+    def setUpClass(cls):
+        if not run_settings(run_station_file())["hardware"]:
+            raise unittest.SkipTest("hardware tests: hardware = true in the station file")
+        super().setUpClass()

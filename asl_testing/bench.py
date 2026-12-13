@@ -59,7 +59,8 @@ Which adapter carries a channel, two ways (the project and the tests are the sam
            "rs422.0"    = { via = "serial", com = "COM5", baudrate = 115200 }
            "ethernet.1" = { via = "udp", ip = "192.168.1.50", port = 5000, local_port = 5001 }
 
-    2. Classic: the bench class writes create_adapters() (pytest --bench=lab2, unittest use_bench(Lab2Bench)):
+    2. Classic: the bench class writes create_adapters() (pytest --station=lab2 with name = "lab2" and its module
+       in [tool.asl] benches; unittest ASL_STATION=lab2 or use_bench(Lab2Bench)):
 
     class Lab2Bench(Bench):                         # no HttpCom: USB Moxa + UDP
         def create_adapters(self):
@@ -74,7 +75,8 @@ every channel to its adapter; Comm, messages and tests do not change.
     bench.adapter.adapter_of(MyChannels.CONTROL)
 
 Before it opens anything, a bench with a station file checks the file against the project's channels and
-asks ready() (HttpCom runs, its INI is in sync); if not, it stops with "run: asl-station apply <name>".
+asks ready() (HttpCom runs, its INI is in sync); if not, it stops with "run: asl station apply <name>"
+(station_check = false in the station file or [tool.asl] skips it).
 
 The bench connects Comm to the trace (asl_testing/trace.py) once at open: actions and link problems of a
 test are recorded without code in the test. It also holds the rule engine (bench.rules, asl_testing/rules.py):
@@ -82,9 +84,8 @@ default_rules() are checked in every test, reset() begins the rules of a test, t
 bench.rules.finish() after the test body.
 
 Shared bench of a test run (asl_testing/run.py; the pytest plugin and the unittest base use the same one):
-    use_bench("lab1", ["benches.sim", "benches.lab1"])   # pytest: from --bench and asl_benches
-    shared_bench()                                       # opened at the first call; ASL_BENCH / ASL_BENCHES
-    close_shared_bench()                                 # if use_bench was not called
+    shared_bench()                                       # opened at the first call: --station / ASL_STATION
+    close_shared_bench()
 """
 
 __author__ = "İsmail Baysal"
@@ -110,8 +111,9 @@ from asl_testing.station.file import import_object
 from asl_testing.signals import Signals
 from asl_testing.comm import Comm
 # Shared bench of a test run: asl_testing/run.py (importable from here as before).
-from asl_testing.run import (_run, close_shared_bench, opened_bench, run_station, shared_bench,  # noqa: F401
+from asl_testing.run import (close_shared_bench, opened_bench, run_station, shared_bench,  # noqa: F401
                              use_bench, use_station)
+from asl_testing.settings import is_station_file, run_settings
 from asl_testing.message import registry as _registry
 from asl_testing.message.base import BaseMessageStructure
 from asl_testing.message.history import begin_case
@@ -142,8 +144,9 @@ class Bench:
         try:
             return Bench._registry[name]
         except KeyError:
-            raise KeyError(f"no bench {name!r}; known: {', '.join(sorted(Bench._registry)) or 'none'} "
-                           f"(benches are known once their module is imported: Bench.load)") from None
+            raise KeyError(f"no station file or bench {name!r}; benches: "
+                           f"{', '.join(sorted(Bench._registry)) or 'none'} (a bench is known once its module is "
+                           f"in [tool.asl] benches; station files: stations/<name>.toml)") from None
 
     @staticmethod
     def load(modules: Iterable[str]) -> None:
@@ -153,8 +156,12 @@ class Bench:
 
     def __init__(self, logger=None, station=None):
         self.log = logger or logging.getLogger(__name__)
-        # station file: the argument, else ASL_STATION (pytest --station), else the class default; loaded by open()
-        self._station_choice = station or run_station() or type(self).station or None
+        # station file: the argument, else pytest --station / ASL_STATION (if it names a station file, not a bench),
+        # else the class default; loaded by open()
+        selected = run_station()
+        if selected and not is_station_file(selected):
+            selected = None
+        self._station_choice = station or selected or type(self).station or None
         self.station: Optional[Station] = None              # the loaded file (asl_testing/station/), after open()
         self.logger = logger
         self.comm: Optional[Comm] = None
@@ -294,13 +301,13 @@ class Bench:
         self._select_variant()
         if self.station is not None:
             self.station.check(self.project_channels())     # before anything is opened
-            if self.check_station and _run["check"] and os.environ.get("ASL_STATION_CHECK", "1") != "0":
+            if self.check_station and run_settings(self.station)["station_check"]:
                 problems = ready(self.station)
                 if problems:
                     raise StationError(f"station {self.station.name} is not ready: " + "; ".join(problems) +
-                                       f"\n  run: asl-station apply {self.station.name}  (or check: asl-station "
-                                       f"check {self.station.name}; skip this check: --no-station-check / "
-                                       f"ASL_STATION_CHECK=0)")
+                                       f"\n  run: asl station apply {self.station.name}  (or check: asl station "
+                                       f"check {self.station.name}; skip this check: station_check = false in "
+                                       f"the station file)")
         try:
             self._open_parts()
         except BaseException:
@@ -378,12 +385,12 @@ class Bench:
         choice = self._station_choice
         if not choice:
             return None
-        return choice if isinstance(choice, Station) else Station.load(choice, folder=_run["folder"])
+        return choice if isinstance(choice, Station) else Station.load(choice)
 
     @classmethod
     def for_station(cls, station) -> "Bench":
         """The bench of a station file: its bench = "module:Class" (a Bench subclass), or a plain Bench."""
-        st = station if isinstance(station, Station) else Station.load(station, folder=_run["folder"])
+        st = station if isinstance(station, Station) else Station.load(station)
         klass = st.bench_class() or (Bench._registry.get(st.data.get("bench")) if st.data.get("bench") else None)
         return (klass or cls)(station=st)
 

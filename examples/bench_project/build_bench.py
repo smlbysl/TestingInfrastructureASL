@@ -8,27 +8,27 @@ r"""Bench'i Python'dan kurmak: istasyon dosyasını yükle, denetle, hazırla, a
 # Aynı işler terminalden (bu dosyadaki her adımın komut karşılığı):
 #
 #   1. Kurulum (bir kez):
-#        pip install -e <asl_testing reposu>          asl-station komutu ve asl_testing paketi
+#        pip install -e <asl_testing reposu>          asl station komutu ve asl_testing paketi
 #        pip install pyserial                         seri hatlar (Moxa) ve seri güç kaynağı için
 #
 #   2. Bu bilgisayara özel değerler (COM no, IP):
 #        copy stations\local.toml.example stations\local.toml      (Linux: cp ...) ve düzenleyin
 #
 #   3. İstasyonu kontrol et / hazırla:
-#        asl-station status full          her parça OK / DIFF (HttpCom, INI, config, COM, UDP, güç kaynağı)
-#        asl-station check  full          yalnızca farklar, hiçbir şey değiştirmez
-#        asl-station apply  full          HttpCom'u başlat, INI'yi yaz, config gönder, güç değerlerini yaz
-#        (asl-station yoksa: python -m asl_testing.station apply full)
+#        asl station status full          her parça OK / DIFF (HttpCom, INI, config, COM, UDP, güç kaynağı)
+#        asl station check  full          yalnızca farklar, hiçbir şey değiştirmez
+#        asl station apply  full          HttpCom'u başlat, INI'yi yaz, config gönder, güç değerlerini yaz
+#        (asl station yoksa: python -m asl_testing.station apply full)
 #
 #   4. Testleri koş:
 #        pytest --station=full                              pytest
 #        set ASL_STATION=full  &  python -m unittest discover -s tests       (Windows cmd)
 #        $env:ASL_STATION="full"; python -m unittest discover -s tests       (PowerShell)
 #        ASL_STATION=full python -m unittest discover -s tests              (Linux)
-#        pytest --station=full --no-station-check            hazırlık kontrolünü atla
+#        (hazırlık kontrolünü atlamak: istasyon dosyasında station_check = false)
 #
 #   5. Toml'suz (elle) bench:
-#        pytest --bench=hand-lab
+#        pytest --station=hand-lab
 # ---------------------------------------------------------------------------------------------------------
 """
 
@@ -44,7 +44,7 @@ from dev.messages import data_report, data_request
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Bench'i Python'dan kurma örneği")
     parser.add_argument("station", nargs="?", default="sim", help="stations/<ad>.toml (varsayılan: sim)")
-    parser.add_argument("--apply", action="store_true", help="istasyon hazır değilse hazırla (asl-station apply)")
+    parser.add_argument("--apply", action="store_true", help="istasyon hazır değilse hazırla (asl station apply)")
     args = parser.parse_args(argv)
 
     # 1. İstasyon dosyası: stations/<ad>.toml + stations/local.toml + pyproject.toml [tool.asl]
@@ -55,14 +55,14 @@ def main(argv=None) -> int:
         print(error)
         return 2
 
-    # 2. İstasyon hazır mı (asl-station check); değilse hazırla (asl-station apply)
+    # 2. İstasyon hazır mı (asl station check); değilse hazırla (asl station apply)
     differences = check(station)
     for item in differences:
         print(item)
     if differences:
         if not args.apply:
             print(f"istasyon hazır değil: python build_bench.py {args.station} --apply  "
-                  f"(ya da asl-station apply {args.station})")
+                  f"(ya da asl station apply {args.station})")
             return 1
         left = apply(station)                           # her adımı yazar; doğru olanı tekrar yapmaz
         if left:

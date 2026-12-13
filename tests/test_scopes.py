@@ -243,12 +243,11 @@ class PytestScopeTests(unittest.TestCase):
     def test_suite_precondition_under_pytest_and_unittest(self):
         import json, os, subprocess, sys, tempfile
         from pathlib import Path
-        from tests.test_pytest_plugin import INI, ROOT
+        from tests.test_pytest_plugin import ROOT, write_project
         folder = Path(tempfile.mkdtemp())
-        (folder / "pytest.ini").write_text(INI, encoding="utf-8")
+        write_project(folder)
         (folder / "test_scope_sample.py").write_text(SAMPLE, encoding="utf-8")
         env = dict(os.environ, PYTHONPATH=str(ROOT))
-        env.pop("ASL_BENCH", None)
         out = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"], cwd=folder, env=env,
                              capture_output=True, text=True, timeout=60).stdout
         data = json.loads(next((folder / "results").glob("*/report.json")).read_text(encoding="utf-8"))

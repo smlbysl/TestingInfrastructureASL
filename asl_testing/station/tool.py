@@ -1,8 +1,8 @@
-"""asl-station: brings a station to what its file says, outside the test run.
+"""asl station: brings a station to what its file says, outside the test run.
 
-    asl-station status lab2     everything of the station, OK or not
-    asl-station check  lab2     only what differs; changes nothing (exit code 1 if something differs)
-    asl-station apply  lab2     makes it so, then checks again; does nothing that is already right
+    asl station status lab2     everything of the station, OK or not
+    asl station check  lab2     only what differs; changes nothing (exit code 1 if something differs)
+    asl station apply  lab2     makes it so, then checks again; does nothing that is already right
 
     python -m asl_testing.station apply lab2            # the same without the console script
     from asl_testing.station import check, apply        # the same from Python: check("lab2") -> [Item]
@@ -16,7 +16,7 @@ What is looked at:
     other vias          their status / apply hooks (station/via.py), if they have them
     power               the supply answers, [power.output.N] values set    apply: set them (outputs not switched)
 
-A test run does only the quick part (ready(): service runs, INI in sync) and stops with "run asl-station apply"
+A test run does only the quick part (ready(): service runs, INI in sync) and stops with "run asl station apply"
 when the station is not ready; the adapter writes the configs when it opens.
 """
 
@@ -72,6 +72,8 @@ def status(station: Union[str, Station]) -> list[Item]:
     if side.used:
         running = side.service.running()
         items.append(Item("httpcom service", running, side.service.url or "no url"))
+        for line in side.paths():                           # the real paths: {asl} / project root resolved
+            items.append(Item("httpcom setting", True, line))
         if side.ini_path is None:
             items.append(Item("httpcom INI", True, "not managed (no [httpcom] ini)"))
         else:
@@ -209,14 +211,10 @@ def apply(station: Union[str, Station], log=print) -> list[Item]:
 # ---------------------------------------------------------------- command line
 
 def main(argv: Optional[list[str]] = None) -> int:
-    parser = argparse.ArgumentParser(prog="asl-station", description="Checks and sets up a test station.")
+    parser = argparse.ArgumentParser(prog="asl station", description="Checks and sets up a test station.")
     parser.add_argument("command", choices=("status", "check", "apply"))
     parser.add_argument("station", help="name (stations/<name>.toml) or path of the station file")
-    parser.add_argument("--stations-dir", help="folder of the station files (default: <project root>/stations)")
     args = parser.parse_args(argv)
-    if args.stations_dir:
-        import os
-        os.environ["ASL_STATIONS"] = args.stations_dir
     try:
         if args.command == "status":
             items = status(args.station)
@@ -227,7 +225,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             items = check(args.station)
             for item in items:
                 print(item)
-            print("station ready" if not items else f"{len(items)} difference(s): asl-station apply {args.station}")
+            print("station ready" if not items else f"{len(items)} difference(s): asl station apply {args.station}")
             return 0 if not items else 1
         items = apply(args.station)
         for item in items:

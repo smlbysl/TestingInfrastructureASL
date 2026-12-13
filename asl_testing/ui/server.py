@@ -1,8 +1,8 @@
 """asl-ui: the web interface of a test project (configuration and monitoring).
 
-    asl-ui                              project of the current folder, http://127.0.0.1:8765
-    asl-ui --root ../my_project --open  another project; opens the browser
-    asl-ui --host 0.0.0.0 --token XYZ   on a server: other computers connect (the token is required)
+    asl ui                              project of the current folder, http://127.0.0.1:8765
+    asl ui --root ../my_project --open  another project; opens the browser
+    asl ui --host 0.0.0.0 --token XYZ   on a server: other computers connect (the token is required)
 
 Only the Python standard library is used. The page (React, built into asl_testing/ui/static) talks to the API
 below; with no server behind it the same page shows demo data.
@@ -11,7 +11,7 @@ API (JSON):
     GET  /api/status                    who owns the hardware: idle / ui (run started here) / external (VS Code ...)
     GET  /api/project                   root, [tool.asl], stations folder, results folder
     GET  /api/stations                  every station file (lines, power, httpcom; secrets as ***)
-    POST /api/stations/<name>/<cmd>     asl-station status | check | apply (apply only while no run goes)
+    POST /api/stations/<name>/<cmd>     asl station status | check | apply (apply only while no run goes)
     GET  /api/schema                    what the station editor offers (vias, settings, power types ...)
     GET  /api/stations/<name>/file      the file as written (name "local": local.toml), and its text
     POST /api/stations/<name>/validate  the check of a run on the file as it is: problems, project channels
@@ -279,13 +279,13 @@ def main(argv: Optional[list] = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ["init"]:
         return _init(argv[1:])
-    parser = argparse.ArgumentParser(prog="asl-ui", description="Web interface of a test project. "
-                                     "'asl-ui init' writes asl-ui.bat / asl-ui.sh and a VS Code task.")
+    parser = argparse.ArgumentParser(prog="asl ui", description="Web interface of a test project. "
+                                     "'asl ui init' writes asl-ui.bat / asl-ui.sh and a VS Code task.")
     parser.add_argument("--root", help="project folder (default: nearest pyproject.toml / pytest.ini upwards)")
     parser.add_argument("--host", default="127.0.0.1", help="address to listen on (0.0.0.0: other computers too)")
     parser.add_argument("--port", type=int, default=0, help=f"port (default: first free from {DEFAULT_PORT})")
     parser.add_argument("--token", default="", help="required by every API call (X-ASL-Token or ?token=)")
-    parser.add_argument("--results", help="results folder (default: asl_results of the pytest ini, else results)")
+    parser.add_argument("--results", help="results folder (default: [tool.asl.report] folder, else results)")
     parser.add_argument("--open", action="store_true", help="open the page in the browser")
     parser.add_argument("--new", action="store_true", help="start even if this project's interface is running")
     args = parser.parse_args(argv)
@@ -342,7 +342,7 @@ def _stop_on_signals() -> None:
 
 
 def _init(argv: list) -> int:
-    parser = argparse.ArgumentParser(prog="asl-ui init", description="Writes asl-ui.bat (double click), "
+    parser = argparse.ArgumentParser(prog="asl ui init", description="Writes asl-ui.bat (double click), "
                                      "asl-ui.sh and the VS Code task. Existing files are kept.")
     parser.add_argument("--root", help="project folder (default: nearest pyproject.toml / pytest.ini upwards)")
     parser.add_argument("--vscode", help="the .vscode folder to use (default: <root>/.vscode)")

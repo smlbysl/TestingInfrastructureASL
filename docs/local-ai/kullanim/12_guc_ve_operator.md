@@ -53,7 +53,7 @@ voltage = 28.0
 current = 1.5
 ovp = 32.0
 ```
-`asl-station check <ist>` bölümü bağlanmadan denetler (bilinmeyen anahtar, çıkış no, aralık). Simülasyon:
+`asl station check <ist>` bölümü bağlanmadan denetler (bilinmeyen anahtar, çıkış no, aralık). Simülasyon:
 `type = "sim"` (`outputs`, `max_voltage`, `max_current`). `[power]` yoksa `ManualPower`.
 
 ### Hazır modeller

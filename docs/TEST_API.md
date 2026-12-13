@@ -202,7 +202,7 @@ Abonelik: `comm.subscribe(Tip, handler, where=msg)`; `where` belirli bir mesajla
 
 | API | Ne yapar | Bulamazsa | Durum |
 |---|---|---|---|
-| `BenchTestCase` / `HardwareTestCase` | Koşunun bench'i (`open_bench()`); her test `bench.reset()` ile başlar, kurallar / `@precondition` / `@variant` uygulanır, başarısız check gövde sonunda FAIL (`HardwareTestCase` sadece `ASL_HARDWARE=1`) | — | Evet |
+| `BenchTestCase` / `HardwareTestCase` | Koşunun bench'i (`open_bench()`); her test `bench.reset()` ile başlar, kurallar / `@precondition` / `@variant` uygulanır, başarısız check gövde sonunda FAIL (`HardwareTestCase` sadece `hardware = true`) | — | Evet |
 | `send(msg)` / `start(msg)` / `device_sends(msg)` | Gönder / periyodik başlat (test sonunda durur) / simülasyonda cihaz gibi | Başarısız gönderim test hatası | Evet |
 | `mark(msg)` | Geçmişteki konum (`after=` için) | — | Evet |
 | `wait_new` / `wait_sent` | Yeni paket / gönderim sayısı | `0` | Evet |

@@ -5,14 +5,15 @@
     ini_format = "dev.httpcom:DevIni"
     client     = "dev.httpcom:make_client"
 
-Bench (testteki RealHttpComAdapter) ve asl-station (config okuma / yazma) aynı istemciyi kullanır.
+Bench (testteki RealHttpComAdapter) ve asl station (config okuma / yazma) aynı istemciyi kullanır.
 
 ==> YER TUTUCULAR (local AI'da doldurulacak, README "Doldurulacaklar"):
     1. DevIni.sections / read / write: gerçek INI biçimi (bölüm ve anahtar adları) bilinmiyor.
     2. RestClient config / filtre yolları (CONFIG_PATH, FILTER_PATH): HTTP yolu doğrulanmadı.
     Mesaj istekleri (POST / GET / DELETE {url}/{protokol}/{no}/messages) bilinen yollardır ve hazırdır.
-    Gerçek adaptörün istemcisi asl_testing/adapter/httpcom/ içine yazılınca bu dosyadaki RestClient yerine o
-    seçilir (istasyon dosyasında tek satır: client = "asl_testing.adapter.httpcom.<modül>:<ad>").
+    HttpCom servisi asl_testing'e gömülür (asl_testing/adapter/httpcom/service/); INI biçimi ve istemci de
+    orada (local AI) yazılınca gömülü servisin defaults.toml'u onları verir, bu dosya ve lab1.toml'daki
+    ini_format / client satırları silinir.
 """
 
 import json
@@ -37,7 +38,7 @@ class DevIni(IniFormat):
         IniLine(name="ethernet.p1", protocol="ethernet", interface=1, link="ethernet",
                 settings={"ip": "192.168.1.50", "port": 5000, "local_port": 5001})
 
-    Üç metot yazılır; asl-station yalnızca istasyonun satırlarına ait bölümleri karşılaştırır / yazar, dosyanın
+    Üç metot yazılır; asl station yalnızca istasyonun satırlarına ait bölümleri karşılaştırır / yazar, dosyanın
     öteki bölümleri olduğu gibi kalır. Değerler metin olarak karşılaştırılır (str(115200) == "115200").
     """
 

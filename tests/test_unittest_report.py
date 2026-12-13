@@ -75,13 +75,14 @@ class UnittestReportTests(unittest.TestCase):
         tests.mkdir()
         (tests / "test_sample.py").write_text(textwrap.dedent(SAMPLE), encoding="utf-8")
         cls.results = Path(cls.tmp.name) / "results"
-        env = dict(os.environ, ASL_BENCH="sim", ASL_BENCHES="benches.sim",
-                   PYTHONPATH=os.pathsep.join([str(ROOT), os.environ.get("PYTHONPATH", "")]))
+        (Path(cls.tmp.name) / "pyproject.toml").write_text(            # the sample project: bench sim of the repo
+            '[tool.asl]\nstation = "sim"\nbenches = ["benches.sim"]\n[tool.asl.report]\nfolder = "results"\n',
+            encoding="utf-8")
+        env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(ROOT), os.environ.get("PYTHONPATH", "")]))
         env.pop("ASL_STATION", None)
         cls.proc = subprocess.run(
-            [sys.executable, "-m", "asl_testing.unittest_report", "--results", str(cls.results),
-             "discover", "-s", str(tests), "-t", str(tests)],
-            cwd=ROOT, env=env, capture_output=True, text=True, timeout=120)
+            [sys.executable, "-m", "asl_testing.cli", "unittest", "discover", "-s", str(tests), "-t", str(tests)],
+            cwd=cls.tmp.name, env=env, capture_output=True, text=True, timeout=120)
         runs = list(cls.results.iterdir()) if cls.results.exists() else []
         cls.run_folder = runs[0] if runs else None
 

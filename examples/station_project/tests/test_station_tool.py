@@ -1,6 +1,6 @@
-"""asl-station'ın yaptığı, gerçek HttpCom olmadan: lab1 istasyonundan INI nasıl oluşur, config nasıl gider.
+"""asl station'ın yaptığı, gerçek HttpCom olmadan: lab1 istasyonundan INI nasıl oluşur, config nasıl gider.
 
-Gerçek istasyonda aynı iş tek komuttur:  asl-station apply lab1
+Gerçek istasyonda aynı iş tek komuttur:  asl station apply lab1
 Burada servis ve HttpClient yerine geçenler (stand_ins.py), INI geçici bir klasöre yazılır.
 """
 

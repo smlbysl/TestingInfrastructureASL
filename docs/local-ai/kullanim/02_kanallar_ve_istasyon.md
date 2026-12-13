@@ -106,8 +106,8 @@ Adaptörün adı via'nın yazıldığı haliyle: `bench.adapters_by_name["dev.us
 | Taşıdığı link'ler | `links=(...)` (`None`: hepsi) | `station_links` | `check`: link uymazsa |
 | Ek denetim | `check=fn(kanal, satır) -> [sorun]` | `check_line` | `check` |
 | Tekil kaynak | `place=fn(kanal, satır)` | `line_place` | aynı yer iki satırda: hata |
-| `asl-station status` | `status=fn(kanal, satır) -> (ok, açıklama)` | `line_status` | status / check |
-| `asl-station apply` | `apply=fn(kanal, satır, log)` | `line_apply` | apply |
+| `asl station status` | `status=fn(kanal, satır) -> (ok, açıklama)` | `line_status` | status / check |
+| `asl station apply` | `apply=fn(kanal, satır, log)` | `line_apply` | apply |
 
 - Kurma: sınıfta `from_station(lines, station, bench)` varsa o, yoksa `Sınıf(lines)`; `lines` = `{Channel: ayarlar}`
   (`LinkAdapter` kurucusu tam bunu bekler). `@via` bir kurma fonksiyonunu da süsleyebilir:
@@ -157,7 +157,7 @@ Yeni adaptör filtre destekleyecekse `apply_filter(channel, kind, groups)` yazar
 | Ne | pytest | unittest |
 |---|---|---|
 | İstasyon | `--station=lab2` (ad ya da yol) | `ASL_STATION=lab2` |
-| Klasik bench | `--bench=lab2` | `use_bench(Lab2Bench)` / `ASL_BENCH` |
+| Klasik bench (adıyla, modülü `[tool.asl] benches`'te) | `--station=lab2` | `ASL_STATION=lab2` / `use_bench(Lab2Bench)` |
 | Varsayılan | `[tool.asl] station = "sim"` | aynı |
 
 Kaynak: `docs/DESIGN.md` Tasarım 11 (11.12), `examples/station_project/README.md`, `asl_testing/station/`.

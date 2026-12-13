@@ -1,7 +1,7 @@
 """Lab bench 2, the classic way: the bench class makes its adapters itself (no station file needed).
 
-The same station as stations/lab2.toml (USB Moxa + UDP), written in Python. Select it with pytest --bench=lab2
-(unittest: use_bench(Lab2Bench) or ASL_BENCH=lab2). The project (channels, messages) and the tests do not change.
+The same station as stations/lab2.toml (USB Moxa + UDP), written in Python. Select it with pytest --station=lab2
+(unittest: use_bench(Lab2Bench) or ASL_STATION=lab2). The project (channels, messages) and the tests do not change.
 """
 
 __author__ = "İsmail Baysal"

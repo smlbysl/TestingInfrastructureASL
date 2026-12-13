@@ -1,6 +1,6 @@
 # lab_b: variant B'li DUT, MIL-1553 hattı HttpCom'da (bench BC, DUT RT 5), güç operatörde (popup).
 #
-#   asl-station apply lab_b
+#   asl station apply lab_b
 #   pytest --station=lab_b
 
 variant = "B"

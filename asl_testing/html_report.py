@@ -3,10 +3,10 @@
     from asl_testing.html_report import write_html
     write_html("results/2026-12-10_211324")                  # -> results/2026-12-10_211324/report.html
 
-    python -m asl_testing.html_report results/<run>           # again for an older run (or report.json itself)
-    python -m asl_testing.html_report results/<run> -o x.html
+    asl report results/<run>                                  # again for an older run (or report.json itself)
+    asl report results/<run> -o x.html
 
-The pytest plugin writes it at the end of the run, next to report.json (--no-asl-html: not written).
+The pytest plugin writes it at the end of the run, next to report.json ([tool.asl.report] files without "html": not written).
 
 The page (no internet, no server; data inside the file):
     Özet           verdict of the run, PASS / FAIL / ERROR / SKIP counts and rates, requirement coverage,
@@ -62,7 +62,7 @@ def _folder_files(folder: Optional[str], run_folder: Path) -> dict:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(prog="python -m asl_testing.html_report",
+    parser = argparse.ArgumentParser(prog="asl report",
                                      description="report.html of a run from its report.json")
     parser.add_argument("source", help="run folder (results/<run>) or its report.json")
     parser.add_argument("-o", "--out", help="html file (default: report.html next to report.json)")

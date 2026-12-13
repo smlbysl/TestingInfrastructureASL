@@ -1,9 +1,9 @@
-"""Toml'suz bench'ler: her şey Python'da, elle. İstasyon dosyası, asl-station ve hazırlık kontrolü yoktur;
+"""Toml'suz bench'ler: her şey Python'da, elle. İstasyon dosyası, asl station ve hazırlık kontrolü yoktur;
 HttpCom'un INI'si ve servisi elle hazırlanır.
 
-    pytest --bench=hand-sim                    donanım yok (çalışır)
-    pytest --bench=hand-lab                    laboratuvar: HttpCom + Moxa + UDP + seri güç kaynağı
-    unittest: use_bench(HandLabBench)  ya da  ASL_BENCH=hand-lab ASL_BENCHES=dev.hand_benches
+    pytest --station=hand-sim                    donanım yok (çalışır)
+    pytest --station=hand-lab                    laboratuvar: HttpCom + Moxa + UDP + seri güç kaynağı
+    unittest: use_bench(HandLabBench)  ya da  ASL_STATION=hand-lab
 """
 
 from asl_testing import (Bench, Cpx400dp, EthernetConfig, FakeHttpComAdapter, PsuPower, Rs422Config, SerialAdapter,

@@ -31,17 +31,19 @@ Kod ile doküman çelişirse kod doğrudur; dokümandaki farkı not et ve düzel
 | Runtime | `runtime/` (rx, tx, dispatcher, transport, clock, timer) | Kanal başına TX thread'i; okuma adaptörde |
 | Olaylar | `events/` | EventBus, olay tipleri |
 | Comm | `comm.py` | **Değişmez** (kullanıcı ilkesi); yeni iş yanına katman olarak gelir |
-| Adaptör | `adapter/` (base: `Adapter` 4 metot + `Polled`; httpcom/; link/: `LinkAdapter` yeni fiziksel hat tabanı; set.py, filters.py) | HttpCom: Fake / Real, config_check, test sonunda config/filtre geri alma; seri, UDP; AdapterSet |
-| İstasyon | `station/` (file, via = kayıt tablosu, vias/ = adaptör türleri dosya başına, httpcom, tool) | toml, `asl-station`; yeni adaptör türü = `vias/` altına tek dosya + `@via`, ya da istasyonda `via = "modül:Sınıf"` |
+| Adaptör | `adapter/` (base: `Adapter` 4 metot + `Polled`; httpcom/; link/: `LinkAdapter` yeni fiziksel hat tabanı; set.py, filters.py) | HttpCom: Fake / Real, config_check, test sonunda config/filtre geri alma; seri, UDP; AdapterSet. **Gömülü HttpCom servisi** `adapter/httpcom/service/` (+ `defaults.toml`); INI biçimi `httpcom/ini.py`, istemci `httpcom/client.py` local AI yazar |
+| İstasyon | `station/` (file, via = kayıt tablosu, vias/ = adaptör türleri dosya başına, httpcom, tool) | toml, `asl station`; yeni adaptör türü = `vias/` altına tek dosya + `@via`, ya da istasyonda `via = "modül:Sınıf"` |
 | Bench | `bench.py`, `run.py` (paylaşılan bench), `bench_info.py`, `scope.py` (for_suite / for_run), `preconditions.py`, `power.py`, `psu/`, `manual.py`, `node.py`, `dut.py` | Test istasyonu ve parçaları; kapsam: test / suite (test grubu) / run, güç ve DUT durumu geri alınmaz, history koşu boyu |
-| Test yürütme | `pytest_plugin.py`, `testcase.py` (BenchTestCase), `marks.py`, `rules.py`, `checks.py`, `spec.py`, `strict.py`, `trace.py`, `report.py`, `html_report.py` | pytest ve unittest aynı davranır |
+| Test yürütme | `pytest_plugin.py`, `testcase.py` (BenchTestCase), `marks.py`, `rules.py`, `checks.py`, `spec.py`, `strict.py`, `trace.py`, `report.py`, `html_report.py`, `unittest_report.py` | pytest ve unittest aynı davranır |
+| Ayarlar / komut | `settings.py` (`[tool.asl]` + istasyon dosyası, kaldırılanlar tablosu), `cli.py` (`asl` komutu) | Komut satırında yalnızca `--station`; yeni ayar = `settings.py` DEFAULTS'a anahtar (seçenek / ortam değişkeni EKLEME) |
+| Arayüz | `ui/` (sunucu), `ui/web/` (React), `ui/static/` (derlenmiş) | `asl ui`; `docs/UI.md`, `kullanim/16` |
 | Signals | `signals/` | Variant'tan bağımsız model |
 | Servisler | `services/` (comm_logger, monitor) | |
 
 ## 1. Analiz
 
-1. Taban çizgisi: `python -m pytest -q` (7c5cfd3'te 408 geçer, 6 atlanır; `pyserial` yoksa seri testleri
-   atlanır). Sayıyı not et.
+1. Taban çizgisi: `python -m pytest -q` (2026-12-13 ayar sadeleştirmesinden sonra 471 geçer; `pyserial` yoksa
+   seri testleri atlanır). Sayıyı not et.
 2. İstenen konunun kodunu, testlerini ve DESIGN bölümünü oku; çağıranları bul (`grep -rn`).
 3. Raporla: bugün ne var (imza + dosya:satır), ne eksik, hangi kararlar etkileniyor, riskler (thread, geriye
    uyumluluk, donanımda doğrulanmamış kısım). Varsayım yapma; HttpCom / donanım davranışını bilmiyorsan
@@ -63,6 +65,8 @@ Kullanıcının ilkeleri (tasarımda uygula):
   türer (`kullanim/12`).
 - Ad kuralı: servis **HttpCom**; kod, doküman ve örneklerde projeye özgü ad yok (DEV, MODE_A, SRS-101).
 - pytest ve unittest aynı yetenekte olmalı.
+- Komut satırı seçeneği ya da ortam değişkeni ekleme: ayar `[tool.asl]` / istasyon dosyasına (`settings.py`),
+  komut `asl <alt komut>` olarak (`cli.py` COMMANDS). Göreli yollar proje köküne göre, `{asl}` = paket.
 
 ## 3. Uygula
 
@@ -77,8 +81,11 @@ Kullanıcının ilkeleri (tasarımda uygula):
 
 ## 3a. Local AI işleri (HttpCom, istasyon, donanım)
 
-`eksikler/acik_noktalar.md` bölüm L'deki işler (L1 HttpClient … L11 donanım) burada, kullanıcının
-makinesinde yapılır. Her işin üç parçası var; sırayla uygula:
+`eksikler/acik_noktalar.md` bölüm L'deki işler (L0 servisi göm, L1 HttpClient … L11 donanım) burada,
+kullanıcının makinesinde yapılır. Sıra: L0 → L5 → L4 → L1/L2 → L3 → L11, sonra `examples/httpcom_project`
+lab1 uçtan uca. Servis, INI biçimi ve istemci **kütüphanenin içine** yazılır (kullanıcı kararı:
+`asl_testing/adapter/httpcom/service/`, `ini.py`, `client.py`; varsayılanlar `service/defaults.toml`), test
+projesine değil. Her işin üç parçası var; sırayla uygula:
 
 1. **Bul:** maddede yazan bilgiyi gerçek kaynaktan çıkar (HttpClient / wrapper kaynağı, servis klasörü, INI,
    servis cevabı). Bulduğunu kaynağıyla (dosya:satır ya da istek/cevap) not et; bulamadığını uydurma,

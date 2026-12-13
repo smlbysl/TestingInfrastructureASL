@@ -109,7 +109,7 @@ export const signalsCsv = (signals: SignalDefinition[]) => {
 
 export const stationToml = (st: StationConfig) => {
   const L: string[] = [
-    `# stations/${st.id}.toml  (asl-station apply ile uygulanır; local.toml bunu ezer)`,
+    `# stations/${st.id}.toml  (asl station apply ile uygulanır; local.toml bunu ezer)`,
     `project = "dev.bench:DevBench"`,
     `variant = "${st.variant}"`,
     `label = "${st.label}"`,

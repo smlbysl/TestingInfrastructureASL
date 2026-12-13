@@ -1,6 +1,6 @@
 # asl-ui: yapılandırma ve izleme arayüzü
 
-`asl-ui`, bir asl_testing projesini tarayıcıdan izlemek ve koşturmak için küçük bir sunucudur. İlk sürümün
+`asl ui`, bir asl_testing projesini tarayıcıdan izlemek ve koşturmak için küçük bir sunucudur. İlk sürümün
 kapsamı **yapılandırma + izleme**: istasyonları görmek ve kontrol etmek, testleri listelemek, koşu başlatıp
 durdurmak, adımları, doğrulamaları, kuralları ve trafiği canlı izlemek, geçmiş raporları açmak.
 Arayüz Türkçe ve İngilizce (menü çubuğunun sağındaki TR | EN).
@@ -11,7 +11,7 @@ Arayüz Türkçe ve İngilizce (menü çubuğunun sağındaki TR | EN).
 Sonra proje kökünde bir kez:
 
 ```bash
-asl-ui init        # ya da: python -m asl_testing.ui init
+asl ui init        # ya da: python -m asl_testing.ui init
 ```
 
 Bu üç dosya yazar (var olan dosyanın üstüne yazmaz):
@@ -33,14 +33,14 @@ gösterir. `tasks.json` yorum satırı içeriyorsa dokunulmaz, görev metni ekra
 Elle başlatmak için:
 
 ```bash
-asl-ui --root yol/proje --open
+asl ui --root yol/proje --open
 python -m asl_testing.ui --root yol/proje   # aynısı
 ```
 
 | Seçenek | Anlamı |
 |---|---|
 | `--root` | Proje kökü. Verilmezse bulunduğun klasörden yukarı doğru `pyproject.toml` / `pytest.ini` aranır. |
-| `--results` | Sonuç klasörü. Verilmezse `asl_results` (pytest ayarı), o da yoksa `results`. |
+| `--results` | Sonuç klasörü. Verilmezse `[tool.asl.report] folder`, o da yoksa `results`. |
 | `--host`, `--port` | Dinlenecek adres. Varsayılan yalnızca bu bilgisayar (127.0.0.1), port 8765'ten itibaren ilk boş port. |
 | `--token` | Erişim anahtarı. Sayfa `http://adres:port/?token=...` ile açılır. |
 | `--open` | Tarayıcıyı açar. |
@@ -54,7 +54,7 @@ Hayır, sabit bir klasör yapısı yok. Arayüz projeyi testlerin kullandığı 
 
 - `pyproject.toml` içindeki `[tool.asl]`: `project`, `channels`, `bench = "modül:Sınıf"`, `station`, `stations`.
 - `stations/<ad>.toml` (klasör `stations` anahtarıyla değiştirilebilir); `local.toml` her istasyonun üstüne yazılır.
-- pytest ayarı (`testpaths`, `asl_results` vb.).
+- pytest ayarı (`addopts`, `testpaths`) ve `[tool.asl]` ayarları.
 
 Bench ayrı bir dosya değildir: projede istediğin yerde duran bir Python sınıfıdır, `[tool.asl] bench` ya da
 istasyon dosyasındaki `bench` ile gösterilir. Örnek: `examples/station_project`.
@@ -75,7 +75,7 @@ Bench sekmesi → **İstasyon dosyası**. İstasyon seçilir; `stations/<ad>.tom
 Kaydetmeden önce koşunun yaptığı kontrolün aynısı ayrı süreçte çalışır (proje kanalları, via ayarları, güç).
 Sorun varsa dosya yazılmaz, sorunlar listelenir ("Yine de kaydet" ile yazılabilir). Yazma `tomlkit` ile olur:
 dosyadaki yorumlar ve sıra korunur (`pip install tomlkit` ya da `asl-testing[ui]`). Eski hali
-`<results>/.station-backup/` içine kopyalanır. **Kaydet + apply** kaydettikten sonra `asl-station apply` çalıştırır.
+`<results>/.station-backup/` içine kopyalanır. **Kaydet + apply** kaydettikten sonra `asl station apply` çalıştırır.
 Koşu sürerken kaydetme kilitlidir.
 
 ## Canlı mod ve demo
@@ -95,7 +95,7 @@ Canlı modda:
 ## live.jsonl
 
 pytest eklentisi her koşunun sonuç klasörüne `live.jsonl` yazar (satır başına bir JSON, her satırdan sonra
-flush). Kapatmak için `--no-asl-live`.
+flush). Kapatmak için `[tool.asl.report] files` listesinden `"live"` çıkarılır.
 
 | `event` | Alanlar |
 |---|---|

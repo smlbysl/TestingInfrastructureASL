@@ -77,3 +77,23 @@ on_receive, unknown) aynıdır; eski testler Bench olmadan `Comm(adapter, [Proje
 - Sınıf özelliği `suite = "DEV.Modes"`: @spec'inde suite yazmayan testlerin rapordaki suite'i.
 - Sahte HttpCom: bench'ler arası temizlik `adapter.forget_traffic()` (paket ve gönderimler); `reset()` config ve
   filtreleri de siler, artık bench'in `on_reset`'inde kullanılmaz (suite filtresi korunsun diye).
+
+## Ayarlar ve komutlar (2026-12-13)
+
+Komut satırında yalnızca istasyon seçilir (`pytest --station=<ad>`, unittest `ASL_STATION=<ad>`); ad bir
+istasyon dosyası ya da `[tool.asl] benches` içindeki bir bench adıdır. Diğer her şey `pyproject.toml [tool.asl]`
+ve istasyon dosyasındadır. Eski seçenek ya da ortam değişkeni kullanılırsa koşu açılmaz ve yerine geçeni yazar.
+Tam tablo: `docs/local-ai/kullanim/15_ayarlar.md`.
+
+| Eski | Yeni |
+|---|---|
+| `pytest.ini`: `addopts = ... --bench=sim`, `asl_benches = ...`, `asl_results = ...` | `addopts = -p asl_testing.pytest_plugin`; `[tool.asl] station = "sim"`, `benches = [...]`, `[tool.asl.report] folder` |
+| `--bench`, `ASL_BENCH`, `ASL_BENCHES` | `--station`, `ASL_STATION`, `[tool.asl] benches` |
+| `--no-station-check`, `ASL_STATION_CHECK=0` | `station_check = false` (istasyon dosyası) |
+| `--asl-strict`, `--asl-requirements` | `strict = true`, `requirements = "x.csv"` |
+| `--asl-results`, `--no-asl-*`, `ASL_RESULTS` | `[tool.asl.report] folder`, `files` |
+| `--stations-dir`, `ASL_STATIONS` | `[tool.asl] stations` |
+| `ASL_HARDWARE=1`, `ASL_TIMEOUT` | `hardware = true`, `[tool.asl] timeout` |
+| `asl-station`, `asl-ui`, `python -m asl_testing.unittest_report --results ...` | `asl station`, `asl ui`, `asl unittest` |
+| `[httpcom] ini / start / stop` çalışma klasörüne göre (start) | proje köküne göre; `{asl}` = kurulu paket; varsayılanlar gömülü servisten (`asl_testing/adapter/httpcom/service/defaults.toml`) |
+

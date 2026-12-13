@@ -1,7 +1,7 @@
 """pytest örnekleri. Testler istasyonu bilmez: aynı dosya sim'de ve gerçek HttpCom'da (lab1) koşar.
 
     pytest                              sim (donanım yok)
-    pytest --station=lab1               gerçek HttpCom (önce: asl-station apply lab1)
+    pytest --station=lab1               gerçek HttpCom (önce: asl station apply lab1)
     pytest -k SRS-201                   yalnızca o gereksinimin testleri
 
 Kimlik: dosya adı + test_tcNNN -> DEV_PYTEST-TC001 (rapor: results/<koşum>/report.html).

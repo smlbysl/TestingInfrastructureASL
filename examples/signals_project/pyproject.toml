@@ -23,6 +23,5 @@ station = "sim_a"
 
 [tool.pytest.ini_options]
 addopts = "-p asl_testing.pytest_plugin"
-asl_benches = ["dev.benches"]
 testpaths = ["tests"]
 pythonpath = ["."]

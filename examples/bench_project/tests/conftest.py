@@ -7,5 +7,5 @@ import pytest
 def sim(bench):
     """Simüle DUT'u olan bench (sim istasyonu, hand-sim); gerçek istasyonda bu testler atlanır."""
     if bench.device is None:
-        pytest.skip("simüle DUT yok: --station=sim ya da --bench=hand-sim")
+        pytest.skip("simüle DUT yok: --station=sim ya da --station=hand-sim")
     return bench.device

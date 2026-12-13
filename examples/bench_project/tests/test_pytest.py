@@ -2,7 +2,7 @@
 
     pytest                                  sim
     pytest --station=full                   laboratuvar (stations/full.toml)
-    pytest --bench=hand-sim                 toml'suz bench
+    pytest --station=hand-sim                 toml'suz bench
     pytest --phase=powerup                  yalnızca açılış testleri
 
 Fixture'lar: bench (koşu boyu açık), comm (her test temiz başlar), dut (fazın başlangıç durumunda).

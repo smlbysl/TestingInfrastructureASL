@@ -1,5 +1,5 @@
 # Station lab2: the example project without HttpCom: serial lines on a USB Moxa, Ethernet over UDP.
-#   asl-station check lab2          the COM ports exist, the UDP ports are free
+#   asl station check lab2          the COM ports exist, the UDP ports are free
 #   pytest --station=lab2           (unittest: ASL_STATION=lab2)
 # The project and the tests do not change; only this file says what carries each interface.
 

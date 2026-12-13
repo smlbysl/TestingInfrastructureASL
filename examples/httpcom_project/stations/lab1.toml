@@ -1,22 +1,24 @@
 # lab1: DEV cihazı, RS-422 ve Ethernet gerçek HttpCom üzerinden.
 #
-#   asl-station status lab1         her parça: OK / DIFF (servis, INI, config)
-#   asl-station check  lab1         yalnızca farklar, hiçbir şey değiştirmez
-#   asl-station apply  lab1         HttpCom'u başlat, INI'yi yaz (değiştiyse yeniden başlat), config gönder
+#   asl station status lab1         her parça: OK / DIFF (servis, INI, config) ve kullanılan gerçek yollar
+#   asl station check  lab1         yalnızca farklar, hiçbir şey değiştirmez
+#   asl station apply  lab1         HttpCom'u başlat, INI'yi yaz (değiştiyse yeniden başlat), config gönder
 #   pytest --station=lab1           (unittest: ASL_STATION=lab1)
 #
 # "<<YER TUTUCU>>" ile işaretli değerler bilinmiyor: local AI'da doldurulacak (README: Doldurulacaklar).
 # Bu bilgisayara özel değerler (COM no, IP, kurulum klasörü) stations/local.toml'a (repoya girmez).
 
+# station_check = false                        # açılışta servis / INI kontrolünü atla (INI biçimi yazılana kadar)
+
 [httpcom]
-url = "http://127.0.0.1:8080"                   # <<YER TUTUCU>> HttpCom servisinin adresi
-ini = "C:/HttpCom/config/httpcom.ini"           # <<YER TUTUCU>> HttpCom INI dosyası
-ini_format = "dev.httpcom:DevIni"               # INI biçimi (dev/httpcom.py, <<YER TUTUCU>> metotlar)
-start = "C:/HttpCom/HttpCom.exe"                # <<YER TUTUCU>> servisi başlatan komut
-stop = "taskkill /IM HttpCom.exe /F"            # <<YER TUTUCU>> INI değişince yeniden başlatmak için
+# url, ini, start, stop: asl_testing'e gömülü HttpCom servisinden gelir
+# (asl_testing/adapter/httpcom/service/defaults.toml; servis oraya konunca local AI doldurur). Burada yazılan ezer:
+#   start = "{asl}/adapter/httpcom/service/HttpCom.exe"     {asl}: kurulu asl_testing paketi
+#   start = "tools/httpcom/HttpCom.exe"                     göreli yol: proje köküne göre (pyproject.toml klasörü)
+#   ini   = "C:/HttpCom/config/httpcom.ini"                 mutlak yol
+ini_format = "dev.httpcom:DevIni"               # INI biçimi (dev/httpcom.py, <<YER TUTUCU>> metotlar); gömülü servisle
+client = "dev.httpcom:make_client"              # HTTP istemcisi    gelenler yazılınca bu iki satır silinir
 ready_timeout = 30                              # başlatınca / INIT modunda (503) en çok bu kadar saniye beklenir
-client = "dev.httpcom:make_client"              # HTTP istemcisi: testteki adaptör ve asl-station kullanır
-                                                # (gerçek adaptörün istemcisi asl_testing'e girince onu yazın)
 timeout = 2.0                                   # tek HTTP isteğinin süresi (s)
 config_check = "apply"                          # açılışta config: yaz + geri oku ("verify": yalnızca oku)
 # config_path = "<<YER TUTUCU>>"                # config isteğinin yolu: {url}/{protokol}/{no}/<config_path>
@@ -24,7 +26,7 @@ config_check = "apply"                          # açılışta config: yaz + ger
 
 [interfaces]
 # Her satır: kanalın mantıksal adı = { via = taşıyan, o hattın ayarları }.
-#   satırın ayarları (com, baudrate, ip, port ...)  -> HttpCom INI'si       (asl-station apply, DevIni)
+#   satırın ayarları (com, baudrate, ip, port ...)  -> HttpCom INI'si       (asl station apply, DevIni)
 #   config = { ... }                                -> HttpCom arayüz config'i (adaptör açılırken ve apply)
 #   interface = N                                   -> HttpCom arayüz no (yazılmazsa port adının rakamı: 1)
 # Satırdaki ayar adları (com, baudrate ...) bu projenin adlarıdır; INI'deki karşılıklarını DevIni çevirir.

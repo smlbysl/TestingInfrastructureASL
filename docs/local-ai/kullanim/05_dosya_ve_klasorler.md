@@ -6,10 +6,10 @@
 |---|---|---|
 | Proje kökü | `pyproject.toml` ya da `pytest.ini` olan klasör; `sys.path`'e eklenir | — |
 | Proje varsayılanları | `pyproject.toml [tool.asl]`: `project`, `channels`, `bench`, `signals`, `station`, `stations` | dosyadaki değer geçer |
-| İstasyon klasörü | `<kök>/stations` | `--stations-dir`, `ASL_STATIONS`, `[tool.asl] stations` |
+| İstasyon klasörü | `<kök>/stations` | `[tool.asl] stations` |
 | İstasyon | `stations/<ad>.toml` | `--station=<ad ya da yol>`, `ASL_STATION` |
 | Bu bilgisayara özel | `stations/local.toml` (repoya girmez, `.gitignore`) | seçilen istasyonun üstüne yazılır |
-| HttpCom INI | `[httpcom] ini` (göreli yol köke göre) | `asl-station apply` yazar |
+| HttpCom INI | `[httpcom] ini` (göreli yol köke göre) | `asl station apply` yazar |
 | pytest ayarları | `[tool.pytest.ini_options]` ya da `pytest.ini` | aşağıda |
 
 ```toml
@@ -19,12 +19,14 @@ project  = "dev.project:DevProject"
 channels = "dev.channels:DevChannels"
 bench    = "dev.benches:DevBench"
 station  = "sim"
+benches  = ["dev.benches"]             # --station=<bench adı> ile seçilebilecek bench modülleri
+strict   = false                       # test standardı kuralları (istasyon dosyası ezebilir)
+[tool.asl.report]
+folder = "results"                     # rapor kökü (proje köküne göre)
+files  = ["json", "html", "traffic", "live"]
 
 [tool.pytest.ini_options]
 addopts = "-p asl_testing.pytest_plugin"
-asl_benches = ["dev.benches"]          # --bench ile seçilebilecek bench modülleri
-asl_results = "results"                # rapor kökü
-asl_strict = false                     # test standardı kuralları
 pythonpath = ["."]
 ```
 
@@ -49,12 +51,12 @@ results/<YYYY-MM-DD_HHMMSS>/              koşum
 - Parametreli test: `DEV_MODES-TC002_OFF_1__204512`; aynı ad tekrar: `_2`.
 - `traffic.csv` test klasöründe yalnızca o testin paketleri; koşum klasöründe hepsi.
 - `report.html`: report.json üzerinde tek sayfa (özet, adımlar ve check'ler, izlenebilirlik, ortam / bench
-  bilgisi); eski koşu için `python -m asl_testing.html_report results/<koşum>`.
-- Seçenekler: `--asl-results=<klasör>`, `--no-asl-report` (rapor ve test klasörü yok), `--no-asl-traffic`,
-  `--no-asl-html`.
+  bilgisi); eski koşu için `asl report results/<koşum>`.
+- Ayarlar (komut satırı seçeneği yok): `[tool.asl.report] folder` (klasör), `files` (`[]` = rapor ve test
+  klasörü yok; "html", "traffic", "live" çıkarılabilir); istasyon dosyasında `[report]` ezer. 15_ayarlar.md.
 - `report.json` koşu sırasında da yazılır (en çok `RunReport.write_interval` = 10 s'de bir, `write_if_due`;
   geçici dosya + `os.replace`): yarıda kesilen koşunun raporu kalır, okuyan araç yarım dosya görmez.
-- Düz `python -m unittest` rapor klasörü üretmez; unittest sınıflarını pytest ile koşunca üretilir.
+- Düz `python -m unittest` rapor klasörü üretmez; `asl unittest ...` ya da pytest ile koşunca üretilir.
 
 ## Kayıt dosyaları (servisler)
 

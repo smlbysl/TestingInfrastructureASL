@@ -1,7 +1,7 @@
 """Base test classes of the infrastructure's own tests (the library's base: asl_testing.testcase.BenchTestCase).
 
-CommTestCase      BenchTestCase on the bench of tests/settings (pytest --bench, ASL_BENCH, or settings.BENCH)
-HardwareTestCase  same, but only runs when ASL_HARDWARE=1 is set; otherwise skipped
+CommTestCase      BenchTestCase on the bench of tests/settings (pytest --station, ASL_STATION, or settings.BENCH)
+HardwareTestCase  same, but only runs when the station says hardware = true; otherwise skipped
 """
 
 __author__ = "İsmail Baysal"
@@ -16,11 +16,9 @@ from asl_testing.testcase import TIMEOUT, BenchTestCase
 from asl_testing.bench import opened_bench, use_bench
 from tests.settings import BENCH, BENCH_MODULES, PROJECTS, make_adapter
 
-HARDWARE = os.environ.get("ASL_HARDWARE") == "1"
-
 
 def shared_bench():
-    """The bench of the run (shared with the pytest plugin): pytest --bench, ASL_BENCH, or settings.BENCH."""
+    """The bench of the run (shared with the pytest plugin): pytest --station, ASL_STATION, or settings.BENCH."""
     use_bench(BENCH, BENCH_MODULES, default=True)
     return bench_module.shared_bench()
 
@@ -54,6 +52,13 @@ class CommTestCase(BenchTestCase):
         return super().own_comm(adapter if adapter is not None else make_adapter())
 
 
-@unittest.skipUnless(HARDWARE, "hardware tests: set ASL_HARDWARE=1")
 class HardwareTestCase(CommTestCase):
-    """Base for tests that run against the real target. Skipped unless ASL_HARDWARE=1."""
+    """Base for tests that run against the real target. Skipped unless hardware = true (station file)."""
+
+    @classmethod
+    def setUpClass(cls):
+        from asl_testing.run import run_station_file
+        from asl_testing.settings import run_settings
+        if not run_settings(run_station_file())["hardware"]:
+            raise unittest.SkipTest("hardware tests: hardware = true in the station file")
+        super().setUpClass()

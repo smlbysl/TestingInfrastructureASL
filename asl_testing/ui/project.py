@@ -4,11 +4,11 @@ No fixed folder layout is needed. The project root is the folder of the nearest 
 (as for pytest). From there:
 
     [tool.asl] of pyproject.toml    project, channels, bench, station (default), stations (folder)
-    stations/<name>.toml            the station files ([tool.asl] stations or ASL_STATIONS: another folder)
-    asl_results (pytest ini)        the results folder (default: results)
+    stations/<name>.toml            the station files ([tool.asl] stations: another folder)
+    [tool.asl.report] folder        the results folder (default: results)
 
 Station files are only read here (TOML); project code is never imported into the server. Everything that
-imports project code (collecting tests, asl-station status / check / apply) runs in a separate Python process,
+imports project code (collecting tests, asl station status / check / apply) runs in a separate Python process,
 so a change in the project is seen at the next call and a broken module cannot stop the server.
 """
 
@@ -54,8 +54,9 @@ class Project:
 
     @property
     def results(self) -> Path:
-        """--results of asl-ui, else asl_results of the pytest ini, else results (relative to the root)."""
-        name = self._results or self.pytest_ini().get("asl_results") or "results"
+        """--results of asl ui, else [tool.asl.report] folder (default results), relative to the root."""
+        report = (self.settings.get("report") or {}) if isinstance(self.settings, dict) else {}
+        name = self._results or report.get("folder") or "results"
         path = Path(str(name).strip())
         return path if path.is_absolute() else self.root / path
 
@@ -72,8 +73,7 @@ class Project:
             "default_station": s.get("station") or "",
             "stations_dir": str(self.stations_dir),
             "results": str(self.results),
-            "pytest_ini": {k: v for k, v in self.pytest_ini().items() if k in ("addopts", "testpaths", "asl_results",
-                                                                            "asl_benches", "asl_phases")},
+            "pytest_ini": {k: v for k, v in self.pytest_ini().items() if k in ("addopts", "testpaths")},
             "python": self.python,
         }
 
@@ -114,7 +114,7 @@ class Project:
         return [self.station(n) for n in self.station_names()]
 
     def station_tool(self, command: str, name: str, timeout: float = 120) -> dict:
-        """asl-station status / check / apply in a separate process: its lines and exit code."""
+        """asl station status / check / apply in a separate process: its lines and exit code."""
         if command not in ("status", "check", "apply"):
             raise ValueError(command)
         if name not in self.station_names():
@@ -136,7 +136,7 @@ class Project:
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "tests.json"
             done = self._python(["-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider",
-                                 "-p", "asl_testing.ui.collect", "--no-asl-report"], timeout, ASL_UI_COLLECT=str(out))
+                                 "-p", "asl_testing.ui.collect"], timeout, ASL_UI_COLLECT=str(out))
             tests = json.loads(out.read_text(encoding="utf-8")) if out.is_file() else []
         return {"tests": tests, "code": done.returncode,
                 "error": "" if tests or done.returncode == 0 else (done.stdout + done.stderr)[-4000:]}

@@ -6,7 +6,7 @@ adaptörün taşıdığını ve hattın ayarlarını istasyon belirler. Bunun ik
 | Yol | Nerede | Seçim |
 |---|---|---|
 | İstasyon dosyası | `stations/<ad>.toml` | `pytest --station=lab2`, unittest'te `ASL_STATION=lab2` |
-| Klasik Bench | `create_adapters()` yazan bir sınıf (`dev/benches.py`) | `pytest --bench=classic-lab2`, unittest'te `use_bench(ClassicLab2Bench)` |
+| Klasik Bench | `create_adapters()` yazan bir sınıf (`dev/benches.py`) | `pytest --station=classic-lab2`, unittest'te `use_bench(ClassicLab2Bench)` |
 
 ## Yapı
 
@@ -31,7 +31,7 @@ station_project/
 ```
 
 Kurulum: `pip install -e <asl_testing reposu>`. Kurmadan denemek için `PYTHONPATH=<repo>` verin. Bu durumda
-`asl-station` yerine `python -m asl_testing.station` yazın.
+`asl station` yerine `python -m asl_testing.station` yazın.
 
 ## 1. İstasyon dosyası
 
@@ -58,7 +58,7 @@ address = "TCPIP::10.0.0.5"
 
 `project`, `channels` ve `bench` her dosyada yazılabilir. Yazılmazlarsa `pyproject.toml` `[tool.asl]`
 değerleri kullanılır. Proje kökü (`pyproject.toml` ya da `pytest.ini` olan klasör) `sys.path`'e eklenir.
-İstasyon klasörü varsayılan olarak `<kök>/stations`'tır. `--stations-dir` ya da `ASL_STATIONS` başka bir
+İstasyon klasörü varsayılan olarak `<kök>/stations`'tır. `[tool.asl] stations = "..."` başka bir
 klasör seçer. `--station` bir dosya yolu da alabilir.
 
 Bench açılırken önce dosyayı projenin kanallarıyla karşılaştırır. Satırı olmayan kanal, kanalı olmayan satır,
@@ -68,10 +68,10 @@ mesaj çıkar:
 
 ```
 station lab1 is not ready: HttpCom service does not answer at http://127.0.0.1:8080
-  run: asl-station apply lab1
+  run: asl station apply lab1
 ```
 
-Bu kontrolü kapatmak için `--no-station-check` ya da `ASL_STATION_CHECK=0` verilir.
+Bu kontrolü kapatmak için istasyon dosyasına (ya da `[tool.asl]`'e) `station_check = false` yazılır.
 
 ## 2. Klasik Bench
 
@@ -93,12 +93,12 @@ class ClassicLab2Bench(Bench):
 İki yol birleşebilir. Bir bench sınıfı adaptörleri istasyon dosyasından alıp yalnızca dosyanın veremediğini
 ekleyebilir. `DevBench` bunu yapar: `[psu]` varsa güç kaynağını kullanır, yoksa operatöre sorar.
 
-## 3. asl-station: istasyonu hazırlamak
+## 3. asl station: istasyonu hazırlamak
 
 ```
-asl-station status lab1     her parça: OK / DIFF
-asl-station check  lab1     yalnızca farklar; hiçbir şey değiştirmez (fark varsa çıkış kodu 1)
-asl-station apply  lab1     istasyonu dosyaya getirir, sonra yeniden kontrol eder
+asl station status lab1     her parça: OK / DIFF
+asl station check  lab1     yalnızca farklar; hiçbir şey değiştirmez (fark varsa çıkış kodu 1)
+asl station apply  lab1     istasyonu dosyaya getirir, sonra yeniden kontrol eder
 ```
 
 Aynı işler Python'dan da yapılır: `from asl_testing.station import check, apply`, sonra `apply("lab1")`.
@@ -170,7 +170,7 @@ Config iki yerde gider:
 
 - **Test başlarken.** Bench, HttpCom adaptörünü `configs=` ile kurar ve adaptör açılırken config'i yazar
   (`Bench.create_httpcom`). Adaptör, `[httpcom] client` fonksiyonunun verdiği HttpClient'ı kullanır.
-- **`asl-station apply` ile.** Araç yalnızca dosyada yazılı anahtarları karşılaştırır ve farklı olanları
+- **`asl station apply` ile.** Araç yalnızca dosyada yazılı anahtarları karşılaştırır ve farklı olanları
   gönderir.
 
 HttpCom arayüz numarası, port adının rakamlarından gelir (`"rs422.p1"` için 1). Aynı protokolde iki hat aynı
@@ -206,7 +206,7 @@ Test değerleri değiştirirse, test bitince değerler testin başındaki haline
 kullanılıyorsa (`reset = "class"`), `setUpClass` içinde verilen değerler sınıfın testleri boyunca kalır.
 Sonraki reset değerleri yeniden istasyon dosyasındaki haline getirir.
 
-`asl-station status` güç kaynağının cevap verip vermediğini ve değerlerin dosyadakiyle aynı olup olmadığını
+`asl station status` güç kaynağının cevap verip vermediğini ve değerlerin dosyadakiyle aynı olup olmadığını
 gösterir. `apply` değerleri yazar, çıkışları açıp kapatmaz. `sim.toml` dosyasında `type = "sim"` vardır,
 böylece aynı testler donanım olmadan da koşar.
 
@@ -222,7 +222,7 @@ CPX400DP sürücüsü cihazın kılavuzundaki komut setine göre yazıldı ve bi
 ```
 pytest                              sim ([tool.asl] station = "sim")
 pytest --station=lab1               HttpCom
-pytest --bench=classic-lab2         klasik Bench
+pytest --station=classic-lab2         klasik Bench
 python -m unittest discover -s tests                     sim
 ASL_STATION=lab2 python -m unittest discover -s tests    (Windows: set ASL_STATION=lab2)
 ```

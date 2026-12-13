@@ -4,7 +4,7 @@
     via = ...                   a kind of station/vias/ (serial, udp, httpcom, sim; a new file adds one) or
                                 "module:Class" of an adapter outside the library (station/via.py)
     Station.load("lab2")        the file (file.py); Bench.open() builds the adapters from it
-    asl-station status|check|apply lab2      the tool (tool.py); the same: check("lab2"), apply("lab2")
+    asl station status|check|apply lab2      the tool (tool.py); the same: check("lab2"), apply("lab2")
 """
 
 __author__ = "İsmail Baysal"

@@ -1,6 +1,6 @@
 # 3. Seri (USB Moxa) + Ethernet (UDP) + operatör: HttpCom yok, güç kaynağı yok.
 #
-#   asl-station check link_popup            COM portları var mı, UDP portları boş mu
+#   asl station check link_popup            COM portları var mı, UDP portları boş mu
 #   pytest --station=link_popup
 #
 # Moxa'nın her portunun hat türü (RS-422 / RS-485) Moxa sürücüsünde ayarlanır (Aygıt Yöneticisi > Moxa port >

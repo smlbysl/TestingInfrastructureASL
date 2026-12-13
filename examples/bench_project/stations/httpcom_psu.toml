@@ -1,6 +1,6 @@
 # 2. HttpCom + güç kaynağı (LAN): hatlar HttpCom'da, DUT'un gücü CPX400DP'den.
 #
-#   asl-station apply httpcom_psu           HttpCom + güç kaynağının değerleri ([power.output.N])
+#   asl station apply httpcom_psu           HttpCom + güç kaynağının değerleri ([power.output.N])
 #   pytest --station=httpcom_psu
 
 [httpcom]

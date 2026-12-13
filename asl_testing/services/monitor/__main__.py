@@ -1,6 +1,6 @@
 """Offline monitor: opens the page without a test, to import CommLogger CSV files.
 
-    python -m asl_testing.services.monitor projects.example_project.header:ProjectBase projects.example_project.messages
+    asl monitor projects.example_project.header:ProjectBase projects.example_project.messages
 
 Arguments: module:ProjectClass per project and the modules with the message classes.
 """
@@ -13,11 +13,12 @@ import time
 from asl_testing.services.monitor.service import MonitorService
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+def main(argv=None) -> None:
+    parser = argparse.ArgumentParser(prog="asl monitor", description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("specs", nargs="+", help="module:ProjectClass, or a module with message classes")
     parser.add_argument("--port", type=int, default=8050)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     projects = []
     for spec in args.specs:
         module, _, name = spec.partition(":")

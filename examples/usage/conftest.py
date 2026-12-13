@@ -1,4 +1,4 @@
-"""Kullanım örnekleri demo bench'te koşar (simülasyon + motor düğümü); --bench başka bir bench verirse o kullanılır.
+"""Kullanım örnekleri demo bench'te koşar (simülasyon + motor düğümü); --station başka bir istasyon / bench verirse o kullanılır.
 
 Bir pytest koşusu tek bench açar. Bu klasör başka testlerle birlikte koşulursa (ör. `pytest tests examples/usage`)
 bench'i bütün koşu için değiştirmez: örnekler o zaman atlanır ("pytest examples/usage" ile ayrı koşun).
@@ -20,10 +20,10 @@ def _only_here(config) -> bool:
 
 
 def _default_bench(config) -> bool:
-    return config.getoption("--bench") in (None, "sim")
+    return config.getoption("--station") in (None, "sim")
 
 
-@pytest.hookimpl(trylast=True)              # asl_testing eklentisinden sonra: --bench=sim (pytest.ini) yerine demo
+@pytest.hookimpl(trylast=True)              # asl_testing eklentisinden sonra: [tool.asl] station (sim) yerine demo
 def pytest_configure(config):
     if _default_bench(config) and _only_here(config):
         use_bench("demo", ["benches.sim", "benches.demo"])

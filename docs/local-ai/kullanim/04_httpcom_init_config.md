@@ -4,23 +4,23 @@ HttpCom'un üç ayar katmanı var; her biri ayrı yerde tutulur ve ayrı zamanda
 
 | Katman | Nerede tanımlı | Ne zaman yazılır | Kim kontrol eder |
 |---|---|---|---|
-| INI (port, baud, IP ...) | istasyon satırı (`config` ve `interface` dışındaki anahtarlar) | `asl-station apply` (servis yeniden başlar) | açılışta `ready()`, `asl-station check` |
-| Arayüz config'i (buffersize, timeoutAsMs ...) | istasyon satırında `config = {...}` | adaptör açılırken (`config_check`) + `asl-station apply` | açılışta geri okuma, `asl-station check` |
+| INI (port, baud, IP ...) | istasyon satırı (`config` ve `interface` dışındaki anahtarlar) | `asl station apply` (servis yeniden başlar) | açılışta `ready()`, `asl station check` |
+| Arayüz config'i (buffersize, timeoutAsMs ...) | istasyon satırında `config = {...}` | adaptör açılırken (`config_check`) + `asl station apply` | açılışta geri okuma, `asl station check` |
 | Test içi config / filtre | test kodu | testte | test; test bitince eski değerine döner |
 
 ## Açılış sırası (`bench.open()`)
 
 1. İstasyon dosyası kanallarla karşılaştırılır → hata varsa `StationError` (hiçbir şey açılmaz).
 2. `ready(station)`: HttpCom `url`'de cevap veriyor mu, INI dosyası istasyonla aynı mı. Değilse
-   `StationError: station lab1 is not ready ... run: asl-station apply lab1`.
-   Kapatmak: `--no-station-check`, `ASL_STATION_CHECK=0`, `Bench.check_station = False`.
+   `StationError: station lab1 is not ready ... run: asl station apply lab1`.
+   Kapatmak: istasyon dosyasında (ya da `[tool.asl]`) `station_check = false`, kodda `Bench.check_station = False`.
 3. Adaptör açılır (`HttpComAdapter.open`): kanal / arayüz çakışması denetlenir; HttpCom **INIT modundaysa
    (503)** 0,5 s arayla `ready_timeout` (varsayılan 30 s) boyunca beklenir; `configs` `config_check`'e göre
    işlenir; tamponlar silinir (`flush` → DELETE); okuma thread'leri başlar. HttpCom cevap vermezse okuma
    thread'i GET'ler arasını `poll_interval`'dan `adapter.retry_interval`'a (1 s) kadar ikiye katlar (kanal
    başına saniyede en çok bir `LinkError`); cevap gelince normale döner.
    - `config_check = "apply"` (varsayılan): yaz, geri oku; tutmayan her anahtar tek `AdapterError`'da.
-   - `"verify"`: yazma, yalnızca oku ve karşılaştır (istasyon önceden `asl-station apply` ile kurulmuş olmalı).
+   - `"verify"`: yazma, yalnızca oku ve karşılaştır (istasyon önceden `asl station apply` ile kurulmuş olmalı).
    - `"none"`: yalnızca yaz (config okunamayan HttpCom).
    - Yalnızca verilen anahtarlar karşılaştırılır; metin dönen değer (`"2000"`) sayıyla (`2000`) eşit sayılır.
    - 404 = arayüz HttpCom'da yok (INI'de tanımlı değil); süre dolunca hâlâ 503 ise `AdapterError(status=503)`.
@@ -68,13 +68,13 @@ Klasik bench'te:
 RealHttpComAdapter(client, channels=DevChannels, configs={DevChannels.DATA: EthernetConfig(buffersize=2000)})
 ```
 
-## Kontrol: `asl-station`
+## Kontrol: `asl station`
 
 | Komut | Ne yapar |
 |---|---|
-| `asl-station status lab1` | Her parça OK / DIFF (servis, INI, config, seri, UDP, güç) |
-| `asl-station check lab1` | Yalnızca farklar; değiştirmez; fark varsa çıkış kodu 1 |
-| `asl-station apply lab1` | Servisi başlat → INI farkını yaz + yeniden başlat → config farkını gönder → portları dene → yeniden kontrol |
+| `asl station status lab1` | Her parça OK / DIFF (servis, INI, config, seri, UDP, güç) |
+| `asl station check lab1` | Yalnızca farklar; değiştirmez; fark varsa çıkış kodu 1 |
+| `asl station apply lab1` | Servisi başlat → INI farkını yaz + yeniden başlat → config farkını gönder → portları dene → yeniden kontrol |
 
 Python'dan: `from asl_testing.station import status, check, apply, ready`.
 Config yalnızca dosyada yazılı anahtarlar için karşılaştırılır; `[httpcom] client` yoksa config denetlenmez.

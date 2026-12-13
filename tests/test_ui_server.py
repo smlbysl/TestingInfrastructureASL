@@ -163,17 +163,23 @@ class UiTests(unittest.TestCase):
 
 
 class LiveLogTests(unittest.TestCase):
-    """--no-asl-live and --collect-only write no live.jsonl."""
+    """[tool.asl.report] files without "live" and --collect-only write no live.jsonl."""
 
     def test_switches(self):
         tmp = Path(tempfile.mkdtemp())
         try:
             root = tmp / "p"
             shutil.copytree(EXAMPLE, root, ignore=shutil.ignore_patterns("results", "__pycache__"))
-            for extra in (["--no-asl-live"], ["--collect-only"]):
+            pyproject = root / "pyproject.toml"
+            base = pyproject.read_text(encoding="utf-8")
+            folder = (tmp / "r").as_posix()
+            for files, extra in (('["json"]', []), ('["json", "live"]', ["--collect-only"])):
+                pyproject.write_text(base + f'\n[tool.asl.report]\nfolder = "{folder}"\nfiles = {files}\n',
+                                     encoding="utf-8")
                 subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
-                                "--asl-results", str(tmp / "r"), "tests/test_dev_pytest.py", *extra],
+                                "tests/test_dev_pytest.py", *extra],
                                cwd=root, env=_env(), capture_output=True, text=True, timeout=120)
+            self.assertTrue(list((tmp / "r").glob("*/report.json")))
             self.assertEqual(list((tmp / "r").glob("*/live.jsonl")), [])
         finally:
             shutil.rmtree(tmp, ignore_errors=True)

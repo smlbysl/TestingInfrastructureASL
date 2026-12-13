@@ -1,8 +1,7 @@
 """Run report of plain unittest runs: the same results folder as under pytest.
 
-    python -m asl_testing.unittest_report discover -s tests -t .       # like python -m unittest ...
-    python -m asl_testing.unittest_report tests.test_modes -v
-    python -m asl_testing.unittest_report --results out discover -s tests -t .
+    asl unittest discover -s tests -t .           # like python -m unittest ... (python -m asl_testing.unittest_report)
+    asl unittest tests.test_modes -v
 
     # in a test file or a script of the project
     from asl_testing.unittest_report import ReportRunner
@@ -13,10 +12,9 @@ packets, result.json; the tests of a class under <class>_<HHMMSS>/), report.json
 trace_matrix.csv, test.log, traffic.csv (every packet of the run) and report.html. Every unittest.TestCase is
 reported; BenchTestCase / CheckedTestCase tests also bring their steps, checks and rules.
 
-Options (before the unittest arguments):
-    --results DIR    root folder of the runs (default: ASL_RESULTS, else results)
-    --no-traffic     no traffic.csv
-    --no-html        no report.html
+Settings (asl_testing/settings.py): [tool.asl.report] folder / files of pyproject.toml, or [report] of the
+selected station file (ASL_STATION); files = [] writes no report. [tool.asl] strict turns strict mode on before
+the tests are imported.
 """
 
 __author__ = "İsmail Baysal"
@@ -32,7 +30,9 @@ from typing import Optional
 from asl_testing import trace
 from asl_testing.html_report import write_html
 from asl_testing.report import RunReport, collect_baseline
-from asl_testing.run import forget_when_opened, opened_bench, run_station, when_opened
+from asl_testing import strict
+from asl_testing.run import forget_when_opened, opened_bench, run_station, run_station_file, when_opened
+from asl_testing.settings import check_environment, report_files, run_settings
 from asl_testing.spec import report_id, spec_of
 
 LOG_FORMAT = "%(asctime)s.%(msecs)03d %(levelname)-7s %(name)s: %(message)s"
@@ -201,22 +201,32 @@ class ReportResult(unittest.TextTestResult):
 class ReportRunner(unittest.TextTestRunner):
     """TextTestRunner whose run writes results/<run>/ (see the module).
 
-    results: root folder of the runs (default: ASL_RESULTS, else results); run_name: the folder of this run
-    (default: date and time)."""
+    results: root folder of the runs (default: [tool.asl.report] folder); run_name: the folder of this run
+    (default: date and time); traffic / html: None = as the settings say ([tool.asl.report] files)."""
 
     resultclass = ReportResult
 
     def __init__(self, *args, results: Optional[str] = None, run_name: Optional[str] = None,
-                 traffic: bool = True, html: bool = True, **kwargs):
+                 traffic: Optional[bool] = None, html: Optional[bool] = None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.results = results or os.environ.get("ASL_RESULTS") or "results"
+        settings = run_settings(run_station_file())
+        files = report_files(settings)
+        folder = settings["report"]["folder"]
+        if not os.path.isabs(folder):
+            from asl_testing.station.file import find_root
+            folder = str(find_root() / folder)                # relative to the project root, as under pytest
+        self.results = results or folder
         self.run_name = run_name
-        self.traffic = traffic
-        self.html = html
+        self.enabled = "json" in files
+        self.traffic = "traffic" in files if traffic is None else traffic
+        self.html = "html" in files if html is None else html
         self.report: Optional[RunReport] = None
 
     def _makeResult(self):
         result = super()._makeResult()
+        if not self.enabled:                                  # [tool.asl.report] files = []
+            result.report, result.traffic, result.html = None, False, False
+            return result
         self.report = RunReport(self.results, run_name=self.run_name)
         self.report.baseline = collect_baseline(".", station=run_station() or None)
         result.report, result.traffic, result.html = self.report, self.traffic, self.html
@@ -233,25 +243,18 @@ class ReportRunner(unittest.TextTestRunner):
 
 
 def main(argv=None) -> None:
-    """python -m asl_testing.unittest_report [--results DIR] [--no-traffic] [--no-html] <unittest arguments>"""
+    """asl unittest <unittest arguments>  (python -m asl_testing.unittest_report ...)"""
     args = list(sys.argv[1:] if argv is None else argv)
-    options = {"results": None, "traffic": True, "html": True}
-    while args and args[0].startswith("--") and args[0] in ("--results", "--no-traffic", "--no-html"):
-        flag = args.pop(0)
-        if flag == "--results":
-            if not args:
-                raise SystemExit("--results needs a folder")
-            options["results"] = args.pop(0)
-        else:
-            options[flag[5:]] = False
+    removed = [a for a in args if a in ("--results", "--no-traffic", "--no-html")]
+    if removed:
+        raise SystemExit(f"asl unittest: {', '.join(removed)} removed: [tool.asl.report] folder / files "
+                         f"(docs/local-ai/kullanim/15_ayarlar.md)")
     if "" not in sys.path and os.getcwd() not in sys.path:
         sys.path.insert(0, os.getcwd())                       # like python -m unittest: the project's modules
-
-    class Runner(ReportRunner):                               # a class: unittest.main gives it -v, -f ...
-        def __init__(self, *a, **kw):
-            super().__init__(*a, **kw, **options)
-
-    unittest.main(module=None, argv=["python -m asl_testing.unittest_report", *args], testRunner=Runner)
+    check_environment()
+    if run_settings(run_station_file())["strict"]:
+        strict.enable()                                       # before the test files are imported (@spec)
+    unittest.main(module=None, argv=["asl unittest", *args], testRunner=ReportRunner)
 
 
 if __name__ == "__main__":

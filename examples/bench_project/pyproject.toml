@@ -6,7 +6,7 @@
 #   pytest --station=link_popup              3. Moxa (seri) + UDP, güç operatörde
 #   pytest --station=link_psu                4. Moxa (seri) + UDP, güç kaynağı seri porttan
 #   pytest --station=full                    5. hepsi: HttpCom + Moxa + UDP + güç kaynağı
-#   pytest --bench=hand-sim                  toml'suz, Python'da elle kurulan bench (dev/hand_benches.py)
+#   pytest --station=hand-sim                toml'suz, Python'da elle kurulan bench (dev/hand_benches.py)
 #   python -m unittest discover -s tests     unittest (istasyon: ASL_STATION=...)
 #   python build_bench.py full               bench'i Python'dan kurma örneği
 
@@ -20,9 +20,9 @@ project = "dev.project:DevProject"          # mesaj tabanı; her istasyon dosyas
 channels = "dev.channels:DevChannels"
 bench = "dev.benches:DevBench"              # istasyona DUT, düğümler ve simüle cihaz ekler
 station = "sim"
+benches = ["dev.benches", "dev.hand_benches"]   # adıyla seçilen Bench sınıfları (--station=hand-sim)
 
 [tool.pytest.ini_options]
 addopts = "-p asl_testing.pytest_plugin"
-asl_benches = ["dev.benches", "dev.hand_benches"]
 testpaths = ["tests"]
 pythonpath = ["."]

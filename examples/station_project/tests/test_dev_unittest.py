@@ -3,7 +3,7 @@
     python -m unittest discover -s tests                       sim ([tool.asl] station)
     ASL_STATION=lab2 python -m unittest discover -s tests      (Windows: set ASL_STATION=lab2)
 
-Klasik bench ile: use_bench(ClassicLab2Bench) (aşağıdaki satırı açın) ya da ASL_BENCH=classic-lab2.
+Klasik bench ile: use_bench(ClassicLab2Bench) (aşağıdaki satırı açın) ya da ASL_STATION=classic-lab2.
 """
 
 import unittest

@@ -394,7 +394,7 @@ export default function App() {
   };
   const stationTool = async (cmd: 'status' | 'check' | 'apply') => {
     if (!live) return false;
-    notify(tt('asl-station {c} {s}…', { c: cmd, s: station.id }));
+    notify(tt('asl station {c} {s}…', { c: cmd, s: station.id }));
     try {
       const r = await L.api<{ code: number; items: { what: string; ok: boolean; detail: string }[]; error: string; output: string }>(`stations/${encodeURIComponent(station.id)}/${cmd}`, {});
       const lines = r.items.map((i) => `${i.ok ? '✓' : '✖'} ${i.what}${i.detail ? `: ${i.detail}` : ''}`);
@@ -1082,10 +1082,10 @@ export default function App() {
       items: [
         { label: benchOpen ? "Bench'i kapat" : "Bench'i aç", hint: 'Bench.open()/close()', disabled: busy || live, onClick: handleToggleOpenBench },
         { separator: true },
-        { heading: 'asl-station' },
+        { heading: 'asl station' },
         {
           label: 'Durum',
-          hint: `asl-station status ${station.id}`,
+          hint: `asl station status ${station.id}`,
           onClick: () => {
             if (!live) notify(tt('status: {s} · {c}/{n} arayüz bağlı · PSU {p} · DEV {d}', { s: station.id, c: station.channels.filter((c) => c.connected).length, n: station.channels.length, p: station.power.outputOn ? t('açık') : t('kapalı'), d: dev.state }));
             else stationTool('status');
@@ -1093,7 +1093,7 @@ export default function App() {
         },
         {
           label: 'Kontrol et',
-          hint: `asl-station check ${station.id}`,
+          hint: `asl station check ${station.id}`,
           onClick: () => {
             if (!live) notify(`check: ${station.channels.map((c) => `${c.name} ${c.connected ? '✓' : '✖'}`).join(' · ')}`);
             else stationTool('check');
@@ -1101,7 +1101,7 @@ export default function App() {
         },
         {
           label: 'Uygula',
-          hint: `asl-station apply ${station.id}`,
+          hint: `asl station apply ${station.id}`,
           disabled: busy || (!live && localOverridesCount === 0),
           onClick: () => {
             if (!live) {
@@ -1176,7 +1176,7 @@ export default function App() {
       items: [
         { label: 'Kullanım kılavuzu', hint: 'docs/UI.md', onClick: () => notify(t('Kurulum ve kullanım: repoda docs/UI.md (asl-ui).')) },
         { label: 'Tek donanım sahibi kuralı', onClick: () => notify(t('Koşu sürerken donanım pytest\'tedir; arayüz yalnızca izler. Bench aç/kapat, güç ve istasyon değişikliği kapalıdır.')) },
-        { label: 'Hakkında', hint: live ? `asl-ui · ${project?.name ?? ''}` : 'demo', onClick: () => notify(live ? tt('asl-ui · proje: {r}', { r: project?.root ?? '' }) : t('ASLTestSuite örnek arayüz. Sunucu yok: demo veri gösteriliyor. Gerçek proje için: asl-ui')) },
+        { label: 'Hakkında', hint: live ? `asl-ui · ${project?.name ?? ''}` : 'demo', onClick: () => notify(live ? tt('asl-ui · proje: {r}', { r: project?.root ?? '' }) : t('ASLTestSuite örnek arayüz. Sunucu yok: demo veri gösteriliyor. Gerçek proje için: asl ui')) },
       ],
     },
   ];
@@ -1191,7 +1191,7 @@ export default function App() {
               {phaseFilter !== 'hepsi' ? `--phase=${phaseFilter} · ` : ''}{strictMode ? 'strict · ' : ''}{requirementIds.length ? tt('{n} gereksinim yüklü', { n: requirementIds.length }) + ' · ' : ''}stations/{station.id}.toml
             </span>
             <span
-              title={live ? project?.root : t('Sunucu yok: demo veri. Gerçek proje için asl-ui çalıştırın.')}
+              title={live ? project?.root : t('Sunucu yok: demo veri. Gerçek proje için asl ui çalıştırın.')}
               className={`px-1.5 py-0.5 rounded text-[10px] font-mono border ${live ? 'border-emerald-500/40 text-emerald-500' : mode === 'detecting' ? 'border-slate-500/40 text-slate-400' : 'border-amber-500/40 text-amber-500'}`}
             >
               {live ? `${t('Canlı')} · ${project?.name ?? ''}` : mode === 'detecting' ? '…' : 'Demo'}

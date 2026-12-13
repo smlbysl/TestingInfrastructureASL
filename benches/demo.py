@@ -1,7 +1,7 @@
 """Demo bench: the simulation bench with a simulated motor unit (MotorNode). The usage examples run on it:
 
     pytest examples/usage                              # examples/usage/conftest.py selects it
-    ASL_BENCH=demo ASL_BENCHES=benches.demo python -m unittest examples.usage.test_usage_unittest
+    ASL_STATION=demo python -m unittest examples.usage.test_usage_unittest
 """
 
 __author__ = "İsmail Baysal"

@@ -82,7 +82,7 @@ açıktır, cihazda bir seçim yapılmaz.
 **LAN:** `host = "10.0.0.5"` yazılır, port 9221'dir. Cihaz önce DHCP'den, olmazsa Auto-IP'den adres alır.
 Adresi öğrenmek için cihazın LXI keşif aracı ya da web sayfası kullanılır.
 
-**Bağlantıyı denemek:** `asl-station status link_psu` komutunu çalıştırın. Bağlantı çalışıyorsa
+**Bağlantıyı denemek:** `asl station status link_psu` komutunu çalıştırın. Bağlantı çalışıyorsa
 `OK  power: <cihaz kimliği> (serial COM8)` satırı görünür.
 
 Gerilim ve akım değerleri istasyon dosyasında çıkış başına `[power.output.N]` altında yazılır ve bench açılırken
@@ -119,8 +119,8 @@ Her mesaj aynı başlıkla başlar ve CRC ile biter: `sourceId`, `destinationId`
 **1. İstasyon dosyasıyla:**
 
 ```
-asl-station check full           istasyon hazır mı
-asl-station apply full           hazırla: HttpCom, INI, config, güç değerleri
+asl station check full           istasyon hazır mı
+asl station apply full           hazırla: HttpCom, INI, config, güç değerleri
 pytest --station=full
 ASL_STATION=full python -m unittest discover -s tests       (Windows: set ASL_STATION=full)
 ```
@@ -130,15 +130,15 @@ denetler, hazır değilse hazırlar, bench'i açar, bir mesaj gönderip cevabın
 Dosyanın başındaki yorum bloğu her adımın terminal karşılığını gösterir.
 
 **3. Elle (toml'suz):** `dev/hand_benches.py`. Bu yolda adaptörler, güç kaynağı ve popup'lar Python'da kurulur;
-istasyon dosyası ve `asl-station` kullanılmaz.
+istasyon dosyası ve `asl station` kullanılmaz.
 
 ```
-pytest --bench=hand-sim          donanım yok (çalışır)
-pytest --bench=hand-lab          HttpCom + Moxa + UDP + seri güç kaynağı
+pytest --station=hand-sim          donanım yok (çalışır)
+pytest --station=hand-lab          HttpCom + Moxa + UDP + seri güç kaynağı
 ```
 
 ## Durum
 
-- Donanımsız koşular denendi: `pytest` (sim), `pytest --bench=hand-sim`, unittest ve `python build_bench.py`.
+- Donanımsız koşular denendi: `pytest` (sim), `pytest --station=hand-sim`, unittest ve `python build_bench.py`.
 - Laboratuvar istasyonları gerçek donanımla denenmedi; CPX400DP sürücüsü de gerçek cihazda denenmedi.
 - `make_client` laboratuvarın HttpClient'ıyla doldurulmalıdır. `LabIni` şimdilik uydurma bir INI biçimidir.

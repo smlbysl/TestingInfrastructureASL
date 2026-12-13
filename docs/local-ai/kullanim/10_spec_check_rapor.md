@@ -127,13 +127,14 @@ with step("Komut sonrası", requirements=["SRS-101"]):
 
 ## Strict mod
 
-Açmak: `asl_strict = true` (ini), `--asl-strict`, ya da `strict.enable()` (kapatmak `strict.disable()`). Açıkken:
+Açmak: `[tool.asl] strict = true` (ya da istasyon dosyasında `strict = true`), kodda `strict.enable()`
+(kapatmak `strict.disable()`). Açıkken:
 - description `"This test case verifies that;"` / `"Bu test durumu;"` ile başlar, 8+ kelime;
 - requirements boş değil, `^[A-Z]{2,6}-\d{1,6}$`, tekrar yok; level, technique, preconditions zorunlu
   (dosya import edilirken `ValueError`);
 - `step` gereksinim ister ve en az bir check içerir; `check` yalnızca step içinde;
 - pytest toplama denetimi (koşum başlamadan, tek liste): @spec yok, ad `test_tcNNN_<amaç>` değil, kimlik
-  tekrarı, dışa aktarımda olmayan gereksinim (`--asl-requirements=export.csv`, sütun `id`, isteğe bağlı `revision`).
+  tekrarı, dışa aktarımda olmayan gereksinim (`[tool.asl] requirements = "export.csv"`, sütun `id`, isteğe bağlı `revision`).
 
 ## Raporlar (pytest)
 

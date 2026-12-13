@@ -1,6 +1,8 @@
 """Station file: every logical interface of the project on one line, with what carries it and all its settings.
 
     # stations/lab2.toml          pytest --station=lab2   (unittest: ASL_STATION=lab2)
+    station_check = true                         # optional run settings of this station (asl_testing/settings.py):
+                                                 # station_check, strict, requirements, hardware, [report]
     project  = "dev.project:DevProject"          # message base of the project (module:class)
     channels = "dev.channels:DevChannels"        # optional: ChannelSet (default: the channels of the messages)
     bench    = "dev.benches:LabBench"            # optional: a Bench class that adds to the station (power ...)
@@ -28,13 +30,13 @@
 
 The name of a line is the channel's logical name (Channel("rs422.p1")); via says what carries it (a built-in name
 such as "serial", or "module:Class" of an adapter outside the library; station/via.py)
-and the rest are the settings of that line. For HttpCom the settings go to its INI (asl-station apply) and
+and the rest are the settings of that line. For HttpCom the settings go to its INI (asl station apply) and
 config = {...} to its interface config (when the adapter opens). stations/local.toml (not in the repository) is
 laid over the selected file.
 
 Where: the project root is the folder of pyproject.toml or pytest.ini (found upwards from the current folder);
-it is put on sys.path. Station files are in <root>/stations, or --stations-dir / ASL_STATIONS, or [tool.asl]
-stations in pyproject.toml; --station takes a name or a path. [tool.asl] project / channels / bench in
+it is put on sys.path. Station files are in <root>/stations, or [tool.asl] stations in pyproject.toml;
+--station takes a name or a path. [tool.asl] project / channels / bench in
 pyproject.toml are defaults of every station file; [tool.asl] station is the station when none is selected.
 """
 
@@ -53,7 +55,8 @@ from asl_testing.station.via import find_via
 from asl_testing.station.vias.httpcom import httpcom_config, httpcom_number
 
 LINKS = [link.value for link in Link]
-TOP_KEYS = {"project", "channels", "bench", "httpcom", "interfaces", "power", "manual", "signals", "variant"}
+TOP_KEYS = {"project", "channels", "bench", "httpcom", "interfaces", "power", "manual", "signals", "variant",
+            "station_check", "strict", "requirements", "hardware", "report"}     # the last five: settings.RUN_KEYS
 
 
 # ---------------------------------------------------------------- where
@@ -74,10 +77,8 @@ def tool_settings(root: Path) -> dict:
 
 
 def stations_folder(root: Optional[Path] = None) -> Path:
-    """ASL_STATIONS, or [tool.asl] stations, or <root>/stations."""
+    """[tool.asl] stations, or <root>/stations."""
     root = root or find_root()
-    if os.environ.get("ASL_STATIONS"):
-        return Path(os.environ["ASL_STATIONS"])
     folder = tool_settings(root).get("stations")
     return root / folder if folder else root / "stations"
 
@@ -155,8 +156,10 @@ class Station:
 
     @property
     def httpcom(self) -> dict:
-        """[httpcom]: url, ini, start, stop, client, ini_format, service ..."""
-        return self.data.get("httpcom") or {}
+        """[httpcom]: url, ini, start, stop, client, ini_format, service ... The embedded service's defaults
+        (asl_testing/adapter/httpcom/service/defaults.toml) with the file's [httpcom] over them."""
+        from asl_testing.station.httpcom import embedded_defaults
+        return {**embedded_defaults(), **(self.data.get("httpcom") or {})}
 
     @property
     def manual(self) -> Optional[dict]:

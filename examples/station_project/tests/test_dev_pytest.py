@@ -3,7 +3,7 @@
     pytest                          sim ([tool.asl] station)
     pytest --station=lab1           HttpCom
     pytest --station=lab2           USB Moxa + UDP
-    pytest --bench=classic-lab2     klasik Bench (adaptörler sınıfta)
+    pytest --station=classic-lab2     klasik Bench (adaptörler sınıfta)
 """
 
 import pytest

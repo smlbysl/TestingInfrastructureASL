@@ -2,7 +2,7 @@
 
     from asl_testing import strict
     strict.enable()                       # tests/__init__.py or conftest.py
-    # pytest: ini  asl_strict = true   or  pytest --asl-strict
+    # pytest / unittest: strict = true in [tool.asl] of pyproject.toml (or the station file)
 
 When on:
     @spec    description starts with "This test case verifies that;" / "Bu test durumu;" (8 words or more);
@@ -11,7 +11,7 @@ When on:
     step     names its requirements: step(requirements=["SRS-101"]); at least one check inside
     check    only inside a step
     pytest   before the run (all problems in one list): a test without @spec, a name that is not
-             test_tcNNN_<purpose>, a repeated test case id, a requirement not in --asl-requirements
+             test_tcNNN_<purpose>, a repeated test case id, a requirement not in the requirements export ([tool.asl] requirements)
 
 Without it the same functions work, only these checks are not made (old tests keep running).
 """

@@ -10,6 +10,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 PROJECT = REPO / "examples" / "station_project"
 BENCH_PROJECT = REPO / "examples" / "bench_project"
+HTTPCOM_PROJECT = REPO / "examples" / "httpcom_project"
 
 
 def run(*args, cwd=PROJECT):
@@ -21,7 +22,7 @@ def run(*args, cwd=PROJECT):
 
 class StationProjectTests(unittest.TestCase):
     def test_pytest(self):
-        done = run("-m", "pytest", "-q", "-p", "no:cacheprovider", "--no-asl-report")
+        done = run("-m", "pytest", "-q", "-p", "no:cacheprovider")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
     def test_unittest(self):
@@ -33,16 +34,16 @@ class StationProjectTests(unittest.TestCase):
         self.assertEqual((done.returncode, done.stdout.strip()), (0, "station ready"), done.stderr)
         done = run("-m", "asl_testing.station", "check", "lab1")
         self.assertEqual(done.returncode, 1)
-        self.assertIn("asl-station apply lab1", done.stdout)
+        self.assertIn("asl station apply lab1", done.stdout)
 
 
 class BenchProjectTests(unittest.TestCase):
     """examples/bench_project: sim station, the hand-built bench, unittest and the Python set-up script."""
 
     def test_pytest_on_sim_and_hand_sim(self):
-        for extra in ((), ("--bench=hand-sim",)):
+        for extra in ((), ("--station=hand-sim",)):
             with self.subTest(extra):
-                done = run("-m", "pytest", "-q", "-p", "no:cacheprovider", "--no-asl-report", *extra,
+                done = run("-m", "pytest", "-q", "-p", "no:cacheprovider", *extra,
                            cwd=BENCH_PROJECT)
                 self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
@@ -61,6 +62,19 @@ class BenchProjectTests(unittest.TestCase):
                 self.assertEqual(done.returncode, 0, done.stderr)
 
 
+class HttpComProjectTests(unittest.TestCase):
+    """examples/httpcom_project: sim station, the real HttpCom adapter on a local HTTP stand-in, unittest."""
+
+    def test_pytest(self):
+        done = run("-m", "pytest", "-q", "-p", "no:cacheprovider", cwd=HTTPCOM_PROJECT)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def test_unittest(self):
+        done = run("-m", "unittest", "discover", "-s", "tests", "-t", ".", "-p", "test_dev_unittest.py",
+                   cwd=HTTPCOM_PROJECT)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+
 SIGNALS_PROJECT = BENCH_PROJECT.parent / "signals_project"
 
 
@@ -70,7 +84,7 @@ class SignalsProjectTests(unittest.TestCase):
     def test_pytest_on_both_variants(self):
         for station in ("sim_a", "sim_b"):
             with self.subTest(station):
-                done = run("-m", "pytest", "-q", "-p", "no:cacheprovider", "--no-asl-report",
+                done = run("-m", "pytest", "-q", "-p", "no:cacheprovider",
                            f"--station={station}", cwd=SIGNALS_PROJECT)
                 self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 

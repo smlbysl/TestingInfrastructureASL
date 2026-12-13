@@ -1,10 +1,10 @@
 # Station lab1: the example project on HttpCom.
-#   asl-station check lab1          what differs (changes nothing)
-#   asl-station apply lab1          start HttpCom, write its INI, post the configs
+#   asl station check lab1          what differs (changes nothing)
+#   asl station apply lab1          start HttpCom, write its INI, post the configs
 #   pytest --station=lab1           (unittest: ASL_STATION=lab1)
 #
 # One line per logical interface of the project: via = what carries it, then its settings.
-#   settings of the line   -> the HttpCom INI (asl-station apply writes them)
+#   settings of the line   -> the HttpCom INI (asl station apply writes them)
 #   config = { ... }       -> HttpCom config of the interface (posted when the adapter opens, and by apply)
 # Values of one computer (COM numbers, addresses) go to stations/local.toml (not in the repository).
 

@@ -15,11 +15,16 @@ test = ["pytest", "pyserial", "tomlkit"]                 # pyserial: the serial 
 ui = ["tomlkit"]                                      # asl-ui: editing station files (comments stay)
 
 [project.scripts]
-asl-station = "asl_testing.station.tool:main"       # asl-station status|check|apply <station>
-asl-ui = "asl_testing.ui.server:main"                # web interface: asl-ui [--root PROJECT] [--open]
+asl = "asl_testing.cli:main"                         # asl station|ui|unittest|report|monitor ...
 
 [tool.setuptools.packages.find]
 include = ["asl_testing*"]
 
 [tool.setuptools.package-data]
-asl_testing = ["*.html", "ui/static/*", "ui/static/assets/*"]   # report.html template; the asl-ui page
+asl_testing = ["*.html", "ui/static/*", "ui/static/assets/*", "adapter/httpcom/service/*", "adapter/httpcom/service/**/*"]   # report.html template; the asl-ui page
+
+# Settings of this repository's own tests (asl_testing/settings.py; a project writes the same in its pyproject.toml)
+[tool.asl]
+station = "sim"                                        # bench name: benches/sim.py (no stations/sim.toml here)
+benches = ["benches.sim", "benches.lab1", "benches.lab2"]
+

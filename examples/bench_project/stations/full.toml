@@ -1,8 +1,8 @@
 # 5. Hepsi: HttpCom + seri (Moxa) + UDP + güç kaynağı (LAN) + operatör popup'ı.
 #    Bench hatları üç adaptöre dağıtır (AdapterSet): CTRL, DATA -> HttpCom; BUS -> Moxa; MON -> UDP.
 #
-#   asl-station status full
-#   asl-station apply full
+#   asl station status full
+#   asl station apply full
 #   pytest --station=full
 
 [httpcom]

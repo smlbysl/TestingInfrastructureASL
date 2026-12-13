@@ -5,7 +5,7 @@
        pytest --station=lab2           unittest: ASL_STATION=lab2
 
 2. Klasik: Bench alt sınıfı adaptörlerini kendisi kurar (ClassicLab2Bench), istasyon dosyası gerekmez.
-       pytest --bench=classic-lab2     unittest: use_bench(ClassicLab2Bench)
+       pytest --station=classic-lab2     unittest: use_bench(ClassicLab2Bench)
 """
 
 from asl_testing import Bench, SerialAdapter, SerialPort, Udp, UdpAdapter

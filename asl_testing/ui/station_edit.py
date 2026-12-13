@@ -30,7 +30,7 @@ NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 LOCAL = "local"
 TEMPLATE = """# {name}: station file (asl-ui).
 #   pytest --station={name}           (unittest: ASL_STATION={name})
-#   asl-station check {name}
+#   asl station check {name}
 # Every line: logical name of the channel = {{ via = what carries it, settings of that line }}.
 
 [interfaces]

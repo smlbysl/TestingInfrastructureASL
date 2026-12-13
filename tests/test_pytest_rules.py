@@ -11,7 +11,7 @@ import textwrap
 import unittest
 from pathlib import Path
 
-from tests.test_pytest_plugin import INI, ROOT
+from tests.test_pytest_plugin import ROOT, write_project
 
 TESTS = '''
 import time
@@ -81,10 +81,9 @@ def test_precondition_not_met():
 class PytestRulesTests(unittest.TestCase):
     def test_rules_under_pytest(self):
         folder = Path(tempfile.mkdtemp())
-        (folder / "pytest.ini").write_text(INI, encoding="utf-8")
+        write_project(folder)
         (folder / "test_rules_sample.py").write_text(textwrap.dedent(TESTS), encoding="utf-8")
         env = dict(os.environ, PYTHONPATH=str(ROOT))
-        env.pop("ASL_BENCH", None)
         result = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"], cwd=folder,
                                 env=env, capture_output=True, text=True, timeout=60)
         self.assertIn("2 failed, 3 passed, 2 errors", result.stdout, result.stdout)

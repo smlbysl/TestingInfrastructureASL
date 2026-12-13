@@ -11,7 +11,7 @@ import textwrap
 import unittest
 from pathlib import Path
 
-from tests.test_pytest_plugin import INI, ROOT
+from tests.test_pytest_plugin import ROOT, write_project
 
 TESTS = '''
 import pytest
@@ -40,11 +40,10 @@ FAIL_POWERUP = False
 class PhaseTests(unittest.TestCase):
     def run_sample(self, fail_powerup: bool, *args):
         folder = Path(tempfile.mkdtemp())
-        (folder / "pytest.ini").write_text(INI, encoding="utf-8")
+        write_project(folder)
         source = TESTS.replace("FAIL_POWERUP = False", f"FAIL_POWERUP = {fail_powerup}")
         (folder / "test_phase_sample.py").write_text(textwrap.dedent(source), encoding="utf-8")
         env = dict(os.environ, PYTHONPATH=str(ROOT))
-        env.pop("ASL_BENCH", None)
         out = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *args], cwd=folder,
                              env=env, capture_output=True, text=True, timeout=60).stdout
         reports = list((folder / "results").glob("*/report.json"))

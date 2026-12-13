@@ -4,7 +4,7 @@ The station file says everything about the interfaces (via httpcom, INI settings
 service ([httpcom] url, ini, start, stop). This module gives only what the file cannot: the HttpClient of the
 lab (make_client) and, if needed, more of the bench (power ...).
 
-    asl-station apply lab1          start HttpCom, write its INI, post the configs
+    asl station apply lab1          start HttpCom, write its INI, post the configs
     pytest --station=lab1           (unittest: ASL_STATION=lab1)
 """
 

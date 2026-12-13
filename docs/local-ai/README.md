@@ -1,7 +1,35 @@
 # asl_testing: local AI için konu dosyaları
 
-Kaynak: repo `smlbysl/testinginfrastructureasl`, dal `v2.2-adapter-bench-dev`, commit `7c5cfd3`
-(408 test geçiyor, 6 atlanan). Dosyalar o koda göre yazıldı.
+Kaynak: repo `smlbysl/testinginfrastructureasl`, dal `v2.2-adapter-bench-dev` + arayüz dalı + ayar
+sadeleştirmesi (2026-12-13; 471 test geçiyor). Dosyalar o koda göre yazıldı.
+
+## Bugünkü durum (2026-12-13, kullanıcı kararları)
+
+- **Tek seçici, ayarlar dosyada:** komut satırında yalnızca `--station` (unittest `ASL_STATION`); gerisi
+  `[tool.asl]` ve istasyon dosyasında. Tek komut `asl` (station, ui, unittest, report, monitor). → `15_ayarlar.md`
+- **HttpCom servisi ve gerçek adaptör kütüphanede:** servis `asl_testing/adapter/httpcom/service/`, varsayılan
+  yollar oradaki `defaults.toml`'dan; istasyon dosyası yol yazmaz, yalnızca ezer (`{asl}` öneki, proje köküne göre
+  göreli yol). → `03` "Gömülü servis", eksikler L0
+- **Yeni adaptör türü kütüphane değişmeden:** `station/vias/<ad>.py` + `@via`, ya da istasyonda
+  `via = "modül:Sınıf"`. → `02`
+- **Güç kaynakları:** CPX400DP, Genesys (GEN60-40), N5700 (N5765A), SCPI tabanı; tür dosya adından ya da
+  `"modül:Sınıf"`. → `12`
+- **Arayüz:** `asl ui` (yapılandırma + izleme, istasyon düzenleyici, canlı koşu). → `docs/UI.md`, `16_arayuz.md`
+- **Başlangıç projesi:** `examples/httpcom_project` (RS-422 + Ethernet, gerçek HttpCom; sim / lab1 / loopback).
+  README'sindeki "Doldurulacaklar" = local AI işleri.
+
+## Local AI'ın yapacakları (sırayla; ayrıntı `eksikler/acik_noktalar.md`)
+
+1. L0: servis dosyalarını `asl_testing/adapter/httpcom/service/`'e koy, `defaults.toml`'u doldur.
+2. L5: servis başlat / durdur / url; `asl station apply lab1` servisi başlatsın.
+3. L4: INI biçimi → `asl_testing/adapter/httpcom/ini.py`.
+4. L1 / L2: HTTP istemcisi ve config / filtre yolları → `asl_testing/adapter/httpcom/client.py`; `real.py` ile
+   `pytest real_httpcom`.
+5. L3: RS-422 / 1553 config anahtarları → `protocols.py`.
+6. Laboratuvar değerleri: COM, baud, IP, portlar → `stations/lab1.toml` / `local.toml`.
+7. `examples/httpcom_project`'te `pytest --station=lab1` uçtan uca; `ini_format` / `client` satırlarını ve
+  `dev/httpcom.py`'yi kaldır.
+8. Her adımdan sonra `python -m pytest -q` (repo) geçmeli; kod değişince bu md'ler ve skill'ler güncellenir.
 
 ## Nasıl kullanılır
 
@@ -28,6 +56,8 @@ Kaynak: repo `smlbysl/testinginfrastructureasl`, dal `v2.2-adapter-bench-dev`, c
 | `12_guc_ve_operator.md` | `bench.power` (PSU / operatör / röle), `[power]`, güç kaynağı modeli ekleme, `bench.manual` |
 | `13_variant.md` | Variant'lı proje adım adım: model + eşleme, variant seçimi, ortak ve variant'a özgü test, yeni variant |
 | `14_kapsamlar.md` | Test / suite (test grubu) / koşu kapsamı: `for_suite`, `for_run`, `@precondition(scope=)`, `power_on`, `dut_state`, koşu boyu history |
+| `15_ayarlar.md` | Tek seçici (`--station`), `[tool.asl]` + istasyon dosyası ayarları, `asl` komutu, yollar (`{asl}`, proje kökü), kaldırılan seçenekler |
+| `16_arayuz.md` | `asl ui`: açma, ne gösterir, koşu başlatma, istasyon düzenleme (ayrıntı `docs/UI.md`) |
 
 ## Eksikler (eksikler/)
 
@@ -49,4 +79,5 @@ Kaynak: repo `smlbysl/testinginfrastructureasl`, dal `v2.2-adapter-bench-dev`, c
 | `asl-test-dev/SKILL.md` | Altyapıyla yeni test yazar (pytest / unittest, spec, check, kurallar, DUT, Signals) |
 
 Repo içi kaynaklar: `docs/DESIGN.md` (kararlar, Tasarım 1–14), `docs/USAGE.md`, `docs/TEST_API.md`,
-`docs/KNOWN_ISSUES.md`, `examples/` (usage, bench_project, station_project, signals_project).
+`docs/KNOWN_ISSUES.md`, `docs/UI.md`, `docs/MIGRATION.md`, `examples/` (usage, bench_project, station_project,
+signals_project, httpcom_project).

@@ -5,7 +5,7 @@
     start      = "C:/HttpCom/HttpCom.exe"      # command that starts it (or "sc start HttpCom")
     stop       = "taskkill /IM HttpCom.exe /F" # command that stops it (restart after an INI change)
     ready_timeout = 30                         # seconds to wait for it after a start
-    ini        = "C:/HttpCom/config/httpcom.ini"
+    ini        = "C:/HttpCom/config/httpcom.ini"   # a relative path is relative to the project root
     ini_format = "dev.station_tools:DevIni"    # optional: how the INI is read / written (default SimpleIni)
     client     = "dev.station_tools:make_client"   # optional: HttpClient(settings) for configs
     service    = "dev.station_tools:DevService"    # optional: another way to start / stop / ask
@@ -94,12 +94,63 @@ class SimpleIni(IniFormat):
             parser.write(f)
 
 
-class Service:
-    """How the HttpCom service is asked, started and stopped. The default runs commands and asks the url."""
+ASL_DIR = Path(__file__).resolve().parents[1]                       # the installed asl_testing package
+SERVICE_DIR = ASL_DIR / "adapter" / "httpcom" / "service"            # the embedded HttpCom service
+PATH_KEYS = ("ini", "start", "stop")
 
-    def __init__(self, settings: dict):
+
+def embedded_defaults() -> dict:
+    """[httpcom] defaults of the embedded service (adapter/httpcom/service/defaults.toml; {} without)."""
+    path = SERVICE_DIR / "defaults.toml"
+    if not path.is_file():
+        return {}
+    from asl_testing.station.file import read_toml
+    return read_toml(path)
+
+
+def expand(text: str) -> str:
+    """{asl} -> the folder of the installed asl_testing package."""
+    return text.replace("{asl}", ASL_DIR.as_posix()) if isinstance(text, str) else text
+
+
+def resolve_path(text: str, root: Optional[Path]) -> Path:
+    """A path of [httpcom]: {asl} expanded; a relative path is relative to the project root."""
+    path = Path(expand(text))
+    return path if path.is_absolute() or root is None else root / path
+
+
+class Service:
+    """How the HttpCom service is asked, started and stopped. The default runs commands and asks the url.
+
+    Paths are relative to the project root (the folder of pyproject.toml), not to the current folder: the
+    service can be in the same repository, e.g. start = "tools/httpcom/HttpCom.exe --port 8080". The program of
+    start / stop is made absolute if it exists under the root, and the command runs in the root folder."""
+
+    root: Optional[Path] = None                     # project root (set by HttpComSide)
+
+    def __init__(self, settings: dict, root: Optional[Path] = None):
         self.settings = settings
         self.url = settings.get("url")
+        self.root = root
+
+    def command(self, text: str) -> list[str]:
+        """A start / stop command as a list: {asl} expanded; a relative program found under the root becomes
+        absolute."""
+        text = expand(text)
+        parts = shlex.split(text, posix=False) if "\\" in text else shlex.split(text)
+        if parts and self.root is not None:
+            program = Path(parts[0].strip('"'))
+            if not program.is_absolute() and (self.root / program).exists():
+                parts[0] = str((self.root / program).resolve())
+        return parts
+
+    def program(self, key: str = "start") -> Optional[Path]:
+        """The program of the start (stop) command as it will run (None without a command)."""
+        text = self.settings.get(key)
+        return Path(self.command(text)[0].strip('"')) if text else None
+
+    def _cwd(self) -> Optional[str]:
+        return str(self.root) if self.root is not None else None
 
     def running(self) -> bool:
         """True if the service answers at url (any HTTP answer counts)."""
@@ -117,13 +168,18 @@ class Service:
         command = self.settings.get("start")
         if not command:
             raise StationError("[httpcom] start is not given: cannot start the service")
-        subprocess.Popen(shlex.split(command, posix=False) if "\\" in command else shlex.split(command))
+        parts = self.command(command)
+        program = Path(parts[0].strip('"'))
+        if (program.is_absolute() or "/" in parts[0] or "\\" in parts[0]) and not program.exists():
+            raise StationError(f"HttpCom program not found: {program} ([httpcom] start = {command!r}; the embedded "
+                               f"service goes to {SERVICE_DIR}, see its README.md)")
+        subprocess.Popen(parts, cwd=self._cwd())
 
     def stop(self) -> None:
         command = self.settings.get("stop")
         if not command:
             raise StationError("[httpcom] stop is not given: cannot restart the service after an INI change")
-        subprocess.run(shlex.split(command, posix=False) if "\\" in command else shlex.split(command), check=False)
+        subprocess.run(self.command(command), cwd=self._cwd(), check=False)
 
     def restart(self) -> None:
         self.stop()
@@ -150,11 +206,26 @@ class HttpComSide:
         self.channels = [ch for ch in channels if station.lines.get(ch.key, {}).get("via") == "httpcom"]
         service = self.settings.get("service")
         self.service: Service = station.import_(service)(self.settings) if service else Service(self.settings)
+        if getattr(self.service, "root", None) is None:
+            self.service.root = station.root                # relative paths of start / stop: project root
         fmt = self.settings.get("ini_format")
         self.ini_format: IniFormat = station.import_(fmt)() if fmt else SimpleIni()
         ini = self.settings.get("ini")
-        self.ini_path: Optional[Path] = None if not ini else (
-            Path(ini) if Path(ini).is_absolute() or station.root is None else station.root / ini)
+        self.ini_path: Optional[Path] = None if not ini else resolve_path(ini, station.root)
+
+    def paths(self) -> list[str]:
+        """What the [httpcom] keys are as used: value and where it comes from (embedded / station file)."""
+        own = self.station.data.get("httpcom") or {}
+        found = []
+        for key in ("url", "ini", "start", "stop", "ini_format", "client"):
+            value = self.settings.get(key)
+            if value is None:
+                continue
+            where = "station" if key in own else "embedded"
+            shown = str(self.ini_path) if key == "ini" else (
+                " ".join(self.service.command(value)) if key in ("start", "stop") else value)
+            found.append(f"{key} = {shown} ({where})")
+        return found
 
     @property
     def used(self) -> bool:

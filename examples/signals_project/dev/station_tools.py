@@ -1,6 +1,6 @@
 """İstasyon dosyasının "modül:ad" ile gösterdiği, laboratuvara özgü iki parça.
 
-    [httpcom] client = "dev.station_tools:make_client"     HttpCom'un HttpClient'ı (adaptör ve asl-station)
+    [httpcom] client = "dev.station_tools:make_client"     HttpCom'un HttpClient'ı (adaptör ve asl station)
     [httpcom] ini_format = "dev.station_tools:LabIni"      HttpCom INI biçimi (gerçek biçim burada yazılır)
 """
 

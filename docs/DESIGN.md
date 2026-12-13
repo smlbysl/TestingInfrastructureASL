@@ -1948,10 +1948,10 @@ address = "TCPIP::10.0.0.5"
 - Denetim açılıştan önce, hepsi tek `StationError`'da: satırı olmayan kanal, kanalı olmayan satır, bilinmeyen via /
   anahtar / config anahtarı, link'i taşımayan via, aynı yer iki satırda.
 - Hazırlık kontrolü: açılışta yalnızca hızlı kısım (`ready()`: HttpCom cevap veriyor, INI güncel). Hazır değilse
-  test başlamaz: "run: asl-station apply lab2". `--no-station-check` / `ASL_STATION_CHECK=0` / `check_station = False`
+  test başlamaz: "run: asl station apply lab2". `--no-station-check` / `ASL_STATION_CHECK=0` / `check_station = False`
   kapatır.
 
-**Araç: `asl-station status|check|apply <istasyon>`** (`python -m asl_testing.station`; Python'dan `check()`,
+**Araç: `asl station status|check|apply <istasyon>`** (`python -m asl_testing.station`; Python'dan `check()`,
 `apply()`; çıkış kodu 0 hazır, 1 fark var, 2 dosya hatası). `check` hiçbir şey değiştirmez. `apply` sırayla: servis
 çalışmıyorsa başlatır ve `url` cevap verene kadar bekler; INI farklıysa yazar ve servisi yeniden başlatır;
 `config` değerlerini okur, farklı anahtarları gönderir (yalnızca dosyada yazılı anahtarlar); seri ve UDP portlarını
@@ -2019,7 +2019,7 @@ bitince geri gelmeli.
   - Çıkışlar sırayla açılır, ters sırayla kapanır.
 - `Bench.create_power()` varsayılanı: `[power]` varsa `PsuPower`, yoksa `ManualPower`. Klasik yolda bench
   `PsuPower(Cpx400dp(transport=TcpTransport(...)), ...)` yazar.
-- `asl-station status` güç kaynağının cevap verip vermediğini ve değerleri gösterir. `apply` değerleri yazar,
+- `asl station status` güç kaynağının cevap verip vermediğini ve değerleri gösterir. `apply` değerleri yazar,
   çıkışları açıp kapatmaz.
 - Yeni model eklemek için `psu/<model>.py` dosyasına `@psu_type("ad")` ile tek bir sınıf yazılır ve
   `psu/__init__.py` içinde import edilir.
@@ -2432,3 +2432,22 @@ strict modda).
 - CRC/uzunluk konumu değişken boylu mesajda gövdenin sonuna göre hesaplanır (`_span`).
 - Fazla bayt (K2, kullanıcı kararı): paket kabul edilir; `MessageReceived.extra`, traffic.csv `note`, varsayılan
   kural `ExtraBytes` (warn). İki yönlü mesaj (B14): ayrı tampon yok, TX ve RX iki nesne ya da iki sınıf.
+
+## Tasarım 16: Ayarlar tek yerde, tek komut, gömülü HttpCom (kullanıcı, 2026-12-13; UYGULANDI)
+
+Kullanıcı: seçenek / komut sayısı fazla. Sayım: 12 pytest seçeneği, 8 ortam değişkeni, 4 pytest ini ayarı, 5
+komut; günlük işte üçü gerekiyordu. Kararlar (hepsi onaylandı):
+
+1. Tek seçici: `--station` / `ASL_STATION`; ad istasyon dosyası ya da `[tool.asl] benches`'teki bench adı
+   (`--bench`, `ASL_BENCH`, `ASL_BENCHES`, `asl_benches` kalktı).
+2. Koşu ayarları dosyada: `station_check`, `strict`, `requirements`, `hardware`, `[report]` → `[tool.asl]`,
+   istasyon dosyası ezer (`asl_testing/settings.py` `run_settings`).
+3. Rapor: `[tool.asl.report] folder / files`; `--asl-results`, `--no-asl-*` ve ini ayarları kalktı.
+4. Eski ortam değişkenleri kalktı; tanımlıysa koşu durur (sessizce başka istasyon seçilmesin).
+5. Tek komut `asl` (station, ui, unittest, report, monitor; `asl_testing/cli.py`).
+6. Göreli yollar proje köküne göre; `{asl}` öneki; HttpCom servisi kütüphaneye gömülü
+   (`asl_testing/adapter/httpcom/service/`, `defaults.toml` varsayılanları, istasyon ezer); `asl station status`
+   gerçek yolları ve kaynağını yazar. Servis dosyalarını ve gerçek INI / istemciyi local AI koyar (eksikler L0).
+
+Kaldırılan seçenekler gizli olarak tanımlı kalır, yalnızca "yerine şunu kullan" hatası vermek için.
+

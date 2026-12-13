@@ -2,7 +2,7 @@
 
     python -m unittest discover -s tests -t .                       sim
     set ASL_STATION=lab1  &  python -m unittest discover -s tests -t .   (Windows cmd; PowerShell: $env:ASL_STATION="lab1")
-    python -m asl_testing.unittest_report discover -s tests -t .    aynı koşu + rapor (results/<koşum>/)
+    asl unittest discover -s tests -t .                             aynı koşu + rapor (results/<koşum>/)
 
 pytest de bu sınıfları koşar (pytest tests/test_dev_unittest.py).
 """

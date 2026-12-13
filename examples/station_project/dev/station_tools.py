@@ -13,7 +13,7 @@ bölümlerine çevirir. Aşağıdaki DevIni UYDURMA bir biçimdir; gerçek INI i
     "ethernet.p1" = { via = "httpcom", ip = "192.168.1.50",            [Ethernet1] RemoteIp=192.168.1.50
                       port = 5000, local_port = 5001 }                             RemotePort=5000 LocalPort=5001
 
-config = {...} INI'ye girmez: HttpCom'a arayüz config'i olarak gönderilir (adaptör açılırken ve asl-station apply).
+config = {...} INI'ye girmez: HttpCom'a arayüz config'i olarak gönderilir (adaptör açılırken ve asl station apply).
 """
 
 
@@ -42,7 +42,7 @@ class DevIni(SimpleIni):
 
 def make_client(settings: dict):
     """Laboratuvarın HttpClient'ı ([httpcom] client = "dev.station_tools:make_client"); settings: [httpcom] bölümü.
-    Hem testteki adaptör hem asl-station (config okuma / yazma) bunu kullanır."""
+    Hem testteki adaptör hem asl station (config okuma / yazma) bunu kullanır."""
     raise NotImplementedError(f"make_client: laboratuvarın HttpClient'ını burada oluşturun ({settings.get('url')})")
 
 

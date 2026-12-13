@@ -1,6 +1,6 @@
 # lab_a: variant A'lı DUT, RS422 hattı HttpCom'da, güç kaynağı LAN'da.
 #
-#   asl-station apply lab_a         HttpCom'u başlatır, INI'yi yazar, güç değerlerini yazar
+#   asl station apply lab_a         HttpCom'u başlatır, INI'yi yazar, güç değerlerini yazar
 #   pytest --station=lab_a
 
 variant = "A"

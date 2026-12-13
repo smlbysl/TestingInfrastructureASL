@@ -1,23 +1,28 @@
 """pytest plugin of asl_testing: the bench of the run, fixtures, @spec, trace and report.json.
 
-The only module that knows pytest. Turned on in pytest.ini:
+The only module that knows pytest. Turned on in pytest.ini / pyproject.toml:
 
-    [pytest]
-    addopts = -p asl_testing.pytest_plugin --bench=sim
-    asl_benches = benches.sim benches.lab1          # modules of the benches (registered by name on import)
-    asl_results = results                           # folder of the reports (default: results)
+    [pytest]                                        # [tool.pytest.ini_options] in pyproject.toml
+    addopts = -p asl_testing.pytest_plugin
 
-    pytest                          # bench from addopts (sim)
-    pytest --bench=lab1             # another station; the tests do not change
-    pytest --station=lab2           # station file stations/lab2.toml (its lines, project and bench)
+    pytest                          # [tool.asl] station of pyproject.toml (e.g. sim)
+    pytest --station=lab2           # station file stations/lab2.toml (or a bench name of [tool.asl] benches)
+    pytest --phase=powerup          # only the tests of a phase
     pytest -m requirement           # only tests with @spec
     pytest -k SRS-123               # tests that verify SRS-123
-    pytest --asl-requirements=export.csv   # report.json "impact": tests of requirements whose revision changed
-    pytest --no-asl-report          # no results folder
-    pytest --no-asl-traffic         # no results/<run>/traffic.csv
-    pytest --no-asl-html            # no results/<run>/report.html (the page over report.json)
-    pytest --asl-strict             # rules of the test standard (asl_testing/strict.py); ini asl_strict = true
-    pytest --no-asl-live            # no results/<run>/live.jsonl (what asl-ui follows during the run)
+
+Everything else is a setting, not an option (asl_testing/settings.py): [tool.asl] of pyproject.toml, and the
+station file for station_check / strict / requirements / hardware / [report]:
+
+    [tool.asl]
+    station = "sim"
+    benches = ["benches.sim"]                       # Bench classes selected by name
+    phases = ["powerup", "operational", "malfunction"]
+    strict = false                                  # rules of the test standard (asl_testing/strict.py)
+    requirements = "export.csv"                     # report.json "impact": tests of requirements whose revision changed
+    [tool.asl.report]
+    folder = "results"
+    files = ["json", "html", "traffic", "live"]     # [] = no results folder
 
 Fixtures:
     bench      the opened bench of the run (session; closed at the end)
@@ -38,7 +43,7 @@ Markers:
     @pytest.mark.allow("integrity")                    # the rule only warns in this test
     @pytest.mark.phase("operational")                  # phase: order of the run and start state of dut
 
-Phases (ini asl_phases = powerup operational malfunction): tests without a phase first, then phase by phase;
+Phases ([tool.asl] phases = ["powerup", "operational", "malfunction"]): tests without a phase first, then phase by phase;
 pytest --phase=powerup runs one phase. A failed powerup test makes the dut tests of later phases ERRORs.
 
 Rules: the bench's default_rules() in every test that uses comm. After the body a "fail" violation FAILs the
@@ -52,11 +57,12 @@ each test and a requirement -> tests table; results.jsonl (one line per test), t
 run) beside it. --junitxml gets tc_id, description, requirements, level, technique and steps of every test as
 properties. Checks (asl_testing/checks.py): a failed check FAILs the test after its body, all listed.
 
-Marker hardware: skipped unless ASL_HARDWARE=1.
+Marker hardware: skipped unless hardware = true (station file or [tool.asl]).
 """
 
 __author__ = "İsmail Baysal"
 
+import argparse
 import json
 import logging
 import os
@@ -70,14 +76,16 @@ from asl_testing import checks, marks, strict, trace
 from asl_testing.bench import (Bench, close_shared_bench, opened_bench, run_station, shared_bench, use_bench,
                                use_station)
 from asl_testing.dut import DutNotReady
-from asl_testing.station.file import default_station
+from asl_testing.run import run_station_file, selected_name
+from asl_testing.settings import (REMOVED_INI, REMOVED_OPTIONS, SettingsError, check_environment, report_files,
+                                  run_settings)
 from asl_testing.html_report import write_html
 from asl_testing.live import LiveLog
 from asl_testing.report import RunReport, collect_baseline, read_revisions
 from asl_testing.services.comm_logger import CommLogger
 from asl_testing.spec import TC_NAME, report_id, spec_of
 
-HARDWARE = os.environ.get("ASL_HARDWARE") == "1"
+_SETTINGS = pytest.StashKey[dict]()            # asl_testing.settings.run_settings of the run
 _REPORT = pytest.StashKey[RunReport]()
 _RESULT = pytest.StashKey[dict]()
 _RULE_ERRORS = pytest.StashKey[list]()
@@ -96,57 +104,68 @@ def _test_traffic():
 
 def pytest_addoption(parser):
     group = parser.getgroup("asl_testing")
-    group.addoption("--bench", default=None, help="bench (station) of the run, by name: sim, lab1 ...")
     group.addoption("--station", default=None,
-                    help="station file: name (stations/<name>.toml) or path (ASL_STATION); it gives the lines, "
-                         "the project and the bench of the run")
-    group.addoption("--stations-dir", default=None, help="folder of the station files (ASL_STATIONS)")
-    group.addoption("--no-station-check", action="store_true",
-                    help="do not stop when the station is not ready (asl-station check)")
-    group.addoption("--asl-results", default=None, help="folder of the reports (default: ini asl_results)")
-    group.addoption("--no-asl-report", action="store_true", help="no report.json and no folders per test")
-    group.addoption("--asl-requirements", default=None,
-                    help="requirement export (CSV: id, revision): report.json lists tests of changed requirements")
-    group.addoption("--no-asl-html", action="store_true", help="no report.html (the page over report.json)")
-    group.addoption("--no-asl-traffic", action="store_true", help="no traffic.csv of the run")
-    group.addoption("--asl-strict", action="store_true", help="rules of the test standard (asl_testing.strict)")
-    group.addoption("--no-asl-live", action="store_true", help="no results/<run>/live.jsonl (asl-ui live view)")
-    parser.addini("asl_strict", type="bool", default=False, help="rules of the test standard (asl_testing.strict)")
-    parser.addini("asl_benches", type="args", default=[], help="modules of the benches, e.g. benches.sim")
-    parser.addini("asl_results", default="results", help="folder of the reports")
-    parser.addini("asl_phases", type="args", default=["powerup", "operational", "malfunction"],
-                  help="order of the phases (pytest.mark.phase)")
+                    help="station of the run: a station file (stations/<name>.toml or a path) or a bench name of "
+                         "[tool.asl] benches; default [tool.asl] station (unittest: ASL_STATION)")
     group.addoption("--phase", default=None, help="run only the tests of this phase")
+    for option in REMOVED_OPTIONS:                          # removed: a clear message instead of "unrecognized"
+        kind = {"action": "store_true"} if option.startswith("--no-") or option == "--asl-strict" else {"default": None}
+        group.addoption(option, dest="removed_" + option.strip("-").replace("-", "_"), help=argparse.SUPPRESS, **kind)
+    for name in REMOVED_INI:
+        parser.addini(name, default=None, help=f"removed: {REMOVED_INI[name]}")
+
+
+def _removed_settings(config) -> list[str]:
+    found = [f"{option} is removed: use {instead}" for option, instead in REMOVED_OPTIONS.items()
+             if config.getoption("removed_" + option.strip("-").replace("-", "_"))]
+    found += [f"ini {name} is removed: use {instead}" for name, instead in REMOVED_INI.items()
+              if config.getini(name) not in (None, "", [])]
+    return found
 
 
 def pytest_configure(config):
-    config.addinivalue_line("markers", "hardware: runs against the real target (skipped unless ASL_HARDWARE=1)")
+    config.addinivalue_line("markers", "hardware: runs against the real target (skipped unless hardware = true)")
     config.addinivalue_line("markers", "requirement(*ids): requirements the test verifies (set by @spec)")
     config.addinivalue_line("markers", "rules(*rules): rules checked during the test (asl_testing.rules)")
     config.addinivalue_line("markers", "allow(*names): these rules only warn in the test")
     config.addinivalue_line("markers", "phase(name): phase of the test (powerup, operational, malfunction); "
                                        "the dut fixture makes its start state, the tests run in phase order")
-    name = config.getoption("--bench") or os.environ.get("ASL_BENCH", "")
-    station = config.getoption("--station")
-    if not station and not name and not os.environ.get("ASL_STATION"):
-        station = default_station(config.rootpath)          # [tool.asl] station = "sim" of pyproject.toml
-    use_station(station, config.getoption("--stations-dir"), check=not config.getoption("--no-station-check"))
-    if run_station():                                       # a station file: its bench (Bench.for_station)
-        Bench.load(config.getini("asl_benches"))
-        name = f"station {run_station()}"
+    problems = _removed_settings(config)
+    try:
+        check_environment()
+    except SettingsError as error:
+        problems.append(str(error))
+    if problems:
+        raise pytest.UsageError("asl_testing: removed options / settings (docs/local-ai/kullanim/15_ayarlar.md)\n  "
+                                + "\n  ".join(problems))
+    use_station(config.getoption("--station"))
+    try:
+        settings = run_settings(run_station_file(), config.rootpath)
+    except SettingsError as error:
+        raise pytest.UsageError(str(error)) from None
+    config.stash[_SETTINGS] = settings
+    name = selected_name() or ""
+    if run_station_file():                                  # a station file: its bench (Bench.for_station)
+        Bench.load(settings["benches"])
+        name = f"station {run_station_file()}"
     elif name:
-        use_bench(name, config.getini("asl_benches"))
-    if config.getoption("--asl-strict") or config.getini("asl_strict"):
+        use_bench(name, settings["benches"])
+    if settings["strict"]:
         strict.enable()                                     # before the test files are imported (@spec)
-    export = config.getoption("--asl-requirements")
+    export = settings["requirements"]
+    if export and not os.path.isabs(export):
+        export = str(config.rootpath / export)
     config.stash[_EXPORT] = read_revisions(export) if export else {}
-    if not config.getoption("--no-asl-report"):
-        root = config.getoption("--asl-results") or config.getini("asl_results")
+    files = report_files(settings)
+    if "json" in files and not config.option.collectonly:
+        root = settings["report"]["folder"]
+        if not os.path.isabs(root):
+            root = str(config.rootpath / root)
         report = RunReport(root, bench=name, revisions=config.stash[_EXPORT] or None)
-        report.baseline = collect_baseline(str(config.rootpath), export, station=run_station() or None,
+        report.baseline = collect_baseline(str(config.rootpath), export, station=run_station_file() or None,
                                            strict=strict.enabled or None)
         config.stash[_REPORT] = report
-        if not config.getoption("--no-asl-live") and not config.option.collectonly:
+        if "live" in files:
             live = LiveLog(report.folder)
             config.stash[_LIVE] = live
             config.add_cleanup(live.close)
@@ -161,7 +180,8 @@ def pytest_configure(config):
 
 def pytest_collection_modifyitems(config, items):
     _order_by_phase(config, items)
-    skip = pytest.mark.skip(reason="hardware tests: set ASL_HARDWARE=1")
+    skip = pytest.mark.skip(reason="hardware tests: hardware = true in the station file")
+    hardware = config.stash[_SETTINGS]["hardware"]
     for item in items:
         info = spec_of(getattr(item, "obj", None))
         item.stash[_TC_ID] = report_id(info, str(item.path), _name(item), item.nodeid)
@@ -172,7 +192,7 @@ def pytest_collection_modifyitems(config, items):
                 ("tc_id", item.stash[_TC_ID]), ("description", info.description),
                 ("requirements", ", ".join(info.requirements)), ("level", info.level.value if info.level else ""),
                 ("technique", ", ".join(t.value for t in info.technique))])
-        if not HARDWARE and "hardware" in item.keywords:
+        if not hardware and "hardware" in item.keywords:
             item.add_marker(skip)
     if strict.enabled:
         _strict_collection(items, config.stash.get(_EXPORT, {}))
@@ -224,14 +244,14 @@ def _phase_of(item):
 
 
 def _order_by_phase(config, items) -> None:
-    """Tests without a phase first, then phase by phase (asl_phases); the order inside a phase stays.
+    """Tests without a phase first, then phase by phase ([tool.asl] phases); the order inside a phase stays.
     --phase keeps only that phase."""
-    phases = config.getini("asl_phases")
+    phases = list(config.stash[_SETTINGS]["phases"])
     only = config.getoption("--phase")
     for item in items:
         name = _phase_of(item)
         if name is not None and name not in phases:
-            raise pytest.UsageError(f"{item.nodeid}: unknown phase {name!r}; asl_phases: {phases}")
+            raise pytest.UsageError(f"{item.nodeid}: unknown phase {name!r}; [tool.asl] phases: {phases}")
     if only:
         keep = [i for i in items if _phase_of(i) == only]
         config.hook.pytest_deselected(items=[i for i in items if _phase_of(i) != only])
@@ -243,9 +263,10 @@ def _order_by_phase(config, items) -> None:
 
 @pytest.fixture(scope="session")
 def bench(request):
-    """The opened bench of the run (selected with --bench); closed at the end of the session.
+    """The opened bench of the run (selected with --station); closed at the end of the session.
 
-    With a report: every packet of the run in results/<run>/traffic.csv (--no-asl-traffic: not written);
+    With a report: every packet of the run in results/<run>/traffic.csv ([tool.asl.report] files without
+    "traffic": not written);
     bench.baseline() (SUT id ...) in the baseline of the report.
     """
     opened = shared_bench()
@@ -255,7 +276,7 @@ def bench(request):
                                 **({"variant": opened.variant} if opened.variant else {}), **opened.baseline()})
         if not report.bench_info:
             report.bench_info = opened.describe()
-    if report is not None and not request.config.getoption("--no-asl-traffic"):
+    if report is not None and "traffic" in report_files(request.config.stash[_SETTINGS]):
         _loggers.append(opened.service(CommLogger(opened.comm, str(report.folder / "traffic.csv"),
                                                   test_file=_test_traffic)))
     if report is not None and opened.variant:
@@ -490,7 +511,7 @@ def pytest_sessionfinish(session):
         live.run_end(report.as_dict()["run"]["summary"])
     if report is not None and report.tests:
         report.write()
-        if not session.config.getoption("--no-asl-html"):
+        if "html" in report_files(session.config.stash[_SETTINGS]):
             write_html(report.folder)
     close_shared_bench()
     _loggers.clear()

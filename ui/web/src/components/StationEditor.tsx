@@ -280,8 +280,8 @@ export const StationEditor: React.FC<Props> = ({
             <FileCode className="w-4 h-4 text-sky-500" />
             {t('İstasyon dosyası düzenleyici')}
           </div>
-          <p>{t('Bu bölüm canlı modda çalışır: proje kökünde asl-ui (ya da asl-ui.bat) ile açınca stations/<ad>.toml dosyalarını buradan düzenlersin.')}</p>
-          <p className="font-mono text-[11px]">asl-ui --root &lt;proje&gt; --open</p>
+          <p>{t('Bu bölüm canlı modda çalışır: proje kökünde asl ui (ya da asl-ui.bat) ile açınca stations/<ad>.toml dosyalarını buradan düzenlersin.')}</p>
+          <p className="font-mono text-[11px]">asl ui --root &lt;proje&gt; --open</p>
         </div>
       </div>
     );
@@ -373,7 +373,7 @@ export const StationEditor: React.FC<Props> = ({
           <Save className="w-3.5 h-3.5" />
           {t('Kaydet')}
         </button>
-        <button type="button" className={btnCls} disabled={readOnly || target === 'local' && !stationName} onClick={() => (dirty ? save({ apply: true }) : onApply())} title={t('Kaydet, sonra asl-station apply (HttpCom INI/config, güç çıkışları)')}>
+        <button type="button" className={btnCls} disabled={readOnly || target === 'local' && !stationName} onClick={() => (dirty ? save({ apply: true }) : onApply())} title={t('Kaydet, sonra asl station apply (HttpCom INI/config, güç çıkışları)')}>
           <Zap className="w-3.5 h-3.5" />
           {dirty ? t('Kaydet + apply') : 'apply'}
         </button>
@@ -563,7 +563,7 @@ export const StationEditor: React.FC<Props> = ({
 
           {/* httpcom */}
           {httpcomUsed && (
-            <Card title="HttpCom" hint={t('Servisin adresi, INI dosyası ve başlatma komutları (asl-station apply kullanır).')}>
+            <Card title="HttpCom" hint={t('Servisin adresi, INI dosyası ve başlatma komutları (asl station apply kullanır).')}>
               <div className="grid grid-cols-2 gap-2">
                 {schema.httpcom_keys.map((k) => (
                   <Field

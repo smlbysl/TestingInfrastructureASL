@@ -2,7 +2,7 @@
 
     python -m unittest discover -s tests                         sim ([tool.asl] station)
     ASL_STATION=full python -m unittest discover -s tests        (Windows: set ASL_STATION=full)
-    ASL_BENCH=hand-sim ASL_BENCHES=dev.hand_benches python -m unittest discover -s tests
+    ASL_STATION=hand-sim python -m unittest discover -s tests
 """
 
 import unittest

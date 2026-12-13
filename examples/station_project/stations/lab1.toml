@@ -1,12 +1,12 @@
 # lab1: bütün arayüzler HttpCom üzerinden.
 #
-#   asl-station status lab1         her parça: OK / DIFF
-#   asl-station check  lab1         yalnızca farklar, hiçbir şey değiştirmez
-#   asl-station apply  lab1         HttpCom'u başlat, INI'yi yaz (değiştiyse yeniden başlat), config gönder
+#   asl station status lab1         her parça: OK / DIFF
+#   asl station check  lab1         yalnızca farklar, hiçbir şey değiştirmez
+#   asl station apply  lab1         HttpCom'u başlat, INI'yi yaz (değiştiyse yeniden başlat), config gönder
 #   pytest --station=lab1           (unittest: ASL_STATION=lab1)
 #
 # Her satır: kanalın mantıksal adı = { via = taşıyan, o hattın ayarları }.
-#   satırın ayarları (com, baudrate, ip, port ...)  -> HttpCom INI'si    (asl-station apply yazar)
+#   satırın ayarları (com, baudrate, ip, port ...)  -> HttpCom INI'si    (asl station apply yazar)
 #   config = { ... }                                -> HttpCom arayüz config'i (adaptör açılırken ve apply)
 #   interface = N                                   -> HttpCom arayüz no (yazılmazsa port adının rakamları)
 # project / channels / bench: pyproject.toml [tool.asl] varsayılanları (burada yazılırsa bu dosyanınki geçer).

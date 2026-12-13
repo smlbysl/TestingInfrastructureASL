@@ -1,5 +1,5 @@
 # lab2: HttpCom yok. Seri hatlar USB Moxa'da (bilgisayarda COM portu), Ethernet doğrudan UDP.
-#   asl-station check lab2          COM portları var mı, UDP portları boş mu
+#   asl station check lab2          COM portları var mı, UDP portları boş mu
 #   pytest --station=lab2           (unittest: ASL_STATION=lab2)
 # Moxa'nın her portunun hat türü (RS-422 / RS-485) Moxa sürücüsünde ayarlanır; burada kanalın link'i yazılıdır.
 # Bu bilgisayara özel değerler (COM no, adres) stations/local.toml'a (repoya girmez).

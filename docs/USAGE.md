@@ -62,28 +62,29 @@ with SimBench() as bench:          # open(): adaptör + Comm
 ```
 
 Testler (unittest: `asl_testing.BenchTestCase`, pytest: `comm` fixture'ı) koşunun bench'ini bir kez açar
-(`--station` / `ASL_STATION`, `--bench` / `ASL_BENCH`, `[tool.asl] station`), her testten önce `reset()` çağırır.
+(`--station` / `ASL_STATION`, `[tool.asl] station`; ad bir istasyon dosyası ya da `[tool.asl] benches` içindeki bir bench), her testten önce `reset()` çağırır.
 İstasyon dosyasıyla (stations/<ad>.toml) bench sınıfı yazmadan da kurulur. Kendi Comm'u gereken test
 `self.own_comm(adapter)` kullanır.
 
 ### pytest ile koşu: istasyon, `@spec`, rapor
 
-```ini
-# pytest.ini
-[pytest]
-addopts = -p asl_testing.pytest_plugin --bench=sim
-asl_benches = benches.sim benches.lab1
-asl_results = results
+```toml
+# pyproject.toml (ayarların tamamı: docs/local-ai/kullanim/15_ayarlar.md)
+[tool.pytest.ini_options]
+addopts = "-p asl_testing.pytest_plugin"
+[tool.asl]
+station = "sim"
+benches = ["benches.sim", "benches.lab1"]
 ```
 
 ```
-pytest                     # pytest.ini'deki bench (sim)
-pytest --bench=lab1        # gerçek HttpCom istasyonu; testler aynı
+pytest                     # [tool.asl] station (sim)
+pytest --station=lab1      # gerçek HttpCom istasyonu; testler aynı
 pytest -k SRS-123          # bu gereksinimi doğrulayan testler
 pytest -m requirement      # @spec'li testler
 ```
-unittest'te istasyon `ASL_STATION=lab1` (ya da `ASL_BENCH=lab1`) ile seçilir. Rapor klasörü için
-`python -m asl_testing.unittest_report discover -s tests -t .` (pytest'teki `results/<koşu>/` ile aynı dosyalar).
+unittest'te istasyon `ASL_STATION=lab1` ile seçilir. Rapor klasörü için
+`asl unittest discover -s tests -t .` (pytest'teki `results/<koşu>/` ile aynı dosyalar).
 
 ```python
 from asl_testing import Change, Kind, Level, Technique, spec, step, verify
@@ -107,10 +108,10 @@ geçersiz paket. Çıktı:
 ```
 results/2026-12-07_013000/
     report.json                          # koşu özeti + baseline, test başına sonuç + spec + adımlar + trace,
-                                         # gereksinim tablosu, kapsam, suite'ler, (--asl-requirements) etki analizi
+                                         # gereksinim tablosu, kapsam, suite'ler, ([tool.asl] requirements) etki analizi
     results.jsonl                        # test başına bir satır
     trace_matrix.csv                     # gereksinim -> test durumları, COVERED / NORMAL_ONLY / ...
-    test.log, traffic.csv                # koşunun logu, bütün paketleri (--no-asl-traffic ile yazılmaz)
+    test.log, traffic.csv                # koşunun logu, bütün paketleri ([tool.asl.report] files'ta "traffic" yoksa yazılmaz)
     MOTOR-TC012_013002/                  # test kimliği (ya da adı) + saat; sınıf testleri <Sınıf>_<saat>/ altında
         log.txt, trace.json, traffic.csv, result.json
 ```

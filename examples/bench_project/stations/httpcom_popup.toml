@@ -1,7 +1,7 @@
 # 1. HttpCom + operatör: bütün hatlar HttpCom'da, güç kaynağı yok (gücü operatör açar / kapatır, popup).
 #
-#   asl-station check httpcom_popup         HttpCom çalışıyor mu, INI güncel mi (hiçbir şey değiştirmez)
-#   asl-station apply httpcom_popup         HttpCom'u başlat, INI'yi yaz, config gönder
+#   asl station check httpcom_popup         HttpCom çalışıyor mu, INI güncel mi (hiçbir şey değiştirmez)
+#   asl station apply httpcom_popup         HttpCom'u başlat, INI'yi yaz, config gönder
 #   pytest --station=httpcom_popup          unittest: ASL_STATION=httpcom_popup
 #
 # project / channels / bench pyproject.toml [tool.asl]'den gelir.

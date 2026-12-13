@@ -21,7 +21,7 @@ from projects.example_project.channels import MyChannels
 from projects.example_project.messages import bambaşka, comut, dut_cmd, dut_status, motor_cmd, request
 from tests.base import CommTestCase
 
-use_bench("demo", ["benches.sim", "benches.demo"], default=True)   # ASL_BENCH / --bench verilmediyse demo
+use_bench("demo", ["benches.sim", "benches.demo"], default=True)   # --station / ASL_STATION verilmediyse demo
 
 
 # ====================================================================== 1 Mesaj arayüzü ve Comm

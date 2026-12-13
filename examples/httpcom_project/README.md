@@ -23,7 +23,7 @@ httpcom_project/
 │  │  ├─ __init__.py         bütün mesajları yükler ([tool.asl] project buraya bakar)
 │  │  ├─ control.py          RS-422 mesajları
 │  │  └─ data.py             Ethernet mesajları
-│  ├─ httpcom.py             HttpCom INI biçimi (DevIni) ve HTTP istemcisi (RestClient)
+│  ├─ httpcom.py             HttpCom INI biçimi (DevIni) ve HTTP istemcisi (RestClient); kütüphaneye geçecek
 │  ├─ benches.py             DevBench: sim'de simüle cihazı bağlar
 │  └─ sim_device.py          simüle cihaz (yalnızca sim)
 ├─ stations/
@@ -46,7 +46,7 @@ bir import satırı ekleyin; yeni hat eklerseniz `dev/channels.py`'ye kanalı, i
 ```bash
 python -m venv .venv
 .venv\Scripts\activate                       # Linux: source .venv/bin/activate
-pip install -e <asl_testing reposu>          # altyapı + asl-station komutu
+pip install -e <asl_testing reposu>          # altyapı + asl komutu + gömülü HttpCom servisi
 pip install -e .                             # bu proje (dev paketi)
 pip install pytest
 copy stations\local.toml.example stations\local.toml     # Linux: cp ...; COM no, IP, INI yolu
@@ -57,7 +57,7 @@ copy stations\local.toml.example stations\local.toml     # Linux: cp ...; COM no
 ```bash
 pytest                                                     # [tool.asl] station = "sim"
 python -m unittest discover -s tests -t .
-python -m asl_testing.unittest_report discover -s tests -t .   # unittest + rapor
+asl unittest discover -s tests -t .                       # unittest + rapor
 ```
 
 Raporlar `results/<tarih_saat>/`: `report.html` (tarayıcıda açılır), `report.json`, `trace_matrix.csv`,
@@ -68,31 +68,56 @@ Raporlar `results/<tarih_saat>/`: `report.html` (tarayıcıda açılır), `repor
 1. `stations/lab1.toml` ve `stations/local.toml`'daki değerleri laboratuvara göre yazın.
 2. İstasyonu kontrol edin, hazırlayın:
    ```bash
-   asl-station status lab1        # her parça OK / DIFF: servis, INI, config
-   asl-station check  lab1        # yalnızca farklar, hiçbir şey değiştirmez
-   asl-station apply  lab1        # HttpCom'u başlat, INI'yi yaz (değiştiyse yeniden başlat), config gönder
+   asl station status lab1        # her parça OK / DIFF: servis, INI, config
+   asl station check  lab1        # yalnızca farklar, hiçbir şey değiştirmez
+   asl station apply  lab1        # HttpCom'u başlat, INI'yi yaz (değiştiyse yeniden başlat), config gönder
    ```
-   (`asl-station` bulunmazsa: `python -m asl_testing.station apply lab1`)
+   `status` kullanılan gerçek yolları ve her değerin nereden geldiğini (gömülü servis / istasyon) de yazar.
+   (`asl` bulunmazsa: `python -m asl_testing.cli station apply lab1`)
 3. Testleri koşun:
    ```bash
    pytest --station=lab1
    set ASL_STATION=lab1  &  python -m unittest discover -s tests -t .      # Windows cmd
    $env:ASL_STATION="lab1"; python -m unittest discover -s tests -t .      # PowerShell
-   pytest --station=lab1 --no-station-check     # açılıştaki servis / INI kontrolünü atla
    ```
 
-Bench açılırken: HttpCom cevap veriyor mu, INI istasyonla aynı mı (değilse "run: asl-station apply lab1"),
+Bench açılırken: HttpCom cevap veriyor mu, INI istasyonla aynı mı (değilse "run: asl station apply lab1"),
 INIT modundaysa (503) `ready_timeout` kadar beklenir, `config = {...}` yazılıp geri okunur, tamponlar silinir.
+Bu kontrolü atlamak için istasyon dosyasına `station_check = false` yazılır (komut satırı seçeneği yok).
 
-## Arayüz (asl-ui)
+### HttpCom servisi nerede
 
-Arayüz dalı bench-dev'e girdiğinde:
+Servis asl_testing'in içine gömülüdür: `asl_testing/adapter/httpcom/service/` (pip kurulumuyla gelir). Varsayılan
+`url`, `ini`, `start`, `stop` oradaki `defaults.toml`'dan gelir; istasyon dosyasında yol yazmak gerekmez. Ezmek
+isteyen `[httpcom]` altında yazar:
+
+```toml
+start = "{asl}/adapter/httpcom/service/HttpCom.exe"   # {asl}: kurulu asl_testing paketi
+start = "tools/httpcom/HttpCom.exe"                   # göreli: proje köküne göre (pyproject.toml klasörü)
+ini   = "C:/HttpCom/config/httpcom.ini"               # mutlak
+```
+
+## Ayarlar
+
+Komut satırında yalnızca istasyon seçilir: `pytest --station=<ad>` (unittest: `ASL_STATION=<ad>`); test seçimi
+için `--phase`, `-k`, `-m`. Gerisi dosyada:
+
+| Nerede | Anahtar | Ne |
+|---|---|---|
+| `pyproject.toml [tool.asl]` | `project`, `channels`, `bench`, `station`, `benches`, `stations` | proje, varsayılan istasyon, adıyla seçilen bench'ler, istasyon klasörü |
+| `[tool.asl]` ya da istasyon dosyası | `station_check`, `strict`, `requirements`, `hardware` | hazırlık kontrolü, standart kuralları, gereksinim dosyası, donanım testleri |
+| `[tool.asl.report]` ya da istasyonda `[report]` | `folder`, `files` | rapor klasörü; `["json","html","traffic","live"]`, `[]` = rapor yok |
+| `[tool.asl]` | `phases`, `timeout` | faz sırası, expect_* bekleme süresi |
+
+## Arayüz
 
 ```bash
 pip install -e "<asl_testing reposu>[ui]"
-asl-ui init          # asl-ui.bat / asl-ui.sh / VS Code görevi yazar
-asl-ui --open        # istasyonlar, testler, canlı koşu, raporlar
+asl ui init          # asl-ui.bat / asl-ui.sh / VS Code görevi yazar (çift tıkla açılır)
+asl ui --open        # istasyonlar, testler, canlı koşu, raporlar
 ```
+
+Bütün komutlar: `asl` (station, ui, unittest, report, monitor).
 
 ## Doldurulacaklar (local AI'da)
 
@@ -101,16 +126,19 @@ Aşağıdakiler bu projede bilerek yer tutucu bırakıldı: bilgileri yalnızca 
 
 | # | Ne | Nerede | Nasıl doğrulanır |
 |---|---|---|---|
-| 1 | HttpCom INI biçimi: bölüm ve anahtar adları, dosya biçimi | `dev/httpcom.py` `DevIni.sections / read / write` | `asl-station status lab1` INI satırı OK; `apply` sonrası HttpCom açılıyor |
-| 2 | Config ve filtre HTTP yolları | `[httpcom] config_path / filter_path` (lab1.toml), `RestClient` | `asl-station status lab1` config satırları OK |
-| 3 | RS-422 config anahtarları | `asl_testing/adapter/httpcom/protocols.py` `Rs422Config` (altyapı) | lab1'de `config = {...}` satırını açıp `pytest --station=lab1` |
-| 4 | Servis adresi, INI yolu, başlat / durdur komutları | `lab1.toml [httpcom]`, `local.toml` | `asl-station apply lab1` servisi başlatıyor |
-| 5 | Hat ayarları: COM, baud, IP, portlar | `lab1.toml [interfaces]` | `pytest --station=lab1` |
-| 6 | Gerçek HttpCom adaptörünün istemcisi | `asl_testing/adapter/httpcom/` (altyapıda, herkes kullanır) | yazılınca `lab1.toml`'da `client = "asl_testing.adapter.httpcom.<modül>:<ad>"`; `pytest real_httpcom` kabul testleri |
+| 1 | HttpCom servis dosyalarını koy | `asl_testing/adapter/httpcom/service/` (README orada) | `asl station status lab1` gömülü yolları gösterir |
+| 2 | Gömülü servisin url / ini / start / stop değerleri | `asl_testing/adapter/httpcom/service/defaults.toml` | `asl station apply lab1` servisi başlatıyor |
+| 3 | HttpCom INI biçimi: bölüm ve anahtar adları, dosya biçimi | Şimdilik `dev/httpcom.py` `DevIni`; kalıcı yeri `asl_testing/adapter/httpcom/ini.py` | `asl station status lab1` INI satırı OK |
+| 4 | Gerçek HTTP istemcisi ve config / filtre yolları | Şimdilik `dev/httpcom.py` `RestClient` + `[httpcom] config_path / filter_path`; kalıcı yeri `asl_testing/adapter/httpcom/client.py` | `asl station status lab1` config satırları OK; `pytest real_httpcom` |
+| 5 | RS-422 config anahtarları | `asl_testing/adapter/httpcom/protocols.py` `Rs422Config` | lab1'de `config = {...}` satırını açıp `pytest --station=lab1` |
+| 6 | Hat ayarları: COM, baud, IP, portlar | `lab1.toml [interfaces]`, `local.toml` | `pytest --station=lab1` |
 
-`config = {...}` satırları lab1.toml'da yorum içinde: config yolu (2) bulunmadan açılırsa bench açılışta
-"config_path bilinmiyor" hatası verir. Mesaj istekleri (POST / GET / DELETE `.../messages`) bilinen yollardır,
-INI kontrolü `--no-station-check` ile atlanarak 1–3 doldurulmadan da mesajlaşma denenebilir.
+3 ve 4 kütüphaneye girince `lab1.toml`'daki `ini_format` / `client` satırları ve `dev/httpcom.py` silinir; gömülü
+servisin `defaults.toml`'u onları verir.
+
+`config = {...}` satırları lab1.toml'da yorum içinde: config yolu (4) bulunmadan açılırsa bench açılışta
+"config_path bilinmiyor" hatası verir. Mesaj istekleri (POST / GET / DELETE `.../messages`) bilinen yollardır:
+lab1.toml'da `station_check = false` açılarak INI biçimi yazılmadan da mesajlaşma denenebilir.
 
 ## Mesaj ve test yazma
 

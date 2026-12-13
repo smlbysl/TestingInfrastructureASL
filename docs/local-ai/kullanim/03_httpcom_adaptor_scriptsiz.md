@@ -5,8 +5,30 @@ Bugün `RealHttpComAdapter`, istasyondaki script nesnesinin wrapper'ını (`scri
 
 | Yol | Ne yazılır | Ne zaman |
 |---|---|---|
-| **A (önerilen)** | Wrapper ile aynı metotları sunan küçük bir HTTP istemcisi | Testler ve `asl-station` (config okuma / yazma) kod değişmeden çalışsın |
-| B | `HttpComAdapter` alt sınıfı | Ortak kilit istenmiyor (çok kanal, yüksek hız); `asl-station` config'i bu yoldan gitmez |
+| **A (önerilen)** | Wrapper ile aynı metotları sunan küçük bir HTTP istemcisi | Testler ve `asl station` (config okuma / yazma) kod değişmeden çalışsın |
+| B | `HttpComAdapter` alt sınıfı | Ortak kilit istenmiyor (çok kanal, yüksek hız); `asl station` config'i bu yoldan gitmez |
+
+## Gömülü servis: servisi ve adaptörü nereye koymalı (kullanıcı kararı, 2026-12-13)
+
+HttpCom servisi ve gerçek adaptör **asl_testing'in içinde** durur; herkes `pip install -e <repo>` ile aynısını
+alır, test projeleri yol yazmaz.
+
+| Parça | Yer | Durum |
+|---|---|---|
+| Servis dosyaları (program, INI, DLL) | `asl_testing/adapter/httpcom/service/` (README orada) | Kullanıcı verecek, local AI koyacak |
+| `[httpcom]` varsayılanları (url, ini, start, stop, ini_format, client) | `asl_testing/adapter/httpcom/service/defaults.toml` | Satırlar yorum içinde: açılıp gerçek değerler yazılacak |
+| INI biçimi (`IniFormat`: sections / read / write) | `asl_testing/adapter/httpcom/ini.py` (`HttpComIni`) | Yazılacak (L4) |
+| HTTP istemcisi (yol A) | `asl_testing/adapter/httpcom/client.py` (`make_client`) | Yazılacak (L1, L2); örnek `examples/httpcom_project/dev/httpcom.py` `RestClient` |
+| Gerçek adaptör | `asl_testing/adapter/httpcom/real.py` (`RealHttpComAdapter`) | Var; istemciyle doğrulanacak |
+
+Çözüm sırası: `defaults.toml` < istasyonun `[httpcom]` < `local.toml`. `asl station status <ad>` her anahtarın
+gerçek değerini ve nereden geldiğini yazar (`start = C:/.../HttpCom.exe (embedded)`). Yol yazımı:
+`{asl}/adapter/httpcom/service/HttpCom.exe` (paket), `tools/x.exe` (proje köküne göre), mutlak yol. Program
+yoksa `start` açık bir hata verir. Servis dosyaları büyükse git LFS düşünülebilir (kullanıcıya sor).
+
+Bitince: `examples/httpcom_project/stations/lab1.toml`'daki `ini_format` / `client` satırları ve
+`dev/httpcom.py` silinir (gömülü olanlar gelir); `pyproject.toml` package-data `adapter/httpcom/service/**`
+servis dosyalarını pakete katar.
 
 ## HttpCom istekleri (bilinen)
 
@@ -70,7 +92,7 @@ def make_client(settings: dict):
 ```
 
 Bağlama: istasyon dosyasında `client = "dev.station_tools:make_client"`. Bench (`Bench.create_httpcom`) ve
-`asl-station` (config) aynı istemciyi kullanır; testler değişmez.
+`asl station` (config) aynı istemciyi kullanır; testler değişmez.
 
 Notlar:
 - `requests.Session` thread'ler arasında paylaşılmaz; `threading.local()` bu yüzden. `requests` yoksa `urllib`.
