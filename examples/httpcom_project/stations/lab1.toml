@@ -1,0 +1,59 @@
+# lab1: DEV cihazı, RS-422 ve Ethernet gerçek HttpCom üzerinden.
+#
+#   asl-station status lab1         her parça: OK / DIFF (servis, INI, config)
+#   asl-station check  lab1         yalnızca farklar, hiçbir şey değiştirmez
+#   asl-station apply  lab1         HttpCom'u başlat, INI'yi yaz (değiştiyse yeniden başlat), config gönder
+#   pytest --station=lab1           (unittest: ASL_STATION=lab1)
+#
+# "<<YER TUTUCU>>" ile işaretli değerler bilinmiyor: local AI'da doldurulacak (README: Doldurulacaklar).
+# Bu bilgisayara özel değerler (COM no, IP, kurulum klasörü) stations/local.toml'a (repoya girmez).
+
+[httpcom]
+url = "http://127.0.0.1:8080"                   # <<YER TUTUCU>> HttpCom servisinin adresi
+ini = "C:/HttpCom/config/httpcom.ini"           # <<YER TUTUCU>> HttpCom INI dosyası
+ini_format = "dev.httpcom:DevIni"               # INI biçimi (dev/httpcom.py, <<YER TUTUCU>> metotlar)
+start = "C:/HttpCom/HttpCom.exe"                # <<YER TUTUCU>> servisi başlatan komut
+stop = "taskkill /IM HttpCom.exe /F"            # <<YER TUTUCU>> INI değişince yeniden başlatmak için
+ready_timeout = 30                              # başlatınca / INIT modunda (503) en çok bu kadar saniye beklenir
+client = "dev.httpcom:make_client"              # HTTP istemcisi: testteki adaptör ve asl-station kullanır
+                                                # (gerçek adaptörün istemcisi asl_testing'e girince onu yazın)
+timeout = 2.0                                   # tek HTTP isteğinin süresi (s)
+config_check = "apply"                          # açılışta config: yaz + geri oku ("verify": yalnızca oku)
+# config_path = "<<YER TUTUCU>>"                # config isteğinin yolu: {url}/{protokol}/{no}/<config_path>
+# filter_path = "<<YER TUTUCU>>"                # filtre isteğinin yolu
+
+[interfaces]
+# Her satır: kanalın mantıksal adı = { via = taşıyan, o hattın ayarları }.
+#   satırın ayarları (com, baudrate, ip, port ...)  -> HttpCom INI'si       (asl-station apply, DevIni)
+#   config = { ... }                                -> HttpCom arayüz config'i (adaptör açılırken ve apply)
+#   interface = N                                   -> HttpCom arayüz no (yazılmazsa port adının rakamı: 1)
+# Satırdaki ayar adları (com, baudrate ...) bu projenin adlarıdır; INI'deki karşılıklarını DevIni çevirir.
+
+# RS-422: komut / durum
+[interfaces."rs422.p1"]
+via = "httpcom"
+com = "COM3"                                    # <<YER TUTUCU>> HttpCom'un kullandığı seri port
+baudrate = 115200                               # <<YER TUTUCU>> cihazın hızı
+data_bits = 8
+parity = "none"
+stop_bits = 1
+# config = { buffersize = 1000, timeoutAsMs = 10 } # config_path bulununca açın (seri config anahtarları da
+                                                # henüz yer tutucu: Rs422Config)
+
+# Ethernet: veri istek / rapor (UDP)
+[interfaces."ethernet.p1"]
+via = "httpcom"
+ip = "192.168.1.50"                             # <<YER TUTUCU>> cihazın IP'si
+port = 5000                                     # <<YER TUTUCU>> cihazın dinlediği UDP portu
+local_port = 5001                               # <<YER TUTUCU>> HttpCom'un dinlediği UDP portu
+# config = { interfaceType = "UDP", maxMessageSize = 1500, buffersize = 2000, timeoutAsMs = 10 }
+                                                # config_path bulununca açın (EthernetConfig anahtarları)
+
+# Güç kaynağı varsa (yoksa operatöre "cihazı açın" sorulur):
+# [power]
+# type = "cpx400dp"
+# host = "10.0.0.5"
+# switch = [1]
+# [power.output.1]
+# voltage = 28.0
+# current = 1.5

@@ -1,0 +1,12 @@
+# loopback: gerçek HttpCom yerine bilgisayarda çalışan küçük bir HTTP sunucusu (tests/httpcom_standin.py).
+# Gerçek yol aynıdır: RealHttpComAdapter -> dev.httpcom.RestClient -> HTTP. Yalnızca
+# tests/test_httpcom_loopback.py kullanır; INI ve config yok (bilinmeyen kısımlar denenmez).
+
+[httpcom]
+url = "http://127.0.0.1:18765"
+client = "dev.httpcom:make_client"
+timeout = 2.0
+
+[interfaces]
+"rs422.p1"    = { via = "httpcom" }
+"ethernet.p1" = { via = "httpcom" }

@@ -1,0 +1,4 @@
+stations/local.toml
+results/
+__pycache__/
+*.egg-info/
