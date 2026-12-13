@@ -1,0 +1,483 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  Check,
+  ChevronDown,
+  Filter,
+  Pause,
+  Play,
+  Plus,
+  ShieldAlert,
+  ShieldCheck,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {
+  RuleDefinition,
+  RuleSeverity,
+  RuleSource,
+  RuleState,
+  RuleViolation,
+} from '../types/bench';
+import { ResizableRightPanel } from './ResizableRightPanel';
+import { useT } from '../i18n';
+
+interface RulesViewProps {
+  rules: RuleDefinition[];
+  violations: RuleViolation[];
+  onChangeRuleState: (ruleId: string, state: RuleState) => void;
+  onAddRule: (rule: Omit<RuleDefinition, 'id' | 'violationCount'>) => void;
+  onClearViolations: () => void;
+  onShowInTrace?: (timeSec: number) => void;
+}
+
+export const RulesView: React.FC<RulesViewProps> = ({
+  rules,
+  violations,
+  onChangeRuleState,
+  onAddRule,
+  onClearViolations,
+  onShowInTrace,
+}) => {
+  const t = useT();
+  const [name, setName] = useState('');
+  const [kind, setKind] = useState('Range');
+  const [conditionText, setConditionText] = useState('');
+  const [severity, setSeverity] = useState<RuleSeverity>('fail');
+  const [source, setSource] = useState<RuleSource>('test');
+  const [scopeFilter, setScopeFilter] = useState<'ALL' | RuleSource>('ALL');
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [life, setLife] = useState<'test' | 'suite' | 'run'>('test');
+  const [copied, setCopied] = useState(false);
+  const [openMenu, setOpenMenu] = useState<'rules' | 'scope' | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const onDocClick = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setOpenMenu(null);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, []);
+
+  const filteredRules = useMemo(() => {
+    if (scopeFilter === 'ALL') return rules;
+    return rules.filter((r) => r.source === scopeFilter);
+  }, [rules, scopeFilter]);
+
+  // Arayüz kural EKLEMEZ: kurallar kodda tanımlanır. Form, yapıştırılacak Python kodunu üretir.
+  const ruleExpr = () => {
+    const n = name.trim() || 'kural_adi';
+    const c = conditionText.trim() || 'msg.alan >= 0';
+    const kw = `name="${n}", severity="${severity}"`;
+    switch (kind) {
+      case 'Range': return `Range(Status, "alan", lo=0, hi=100, ${kw})  # ${c}`;
+      case 'Periodic': return `Periodic(Status, period=0.1, tolerance=0.2, ${kw})`;
+      case 'Counter': return `Counter(Status, "counter", step=1, wrap=255, ${kw})`;
+      case 'Forbid': return `Forbid(Status, lambda m: ${c}, ${kw})`;
+      case 'when.then': return `when(lambda m: m.mode == 2).then(Range(Status, "alan", 0, 100, ${kw}))`;
+      default: return `Invariant(Status, lambda m: ${c}, ${kw})`;
+    }
+  };
+  const generatedCode = () => {
+    const e = ruleExpr();
+    if (life === 'run') return `# conftest.py / bench kurulumu: koşu boyunca\nbench.for_run().rules.add(${e})`;
+    if (life === 'suite') return `# test grubu (sınıf/modül) boyunca\n@pytest.fixture(scope="suite")\ndef rules(bench):\n    bench.for_suite().rules.add(${e})`;
+    return `# yalnızca bu test (sonda kaldırılır)\n@use_rules(${e})\ndef test_x(bench): ...`;
+  };
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await navigator.clipboard.writeText(generatedCode());
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setCopied(false);
+    }
+  };
+  void onAddRule; void onChangeRuleState; void source; void setSource;
+
+  const renderSeverity = (sev: RuleSeverity) => {
+    if (sev === 'fail') return <span className="text-rose-600 dark:text-rose-400">fail</span>;
+    if (sev === 'error') return <span className="text-amber-600 dark:text-amber-400">error</span>;
+    return <span className="text-slate-500 dark:text-slate-400">warn</span>;
+  };
+
+  const scopeLabel = (s: 'ALL' | RuleSource) => {
+    if (s === 'default') return t("varsayılan (Bench)");
+    if (s === 'test') return 'test';
+    if (s === 'DUT') return 'run / suite';
+    return t("Tüm Kapsamlar");
+  };
+
+  return (
+    <div className="flex flex-1 min-h-0 overflow-hidden bg-slate-50 dark:bg-[#0B0F17]">
+      {/* Left/Main: Clean IDE Menu Bar + Rules Table */}
+      <main className="flex-1 min-w-0 flex flex-col min-h-0 overflow-hidden">
+        <div
+          ref={menuRef}
+          className="px-4 h-10 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101622] flex items-center justify-between gap-3 shrink-0 relative z-20"
+        >
+          <div className="flex items-center gap-1 text-xs">
+            {/* KURALLAR MENU */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setOpenMenu((m) => (m === 'rules' ? null : 'rules'))}
+                className={`px-2.5 py-1.5 rounded flex items-center gap-1.5 font-medium transition-colors whitespace-nowrap ${
+                  openMenu === 'rules'
+                    ? 'bg-slate-100 dark:bg-slate-800 text-sky-600 dark:text-sky-400'
+                    : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70'
+                }`}
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-sky-500" />
+                <span>{t("Kurallar")}</span>
+                <ChevronDown className="w-3 h-3 text-slate-400" />
+              </button>
+
+              {openMenu === 'rules' && (
+                <div className="absolute left-0 top-full mt-1 w-60 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131A27] shadow-xl py-1.5 z-50 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowAddModal(true);
+                      setOpenMenu(null);
+                    }}
+                    className="w-full px-3 py-1.5 text-left text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-between"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Plus className="w-3.5 h-3.5 text-sky-500" />
+                      {t("Kural kodu oluştur...")}
+                    </span>
+                    <span className="font-mono text-[10px] text-slate-400">{t("→ panoya")}</span>
+                  </button>
+
+                  <div className="my-1 border-t border-slate-200 dark:border-slate-800" />
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClearViolations();
+                      setOpenMenu(null);
+                    }}
+                    className="w-full px-3 py-1.5 text-left text-rose-500 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    {t("İhlalleri Temizle")} ({violations.length})
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* KAPSAM FİLTRE MENU */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setOpenMenu((m) => (m === 'scope' ? null : 'scope'))}
+                className={`px-2.5 py-1.5 rounded flex items-center gap-1.5 font-medium transition-colors whitespace-nowrap ${
+                  openMenu === 'scope'
+                    ? 'bg-slate-100 dark:bg-slate-800 text-sky-600 dark:text-sky-400'
+                    : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70'
+                }`}
+              >
+                <Filter className="w-3.5 h-3.5 text-slate-400" />
+                <span>{t('Kapsam')}: {scopeLabel(scopeFilter)}</span>
+                <ChevronDown className="w-3 h-3 text-slate-400" />
+              </button>
+
+              {openMenu === 'scope' && (
+                <div className="absolute left-0 top-full mt-1 w-48 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131A27] shadow-xl py-1.5 z-50 text-xs">
+                  {(['ALL', 'default', 'test', 'DUT'] as const).map((sc) => (
+                    <button
+                      key={sc}
+                      type="button"
+                      onClick={() => {
+                        setScopeFilter(sc);
+                        setOpenMenu(null);
+                      }}
+                      className="w-full px-3 py-1.5 text-left text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-between"
+                    >
+                      <span>{scopeLabel(sc)}</span>
+                      {scopeFilter === sc && <Check className="w-3.5 h-3.5 text-sky-500" />}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3 text-[11px] font-mono tabular-nums text-slate-400 shrink-0">
+            <span>
+              {t("Aktif:")} <strong className="text-slate-900 dark:text-white">{rules.filter((r) => r.state === 'active').length}</strong>
+            </span>
+            <span>
+              {t("Askıda:")} <strong className="text-amber-500">{rules.filter((r) => r.state === 'suspended').length}</strong>
+            </span>
+            <span>
+              {t("İhlal:")} <strong className="text-rose-500">{violations.length}</strong>
+            </span>
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-auto p-5">
+          <div className="min-w-[660px] space-y-4">
+            {/* Rules Table */}
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A27] overflow-hidden">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead className="bg-slate-50 dark:bg-[#101622] border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
+                  <tr>
+                    <th className="py-2.5 px-4 font-medium">{t("Kural Adı")}</th>
+                    <th className="py-2.5 px-4 font-medium">{t("Tür (Kind)")}</th>
+                    <th className="py-2.5 px-4 font-medium">{t("Koşul")}</th>
+                    <th className="py-2.5 px-4 font-medium">Severity</th>
+                    <th className="py-2.5 px-4 font-medium">{t("Kaynak")}</th>
+                    <th className="py-2.5 px-4 font-medium text-right">{t("İhlal")}</th>
+                    <th className="py-2.5 px-4 font-medium text-right">{t("Durum (koddan)")}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800/70">
+                  {filteredRules.map((r) => (
+                    <tr key={r.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/30">
+                      <td className="py-2.5 px-4 font-mono font-semibold text-slate-900 dark:text-white">
+                        {r.name}
+                      </td>
+                      <td className="py-2.5 px-4 font-mono text-sky-600 dark:text-sky-400">{r.kind}</td>
+                      <td className="py-2.5 px-4 text-slate-600 dark:text-slate-300">{r.conditionText}</td>
+                      <td className="py-2.5 px-4 font-mono">{renderSeverity(r.severity)}</td>
+                      <td className="py-2.5 px-4 font-mono text-slate-500 dark:text-slate-400">{scopeLabel(r.source)}</td>
+                      <td className="py-2.5 px-4 text-right font-mono tabular-nums font-semibold">
+                        <span className={r.violationCount > 0 ? 'text-rose-500' : 'text-slate-400'}>
+                          {r.violationCount}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-4 text-right">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            disabled
+                            title={r.state === 'suspended' ? `Kodda askıda: with bench.rules.suspended("${r.name}")` : t("Kodda askıya almak için: with bench.rules.suspended(\"…\")")}
+                            className={`cursor-help px-2 py-1 text-[11px] font-mono rounded border transition-colors inline-flex items-center gap-1 ${
+                              r.state === 'suspended'
+                                ? 'border-amber-500/50 bg-amber-500/10 text-amber-500'
+                                : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                            }`}
+                          >
+                            {r.state === 'suspended' ? (
+                              <>
+                                <Play className="w-3 h-3" /> suspended
+                              </>
+                            ) : (
+                              <>
+                                <Pause className="w-3 h-3" /> active
+                              </>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            disabled
+                            title={r.state === 'allowed' ? `Bu testte izinli: @allow("${r.name}")` : t("İzin vermek için testte: @allow(\"…\")")}
+                            className={`cursor-help px-2 py-1 text-[11px] font-mono rounded border transition-colors ${
+                              r.state === 'allowed'
+                                ? 'border-sky-500/50 bg-sky-500/10 text-sky-500'
+                                : 'border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                            }`}
+                          >
+                            allow
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      {/* Resizable & Pinnable Right Drawer: Live Violations Timeline */}
+      <ResizableRightPanel
+        title={t("İhlal Kayıtları (Violations)")}
+        subtitle={`${violations.length} ${t('kayıt')}`}
+        icon={<ShieldAlert className="w-4 h-4 text-rose-500" />}
+        defaultWidth={360}
+        headerExtra={
+          <button
+            type="button"
+            onClick={onClearViolations}
+            className="text-xs text-slate-400 hover:text-rose-500 flex items-center gap-1"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            {t("Temizle")}
+          </button>
+        }
+      >
+        <div className="flex-1 overflow-y-auto p-3 space-y-2">
+          {violations.length === 0 ? (
+            <div className="p-6 text-center text-xs text-slate-400">
+              {t("Aktif kural ihlali kaydedilmedi.")}
+            </div>
+          ) : (
+            violations.map((v) => (
+              <div
+                key={v.id}
+                className="p-3 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0F17] space-y-1 text-xs"
+              >
+                <div className="flex items-center justify-between font-mono tabular-nums">
+                  <span className="font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
+                    <AlertTriangle
+                      className={`w-3.5 h-3.5 ${
+                        v.severity === 'error'
+                          ? 'text-amber-500'
+                          : v.severity === 'warn'
+                            ? 'text-slate-400'
+                            : 'text-rose-500'
+                      }`}
+                    />
+                    {v.ruleName}
+                  </span>
+                  <span className="text-slate-400">
+                    t={v.timeSec.toFixed(2)}s · {v.severity}
+                  </span>
+                </div>
+                <p className="text-slate-600 dark:text-slate-300 font-mono text-[11px]">
+                  {v.message}
+                </p>
+                <div className="flex items-center justify-between text-[10px] font-mono pt-0.5">
+                  <span className={v.testId ? 'text-violet-500 dark:text-violet-300' : 'text-slate-400'}>
+                    {v.testId ? `test: ${v.testId}` : t("test dışı (Bench açık)")}
+                  </span>
+                  {onShowInTrace && (
+                    <button
+                      type="button"
+                      onClick={() => onShowInTrace(v.timeSec)}
+                      className="text-sky-600 dark:text-sky-400 hover:underline"
+                    >
+                      {t("Trace'te göster →")}
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </ResizableRightPanel>
+
+      {/* Clean Modal for Adding Custom Rule */}
+      {showAddModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSubmit}
+            className="w-full max-w-md rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131A27] p-5 space-y-3.5 shadow-2xl text-xs"
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5">
+              <span className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-sky-500" />
+                {t("Kural kodu oluştur (kurallar kodda tanımlanır)")}
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowAddModal(false)}
+                className="text-slate-400 hover:text-slate-200"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-slate-500 dark:text-slate-400 mb-1">{t("Kural Adı")}</label>
+                <input
+                  type="text"
+                  required
+                  placeholder={t("örn: voltage_min")}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="w-full px-2.5 py-1.5 font-mono rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F17] text-slate-900 dark:text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-500 dark:text-slate-400 mb-1">{t("Tür (Kind)")}</label>
+                <select
+                  value={kind}
+                  onChange={(e) => setKind(e.target.value)}
+                  className="w-full px-2.5 py-1.5 font-mono rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F17] text-slate-900 dark:text-white"
+                >
+                  <option value="Range">Range</option>
+                  <option value="Periodic">Periodic</option>
+                  <option value="Invariant">Invariant</option>
+                  <option value="Counter">Counter</option>
+                  <option value="Forbid">Forbid</option>
+                  <option value="when.then">when().then()</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-slate-500 dark:text-slate-400 mb-1">{t("Koşul İfadesi")}</label>
+              <input
+                type="text"
+                required
+                placeholder={t("örn: voltage_in >= 24.0 while mode == 2")}
+                value={conditionText}
+                onChange={(e) => setConditionText(e.target.value)}
+                className="w-full px-2.5 py-1.5 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F17] text-slate-900 dark:text-white"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-slate-500 dark:text-slate-400 mb-1">{t("Ömür")}</label>
+                <select
+                  value={life}
+                  onChange={(e) => setLife(e.target.value as 'test' | 'suite' | 'run')}
+                  className="w-full px-2.5 py-1.5 font-mono rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F17] text-slate-900 dark:text-white"
+                >
+                  <option value="test">{t("test (varsayılan)")}</option>
+                  <option value="suite">{t("suite (test grubu)")}</option>
+                  <option value="run">{t("run (koşu)")}</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-slate-500 dark:text-slate-400 mb-1">Severity</label>
+                <select
+                  value={severity}
+                  onChange={(e) => setSeverity(e.target.value as RuleSeverity)}
+                  className="w-full px-2.5 py-1.5 font-mono rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F17] text-slate-900 dark:text-white"
+                >
+                  <option value="fail">fail</option>
+                  <option value="error">error</option>
+                  <option value="warn">warn</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-slate-500 dark:text-slate-400 mb-1">{t("Üretilen kod (test dosyasına yapıştırın)")}</label>
+              <pre className="px-2.5 py-2 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F17] text-[11px] font-mono text-emerald-600 dark:text-emerald-300 whitespace-pre-wrap">{generatedCode()}</pre>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowAddModal(false)}
+                className="px-3 py-1.5 rounded border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+              >
+                {t("İptal")}
+              </button>
+              <button
+                type="submit"
+                className="px-3.5 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white font-medium flex items-center gap-1"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                {copied ? t("Kopyalandı") : 'Kodu kopyala'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+};

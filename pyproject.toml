@@ -11,13 +11,15 @@ dependencies = ["tomli; python_version < '3.11'"]
 
 [project.optional-dependencies]
 serial = ["pyserial"]
-test = ["pytest", "pyserial"]                         # pyserial: the serial adapter tests run too
+test = ["pytest", "pyserial", "tomlkit"]                 # pyserial: the serial adapter tests run too
+ui = ["tomlkit"]                                      # asl-ui: editing station files (comments stay)
 
 [project.scripts]
 asl-station = "asl_testing.station.tool:main"       # asl-station status|check|apply <station>
+asl-ui = "asl_testing.ui.server:main"                # web interface: asl-ui [--root PROJECT] [--open]
 
 [tool.setuptools.packages.find]
 include = ["asl_testing*"]
 
 [tool.setuptools.package-data]
-asl_testing = ["*.html"]                               # html_report_template.html (report.html)
+asl_testing = ["*.html", "ui/static/*", "ui/static/assets/*"]   # report.html template; the asl-ui page
