@@ -217,7 +217,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                                                    "(default: ASL_STATION, else [tool.asl] station)")
     parser.add_argument("--auto", action="store_true",
                         help="apply only if the station says station_apply = true (asl-ui.bat runs this)")
-    args = parser.parse_args(argv)
+    args = parser.parse_intermixed_args(argv)       # "apply --auto lab.toml" too (plain parse_args: 3.12+ only)
     if not args.station:
         from asl_testing.run import selected_name
         args.station = selected_name()

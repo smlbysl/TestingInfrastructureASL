@@ -21,6 +21,8 @@ Bu belge, sık yapılan işler için ne yazacağını gösterir. Tam isim listes
 
 ## 1. Kurulum
 
+Python 3.10 ve üstü: `pip install -e <repo>` (3.10'da `tomli` kendiliğinden gelir).
+
 ```python
 from asl_testing import Comm, FakeHttpComAdapter
 from projects.example_project.header import ProjectBase

@@ -335,7 +335,7 @@ def read_toml(path: Path) -> dict:
         try:
             import tomli as tomllib
         except ImportError:
-            raise StationError("station files need Python 3.11+ (or pip install tomli)") from None
+            raise StationError("station files need tomli on Python 3.10 (pip install tomli)") from None
     try:
         with open(path, "rb") as f:
             return tomllib.load(f)

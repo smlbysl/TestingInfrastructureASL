@@ -78,6 +78,9 @@ Kullanıcının ilkeleri (tasarımda uygula):
    Yeni adaptör sınıfı `super().__init__()` çağırır (filtre, akış tamponu tabanda kurulur).
 5. Arka plan thread'leri (TX, okuma, kural, bekçi) bir hata yüzünden ölmemeli: hatayı olay (`LinkError`,
    kural ihlali) ya da ERROR olarak görünür yap, sessiz PASS bırakma. `pytest examples/usage` ayrı koşulur.
+6. Kod **Python 3.10** ile çalışmalı (kullanıcı makinesi 3.10): 3.11+ özelliği kullanma (`tomllib` yedeksiz,
+   `ExceptionGroup`, `typing.Self`, `StrEnum`, `datetime.UTC`, hashable `slice`, f-string içinde ters bölü /
+   aynı tırnak). Ayrıntı ve kontrol komutu: `docs/local-ai/README.md` "Python sürümü".
 
 ## 3a. Local AI işleri (HttpCom, istasyon, donanım)
 

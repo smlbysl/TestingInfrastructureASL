@@ -140,6 +140,8 @@ sorgusu (`rx_history.between`, `signals.status.history.changes`): örnekleri `ku
 
 ## 3. Koş ve kontrol et
 
+0. Python 3.10 ve üstü; test kodunda da 3.11+ özelliği kullanma (`typing.Self`, `StrEnum`, `ExceptionGroup`,
+   f-string içinde ters bölü yok).
 1. Donanımsız: `pytest tests/test_<konu>.py` (`[tool.asl] station = "sim"`); unittest için
    `asl unittest discover -s tests -t .`. Gerekirse `[tool.asl] strict = true`.
 2. Geçmeyen testte sebep: test mi, simüle DUT mu, altyapı mı. Altyapıysa düzeltme, rapora yaz.

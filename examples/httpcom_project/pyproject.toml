@@ -15,7 +15,7 @@ build-backend = "setuptools.build_meta"
 name = "dev-tests"
 version = "0.1.0"
 description = "DEV cihazının RS-422 ve Ethernet testleri (HttpCom)"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 dependencies = ["asl-testing"]
 
 [tool.setuptools.packages.find]

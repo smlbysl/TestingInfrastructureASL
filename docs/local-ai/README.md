@@ -1,7 +1,7 @@
 # asl_testing: local AI için konu dosyaları
 
 Kaynak: repo `smlbysl/testinginfrastructureasl`, dal `v2.2-adapter-bench-dev` + arayüz dalı + ayar
-sadeleştirmesi (2026-12-13; 471 test geçiyor). Dosyalar o koda göre yazıldı.
+sadeleştirmesi (2026-12-13) + Python 3.10 desteği (2026-12-15; 472 test geçiyor). Dosyalar o koda göre yazıldı.
 
 ## Bugünkü durum (2026-12-13, kullanıcı kararları)
 
@@ -17,6 +17,18 @@ sadeleştirmesi (2026-12-13; 471 test geçiyor). Dosyalar o koda göre yazıldı
 - **Arayüz:** `asl ui` (yapılandırma + izleme, istasyon düzenleyici, canlı koşu). → `docs/UI.md`, `16_arayuz.md`
 - **Başlangıç projesi:** `examples/httpcom_project` (RS-422 + Ethernet, gerçek HttpCom; sim / lab1 / loopback).
   README'sindeki "Doldurulacaklar" = local AI işleri.
+
+## Python sürümü
+
+- En düşük **Python 3.10** (`requires-python = ">=3.10"`); 3.10, 3.11 ve 3.13'te tüm suite geçiyor (2026-12-15).
+- 3.10'da istasyon dosyaları için `tomli` gerekir; `pip install -e <repo>` onu kendisi kurar
+  (`tomli; python_version < '3.11'`). Kodda `tomllib` yalnızca `station/file.py` `read_toml` içinden okunur.
+- 3.10'da OLMAYAN, kullanılmayacaklar: `tomllib` (yedeksiz), `ExceptionGroup` / `except*`, `typing.Self`,
+  `enum.StrEnum`, `datetime.UTC`, `asyncio.TaskGroup` / `asyncio.timeout`, `slice`'ı dict anahtarı / set
+  elemanı yapmak (3.12+), f-string `{...}` içinde ters bölü ya da dıştakiyle aynı tırnak (3.12+),
+  argparse'ta seçenekten sonra gelen `nargs="?"` konumsal (3.12 öncesi `parse_intermixed_args` kullan).
+- Kontrol: `uv venv -p 3.10` + `pip install -e ".[test]"` + `python -m pytest -q`; derleme taraması
+  `vermin -t=3.10- asl_testing`.
 
 ## Local AI'ın yapacakları (sırayla; ayrıntı `eksikler/acik_noktalar.md`)
 

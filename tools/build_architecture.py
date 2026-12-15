@@ -380,6 +380,12 @@ def table(head: list[str], rows: list[list[str]]) -> str:
 
 
 def page() -> str:
+    bytes_table = table(["Protokol tanımı", "HttpCom'a giden / gelen", "Not"], [
+        ["<code>EthernetProtocol</code>", "<code>{&quot;message&quot;: [b0, b1, ...], &quot;timestamp&quot;: t}</code>", ""],
+        ["<code>Rs422Protocol</code> (<code>/serials</code>)", "<code>{&quot;message&quot;: [b0, b1, ...], &quot;timestamp&quot;: t}</code>", "Öğe akış parçası olabilir; splitter böler"],
+        ["<code>Mil1553Protocol</code>", "<code>{&quot;message&quot;: [rt, subnet, word_count, word, ...]}</code>",
+         "16 bitlik değerler; kanalın <code>byte_order</code>'ı yapının endian'ıyla aynı olmalı"],
+    ])
     responsibility = table(["Modül / sınıf", "Sorumluluğu", "Bilmediği", "Kullanan"], [
         ["<code>Comm</code>", "Katmanları kurar, thread'leri açar / kapatır; test kodunun tek giriş noktası "
          "(send, start, wait_new, wait_for, subscribe, adapter).", "Paket biçimi, HttpCom JSON'u", "Test kodu"],
@@ -493,12 +499,7 @@ yazan aile kanalıyla tanınır (kanal başına bir RX mesajı).</li>
 
 <h2 id="bayt">Baytların yolu</h2>
 {bytes_diagram()}
-{table(["Protokol tanımı", "HttpCom'a giden / gelen", "Not"], [
-        ["<code>EthernetProtocol</code>", "<code>{{\"message\": [b0, b1, ...], \"timestamp\": t}}</code>", ""],
-        ["<code>Rs422Protocol</code> (<code>/serials</code>)", "<code>{{\"message\": [b0, b1, ...], \"timestamp\": t}}</code>", "Öğe akış parçası olabilir; splitter böler"],
-        ["<code>Mil1553Protocol</code>", "<code>{{\"message\": [rt, subnet, word_count, word, ...]}}</code>",
-         "16 bitlik değerler; kanalın <code>byte_order</code>'ı yapının endian'ıyla aynı olmalı"],
-    ])}
+{bytes_table}
 
 <h2 id="tx">Gönderim akışı</h2>
 {tx_sequence()}

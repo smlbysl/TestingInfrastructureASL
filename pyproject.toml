@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "asl-testing"
 version = "2.2.0"
 description = "Test infrastructure: messages, Comm, adapters (HttpCom, serial, UDP), bench, station files"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 dependencies = ["tomli; python_version < '3.11'"]
 
 [project.optional-dependencies]

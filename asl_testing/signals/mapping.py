@@ -244,7 +244,7 @@ class Plan:
                 self.problems.append(f"{group}: convert[{path!r}] must be (to_model, to_wire)")
                 continue
             try:
-                self._convert[resolve(model, parse(path)).tokens] = conv
+                self._convert[_key(resolve(model, parse(path)).tokens)] = conv
             except SignalsError as error:
                 self.problems.append(f"{group}: convert {path!r}: {error}")
         used_rename = set()
@@ -297,8 +297,9 @@ class Plan:
 
     def _pair(self, part: Part, src: Node, dst: Node) -> None:
         """src (in the message) -> dst (in the model): bytes when the layouts are equal, else field by field."""
-        conv = self._convert.get(dst.tokens)
-        inner = any(len(t) > len(dst.tokens) and t[:len(dst.tokens)] == dst.tokens for t in self._convert)
+        key = _key(dst.tokens)
+        conv = self._convert.get(key)
+        inner = any(len(t) > len(key) and t[:len(key)] == key for t in self._convert)
         if conv is None and not inner and shape(src.type, src.endian) == shape(dst.type, dst.endian):
             part.copies.append((src.offset, dst.offset, ctypes.sizeof(dst.type)))
             part.ranges.append((dst.offset, dst.offset + ctypes.sizeof(dst.type)))
@@ -372,6 +373,11 @@ class Plan:
 
     def absent_tokens(self) -> list[tuple]:
         return [n.tokens for n in self.absent]
+
+
+def _key(tokens) -> tuple:
+    """Path tokens as a dict key: slices are hashable only on Python 3.12+."""
+    return tuple(("[:]", t.start, t.stop) if isinstance(t, slice) else t for t in tokens)
 
 
 def _order(cls) -> str:
