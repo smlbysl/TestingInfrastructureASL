@@ -14,7 +14,7 @@ simülasyonda simüle cihaz. Test değişmez; yalnızca istasyon / bench değiş
 Güç açık / kapalı durumu testten sonra geri alınmaz; testin istediği durumu ön koşul kurar (`14`). PSU değerleri
 (`set`) test sonunda geri alınır; `bench.for_suite()` içinde verilen değer grup boyunca kalır.
 
-Türler (`asl_testing/power.py`):
+Türler (`asl_testing/bench/power.py`):
 
 | Sınıf | Ne zaman |
 |---|---|
@@ -142,6 +142,6 @@ Hiçbiri yoksa konsol (`pytest -s` gerekir). Klasik bench'te `create_manual()` /
 check(what="LED Green", expected=True, actual=bench.manual.verify("LED yeşil mi?"))
 ```
 
-Kaynak: `asl_testing/power.py`, `manual.py`, `psu/` (`base.py`, `transport.py`, `scpi.py`, `cpx400dp.py`,
+Kaynak: `asl_testing/bench/power.py`, `bench/manual.py`, `psu/` (`base.py`, `transport.py`, `scpi.py`, `cpx400dp.py`,
 `genesys.py`, `n5700.py`, `sim.py`), `examples/station_project/stations/*.toml`,
 `examples/station_project/dev/benches.py`.

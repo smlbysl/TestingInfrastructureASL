@@ -24,6 +24,10 @@ Kod ile doküman çelişirse kod doğrudur; dokümandaki farkı not et ve düzel
 
 ## Katmanlar (nereye dokunduğunu bil)
 
+Paket kökünde yalnızca giriş noktaları var: `__init__.py`, `comm.py`, `cli.py`, `pytest_plugin.py`, `_compat.py`.
+Yeni modülü köke koyma; ait olduğu klasöre koy (yoksa adı içeriğini anlatan yeni bir klasör aç). Eski kök yolları
+(`asl_testing.dut`, `asl_testing.rules` ...) `_compat.py` ile çalışır; yeni kod ve dokümanlarda yeni yolları kullan.
+
 | Katman | Dosyalar | Not |
 |---|---|---|
 | Mesaj | `message/` (base, fields, signature, history, state, endian, registry, fault) | ctypes; `fault.py` hata enjeksiyonu (`msg.inject`) |
@@ -33,9 +37,10 @@ Kod ile doküman çelişirse kod doğrudur; dokümandaki farkı not et ve düzel
 | Comm | `comm.py` | **Değişmez** (kullanıcı ilkesi); yeni iş yanına katman olarak gelir |
 | Adaptör | `adapter/` (base: `Adapter` 4 metot + `Polled`; httpcom/; link/: `LinkAdapter` yeni fiziksel hat tabanı; set.py, filters.py) | HttpCom: Fake / Real, config_check, test sonunda config/filtre geri alma; seri, UDP; AdapterSet. **Gömülü HttpCom servisi** `adapter/httpcom/service/` (+ `defaults.toml`); INI biçimi `httpcom/ini.py`, istemci `httpcom/client.py` local AI yazar |
 | İstasyon | `station/` (file, via = kayıt tablosu, vias/ = adaptör türleri dosya başına, httpcom, tool) | toml, `asl station`; yeni adaptör türü = `vias/` altına tek dosya + `@via`, ya da istasyonda `via = "modül:Sınıf"` |
-| Bench | `bench.py`, `run.py` (paylaşılan bench), `bench_info.py`, `scope.py` (for_suite / for_run), `preconditions.py`, `power.py`, `psu/`, `manual.py`, `node.py`, `dut.py` | Test istasyonu ve parçaları; kapsam: test / suite (test grubu) / run, güç ve DUT durumu geri alınmaz, history koşu boyu |
-| Test yürütme | `pytest_plugin.py`, `testcase.py` (BenchTestCase), `marks.py`, `rules.py`, `checks.py`, `spec.py`, `strict.py`, `trace.py`, `report.py`, `html_report.py`, `unittest_report.py` | pytest ve unittest aynı davranır |
-| Ayarlar / komut | `settings.py` (`[tool.asl]` + istasyon dosyası; `station_apply` açılışta otomatik kurulum; kaldırılanlar tablosu), `cli.py` (`asl` komutu) | Komut satırında yalnızca `--station`; yeni ayar = `settings.py` DEFAULTS'a anahtar (seçenek / ortam değişkeni EKLEME) |
+| Bench | `bench/`: `bench.py`, `run.py` (paylaşılan bench), `scope.py` (for_suite / for_run), `power.py`, `manual.py`, `node.py`, `dut.py`; `psu/` | Test istasyonu ve parçaları; kapsam: test / suite (test grubu) / run, güç ve DUT durumu geri alınmaz, history koşu boyu |
+| Test yazma | `testing/`: `testcase.py` (BenchTestCase), `checks.py`, `marks.py`, `preconditions.py`, `rules.py`, `spec.py`, `strict.py`, `trace.py`; kökte `pytest_plugin.py` | pytest ve unittest aynı davranır |
+| Rapor | `report/`: `run_report.py` (report.json, test klasörleri), `html.py` + `template.html`, `live.py`, `bench_info.py`, `unittest_runner.py` (`asl unittest`) | |
+| Ayarlar / komut | `station/settings.py` (`[tool.asl]` + istasyon dosyası; `station_apply` açılışta otomatik kurulum; kaldırılanlar tablosu), `cli.py` (`asl` komutu) | Komut satırında yalnızca `--station`; yeni ayar = `station/settings.py` DEFAULTS'a anahtar (seçenek / ortam değişkeni EKLEME) |
 | Arayüz | `ui/` (sunucu), `ui/web/` (React), `ui/static/` (derlenmiş) | `asl ui`; `docs/UI.md`, `kullanim/16` |
 | Signals | `signals/` | Variant'tan bağımsız model |
 | Servisler | `services/` (comm_logger, monitor) | |
@@ -65,7 +70,7 @@ Kullanıcının ilkeleri (tasarımda uygula):
   türer (`kullanim/12`).
 - Ad kuralı: servis **HttpCom**; kod, doküman ve örneklerde projeye özgü ad yok (DEV, MODE_A, SRS-101).
 - pytest ve unittest aynı yetenekte olmalı.
-- Komut satırı seçeneği ya da ortam değişkeni ekleme: ayar `[tool.asl]` / istasyon dosyasına (`settings.py`),
+- Komut satırı seçeneği ya da ortam değişkeni ekleme: ayar `[tool.asl]` / istasyon dosyasına (`station/settings.py`),
   komut `asl <alt komut>` olarak (`cli.py` COMMANDS). Göreli yollar proje köküne göre, `{asl}` = paket.
 
 ## 3. Uygula

@@ -156,5 +156,5 @@ Testte ek kod olmadan kaydedilenler: gönderimler, periyodik başlat / durdur, b
 ihlalleri, LinkError / RxTimeout / geçersiz paket, DUT durum değişimleri, operatör cevapları.
 Ek serbest kayıt: `trace.note("metin", alan=değer)` (`from asl_testing import trace`).
 
-Kaynak: `asl_testing/{spec,checks,strict,report,html_report,trace,pytest_plugin}.py`, DESIGN Tasarım 14,
+Kaynak: `asl_testing/testing/{spec,checks,strict,trace}.py`, `asl_testing/report/{run_report,html}.py`, `pytest_plugin.py`, DESIGN Tasarım 14,
 `examples/usage/test_usage_pytest.py` bölüm 9.

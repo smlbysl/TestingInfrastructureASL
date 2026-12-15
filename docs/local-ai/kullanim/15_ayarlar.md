@@ -1,6 +1,6 @@
 # Ayarlar ve komutlar (tek yer)
 
-Komut satırında yalnızca **istasyon seçilir**; geri kalan her şey dosyadadır. Kod: `asl_testing/settings.py`,
+Komut satırında yalnızca **istasyon seçilir**; geri kalan her şey dosyadadır. Kod: `asl_testing/station/settings.py`,
 `asl_testing/cli.py`.
 
 ## Seçim
@@ -100,9 +100,9 @@ Kullanılırsa koşu açılmaz ve yerine geçeni yazar.
 | `ASL_HARDWARE=1` | `hardware = true` |
 | `ASL_TIMEOUT` | `[tool.asl] timeout` |
 | `asl-station ...`, `asl-ui ...` | `asl station ...`, `asl ui ...` |
-| `python -m asl_testing.unittest_report`, `... html_report`, `... services.monitor` | `asl unittest`, `asl report`, `asl monitor` (eski modül yolları da çalışır) |
+| `python -m asl_testing.report.unittest_runner`, `... report.html`, `... services.monitor` | `asl unittest`, `asl report`, `asl monitor` (modül yolları da çalışır) |
 
 Arayüzün "strict" kutusu tek koşu için `-p asl_testing.ui.strict_run` ekler (kullanıcı yazmaz).
 
-Kaynak: `asl_testing/settings.py`, `cli.py`, `pytest_plugin.py`, `run.py`, `unittest_report.py`,
+Kaynak: `asl_testing/station/settings.py`, `cli.py`, `pytest_plugin.py`, `bench/run.py`, `report/unittest_runner.py`,
 `tests/test_settings.py`, `docs/MIGRATION.md` "Ayarlar ve komutlar".

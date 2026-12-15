@@ -63,7 +63,7 @@ report.html Ortam sekmesi. Her variant için ayrı istasyon dosyası olur: `sim_
 
 ```python
 from asl_testing import Level, NotInVariant, Technique, check, spec, step, variant
-from asl_testing.dut import State
+from asl_testing.bench.dut import State
 
 @spec(description="This test case verifies that; the DUT reaches mode 2 with valid PBIT on every variant.",
       requirements=["SRS-301"], level=Level.HSI, technique=Technique.EP, preconditions=["DUT is OPERATIONAL"])
@@ -128,5 +128,5 @@ class VariantTests(BenchTestCase):
 4. `stations/sim_c.toml` (`variant = "C"`, hattı `via = "sim"`), gerçek istasyon `lab_c.toml`.
 5. `pytest --station=sim_c`: ortak testler değişmeden geçmeli; C'ye özgü olanlar `@variant("C")`.
 
-Kaynak: `asl_testing/signals/`, `asl_testing/marks.py` (`variant`), `asl_testing/bench.py` (`_select_variant`),
+Kaynak: `asl_testing/signals/`, `asl_testing/testing/marks.py` (`variant`), `asl_testing/bench/bench.py` (`_select_variant`),
 `examples/signals_project/` (README Türkçe), DESIGN Tasarım 13.

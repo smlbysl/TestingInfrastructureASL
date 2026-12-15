@@ -213,7 +213,7 @@ Abonelik: `comm.subscribe(Tip, handler, where=msg)`; `where` belirli bir mesajla
 | `expect_new` / `expect_sent` / `expect_value` / `expect_in_history` / `send_and_expect` | Doğrulayan halleri; `show=alan` ile gelen değerler hata mesajında | Test başarısız | Evet |
 | `expect_no_value(msg, koşul, duration)` / `expect_silence(msg, duration)` / `expect_not_sent(msg, duration)` | Süre boyunca gelmesin / hiç paket gelmesin / gönderilmesin | İlk ihlalde test başarısız | Evet |
 
-## Kontroller (`asl_testing.checks`)
+## Kontroller (`asl_testing.testing.checks`)
 
 | API | Ne yapar | Durum |
 |---|---|---|

@@ -91,7 +91,7 @@ bench); her test `reset` ile başlar, test sonunda kurallar değerlendirilir; `@
 ```python
 from asl_testing import BenchTestCase
 from asl_testing.bench import use_bench
-from asl_testing.dut import State
+from asl_testing.bench.dut import State
 
 class DevTestCase(BenchTestCase):                 # projenin tabanı (isteğe bağlı)
     @classmethod
@@ -130,14 +130,14 @@ pytest tests/test_x_unittest.py --station=lab1           unittest sınıfları +
 ```
 Düz unittest de aynı rapor klasörünü üretir: `asl unittest discover -s tests -t .`
 (unittest argümanları aynı; klasör ve dosyalar `[tool.asl.report]`'tan). Kod içinden:
-`unittest.main(testRunner=ReportRunner())` (`from asl_testing.unittest_report import ReportRunner`).
+`unittest.main(testRunner=ReportRunner())` (`from asl_testing.report.unittest_runner import ReportRunner`).
 `python -m unittest` (raporsuz) de çalışmaya devam eder.
 Bir pytest koşusu tek bench açar: kendi bench'ini kuran `examples/usage` başka testlerle birlikte koşulursa
 atlanır, ayrı koş (`pytest examples/usage`).
 
 ## Script'ten bench (test dışında: araç, deneme, demo)
 
-Paylaşılan bench ve koşu durumu `asl_testing/run.py`'de; aynı adlar `asl_testing.bench`'ten de alınır.
+Paylaşılan bench ve koşu durumu `asl_testing/bench/run.py`'de; aynı adlar `asl_testing.bench`'ten de alınır.
 
 | İmza | Amaç |
 |---|---|
@@ -166,5 +166,5 @@ finally:
 | `bench.power.set(voltage=, current=, output=)` / `measure(output)` | Yalnızca PSU; test bitince eski değer |
 | `bench.manual.step(text)` / `verify(question) -> bool` | Operatör adımı / Evet-Hayır sorusu (trace'e yazılır) |
 
-Kaynak: `asl_testing/bench.py`, `testcase.py`, `pytest_plugin.py`, `marks.py`, `checks.py`,
+Kaynak: `asl_testing/bench/bench.py`, `asl_testing/testing/` (`testcase.py`, `marks.py`, `checks.py`), `pytest_plugin.py`,
 `examples/usage/`, `examples/bench_project/tests/`.

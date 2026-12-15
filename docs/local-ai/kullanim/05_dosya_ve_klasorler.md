@@ -80,5 +80,5 @@ Test başına trafik zaten test klasörüne yazılır; ek `CommLogger` yalnızca
 Standart `logging`, `asl_testing.*` logger'ları. `Comm(..., logger=x)` hepsini bir logger'a toplar. pytest
 koşusunda test başına `log.txt`, koşum için `test.log` (`[EXPECTED] ... PASSED/FAILED [SRS-..]`).
 
-Kaynak: `asl_testing/station/file.py`, `asl_testing/report.py`, `asl_testing/pytest_plugin.py`,
+Kaynak: `asl_testing/station/file.py`, `asl_testing/report/run_report.py`, `asl_testing/pytest_plugin.py`,
 `examples/bench_project/pyproject.toml`.

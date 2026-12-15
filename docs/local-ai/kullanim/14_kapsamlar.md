@@ -97,5 +97,5 @@ Mesaj test içinde yeniden yaratılınca (`status()`) önceki nesnenin geçmişi
 `find_value`, `values`, `expect_in_history` yardımcıları varsayılan olarak bu testten bakar; bütün koşu için
 `after=0`. `verify(since=THIS_CASE)` da bu testten.
 
-Kaynak: `asl_testing/scope.py`, `bench.py` (`for_suite`, `for_run`, `end_suite`), `marks.py` (`precondition`),
-`preconditions.py`, `message/history.py`, `tests/test_scopes.py`, `docs/MIGRATION.md` "Test, suite ve koşu kapsamı".
+Kaynak: `asl_testing/bench/scope.py`, `bench/bench.py` (`for_suite`, `for_run`, `end_suite`), `testing/marks.py` (`precondition`),
+`testing/preconditions.py`, `message/history.py`, `tests/test_scopes.py`, `docs/MIGRATION.md` "Test, suite ve koşu kapsamı".

@@ -50,8 +50,8 @@ on_receive, unknown) aynıdır; eski testler Bench olmadan `Comm(adapter, [Proje
 - `CommLogger` her satırda değil: kuyruk boşken, en geç `flush_interval` (0.5 s) ve `bench.flush()`'ta diske yazar.
 - Seri akış bölücünün tuttuğu baytlar kanalda değil adaptörde (`adapter.pending(channel)`).
 - `Adapter.__init__` tabanın durumunu kurar (alt sınıf `super().__init__()` çağırır; çağırmayan eski adaptör de çalışır).
-- Paylaşılan bench / koşu durumu `asl_testing/run.py`'de (`asl_testing.bench`'ten aynı adlarla alınabilir);
-  `Bench.describe()` içeriği `asl_testing/bench_info.py`'de (`_public` oradan).
+- Paylaşılan bench / koşu durumu `asl_testing/bench/run.py`'de (`asl_testing.bench`'ten aynı adlarla alınabilir);
+  `Bench.describe()` içeriği `asl_testing/report/bench_info.py`'de (`_public` oradan).
 - `MonitorService(port=0)`: sistemin verdiği port `monitor.port` / `monitor.url`'de.
 - `pip install .[test]` pyserial'ı da kurar (seri adaptör testleri atlanmaz).
 
@@ -97,3 +97,18 @@ Tam tablo: `docs/local-ai/kullanim/15_ayarlar.md`.
 | `asl-station`, `asl-ui`, `python -m asl_testing.unittest_report --results ...` | `asl station`, `asl ui`, `asl unittest` |
 | `[httpcom] ini / start / stop` çalışma klasörüne göre (start) | proje köküne göre; `{asl}` = kurulu paket; varsayılanlar gömülü servisten (`asl_testing/adapter/httpcom/service/defaults.toml`) |
 
+
+## Paket klasörleri (2026-12-15)
+
+Kökteki modüller klasörlere taşındı (DESIGN Tasarım 17). Testlerde değişiklik gerekmez:
+
+| Eski | Yeni |
+|---|---|
+| `asl_testing.bench`, `.run`, `.scope`, `.power`, `.manual`, `.node`, `.dut` | `asl_testing.bench.<ad>` |
+| `asl_testing.testcase`, `.checks`, `.marks`, `.preconditions`, `.rules`, `.spec`, `.strict`, `.trace` | `asl_testing.testing.<ad>` |
+| `asl_testing.report` | `asl_testing.report.run_report` |
+| `asl_testing.html_report`, `.live`, `.bench_info`, `.unittest_report` | `asl_testing.report.html`, `.live`, `.bench_info`, `.unittest_runner` |
+| `asl_testing.settings` | `asl_testing.station.settings` |
+
+Eski yollar çalışmaya devam eder (`asl_testing/_compat.py`). Değişen tek şey: `python -m asl_testing.unittest_report`
+yerine `asl unittest ...`. Log filtresinde modül adı kullanan varsa yeni adı yazsın (`asl_testing.bench.bench`).

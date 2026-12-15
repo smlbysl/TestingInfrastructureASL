@@ -1082,8 +1082,8 @@ Mimari belge: `docs/bench_architecture.html`.
 
 ```
 asl_testing/                  çekirdek: Comm, mesaj, adaptör (pytest'i bilmez)
-asl_testing/bench.py          Bench: projeler, adaptörler, cihazlar, DUT; open / close (pytest'i bilmez)
-asl_testing/trace.py          Trace: testin zaman çizelgesi (eylem, kontrol, hata, adım); pytest'i bilmez
+asl_testing/bench/bench.py          Bench: projeler, adaptörler, cihazlar, DUT; open / close (pytest'i bilmez)
+asl_testing/testing/trace.py          Trace: testin zaman çizelgesi (eylem, kontrol, hata, adım); pytest'i bilmez
 asl_testing/pytest_plugin.py  fixture'lar, --bench seçeneği, marker'lar, rapor (pytest'e bağlı tek yer)
 benches/                      istasyonlar: sim.py (FakeHttpComAdapter), lab1.py (gerçek HttpCom + PSU) ...
 tests/                        testler: yalnızca fixture kullanır
@@ -1158,7 +1158,7 @@ Test kodu `with step` yazmak zorunda değildir. Altyapının çağrıları zaman
 
 ### Adım 1: `Bench` (uygulandı)
 
-- `asl_testing/bench.py`: `Bench` taban sınıfı (pytest'i bilmez). Alt sınıf `name`, `projects` ve `adapters()`
+- `asl_testing/bench/bench.py`: `Bench` taban sınıfı (pytest'i bilmez). Alt sınıf `name`, `projects` ve `adapters()`
   verir; adaptör ayarları constructor parametreleri. `Bench.find("sim")` adla bulur.
 - `open()`: adaptörü ve `Comm`'u kurar, açar; `LinkError` / `RxOverflow`'u kendi abonesiyle toplar. Şimdilik tek
   adaptör: birden fazlası `NotImplementedError` (tasarım 7 adım 3 ile gelecek). `close()`, `with` da var.
@@ -1184,17 +1184,17 @@ Test kodu `with step` yazmak zorunda değildir. Altyapının çağrıları zaman
   pytest eklentisi ve `CommTestCase` aynısını kullanır. unittest'te seçim `ASL_BENCH` / `ASL_BENCHES`, yoksa
   `tests/settings.BENCH`. `tests/settings.make_bench()` kalktı.
 - Fixture'lar eklentide: `bench` (session), `comm` (reset + test sonu durdurma ve uyarı), `adapter`.
-- `@spec(id, title, description, verifies, preconditions, author, notes, extra)` (`asl_testing/spec.py`):
+- `@spec(id, title, description, verifies, preconditions, author, notes, extra)` (`asl_testing/testing/spec.py`):
   testin üzerinde durur, pytest'i bilmez. Eklenti `requirement(*verifies)` marker'ını ve id'leri keyword olarak
   ekler (`-m requirement`, `-k SRS-123`). Bilinmeyen alan `TypeError`. Alanlar eski attribute bloğuna göre
   netleşecek.
-- `asl_testing/trace.py`: bench açılışta bağlar. `Comm.action_listeners` (yeni) gönderim, periyodik başlat /
+- `asl_testing/testing/trace.py`: bench açılışta bağlar. `Comm.action_listeners` (yeni) gönderim, periyodik başlat /
   durdur ve bekleme sonuçlarını, olay yolu `LinkError`, `RxOverflow`, `RxTimeout`, `RxRestored`,
   `InvalidReceived`'ı verir. `CommTestCase.expect_*` ve `send` birer kontrol (pass / fail + sebep) yazar.
   `with step("..."):` isteğe bağlı başlık. Aynı anda tek test kaydedilir. Periyodik gönderimlerin her paketi
   yazılmaz (sadece başlat / durdur).
 - Test sonunda `EventBus.flush()` (yeni): kuyruktaki olaylar trace'e ulaşır, sonra kayıt kapanır.
-- `asl_testing/report.py`: `results/<koşu>/report.json` (run özeti, test başına outcome, süre, spec, hata mesajı,
+- `asl_testing/report/run_report.py`: `results/<koşu>/report.json` (run özeti, test başına outcome, süre, spec, hata mesajı,
   trace, klasör; `requirements`: gereksinim → testler ve sonuçları) ve test başına `log.txt`, `trace.json`.
   Rapor her testten sonra yeniden yazılır (yarıda kalan koşu da kayıtlı). JUnit isteğe bağlı: `--junitxml`.
 - `benches/lab1.py`: iskelet; `RealHttpComAdapter` ve lab `HttpClient`'ı gelince dolacak.
@@ -1259,7 +1259,7 @@ günceller. Testin içinde ayrıca bir bekleme döngüsü yazılmaz.
 ```
 
 **Katmanlar**
-- `asl_testing/dut.py` (pytest'i bilmez): `Dut` taban sınıfı, `State` enum'u, durum makinesi, `BootRecord`,
+- `asl_testing/bench/dut.py` (pytest'i bilmez): `Dut` taban sınıfı, `State` enum'u, durum makinesi, `BootRecord`,
   `BitResult`, olay `DutStateChanged` (olay yolunda; trace ve kurallar görür).
 - Projede `projects/<proje>/dut.py`: hangi mesajın heartbeat, hangisinin durum / BIT mesajı olduğu, durumun
   mesajdan nasıl okunduğu, güç nasıl verildiği (bench'teki PSU ya da komut).
@@ -1322,7 +1322,7 @@ def test_link_loss(comm, dut): ...
 `phase` sıralama ve kapı, sonra PSU (`Instrument`) gelince `power()`.
 
 **Uygulandı (kararlar):**
-- `asl_testing/dut.py`: `State`, `Dut`, `BitResult`, `BootRecord`, `Transition`, `Phase` / `PHASES`,
+- `asl_testing/bench/dut.py`: `State`, `Dut`, `BitResult`, `BootRecord`, `Transition`, `Phase` / `PHASES`,
   `DutNotReady`. Olay `DutStateChanged(old, new, reason, host_time, boot)` `events/types.py`'de; durumlar ad
   olarak (olay katmanı `dut`'u bilmez). Trace bunu `state` kaydı olarak yazar (OPERATIONAL'da açılış süreleri).
 - Proje yazar: `messages()` (ad → RX mesajı; registry her reset'te temizlendiği için reset sonrası yeniden
@@ -1357,7 +1357,7 @@ hatası var mı, bilinmeyen paket var mı, değer aralıkta mı. Test gövdesind
 İhlal olursa test o an kesilmez; ihlaller test sonunda toplanıp sonuca yansır.
 
 **Yapı**
-- `asl_testing/rules.py` (pytest'i bilmez): `Rule` taban sınıfı, `RuleEngine`, hazır kurallar, `Violation`.
+- `asl_testing/testing/rules.py` (pytest'i bilmez): `Rule` taban sınıfı, `RuleEngine`, hazır kurallar, `Violation`.
 - `RuleEngine` bench'in tek bir abonesi olarak olay yolunu dinler ve olayları etkin kurallara dağıtır.
   Kendi thread'inde çalıştığı için testi yavaşlatmaz. İhlalleri trace'e `violation` kaydı olarak yazar.
 - Test sonunda: `bus.flush()`, her kuralın `finish()`'i (ör. süre boyunca hiç paket gelmediyse), sonra sonuç.
@@ -1416,7 +1416,7 @@ raporda listelenir (gözden geçirme için).
 `Counter` / `Range`, sonra `when`, `allow`, `expect_violation`.
 
 **Uygulandı (kararlar):**
-- `asl_testing/rules.py`: `Rule` (`name`, `severity`, `events`, `start()`, `on_event()`, `finish()`),
+- `asl_testing/testing/rules.py`: `Rule` (`name`, `severity`, `events`, `start()`, `on_event()`, `finish()`),
   `MessageRule` (mesaj nesnesi ya da sınıfı), `Violation`, `RuleResult` (`failures`, `errors`, `as_dict()`),
   `RuleEngine` (`begin`, `add`, `allow`, `suspended`, `expect_violation`, `violations`, `finish`, `on_event`,
   `on_violation` dinleyicileri, `last`). Hazır kurallar tablodaki gibi; `NotReceived(msg, during=None)`.
@@ -1480,7 +1480,7 @@ def test_mode_command(comm, dut): ...
 - Bugünkü `Spec`'ten farkı: `verifies` → `requirements`, yeni alanlar `level`, `technique`, `kinds`,
   `postconditions`, `priority`, `suite`, `version`, `history`. `extra` kalır.
 
-**Uygulandı:** `asl_testing/spec.py`: `Level`, `Technique`, `Kind`, `Priority` (str enum; metin de kabul:
+**Uygulandı:** `asl_testing/testing/spec.py`: `Level`, `Technique`, `Kind`, `Priority` (str enum; metin de kabul:
 `level="HSI"`), `Change(version, date, text, requirement)`, `parse_revision("SRS-104 rev B")`,
 `Spec.revisions()`. `preconditions` / `postconditions` metin listesi. Boş alanlar `as_dict()`'te yazılmaz.
 `spec.validators`: projenin kontrolleri (`Spec -> hata metni | None`), hatalar tek `ValueError`'da. `verifies`
@@ -1570,7 +1570,7 @@ Küçük ek: `rx_history.between(start, end)` (yukarıdaki liste filtresinin kı
 
 Tek arayüz, iki gerçekleme; bench hangisini kullanacağını verir:
 ```python
-class Power:                                     # asl_testing/power.py
+class Power:                                     # asl_testing/bench/power.py
     def on(self): ...
     def off(self): ...
 
@@ -2375,7 +2375,7 @@ strict modda).
 - `@spec`: `id` artık yazılmaz; kimlik dosya + fonksiyondan türetilir: `test_dev_modes.py::test_tc004_x` →
   `DEV_MODES-TC004` (`spec.tc_id`, `report_id`). `id=` verilirse o kullanılır; `tcNNN` yoksa pytest node id.
   `kinds` varsayılanı `NORMAL`, `priority` varsayılanı `MEDIUM`. `technique` tek değer de alır.
-- `asl_testing/strict.py`: `strict.enable()` ya da pytest ini `asl_strict = true` / `--asl-strict`. Açıkken:
+- `asl_testing/testing/strict.py`: `strict.enable()` ya da pytest ini `asl_strict = true` / `--asl-strict`. Açıkken:
   description `"This test case verifies that;"` / `"Bu test durumu;"` ile başlar ve 8+ kelime; requirements boş
   değil, `^[A-Z]{2,6}-\d{1,6}$`, tekrar yok; level, technique, preconditions zorunlu (dosya import edilirken
   ValueError). `step` gereksinim ister ve en az bir check içerir; `check` yalnızca step içinde. pytest toplama
@@ -2384,7 +2384,7 @@ strict modda).
   altyapı unittest sınıflarını ve `reset="class"`ı destekliyor.
 - `step(title="", requirements=())`: adımın gereksinimleri testin `@spec` gereksinimlerinin alt kümesi
   (değilse `StepError`, her modda). Boş: testinkiler.
-- `asl_testing/checks.py`: `check(*, what, expected, actual, logic=Logic.IS_EQUAL, tolerance=None, fatal=False)`.
+- `asl_testing/testing/checks.py`: `check(*, what, expected, actual, logic=Logic.IS_EQUAL, tolerance=None, fatal=False)`.
   Logic: IS_EQUAL, IS_NOT_EQUAL, IS_BETWEEN, IS_NOT_BETWEEN, IS_IN_LIST, IS_NOT_IN_LIST, IS_GREATER, IS_LESS,
   IS_GREATER_OR_EQUAL, IS_LESS_OR_EQUAL, IS_APPROX_EQUAL (tolerance yalnızca bununla). Sıkı tip: bool/int/float/
   str/her Enum ayrı; uyuşmazlık `CheckError` (script hatası, test durur). Soft: başarısız check testi durdurmaz;
@@ -2417,7 +2417,7 @@ strict modda).
   görülen değer, hiç yoksa "no new <mesaj> packet (last before: X)"), `measure(what, value, low, high, unit)`.
   result.json: spec alanları düz (tc_id, title, description, requirements, level, technique, kinds, priority,
   preconditions ...) + verdict + steps.
-- Açık noktalar kapanışı (2026-12-10): `asl_testing.testcase.BenchTestCase` (unittest tabanı kütüphanede);
+- Açık noktalar kapanışı (2026-12-10): `asl_testing.testing.testcase.BenchTestCase` (unittest tabanı kütüphanede);
   HttpCom `config_check` (apply / verify / none), test sonunda config ve filtre geri alma (`Adapter.begin_test /
   end_test`, bench çağırır), INIT (503) `ready_timeout`, filtre kilidi; Monitor `capacity`. `comm.unsubscribe`
   eklenmedi (Comm değişmez).
@@ -2441,7 +2441,7 @@ komut; günlük işte üçü gerekiyordu. Kararlar (hepsi onaylandı):
 1. Tek seçici: `--station` / `ASL_STATION`; ad istasyon dosyası ya da `[tool.asl] benches`'teki bench adı
    (`--bench`, `ASL_BENCH`, `ASL_BENCHES`, `asl_benches` kalktı).
 2. Koşu ayarları dosyada: `station_check`, `strict`, `requirements`, `hardware`, `[report]` → `[tool.asl]`,
-   istasyon dosyası ezer (`asl_testing/settings.py` `run_settings`).
+   istasyon dosyası ezer (`asl_testing/station/settings.py` `run_settings`).
 3. Rapor: `[tool.asl.report] folder / files`; `--asl-results`, `--no-asl-*` ve ini ayarları kalktı.
 4. Eski ortam değişkenleri kalktı; tanımlıysa koşu durur (sessizce başka istasyon seçilmesin).
 5. Tek komut `asl` (station, ui, unittest, report, monitor; `asl_testing/cli.py`).
@@ -2454,3 +2454,28 @@ komut; günlük işte üçü gerekiyordu. Kararlar (hepsi onaylandı):
 
 Kaldırılan seçenekler gizli olarak tanımlı kalır, yalnızca "yerine şunu kullan" hatası vermek için.
 
+
+## Tasarım 17: Paket kökü klasörlere ayrıldı (kullanıcı, 2026-12-15; UYGULANDI)
+
+Kullanıcı: kökte çok `.py` var, Bench / rapor / ayar parçaları dağınık; sistem modüler olmalı, neyin ne olduğu
+klasörden anlaşılmalı. Kökte 24 dosya vardı, 5 kaldı (giriş noktaları). İçerik değişmedi; yalnızca yer ve importlar.
+
+| Klasör | İçindekiler (eski kök dosyası) |
+|---|---|
+| kök | `__init__.py`, `comm.py` (değişmedi), `cli.py`, `pytest_plugin.py`, `_compat.py` (eski yollar) |
+| `bench/` | `bench.py`, `run.py`, `scope.py`, `power.py`, `manual.py`, `node.py`, `dut.py` |
+| `testing/` | `testcase.py`, `checks.py`, `marks.py`, `preconditions.py`, `rules.py`, `spec.py`, `strict.py`, `trace.py` |
+| `report/` | `run_report.py` (report.py), `html.py` (html_report.py), `template.html`, `live.py`, `bench_info.py`, `unittest_runner.py` (unittest_report.py) |
+| `station/settings.py` | settings.py |
+
+Katman sırası: message / channel / events / runtime / adapter → comm → station, psu → bench → signals →
+testing → report → pytest_plugin, cli.
+
+Uyumluluk: `from asl_testing import ...` değişmedi. `asl_testing.dut`, `asl_testing.rules`, `asl_testing.settings`
+gibi eski yollar `_compat.py` ile aynı modül nesnesine gider (patch, isinstance, logger aynı); `asl_testing.bench` ve
+`asl_testing.report` paket oldu, eski adlarını yeniden verir. Yalnızca `python -m asl_testing.unittest_report`
+çalışmaz: `asl unittest` ya da `python -m asl_testing.report.unittest_runner`. Logger adları yeni yolu alır
+(`asl_testing.bench.bench` gibi). Doğrulama: `tests/test_package_layout.py`; taşımadan önceki testler değiştirilmeden
+yeni pakette 460/460 geçti.
+
+Kural: yeni modül köke konmaz, ait olduğu klasöre (yoksa adı içeriğini anlatan yeni klasöre) konur.

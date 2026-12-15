@@ -18,7 +18,7 @@ durdurmaz; test bitince sonucu belirler. pytest ve unittest'te aynı yazılır.
 | `rules.add(...)` (testte) | Bu test |
 | `when(lambda: ...).then(kural)` | Koşul doğruyken |
 
-## Hazır kurallar (`asl_testing.rules`)
+## Hazır kurallar (`asl_testing.testing.rules`)
 
 | İmza | Amaç |
 |---|---|
@@ -109,5 +109,5 @@ eksik sayılır, test ERROR (çok yoğun koşuda `rules.flush_timeout` büyütü
 
 Sonuç `report.json`'da test başına `rules` (aktif, izinli, askıda, ihlaller); trace'te ihlal kayıtları.
 
-Kaynak: `asl_testing/rules.py`, `asl_testing/marks.py`, `examples/usage/test_usage_pytest.py` bölüm 4,
+Kaynak: `asl_testing/testing/rules.py`, `asl_testing/testing/marks.py`, `examples/usage/test_usage_pytest.py` bölüm 4,
 DESIGN 9.3, 10.1.
