@@ -1,4 +1,4 @@
-"""report.html: the page over report.json (asl_testing/html_report.py); Bench.describe() in the report."""
+"""report.html: the page over report.json (asl_testing/report/html.py); Bench.describe() in the report."""
 
 __author__ = "İsmail Baysal"
 
@@ -7,8 +7,8 @@ import re
 import tempfile
 import unittest
 
-from asl_testing.html_report import main, write_html
-from asl_testing.report import RunReport
+from asl_testing.report.html import main, write_html
+from asl_testing.report.run_report import RunReport
 
 
 def _run() -> RunReport:
@@ -69,6 +69,6 @@ class BenchInfoTests(unittest.TestCase):
         self.assertEqual(report.as_dict()["run"]["bench_info"]["nodes"], info["nodes"])
 
     def test_secrets_of_the_station_are_left_out(self):
-        from asl_testing.bench_info import _public
+        from asl_testing.report.bench_info import _public
         self.assertEqual(_public({"url": "http://h", "password": "x", "api_key": "y"}),
                          {"url": "http://h", "password": "***", "api_key": "***"})

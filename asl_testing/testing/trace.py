@@ -2,7 +2,7 @@
 
 The bench connects Comm to the trace once (Bench.open): sends, periodic start / stop and waits come from
 comm.action_listeners, link problems and RX timeouts from the event bus, rule violations from the rule engine.
-Checks come from asl_testing.checks.check() and the expect_* helpers (trace.check()). A test may group its
+Checks come from asl_testing.testing.checks.check() and the expect_* helpers (trace.check()). A test may group its
 records with step(); the records under it belong to that step.
 
     trace.begin("tests/test_motor.py::test_tc001_mode", tc_id="MOTOR-TC001", requirements=["SRS-101"])
@@ -13,7 +13,7 @@ records with step(); the records under it belong to that step.
     records = trace.end()                             # list of dicts, oldest first
 
 A step's requirements are a subset of the test's (@spec) requirements (else StepError). In strict mode
-(asl_testing.strict) a step must name its requirements and hold at least one check.
+(asl_testing.testing.strict) a step must name its requirements and hold at least one check.
 
 Only one test records at a time (tests run one by one). With no test recording, nothing is kept.
 This module does not know pytest; the pytest plugin and the unittest base use it.
@@ -33,7 +33,7 @@ from asl_testing.events.types import (DutStateChanged, InvalidReceived, LinkErro
 
 EVENTS = (LinkError, RxOverflow, RxTimeout, RxRestored, InvalidReceived, DutStateChanged)   # events it records
 
-# Called with (trace, record) for every record as it is added (asl_testing.live writes live.jsonl).
+# Called with (trace, record) for every record as it is added (asl_testing.report.live writes live.jsonl).
 # A listener must be quick and must not raise; an exception is logged and the record is kept.
 listeners: list = []
 
@@ -122,7 +122,7 @@ def step(title: str = "", requirements=()):
     requirements: the requirements this step verifies, a subset of the test's @spec requirements (StepError
     if not); empty: those of the test. Strict mode: requirements required, at least one check inside.
     """
-    from asl_testing import strict
+    from asl_testing.testing import strict
     requirements = (requirements,) if isinstance(requirements, str) else tuple(requirements)
     trace = _current
     if strict.enabled and not requirements:
@@ -208,7 +208,7 @@ def on_event(event) -> None:
 
 
 def on_violation(violation) -> None:
-    """RuleEngine.on_violation entry: a rule was violated (asl_testing/rules.py)."""
+    """RuleEngine.on_violation entry: a rule was violated (asl_testing/testing/rules.py)."""
     fields = {"rule": violation.rule, "severity": violation.severity, "reason": violation.reason}
     if violation.message:
         fields["message"] = violation.message

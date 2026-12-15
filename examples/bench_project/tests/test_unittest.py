@@ -8,7 +8,7 @@
 import unittest
 
 from asl_testing import BenchTestCase
-from asl_testing.dut import State
+from asl_testing.bench.dut import State
 from dev.messages import bus_poll, clock_ack, ctrl_command, ctrl_status, data_report, data_request
 
 

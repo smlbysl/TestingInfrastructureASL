@@ -7,7 +7,7 @@
     benches  = ["dev.benches"]               # modules of Bench classes selected by name (pytest --station=classic)
     stations = "stations"                    # folder of the station files (default: <root>/stations)
     phases   = ["powerup", "operational", "malfunction"]   # order of pytest.mark.phase
-    strict   = false                         # rules of the test standard (asl_testing.strict)
+    strict   = false                         # rules of the test standard (asl_testing.testing.strict)
     requirements = "export.csv"              # requirement export (id, revision): impact, strict check
     station_check = true                     # bench open: stop if the station is not ready (asl station check)
     station_apply = false                    # bench open: set up what is missing (asl station apply), then go

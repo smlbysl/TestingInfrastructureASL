@@ -11,7 +11,7 @@ The decorators only write lists on the function / class; the runner reads them (
 the comm fixture of asl_testing/pytest_plugin.py) with of(test, cls). A precondition is a function of the
 bench: fn(bench) -> None / True (fine), False or an exception (not fine: the test is an ERROR, not a FAIL).
 
-Scope of a precondition (what it sets up, asl_testing/scope.py):
+Scope of a precondition (what it sets up, asl_testing/bench/scope.py):
     @precondition(fn)                       test (default): runs before every test; what it made goes at its end
     @precondition(fn, scope="suite")        once for the test group (class / module), inside bench.for_suite():
                                             what it made (filter, rule, node attribute ...) stays until the group
@@ -24,7 +24,7 @@ __author__ = "İsmail Baysal"
 
 from typing import Callable
 
-from asl_testing import trace
+from asl_testing.testing import trace
 
 import unittest
 

@@ -27,8 +27,8 @@ import pytest
 from asl_testing import (THIS_CASE, case_mark, Direction, EthernetConfig, Fault, InvalidReceived, Kind, Level, Logic, MessageReceived,
                          MessageSent, RxTimeout, Technique, Timing, allow, check, measure, precondition, require, rule,
                          spec, step, use_rules, verify)
-from asl_testing.dut import State
-from asl_testing.rules import Counter, InList, NotReceived, Range, Received, Sent, when
+from asl_testing.bench.dut import State
+from asl_testing.testing.rules import Counter, InList, NotReceived, Range, Received, Sent, when
 from examples.usage.helpers import (CMD_ID, DEVICE, EXTRA_ID, HOST, MOTOR, STATUS_ID, MixedBench, UdpDevice,
                                     device_sends)
 from projects.example_project.channels import MyChannels

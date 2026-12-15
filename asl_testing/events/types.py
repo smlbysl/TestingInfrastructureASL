@@ -115,7 +115,7 @@ class WireSent:
 
 @dataclass(frozen=True)
 class DutStateChanged:
-    """The DUT changed state (asl_testing/dut.py); states by name: "OFF", "OPERATIONAL" ..."""
+    """The DUT changed state (asl_testing/bench/dut.py); states by name: "OFF", "OPERATIONAL" ..."""
     old: str
     new: str
     reason: str

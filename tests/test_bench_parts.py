@@ -7,10 +7,10 @@ import unittest
 
 from asl_testing.message.history import case_mark
 from asl_testing import Direction, Timing, marks
-from asl_testing.manual import Manual
-from asl_testing.marks import PreconditionFailed, allow, precondition, use_rules
-from asl_testing.power import ManualPower, PsuPower, SwitchPower
-from asl_testing.rules import rule
+from asl_testing.bench.manual import Manual
+from asl_testing.testing.marks import PreconditionFailed, allow, precondition, use_rules
+from asl_testing.bench.power import ManualPower, PsuPower, SwitchPower
+from asl_testing.testing.rules import rule
 from benches.demo import DemoBench
 from projects.example_project.dut import DEVICE
 from projects.example_project.messages import comut, motor_cmd

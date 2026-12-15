@@ -4,26 +4,34 @@ Tests and project definitions import everything from here:
 
     from asl_testing import Comm, BaseMessageStructure, Timing, Direction, ChannelSet
 
-Sub-packages (each uses only the ones below it):
-    comm.py      Comm, the entry point
-    bench.py     Bench: a test station (projects, adapters), opened once, reset between tests
-    power.py     power of the DUT (PsuPower, ManualPower, SwitchPower); manual.py: operator steps (popups)
-    node.py      simulated units of a bench (Node, @on)
-    marks.py     @use_rules, @allow, @precondition, @variant (pytest and unittest)
-    preconditions.py  power_on, dut_state: ready preconditions (never switch the power off)
-    scope.py     bench.for_suite() / for_run(): what a block sets up stays for the test group / the run
-    signals/     bench.signals: one model of the DUT's interface over every variant's messages
-    dut.py       device under test: state machine (OFF .. OPERATIONAL), heartbeat, BIT, ensure, phases
-    rules.py     rules checked in the background of a test (RuleEngine, Counter, Periodic ...)
-    trace.py     what a test did (sends, waits, checks, errors), step(title, requirements); spec.py: @spec
-    checks.py    check(what, expected, actual, logic, tolerance, fatal): recorded, soft; strict.py: standard rules
-    report.py    report.json of a run; html_report.py: report.html over it; pytest_plugin.py: the only module that knows pytest
-    services/    CSV log, error log, monitor
-    runtime/     transport, RX sink and watchdog, dispatcher, TX scheduler
-    events/      event types, event bus
-    adapter/     Adapter (what the core needs); adapter/httpcom: HttpComAdapter, protocol definitions, fake
-    channel/     channels, framing
+Folders (each uses only the ones above it in this list; old module paths still work, see _compat.py):
     message/     message model
+    channel/     channels, framing
+    events/      event types, event bus
+    runtime/     transport, RX sink and watchdog, dispatcher, TX scheduler
+    adapter/     Adapter (what the core needs); httpcom/ (HttpComAdapter, fake, real, embedded service), link/ (serial, UDP)
+    comm.py      Comm, the entry point (unchanged)
+    station/     station files (toml), vias (adapter kinds), `asl station`; settings.py: [tool.asl] settings of a run
+    psu/         power supply models (one file per model)
+    bench/       the test station and what is on it
+        bench.py   Bench: projects, adapters, power, DUT, nodes, rules; opened once, reset between tests
+        run.py     the shared bench of a run (pytest and unittest use the same one)
+        power.py   power of the DUT (PsuPower, ManualPower, SwitchPower); manual.py: operator steps (popups)
+        dut.py     device under test: state machine (OFF .. OPERATIONAL), heartbeat, BIT, ensure, phases
+        node.py    simulated units of a bench (Node, @on); scope.py: bench.for_suite() / for_run()
+    signals/     bench.signals: one model of the DUT's interface over every variant's messages
+    testing/     what a test is written with
+        testcase.py  BenchTestCase, HardwareTestCase (unittest)
+        checks.py    check / expect / require / verify / measure: recorded, soft; strict.py: standard rules
+        marks.py     @use_rules, @allow, @precondition, @variant; preconditions.py: power_on, dut_state
+        rules.py     rules checked in the background of a test (RuleEngine, Counter, Periodic ...)
+        spec.py      @spec; trace.py: what a test did (sends, waits, checks), step(title, requirements)
+    report/      run outputs: run_report.py (report.json, results.jsonl, test folders), html.py + template.html
+                 (report.html), live.py (live.jsonl), bench_info.py (Ortam tab), unittest_runner.py (asl unittest)
+    services/    CSV log, error log, monitor
+    ui/          asl ui (web interface)
+    pytest_plugin.py  the only module that knows pytest (-p asl_testing.pytest_plugin)
+    cli.py       the asl command
 """
 
 __author__ = "İsmail Baysal"
@@ -32,23 +40,24 @@ __version__ = "2.1.dev3"
 # comm first: it imports the layers below; the rest only re-exports names
 from asl_testing.comm import Comm
 
-from asl_testing.bench import Bench
-from asl_testing import marks, rules, trace
-from asl_testing.manual import Manual
-from asl_testing.marks import PreconditionFailed, allow, precondition, use_rules, variant
-from asl_testing.preconditions import dut_state, power_on
-from asl_testing.node import Node, on
-from asl_testing.power import ManualPower, Power, PsuPower, SwitchPower
+from asl_testing.bench.bench import Bench
+from asl_testing import _compat  # noqa: F401  old module paths (asl_testing.dut, asl_testing.rules ...)
+from asl_testing.testing import marks, rules, trace
+from asl_testing.bench.manual import Manual
+from asl_testing.testing.marks import PreconditionFailed, allow, precondition, use_rules, variant
+from asl_testing.testing.preconditions import dut_state, power_on
+from asl_testing.bench.node import Node, on
+from asl_testing.bench.power import ManualPower, Power, PsuPower, SwitchPower
 from asl_testing.psu import Cpx400dp, Genesys, N5700, Psu, PsuError, ScpiPsu, SimPsu, make_psu
-from asl_testing.rules import rule
+from asl_testing.testing.rules import rule
 from asl_testing.signals import (From, Group, Interface, Key, Last, NotInVariant, Signals, SignalsError, To,
                                  Variant, Window, check_signals)
-from asl_testing.trace import step
-from asl_testing.checks import (THIS_CASE, CheckedTestCase, CheckError, CheckFailed, Logic, check, expect,
-                                measure, require, verify)
-from asl_testing import strict
-from asl_testing.testcase import BenchTestCase, HardwareTestCase
-from asl_testing.spec import Change, Kind, Level, Priority, Spec, Technique, spec
+from asl_testing.testing.trace import step
+from asl_testing.testing.checks import (THIS_CASE, CheckedTestCase, CheckError, CheckFailed, Logic, check,
+                                        expect, measure, require, verify)
+from asl_testing.testing import strict
+from asl_testing.testing.testcase import BenchTestCase, HardwareTestCase
+from asl_testing.testing.spec import Change, Kind, Level, Priority, Spec, Technique, spec
 
 # message model
 from asl_testing.message.base import BaseMessageStructure

@@ -1,7 +1,7 @@
 """Station file: every logical interface of the project on one line, with what carries it and all its settings.
 
     # stations/lab2.toml          pytest --station=lab2   (unittest: ASL_STATION=lab2)
-    station_check = true                         # optional run settings of this station (asl_testing/settings.py):
+    station_check = true                         # optional run settings of this station (asl_testing/station/settings.py):
                                                  # station_check, station_apply, strict, requirements,
                                                  # hardware, [report]
     project  = "dev.project:DevProject"          # message base of the project (module:class)

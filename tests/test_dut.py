@@ -1,4 +1,4 @@
-"""DUT life cycle (asl_testing/dut.py) on the sim bench: the simulated device of the example project.
+"""DUT life cycle (asl_testing/bench/dut.py) on the sim bench: the simulated device of the example project.
 
 The tests use phases: the plugin runs them after the tests without a phase, powerup first. The DUT keeps its
 state from one test to the next.
@@ -9,8 +9,8 @@ __author__ = "İsmail Baysal"
 import pytest
 
 from asl_testing import trace
-from asl_testing.dut import DutNotReady, State
-from asl_testing.rules import Counter, when
+from asl_testing.bench.dut import DutNotReady, State
+from asl_testing.testing.rules import Counter, when
 from tests.base import CommTestCase
 
 _boot = {}

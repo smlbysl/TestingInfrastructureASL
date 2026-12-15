@@ -1,4 +1,4 @@
-"""Run report of plain unittest runs (asl_testing.unittest_report): the same results folder as under pytest."""
+"""Run report of plain unittest runs (asl_testing.report.unittest_runner): the same results folder as under pytest."""
 
 __author__ = "İsmail Baysal"
 

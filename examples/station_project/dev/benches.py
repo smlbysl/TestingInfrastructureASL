@@ -9,8 +9,8 @@
 """
 
 from asl_testing import Bench, SerialAdapter, SerialPort, Udp, UdpAdapter
-from asl_testing.manual import Manual
-from asl_testing.power import PsuPower
+from asl_testing.bench.manual import Manual
+from asl_testing.bench.power import PsuPower
 from asl_testing.psu import Cpx400dp, TcpTransport
 from dev.channels import DevChannels
 from dev.project import DevProject

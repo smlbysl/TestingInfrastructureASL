@@ -14,7 +14,7 @@ report.json:
                   Bench.baseline() of the project: SUT id ...), bench_info (Bench.describe(): class, station,
                   channels with adapter and line, adapters, power, DUT, nodes, operator, rules)
     tests         one entry per test: id, tc_id, outcome, duration_s, spec, message (why it failed / skipped),
-                  steps (title, requirements, checks, passed), trace (records of asl_testing/trace.py),
+                  steps (title, requirements, checks, passed), trace (records of asl_testing/testing/trace.py),
                   rules (active, allowed, suspended, violations), folder
     requirements  requirement id -> the tests that verify it: outcome, level, kinds, technique
     coverage      requirement id -> NORMAL / ROBUSTNESS counts, tests, status (COVERED / NORMAL_ONLY /
@@ -26,7 +26,7 @@ report.json:
 results.jsonl     one line per test (written when the test ends): nodeid, phase, verdict (PASS / FAIL / ERROR /
                   SKIP), duration_s, tc_id, description, requirements, preconditions, level, techniques, steps
 trace_matrix.csv  Gereksinim; Test durumları; Normal; Sağlamlık; Durum (one row per requirement)
-report.html       the page over report.json (asl_testing/html_report.py, written by the pytest plugin at the end)
+report.html       the page over report.json (asl_testing/report/html.py, written by the pytest plugin at the end)
 
 Folder of a test (everything of that test in one place): log.txt, trace.json, traffic.csv (its packets, by
 the bench's CommLogger), result.json (its entry of report.json without the trace). Name: test case id (or test
@@ -50,7 +50,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
-from asl_testing.spec import parse_revision
+from asl_testing.testing.spec import parse_revision
 
 OUTCOMES = ("passed", "failed", "skipped", "error")
 VERDICTS = {"passed": "PASS", "failed": "FAIL", "error": "ERROR", "skipped": "SKIP"}

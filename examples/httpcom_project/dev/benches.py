@@ -5,7 +5,7 @@ donanım yokken (sim istasyonu) cihazın yerine cevap veren SimDevice.
 """
 
 from asl_testing import Bench, FakeHttpComAdapter
-from asl_testing.manual import Manual
+from asl_testing.bench.manual import Manual
 from dev.sim_device import SimDevice
 
 

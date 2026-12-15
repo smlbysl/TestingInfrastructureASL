@@ -28,14 +28,14 @@ Parts of a bench (each one made by a create_* / hook the bench writes; all optio
     bench.manual    operator steps and questions (create_manual(): popups of the lab; default: console)
     bench.power     power of the DUT: on / off / cycle (create_power(): PsuPower, SwitchPower;
                     default: ManualPower(bench.manual), the operator switches it)
-    bench.node(n)   simulated units (nodes(): asl_testing/node.py)
-    bench.dut       device under test (create_dut(): asl_testing/dut.py), None if there is none
+    bench.node(n)   simulated units (nodes(): asl_testing/bench/node.py)
+    bench.dut       device under test (create_dut(): asl_testing/bench/dut.py), None if there is none
 
 Reset scope: a test class may set reset = "class": the bench is reset once before the class (setUpClass, a
 pytest class), every test of it only begins with begin_test(): its rules begin, and end_test() takes back only
 what that test started. The tests of the class share messages, history and what setUpClass started.
 
-Suite and run scope (asl_testing/scope.py): the test group (class / module) is the suite. What a
+Suite and run scope (asl_testing/bench/scope.py): the test group (class / module) is the suite. What a
 `with bench.for_suite():` block makes stays until the group ends, `with bench.for_run():` until close();
 @precondition(fn, scope="suite" | "run") runs fn once in such a block. Power and the DUT state are never taken back.
 
@@ -48,7 +48,7 @@ starts a service for the whole run registers it: bench.service(CommLogger(comm, 
     bench.end_test()                                # test ends: its subscribers are removed
 
 Benches are registered by name when their module is imported (Bench.find("sim")); load(modules) imports
-them. DUT: create_dut() (asl_testing/dut.py), its power: create_power().
+them. DUT: create_dut() (asl_testing/bench/dut.py), its power: create_power().
 
 Which adapter carries a channel, two ways (the project and the tests are the same in both):
 
@@ -79,12 +79,12 @@ asks ready() (HttpCom runs, its INI is in sync); if not, it stops with "run: asl
 (station_check = false in the station file or [tool.asl] skips it). station_apply = true does the apply itself
 instead: starts the service, writes the INI / configs, sets the power values; nothing if already ready.
 
-The bench connects Comm to the trace (asl_testing/trace.py) once at open: actions and link problems of a
-test are recorded without code in the test. It also holds the rule engine (bench.rules, asl_testing/rules.py):
+The bench connects Comm to the trace (asl_testing/testing/trace.py) once at open: actions and link problems of a
+test are recorded without code in the test. It also holds the rule engine (bench.rules, asl_testing/testing/rules.py):
 default_rules() are checked in every test, reset() begins the rules of a test, the runner calls
 bench.rules.finish() after the test body.
 
-Shared bench of a test run (asl_testing/run.py; the pytest plugin and the unittest base use the same one):
+Shared bench of a test run (asl_testing/bench/run.py; the pytest plugin and the unittest base use the same one):
     shared_bench()                                       # opened at the first call: --station / ASL_STATION
     close_shared_bench()
 """
@@ -98,13 +98,13 @@ import threading
 from contextlib import contextmanager
 from typing import Iterable, Optional, Sequence
 
-from asl_testing import trace
-from asl_testing.dut import Dut
-from asl_testing.manual import Manual
-from asl_testing.node import Node
-from asl_testing.power import ManualPower, Power, PsuPower
+from asl_testing.testing import trace
+from asl_testing.bench.dut import Dut
+from asl_testing.bench.manual import Manual
+from asl_testing.bench.node import Node
+from asl_testing.bench.power import ManualPower, Power, PsuPower
 from asl_testing.psu import defaults as psu_defaults, make_psu, switched
-from asl_testing.rules import ExtraBytes, Integrity, LinkOk, NoUnknown, Rule, RuleEngine
+from asl_testing.testing.rules import ExtraBytes, Integrity, LinkOk, NoUnknown, Rule, RuleEngine
 from asl_testing.adapter.base import Adapter
 from asl_testing.adapter.set import AdapterSet
 from asl_testing.station import Station, StationError, channels_of, ready
@@ -112,14 +112,14 @@ from asl_testing.station.tool import apply as station_apply
 from asl_testing.station.file import import_object
 from asl_testing.signals import Signals
 from asl_testing.comm import Comm
-# Shared bench of a test run: asl_testing/run.py (importable from here as before).
-from asl_testing.run import (close_shared_bench, opened_bench, run_station, shared_bench,  # noqa: F401
+# Shared bench of a test run: asl_testing/bench/run.py (importable from here as before).
+from asl_testing.bench.run import (close_shared_bench, opened_bench, run_station, shared_bench,  # noqa: F401
                              use_bench, use_station)
-from asl_testing.settings import is_station_file, run_settings
+from asl_testing.station.settings import is_station_file, run_settings
 from asl_testing.message import registry as _registry
 from asl_testing.message.base import BaseMessageStructure
 from asl_testing.message.history import begin_case
-from asl_testing import scope as _scope
+from asl_testing.bench import scope as _scope
 
 
 class Bench:
@@ -174,11 +174,11 @@ class Bench:
         self._sends_before: set = set()                     # periodic sends running at begin_test()
         self._services: list = []                           # closed by close() (bench.service)
         self.threads: set = set()                           # threads started by open() (reading, watchdog)
-        self.rules: Optional[RuleEngine] = None             # rules of the tests (asl_testing/rules.py)
-        self.dut: Optional[Dut] = None                      # device under test (asl_testing/dut.py)
-        self.manual: Optional[Manual] = None                # operator steps (asl_testing/manual.py)
-        self.power: Optional[Power] = None                  # power of the DUT (asl_testing/power.py)
-        self._nodes: dict[str, Node] = {}                   # simulated units by name (asl_testing/node.py)
+        self.rules: Optional[RuleEngine] = None             # rules of the tests (asl_testing/testing/rules.py)
+        self.dut: Optional[Dut] = None                      # device under test (asl_testing/bench/dut.py)
+        self.manual: Optional[Manual] = None                # operator steps (asl_testing/bench/manual.py)
+        self.power: Optional[Power] = None                  # power of the DUT (asl_testing/bench/power.py)
+        self._nodes: dict[str, Node] = {}                   # simulated units by name (asl_testing/bench/node.py)
         self._kept: dict[int, object] = {}                  # messages kept between tests (keep_message)
         self._sending: dict[int, object] = {}               # periodic sends of the whole run (keep_sending)
         self._interface = None                              # Interface of the signals (asl_testing/signals/)
@@ -244,8 +244,8 @@ class Bench:
     def describe(self) -> dict:
         """What the bench is made of, for the report (report.json run.bench_info, Ortam of report.html): class,
         station file, variant, projects, channels with their adapter and line, adapters, power, DUT, nodes,
-        operator, rules. Secrets of the station file (password, token ...) are left out (asl_testing/bench_info.py)."""
-        from asl_testing.bench_info import describe
+        operator, rules. Secrets of the station file (password, token ...) are left out (asl_testing/report/bench_info.py)."""
+        from asl_testing.report.bench_info import describe
         return describe(self)
 
     def create_dut(self) -> Optional[Dut]:
@@ -535,7 +535,7 @@ class Bench:
     @contextmanager
     def for_suite(self):
         """What the block makes or changes stays until the suite (test group) ends: subscribers, periodic sends,
-        messages, rules, node attributes, filters / config, PSU values, signal outputs (asl_testing/scope.py).
+        messages, rules, node attributes, filters / config, PSU values, signal outputs (asl_testing/bench/scope.py).
         No suite known (a bench used without a test): the same as for_run()."""
         with self._keeping("suite" if self.suite is not None else "run"):
             yield self

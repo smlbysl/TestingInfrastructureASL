@@ -6,7 +6,7 @@
         phase = "operational"
         def test_tc001_mode(self): ...
 
-The bench: open_bench() (default asl_testing.bench.shared_bench: use_bench(...), ASL_STATION,
+The bench: open_bench() (default asl_testing.bench.bench.shared_bench: use_bench(...), ASL_STATION,
 [tool.asl] station). A project gives a default in its own base:
 
     class DevTestCase(BenchTestCase):
@@ -15,7 +15,7 @@ The bench: open_bench() (default asl_testing.bench.shared_bench: use_bench(...),
             use_bench("sim", ["benches.sim"], default=True)
             return super().open_bench()
 
-The bench is opened once for the whole run (asl_testing.bench.shared_bench, the same one as the pytest
+The bench is opened once for the whole run (asl_testing.bench.bench.shared_bench, the same one as the pytest
 plugin's) and closed at the end. Each test:
 - starts from bench.reset(): registry of the projects cleared (messages of earlier tests are dropped, so
   create messages inside the test or in setUp, not at module level), periodic sends stopped, subscribers of
@@ -25,9 +25,9 @@ plugin's) and closed at the end. Each test:
 - stops its periodic messages at the end, even if it fails
 - self.dut: the DUT of the bench; class attribute phase = "operational" makes its start state (like the pytest
   phase marker: powerup -> off, operational -> ensure(OPERATIONAL), malfunction -> same + power cycle after)
-- self.rules: the rules of the test (asl_testing/rules.py; the bench's default_rules() always): at the end a
+- self.rules: the rules of the test (asl_testing/testing/rules.py; the bench's default_rules() always): at the end a
   "fail" violation fails the test, an "error" one (LinkOk: LinkError, RxOverflow) makes it an error
-- decorators (asl_testing/marks.py, the same as under pytest): @use_rules(...) on the class or the test,
+- decorators (asl_testing/testing/marks.py, the same as under pytest): @use_rules(...) on the class or the test,
   @allow("integrity"), @precondition(fn): fn(bench) before the body; not met -> the test is an error
 - reset = "class" (class attribute): the bench is reset once in setUpClass (cls.bench, cls.comm, cls.adapter,
   cls.dut ready there); every test only begins its rules (bench.begin_test) and gets back what it started
@@ -44,11 +44,11 @@ Helpers (on self):
     expect_not_sent                                first one, the message says what came
 
 Every expect_* is a check in the trace of the test (pass / fail with the reason); under pytest the trace goes
-to report.json. check(what=, expected=, actual=, logic=) (asl_testing.checks) is soft: the test FAILs after its
+to report.json. check(what=, expected=, actual=, logic=) (asl_testing.testing.checks) is soft: the test FAILs after its
 body with every failed check. Steps: `with step("...", requirements=[...]):`.
 
 Environment: ASL_STATION=lab1 (a station file, or a bench name of [tool.asl] benches). Settings
-(asl_testing/settings.py): hardware = true (station file or [tool.asl]) runs HardwareTestCase tests;
+(asl_testing/station/settings.py): hardware = true (station file or [tool.asl]) runs HardwareTestCase tests;
 [tool.asl] timeout = 1.0 is the default wait of the expect_* helpers (seconds).
 """
 
@@ -59,13 +59,14 @@ import unittest
 from typing import Callable, Optional
 from unittest import mock
 
-from asl_testing import marks, trace
-from asl_testing.bench import Bench, shared_bench
+from asl_testing.testing import marks
+from asl_testing.testing import trace
+from asl_testing.bench.bench import Bench, shared_bench
 from asl_testing.message.history import case_mark
-from asl_testing.checks import CheckedTestCase
+from asl_testing.testing.checks import CheckedTestCase
 from asl_testing.comm import Comm
-from asl_testing.run import run_station_file
-from asl_testing.settings import project_settings, run_settings
+from asl_testing.bench.run import run_station_file
+from asl_testing.station.settings import project_settings, run_settings
 
 Condition = Callable[[object], bool]
 
@@ -88,7 +89,7 @@ class BenchTestCase(CheckedTestCase):
 
     @classmethod
     def open_bench(cls) -> Bench:
-        """The bench of the tests (default: the shared bench of the run, see asl_testing.bench.shared_bench).
+        """The bench of the tests (default: the shared bench of the run, see asl_testing.bench.bench.shared_bench).
         A project overrides it, e.g. to give a default: use_bench("sim", ["benches.sim"], default=True)."""
         return shared_bench()
 

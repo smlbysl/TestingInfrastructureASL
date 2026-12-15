@@ -1,10 +1,10 @@
 """Run report of plain unittest runs: the same results folder as under pytest.
 
-    asl unittest discover -s tests -t .           # like python -m unittest ... (python -m asl_testing.unittest_report)
+    asl unittest discover -s tests -t .           # like python -m unittest ... (python -m asl_testing.report.unittest_runner)
     asl unittest tests.test_modes -v
 
     # in a test file or a script of the project
-    from asl_testing.unittest_report import ReportRunner
+    from asl_testing.report.unittest_runner import ReportRunner
     unittest.main(testRunner=ReportRunner())
 
 results/<run>/ gets what the pytest plugin writes: one folder per test (log.txt, trace.json, traffic.csv: its
@@ -12,7 +12,7 @@ packets, result.json; the tests of a class under <class>_<HHMMSS>/), report.json
 trace_matrix.csv, test.log, traffic.csv (every packet of the run) and report.html. Every unittest.TestCase is
 reported; BenchTestCase / CheckedTestCase tests also bring their steps, checks and rules.
 
-Settings (asl_testing/settings.py): [tool.asl.report] folder / files of pyproject.toml, or [report] of the
+Settings (asl_testing/station/settings.py): [tool.asl.report] folder / files of pyproject.toml, or [report] of the
 selected station file (ASL_STATION); files = [] writes no report. [tool.asl] strict turns strict mode on before
 the tests are imported.
 """
@@ -27,13 +27,13 @@ import time
 import unittest
 from typing import Optional
 
-from asl_testing import trace
-from asl_testing.html_report import write_html
-from asl_testing.report import RunReport, collect_baseline
-from asl_testing import strict
-from asl_testing.run import forget_when_opened, opened_bench, run_station, run_station_file, when_opened
-from asl_testing.settings import check_environment, report_files, run_settings
-from asl_testing.spec import report_id, spec_of
+from asl_testing.testing import trace
+from asl_testing.report.html import write_html
+from asl_testing.report.run_report import RunReport, collect_baseline
+from asl_testing.testing import strict
+from asl_testing.bench.run import forget_when_opened, opened_bench, run_station, run_station_file, when_opened
+from asl_testing.station.settings import check_environment, report_files, run_settings
+from asl_testing.testing.spec import report_id, spec_of
 
 LOG_FORMAT = "%(asctime)s.%(msecs)03d %(levelname)-7s %(name)s: %(message)s"
 
@@ -243,7 +243,7 @@ class ReportRunner(unittest.TextTestRunner):
 
 
 def main(argv=None) -> None:
-    """asl unittest <unittest arguments>  (python -m asl_testing.unittest_report ...)"""
+    """asl unittest <unittest arguments>  (python -m asl_testing.report.unittest_runner ...)"""
     args = list(sys.argv[1:] if argv is None else argv)
     removed = [a for a in args if a in ("--results", "--no-traffic", "--no-html")]
     if removed:

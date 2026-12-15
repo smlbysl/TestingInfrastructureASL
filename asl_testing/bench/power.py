@@ -26,7 +26,7 @@ __author__ = "İsmail Baysal"
 import time
 from typing import Callable, Optional
 
-from asl_testing import trace
+from asl_testing.testing import trace
 
 
 class Power:

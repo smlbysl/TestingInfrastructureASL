@@ -16,8 +16,8 @@ from asl_testing.adapter.base import AdapterError
 from asl_testing.adapter.httpcom.adapter import HttpComAdapter
 from asl_testing.events.bus import EventBus
 from asl_testing.events.types import InvalidReceived
-from asl_testing.report import RunReport as Report
-from asl_testing.rules import Custom, Integrity, RuleEngine
+from asl_testing.report.run_report import RunReport as Report
+from asl_testing.testing.rules import Custom, Integrity, RuleEngine
 from benches.sim import SimBench
 from projects.example_project.channels import MyChannels
 from projects.example_project.messages import comut, motor_cmd

@@ -23,7 +23,7 @@ import tempfile
 from pathlib import Path
 from typing import Optional
 
-from asl_testing.bench_info import _public
+from asl_testing.report.bench_info import _public
 from asl_testing.station.errors import StationError
 from asl_testing.station.file import (LINKS, Station, find_root, read_toml, stations_folder, tool_settings)
 

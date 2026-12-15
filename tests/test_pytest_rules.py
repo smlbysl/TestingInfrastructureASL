@@ -17,7 +17,7 @@ TESTS = '''
 import time
 import pytest
 from asl_testing import Direction, LinkError, precondition, rule, use_rules
-from asl_testing.rules import Counter
+from asl_testing.testing.rules import Counter
 from projects.example_project.messages import comut
 
 

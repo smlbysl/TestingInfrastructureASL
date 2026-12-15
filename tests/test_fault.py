@@ -131,7 +131,7 @@ class ExtraBytesTests(CommTestCase):
 
     def test_extra_bytes_are_reported(self):
         from asl_testing.events.types import MessageReceived
-        from asl_testing.rules import ExtraBytes
+        from asl_testing.testing.rules import ExtraBytes
         events = []
         self.comm.subscribe(MessageReceived, events.append)
         rx = comut(SRC, DEST, 0x22)

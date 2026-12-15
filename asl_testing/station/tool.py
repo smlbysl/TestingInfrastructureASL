@@ -154,7 +154,7 @@ def _power_items(settings: dict) -> list[Item]:
 
 def _apply_power(settings: dict, log) -> None:
     from asl_testing.psu import PsuError, defaults, make_psu
-    from asl_testing.power import PsuPower
+    from asl_testing.bench.power import PsuPower
     try:
         psu = make_psu(settings)
     except PsuError as error:
@@ -219,14 +219,14 @@ def main(argv: Optional[list[str]] = None) -> int:
                         help="apply only if the station says station_apply = true (asl-ui.bat runs this)")
     args = parser.parse_intermixed_args(argv)       # "apply --auto lab.toml" too (plain parse_args: 3.12+ only)
     if not args.station:
-        from asl_testing.run import selected_name
+        from asl_testing.bench.run import selected_name
         args.station = selected_name()
         if not args.station:
             print("asl station: no station given and no [tool.asl] station", file=sys.stderr)
             return 2
     try:
         if args.auto:
-            from asl_testing.settings import is_station_file, run_settings
+            from asl_testing.station.settings import is_station_file, run_settings
             if args.command != "apply":
                 parser.error("--auto goes with apply")
             if not is_station_file(args.station) or not run_settings(args.station)["station_apply"]:

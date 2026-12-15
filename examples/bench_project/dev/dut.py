@@ -1,11 +1,11 @@
-"""DUT: mesajlarının asl_testing.dut için anlamı. Durumu ctrl_status'tan okur, IBIT'i ctrl_command ile ister.
+"""DUT: mesajlarının asl_testing.bench.dut için anlamı. Durumu ctrl_status'tan okur, IBIT'i ctrl_command ile ister.
 
     dut.ensure(State.OPERATIONAL)      gerekirse güç verir (bench.power), çalışır duruma gelene kadar bekler
     dut.run_ibit()                     IBIT ister, sonucu bekler -> BitResult(done, passed)
     dut.state                          OFF, BOOTING, PBIT, OPERATIONAL, IBIT_RUNNING, FAULT, LOST ...
 """
 
-from asl_testing.dut import BitResult, Dut, State
+from asl_testing.bench.dut import BitResult, Dut, State
 from dev.messages import ctrl_command, ctrl_status
 
 MODES = {0: State.BOOTING, 1: State.PBIT, 2: State.OPERATIONAL, 3: State.IBIT_RUNNING, 7: State.FAULT}

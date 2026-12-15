@@ -25,7 +25,7 @@ every failed check listed.
 
 expected and actual are of the same type: bool, int, float, str and every Enum are different types (1 is not
 True, 50 is not 50.0). A wrong type, tolerance without IS_APPROX_EQUAL, an empty what are script errors
-(CheckError): the test stops. Strict mode (asl_testing.strict): check only inside a step.
+(CheckError): the test stops. Strict mode (asl_testing.testing.strict): check only inside a step.
 
 Record in the trace (kind "check"): what, logic ("IS_APPROX_EQUAL(tol=0.5)"), expected, actual, result,
 passed, timestamp_utc, step; the report puts them under their steps. Log line:
@@ -44,10 +44,10 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Callable, Optional, Union
 
-from asl_testing import trace
-from asl_testing.marks import PreconditionFailed
-from asl_testing.spec import report_id, spec_of
-from asl_testing.trace import StepError
+from asl_testing.testing import trace
+from asl_testing.testing.marks import PreconditionFailed
+from asl_testing.testing.spec import report_id, spec_of
+from asl_testing.testing.trace import StepError
 
 log = logging.getLogger("asl_testing.check")
 
@@ -85,7 +85,7 @@ def check(*, what: str, expected: Any, actual: Any, logic: Logic = Logic.IS_EQUA
 
     Failed: the test goes on and FAILs at the end; fatal=True: fails the test now (later steps are pointless).
     """
-    from asl_testing import strict
+    from asl_testing.testing import strict
     if not isinstance(what, str) or not what.strip():
         raise CheckError("check(what=...): name the checked quantity as in the requirement")
     current = trace.current()

@@ -30,7 +30,7 @@ A project writes what its messages mean (projects/<project>/dut.py):
         def request_ibit(self):
             self.comm.send(eos_cmd(SRC, DEST, 0x51, direction=Direction.TX, command=1))
 
-Power: power(on) calls bench.power.on() / off() (asl_testing/power.py: a PSU, the operator, the simulated
+Power: power(on) calls bench.power.on() / off() (asl_testing/bench/power.py: a PSU, the operator, the simulated
 device); a project may override it.
 
 The bench creates the DUT (Bench.create_dut) and connects it (attach); its subscription belongs to the bench,

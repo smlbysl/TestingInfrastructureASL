@@ -12,7 +12,7 @@ __author__ = "İsmail Baysal"
 
 from typing import Callable, Optional
 
-from asl_testing import trace
+from asl_testing.testing import trace
 
 
 def power_on(bench) -> None:
@@ -20,7 +20,7 @@ def power_on(bench) -> None:
     switched on if it is not known to be on. Nothing is switched off."""
     dut = bench.dut
     if dut is not None:
-        from asl_testing.dut import State
+        from asl_testing.bench.dut import State
         if dut.state is State.OFF:
             dut.power_on()
         else:

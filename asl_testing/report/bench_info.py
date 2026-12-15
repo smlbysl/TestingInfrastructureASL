@@ -7,7 +7,7 @@
 __author__ = "İsmail Baysal"
 
 from asl_testing.adapter.set import AdapterSet
-from asl_testing.power import PsuPower
+from asl_testing.bench.power import PsuPower
 
 
 def describe(bench) -> dict:

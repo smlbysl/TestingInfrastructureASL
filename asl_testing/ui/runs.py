@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 from typing import Optional
 
-from asl_testing.live import FILE_NAME as LIVE
+from asl_testing.report.live import FILE_NAME as LIVE
 
 
 class Runs:

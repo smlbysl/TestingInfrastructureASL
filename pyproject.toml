@@ -21,9 +21,9 @@ asl = "asl_testing.cli:main"                         # asl station|ui|unittest|r
 include = ["asl_testing*"]
 
 [tool.setuptools.package-data]
-asl_testing = ["*.html", "ui/static/*", "ui/static/assets/*", "adapter/httpcom/service/*", "adapter/httpcom/service/**/*"]   # report.html template; the asl-ui page
+asl_testing = ["report/*.html", "ui/static/*", "ui/static/assets/*", "adapter/httpcom/service/*", "adapter/httpcom/service/**/*"]   # report.html template; the asl-ui page
 
-# Settings of this repository's own tests (asl_testing/settings.py; a project writes the same in its pyproject.toml)
+# Settings of this repository's own tests (asl_testing/station/settings.py; a project writes the same in its pyproject.toml)
 [tool.asl]
 station = "sim"                                        # bench name: benches/sim.py (no stations/sim.toml here)
 benches = ["benches.sim", "benches.lab1", "benches.lab2"]

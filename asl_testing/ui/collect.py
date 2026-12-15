@@ -9,7 +9,7 @@ __author__ = "İsmail Baysal"
 import json
 import os
 
-from asl_testing.spec import spec_of
+from asl_testing.testing.spec import spec_of
 
 
 def pytest_collection_finish(session):

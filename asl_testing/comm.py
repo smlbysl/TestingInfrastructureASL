@@ -14,7 +14,7 @@
     comm.close()
 
 Actions (send, start, stop, waits) are told to the callables in comm.action_listeners as
-listener(kind, msg, info): the trace of a test records them without code in the test (asl_testing/trace.py).
+listener(kind, msg, info): the trace of a test records them without code in the test (asl_testing/testing/trace.py).
 
 Every part logs on its own logger (asl_testing.*). Comm(..., logger=x) sends all of it to x.
 """

@@ -8,7 +8,7 @@ import time
 import unittest
 
 from asl_testing import BenchTestCase, NotInVariant, variant
-from asl_testing.dut import State
+from asl_testing.bench.dut import State
 
 
 class SignalsTestCase(BenchTestCase):

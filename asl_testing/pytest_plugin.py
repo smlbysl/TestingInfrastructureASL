@@ -11,14 +11,14 @@ The only module that knows pytest. Turned on in pytest.ini / pyproject.toml:
     pytest -m requirement           # only tests with @spec
     pytest -k SRS-123               # tests that verify SRS-123
 
-Everything else is a setting, not an option (asl_testing/settings.py): [tool.asl] of pyproject.toml, and the
+Everything else is a setting, not an option (asl_testing/station/settings.py): [tool.asl] of pyproject.toml, and the
 station file for station_check / strict / requirements / hardware / [report]:
 
     [tool.asl]
     station = "sim"
     benches = ["benches.sim"]                       # Bench classes selected by name
     phases = ["powerup", "operational", "malfunction"]
-    strict = false                                  # rules of the test standard (asl_testing/strict.py)
+    strict = false                                  # rules of the test standard (asl_testing/testing/strict.py)
     requirements = "export.csv"                     # report.json "impact": tests of requirements whose revision changed
     [tool.asl.report]
     folder = "results"
@@ -30,10 +30,10 @@ Fixtures:
                class, each test bench.begin_test()); periodic sends stopped after the test, link
                problems warned
     adapter    adapter of the bench
-    rules      rule engine of the test (asl_testing/rules.py): add, allow, suspended, expect_violation
-    dut        DUT of the bench (asl_testing/dut.py) in the start state of the test's phase
+    rules      rule engine of the test (asl_testing/testing/rules.py): add, allow, suspended, expect_violation
+    dut        DUT of the bench (asl_testing/bench/dut.py) in the start state of the test's phase
 
-Decorators (asl_testing/marks.py, the same in unittest classes):
+Decorators (asl_testing/testing/marks.py, the same in unittest classes):
     @use_rules(speed_in_range)                         # rules of a test or a class
     @allow("integrity")                                # the rule only warns in this test
     @precondition(dut_operational)                     # fn(bench) before the body; not met -> ERROR
@@ -49,13 +49,13 @@ pytest --phase=powerup runs one phase. A failed powerup test makes the dut tests
 Rules: the bench's default_rules() in every test that uses comm. After the body a "fail" violation FAILs the
 test, an "error" violation (LinkOk) makes it an ERROR; report.json lists the rules of every test.
 
-Every test (also unittest classes) gets a trace (asl_testing/trace.py) and a folder with everything of it:
+Every test (also unittest classes) gets a trace (asl_testing/testing/trace.py) and a folder with everything of it:
 results/<run>/<tc id or test name>_<HHMMSS>/ (log.txt, trace.json, traffic.csv: its packets, result.json); the
 tests of a class under results/<run>/<class>_<HHMMSS>/; results/<run>/report.json collects them with the @spec of
 each test and a requirement -> tests table; results.jsonl (one line per test), trace_matrix.csv
 (requirement -> test cases, COVERED / NORMAL_ONLY / ROBUSTNESS_ONLY / NOT_COVERED) and test.log (log of the
 run) beside it. --junitxml gets tc_id, description, requirements, level, technique and steps of every test as
-properties. Checks (asl_testing/checks.py): a failed check FAILs the test after its body, all listed.
+properties. Checks (asl_testing/testing/checks.py): a failed check FAILs the test after its body, all listed.
 
 Marker hardware: skipped unless hardware = true (station file or [tool.asl]).
 """
@@ -72,20 +72,23 @@ import unittest
 
 import pytest
 
-from asl_testing import checks, marks, strict, trace
-from asl_testing.bench import (Bench, close_shared_bench, opened_bench, run_station, shared_bench, use_bench,
+from asl_testing.testing import checks
+from asl_testing.testing import marks
+from asl_testing.testing import strict
+from asl_testing.testing import trace
+from asl_testing.bench.bench import (Bench, close_shared_bench, opened_bench, run_station, shared_bench, use_bench,
                                use_station)
-from asl_testing.dut import DutNotReady
-from asl_testing.run import run_station_file, selected_name
-from asl_testing.settings import (REMOVED_INI, REMOVED_OPTIONS, SettingsError, check_environment, report_files,
+from asl_testing.bench.dut import DutNotReady
+from asl_testing.bench.run import run_station_file, selected_name
+from asl_testing.station.settings import (REMOVED_INI, REMOVED_OPTIONS, SettingsError, check_environment, report_files,
                                   run_settings)
-from asl_testing.html_report import write_html
-from asl_testing.live import LiveLog
-from asl_testing.report import RunReport, collect_baseline, read_revisions
+from asl_testing.report.html import write_html
+from asl_testing.report.live import LiveLog
+from asl_testing.report.run_report import RunReport, collect_baseline, read_revisions
 from asl_testing.services.comm_logger import CommLogger
-from asl_testing.spec import TC_NAME, report_id, spec_of
+from asl_testing.testing.spec import TC_NAME, report_id, spec_of
 
-_SETTINGS = pytest.StashKey[dict]()            # asl_testing.settings.run_settings of the run
+_SETTINGS = pytest.StashKey[dict]()            # asl_testing.station.settings.run_settings of the run
 _REPORT = pytest.StashKey[RunReport]()
 _RESULT = pytest.StashKey[dict]()
 _RULE_ERRORS = pytest.StashKey[list]()
@@ -126,7 +129,7 @@ def _removed_settings(config) -> list[str]:
 def pytest_configure(config):
     config.addinivalue_line("markers", "hardware: runs against the real target (skipped unless hardware = true)")
     config.addinivalue_line("markers", "requirement(*ids): requirements the test verifies (set by @spec)")
-    config.addinivalue_line("markers", "rules(*rules): rules checked during the test (asl_testing.rules)")
+    config.addinivalue_line("markers", "rules(*rules): rules checked during the test (asl_testing.testing.rules)")
     config.addinivalue_line("markers", "allow(*names): these rules only warn in the test")
     config.addinivalue_line("markers", "phase(name): phase of the test (powerup, operational, malfunction); "
                                        "the dut fixture makes its start state, the tests run in phase order")
@@ -447,7 +450,7 @@ def pytest_runtest_call(item):
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_makereport(item, call):
     if call.when == "teardown" and item.stash.get(_RESULT, {}).get("trace") and spec_of(getattr(item, "obj", None)):
-        from asl_testing.report import steps_of
+        from asl_testing.report.run_report import steps_of
         steps = steps_of(item.stash[_RESULT]["trace"], spec_of(item.obj).requirements)
         item.user_properties.append(("steps", json.dumps(steps, ensure_ascii=False)))
     outcome = yield

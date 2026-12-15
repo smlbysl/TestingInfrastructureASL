@@ -5,11 +5,11 @@
     close_shared_bench()
     use_bench(Lab2Bench)                                 # Python: a Bench class (or a name of [tool.asl] benches)
 
-What is selected (one selector, asl_testing/settings.py): use_bench(...) from Python; else pytest --station /
+What is selected (one selector, asl_testing/station/settings.py): use_bench(...) from Python; else pytest --station /
 ASL_STATION; else [tool.asl] station. The name is a station file (stations/<name>.toml or a path): its bench or a
 plain Bench; or else the name of a Bench class of [tool.asl] benches (registered by name on import).
 
-The state of the run is kept here, apart from the Bench class (asl_testing/bench.py), which re-exports these.
+The state of the run is kept here, apart from the Bench class (asl_testing/bench/bench.py), which re-exports these.
 """
 
 __author__ = "İsmail Baysal"
@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Callable, Iterable, Optional
 from asl_testing.station.file import default_station
 
 if TYPE_CHECKING:
-    from asl_testing.bench import Bench
+    from asl_testing.bench.bench import Bench
 
 
 _shared: Optional["Bench"] = None
@@ -47,7 +47,7 @@ def selected_name():
 
 def run_station_file():
     """The selected name if it is a station file (else None: a bench name or nothing)."""
-    from asl_testing.settings import is_station_file
+    from asl_testing.station.settings import is_station_file
     name = selected_name()
     return name if name and is_station_file(name) else None
 
@@ -71,7 +71,7 @@ def shared_bench() -> "Bench":
     Selected by: use_bench(BenchClass); else the name of pytest --station / ASL_STATION / use_bench(name) /
     [tool.asl] station: a station file (its bench or a plain Bench) or a Bench name of [tool.asl] benches.
     """
-    from asl_testing.bench import Bench
+    from asl_testing.bench.bench import Bench
     global _shared
     if _shared is None:
         _shared = _open_selected(Bench)
@@ -82,7 +82,7 @@ def shared_bench() -> "Bench":
 
 
 def _open_selected(Bench) -> "Bench":
-    from asl_testing.settings import check_environment, project_settings, station_file
+    from asl_testing.station.settings import check_environment, project_settings, station_file
     check_environment()
     benches = tuple(project_settings()["benches"])
     name, modules = _choice or ("", ())
@@ -100,7 +100,7 @@ def _open_selected(Bench) -> "Bench":
 
 def when_opened(fn: Callable[["Bench"], None]) -> None:
     """fn(bench) right after the shared bench is opened (at once if it is open already), e.g. a run report that
-    adds its traffic logger (asl_testing.unittest_report)."""
+    adds its traffic logger (asl_testing.report.unittest_runner)."""
     _on_open.append(fn)
     if _shared is not None:
         fn(_shared)

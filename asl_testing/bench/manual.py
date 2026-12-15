@@ -12,7 +12,7 @@ __author__ = "İsmail Baysal"
 
 from typing import Callable, Optional
 
-from asl_testing import trace
+from asl_testing.testing import trace
 
 
 def _console_ok(text: str) -> None:

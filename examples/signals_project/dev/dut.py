@@ -7,7 +7,7 @@ Heartbeat: durumun herhangi bir parçası (A'da status_a, B'de status_b1..b6). M
 güncellenen modelden (signals.status.partial) okunur.
 """
 
-from asl_testing.dut import BitResult, Dut, State
+from asl_testing.bench.dut import BitResult, Dut, State
 
 MODES = {0: State.BOOTING, 1: State.PBIT, 2: State.OPERATIONAL, 3: State.IBIT_RUNNING, 7: State.FAULT}
 RUN_IBIT = 1

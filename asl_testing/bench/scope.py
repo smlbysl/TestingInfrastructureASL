@@ -20,7 +20,7 @@ test (a precondition with scope="suite"), moves what it made / changed to the su
 
 The end of the suite (the next test has another suite, or the bench closes) takes back what its blocks did,
 the last first. What a run block did stays until close(). Power on / off and the DUT state are never taken
-back: a precondition makes the state its test needs (asl_testing/preconditions.py).
+back: a precondition makes the state its test needs (asl_testing/testing/preconditions.py).
 
 The suite of a test is its test group: the pytest / unittest class, or the module of a function test. The
 pytest plugin and BenchTestCase give it to bench.reset(suite=...) / begin_test(suite=...).

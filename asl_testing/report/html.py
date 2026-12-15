@@ -1,6 +1,6 @@
 """report.html of a run: one self-contained page over report.json (the data stays JSON; the page is its view).
 
-    from asl_testing.html_report import write_html
+    from asl_testing.report.html import write_html
     write_html("results/2026-12-10_211324")                  # -> results/2026-12-10_211324/report.html
 
     asl report results/<run>                                  # again for an older run (or report.json itself)
@@ -27,7 +27,7 @@ import sys
 from pathlib import Path
 from typing import Optional, Union
 
-TEMPLATE = Path(__file__).with_name("html_report_template.html")
+TEMPLATE = Path(__file__).with_name("template.html")
 RUN_FILES = ("report.json", "results.jsonl", "trace_matrix.csv", "test.log", "traffic.csv")
 _DATA_MARK = "/*__ASL_DATA__*/null"
 

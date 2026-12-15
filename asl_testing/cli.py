@@ -7,7 +7,7 @@
     asl monitor <module:Project> ...        offline monitor page (import CommLogger CSV files)
 
 Tests run with pytest (pytest --station=<name>); settings are in [tool.asl] and the station files
-(asl_testing/settings.py). Each subcommand is also python -m asl_testing.<module>.
+(asl_testing/station/settings.py). Each subcommand is also python -m asl_testing.<module>.
 """
 
 __author__ = "İsmail Baysal"
@@ -18,8 +18,8 @@ from typing import Optional
 COMMANDS = {
     "station": ("asl_testing.station.tool", "status | check | apply <station>"),
     "ui": ("asl_testing.ui.server", "web interface ([init] [--open] [--root] ...)"),
-    "unittest": ("asl_testing.unittest_report", "unittest run with the run report"),
-    "report": ("asl_testing.html_report", "report.html of a run folder"),
+    "unittest": ("asl_testing.report.unittest_runner", "unittest run with the run report"),
+    "report": ("asl_testing.report.html", "report.html of a run folder"),
     "monitor": ("asl_testing.services.monitor.__main__", "offline monitor page"),
 }
 

@@ -36,7 +36,7 @@ import argparse
 import sys
 
 from asl_testing import Bench
-from asl_testing.dut import State
+from asl_testing.bench.dut import State
 from asl_testing.station import Station, StationError, apply, check
 from dev.messages import data_report, data_request
 

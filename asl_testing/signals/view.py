@@ -19,7 +19,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 
-from asl_testing import trace
+from asl_testing.testing import trace
 from asl_testing.message.history import MessageHistory, Record, next_seq
 from asl_testing.message.timing import Direction, Timing
 from asl_testing.signals.mapping import Interface, Key, Last, Plan, Window

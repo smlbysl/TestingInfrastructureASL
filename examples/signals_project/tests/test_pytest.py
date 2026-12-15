@@ -12,7 +12,7 @@ import time
 import pytest
 
 from asl_testing import NotInVariant, variant
-from asl_testing.dut import State
+from asl_testing.bench.dut import State
 from dev.signals.variant_b import status_b1
 
 

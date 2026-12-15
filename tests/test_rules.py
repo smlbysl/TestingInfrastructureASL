@@ -1,4 +1,4 @@
-"""Rules (asl_testing/rules.py): checked in the background, the verdict at the end of the test.
+"""Rules (asl_testing/testing/rules.py): checked in the background, the verdict at the end of the test.
 
 Each test calls self.rules.finish() itself to look at the result (the base then has nothing left to judge).
 """
@@ -9,7 +9,7 @@ import time
 import unittest
 
 from asl_testing import Direction, LinkError, Timing
-from asl_testing.rules import (Counter, Forbid, InList, Periodic, Range, Received, RuleEngine, Sent, when)
+from asl_testing.testing.rules import (Counter, Forbid, InList, Periodic, Range, Received, RuleEngine, Sent, when)
 from projects.example_project.header import ProjectBase
 from projects.example_project.messages import comut
 from tests.base import CommTestCase

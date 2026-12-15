@@ -6,12 +6,12 @@ __author__ = "İsmail Baysal"
 import unittest
 
 from asl_testing import Direction, EthernetConfig, FakeHttpComAdapter, MessageReceived, Timing, marks
-from asl_testing.dut import State
-from asl_testing.marks import PreconditionFailed, precondition
-from asl_testing.power import PsuPower, SwitchPower
-from asl_testing.preconditions import dut_state, power_on
+from asl_testing.bench.dut import State
+from asl_testing.testing.marks import PreconditionFailed, precondition
+from asl_testing.bench.power import PsuPower, SwitchPower
+from asl_testing.testing.preconditions import dut_state, power_on
 from asl_testing.psu.sim import SimPsu
-from asl_testing.rules import Rule
+from asl_testing.testing.rules import Rule
 from benches.demo import DemoBench
 from projects.example_project.channels import MyChannels
 from projects.example_project.messages import motor_cmd
@@ -200,8 +200,8 @@ SAMPLE = """
 import unittest
 import pytest
 from asl_testing import BenchTestCase, precondition, spec
-from asl_testing.dut import State
-from asl_testing.preconditions import power_on
+from asl_testing.bench.dut import State
+from asl_testing.testing.preconditions import power_on
 from projects.example_project.channels import MyChannels
 
 CALLS = []

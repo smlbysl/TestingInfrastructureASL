@@ -9,11 +9,11 @@ import unittest
 
 from asl_testing import strict, trace
 from asl_testing import Direction
-from asl_testing.checks import (THIS_CASE, CheckError, CheckedTestCase, CheckFailed, Logic, check, expect, measure,
+from asl_testing.testing.checks import (THIS_CASE, CheckError, CheckedTestCase, CheckFailed, Logic, check, expect, measure,
                                 require, summary, take_failures, verdict, verify)
-from asl_testing.marks import PreconditionFailed
-from asl_testing.spec import Level, Technique, spec
-from asl_testing.trace import StepError, step
+from asl_testing.testing.marks import PreconditionFailed
+from asl_testing.testing.spec import Level, Technique, spec
+from asl_testing.testing.trace import StepError, step
 from projects.example_project.messages import comut, motor_cmd
 from tests.base import CommTestCase
 from tests.settings import DEST, SRC

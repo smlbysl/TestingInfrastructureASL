@@ -1,4 +1,4 @@
-"""Settings in one place (asl_testing/settings.py), the asl command, and the paths of [httpcom]."""
+"""Settings in one place (asl_testing/station/settings.py), the asl command, and the paths of [httpcom]."""
 
 import io
 import os
@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest import mock
 
 from asl_testing import cli
-from asl_testing.settings import SettingsError, check_environment, is_station_file, project_settings, run_settings
+from asl_testing.station.settings import SettingsError, check_environment, is_station_file, project_settings, run_settings
 from asl_testing.station import Station
 from asl_testing.station.httpcom import ASL_DIR, HttpComSide, Service, resolve_path
 

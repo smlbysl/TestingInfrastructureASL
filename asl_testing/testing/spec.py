@@ -17,7 +17,7 @@ kinds default NORMAL, priority default MEDIUM.
 Works on pytest functions and on unittest methods. Enum fields also take their text ("HSI", "EP").
 An unknown field is a TypeError, so a misspelled field is not lost. Checks of a project (wording of the
 description, id pattern ...) are not here: the project appends them to spec.validators, each a function
-Spec -> error text or None; spec() raises ValueError with every error. asl_testing.strict.enable() appends
+Spec -> error text or None; spec() raises ValueError with every error. asl_testing.testing.strict.enable() appends
 the checks of the test standard (STRICT_VALIDATORS below).
 
 The pytest plugin adds the requirement marker (pytest -m requirement), the ids as keywords (pytest -k SRS-104)

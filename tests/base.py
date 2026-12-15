@@ -1,4 +1,4 @@
-"""Base test classes of the infrastructure's own tests (the library's base: asl_testing.testcase.BenchTestCase).
+"""Base test classes of the infrastructure's own tests (the library's base: asl_testing.testing.testcase.BenchTestCase).
 
 CommTestCase      BenchTestCase on the bench of tests/settings (pytest --station, ASL_STATION, or settings.BENCH)
 HardwareTestCase  same, but only runs when the station says hardware = true; otherwise skipped
@@ -12,7 +12,7 @@ import unittest
 
 from asl_testing import Comm
 from asl_testing import bench as bench_module
-from asl_testing.testcase import TIMEOUT, BenchTestCase
+from asl_testing.testing.testcase import TIMEOUT, BenchTestCase
 from asl_testing.bench import opened_bench, use_bench
 from tests.settings import BENCH, BENCH_MODULES, PROJECTS, make_adapter
 
@@ -57,8 +57,8 @@ class HardwareTestCase(CommTestCase):
 
     @classmethod
     def setUpClass(cls):
-        from asl_testing.run import run_station_file
-        from asl_testing.settings import run_settings
+        from asl_testing.bench.run import run_station_file
+        from asl_testing.station.settings import run_settings
         if not run_settings(run_station_file())["hardware"]:
             raise unittest.SkipTest("hardware tests: hardware = true in the station file")
         super().setUpClass()

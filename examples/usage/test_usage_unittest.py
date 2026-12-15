@@ -14,8 +14,8 @@ import unittest
 from asl_testing import (THIS_CASE, case_mark, Direction, Level, Logic, MessageSent, Technique, Timing, allow, check, measure,
                          precondition, require, rule, spec, step, use_rules, verify)
 from asl_testing.bench import use_bench
-from asl_testing.dut import State
-from asl_testing.rules import Counter, Periodic, Range
+from asl_testing.bench.dut import State
+from asl_testing.testing.rules import Counter, Periodic, Range
 from examples.usage.helpers import CMD_ID, DEVICE, EXTRA_ID, HOST, MOTOR, STATUS_ID, MixedBench, UdpDevice
 from projects.example_project.channels import MyChannels
 from projects.example_project.messages import bambaşka, comut, dut_cmd, dut_status, motor_cmd, request

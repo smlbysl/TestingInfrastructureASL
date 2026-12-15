@@ -1,6 +1,6 @@
 """Strict mode: the rules of the test standard checked by the infrastructure. Off by default.
 
-    from asl_testing import strict
+    from asl_testing.testing import strict
     strict.enable()                       # tests/__init__.py or conftest.py
     # pytest / unittest: strict = true in [tool.asl] of pyproject.toml (or the station file)
 
@@ -18,7 +18,7 @@ Without it the same functions work, only these checks are not made (old tests ke
 
 __author__ = "İsmail Baysal"
 
-from asl_testing.spec import REQUIREMENT_ID, spec, strict_validators
+from asl_testing.testing.spec import REQUIREMENT_ID, spec, strict_validators
 
 enabled = False
 requirement_id = REQUIREMENT_ID

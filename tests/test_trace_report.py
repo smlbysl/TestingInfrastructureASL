@@ -10,8 +10,8 @@ from pathlib import Path
 
 from asl_testing.message.history import case_mark
 from asl_testing import Direction, LinkError, Timing, trace
-from asl_testing.report import RunReport, collect_baseline, read_revisions, steps_of
-from asl_testing.spec import Change, Kind, Level, Priority, Spec, Technique, report_id, spec, spec_of, tc_id
+from asl_testing.report.run_report import RunReport, collect_baseline, read_revisions, steps_of
+from asl_testing.testing.spec import Change, Kind, Level, Priority, Spec, Technique, report_id, spec, spec_of, tc_id
 from projects.example_project.channels import MyChannels
 from projects.example_project.messages import comut, motor_cmd, request
 from tests.base import CommTestCase

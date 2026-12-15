@@ -23,7 +23,7 @@ import time
 from pathlib import Path
 from typing import Optional
 
-from asl_testing import trace
+from asl_testing.testing import trace
 
 FILE_NAME = "live.jsonl"
 

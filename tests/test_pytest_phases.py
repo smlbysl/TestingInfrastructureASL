@@ -15,7 +15,7 @@ from tests.test_pytest_plugin import ROOT, write_project
 
 TESTS = '''
 import pytest
-from asl_testing.dut import State
+from asl_testing.bench.dut import State
 
 
 @pytest.mark.phase("operational")

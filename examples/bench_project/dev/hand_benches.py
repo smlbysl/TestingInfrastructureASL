@@ -9,7 +9,7 @@ HttpCom'un INI'si ve servisi elle hazırlanır.
 from asl_testing import (Bench, Cpx400dp, EthernetConfig, FakeHttpComAdapter, PsuPower, Rs422Config, SerialAdapter,
                          SerialPort, Udp, UdpAdapter)
 from asl_testing.adapter.httpcom.real import RealHttpComAdapter
-from asl_testing.manual import Manual
+from asl_testing.bench.manual import Manual
 from asl_testing.psu import SerialTransport
 from dev import popups
 from dev.benches import DevParts
