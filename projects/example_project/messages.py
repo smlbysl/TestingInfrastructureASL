@@ -76,7 +76,7 @@ class ser_report(Serial2):
 
 
 class dut_status(Family1):
-    """Heartbeat and state of the device, sent periodically (asl_testing.dut: projects/example_project/dut.py).
+    """Heartbeat and state of the device, sent periodically (asl_testing.bench.dut: projects/example_project/dut.py).
 
     mode: 0 booting, 1 PBIT, 2 operational, 3 IBIT running, 7 fault; pbit / ibit: 0 not done, 1 passed, 2 failed.
     """

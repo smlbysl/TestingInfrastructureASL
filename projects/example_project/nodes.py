@@ -1,4 +1,4 @@
-"""Nodes of the example project: simulated units on the bench (asl_testing/node.py).
+"""Nodes of the example project: simulated units on the bench (asl_testing/bench/node.py).
 
 MotorNode plays the motor unit: the DUT sends it motor_cmd, it answers with motor_status (the speed it got),
 and it sends a heartbeat (motor_status) every 0.1 s for the whole run. A test changes its behaviour with

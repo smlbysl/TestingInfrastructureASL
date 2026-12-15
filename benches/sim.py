@@ -6,8 +6,8 @@ Power: the simulated device (SwitchPower); operator: answers Yes at once (Manual
 __author__ = "İsmail Baysal"
 
 from asl_testing import Bench, FakeHttpComAdapter
-from asl_testing.manual import Manual
-from asl_testing.power import SwitchPower
+from asl_testing.bench.manual import Manual
+from asl_testing.bench.power import SwitchPower
 from projects.example_project.channels import MyChannels
 from projects.example_project.dut import ExampleDut
 from projects.example_project.header import ProjectBase

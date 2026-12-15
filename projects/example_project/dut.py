@@ -1,4 +1,4 @@
-"""DUT of the example project: what its messages mean for asl_testing.dut.
+"""DUT of the example project: what its messages mean for asl_testing.bench.dut.
 
 The device sends dut_status periodically (heartbeat, mode, BIT results) and runs IBIT on dut_cmd(command=1).
 """
@@ -6,7 +6,7 @@ The device sends dut_status periodically (heartbeat, mode, BIT results) and runs
 __author__ = "İsmail Baysal"
 
 from asl_testing import Direction
-from asl_testing.dut import BitResult, Dut, State
+from asl_testing.bench.dut import BitResult, Dut, State
 from projects.example_project.messages import dut_cmd, dut_status
 
 HOST, DEVICE = 0x0001, 0x0002
