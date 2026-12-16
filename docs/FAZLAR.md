@@ -1,0 +1,67 @@
+# v2.3-adapter-impl fazları
+
+Dal `v2.2-adapter` 7163149'dan açıldı. Her faz bir git etiketiyle işaretli; bir fazın kodu
+`git checkout <etiket>` ile alınır.
+
+| Faz | Etiket | Son commit | Test |
+|---|---|---|---|
+| Faz 1 | `v2.3-faz1` | `ea0747f` | 230 |
+| Faz 2 | `v2.3-faz2` | bu dosyayı ekleyen commit | 237 |
+
+## Faz 1: değiştirilebilir ve çoklu adaptör, istasyon, Bench, güç kaynağı
+
+Yapılanlar (sırayla):
+
+| Commit | Değişiklik |
+|---|---|
+| `0b4f762` | Okuma `Adapter` tabanına taşındı: `Read-<kanal>` thread'leri, `manual`, `poll_interval`, `flush`, `connect/disconnect`, `host_clock`. UTS dışı adaptör yalnızca `send` / `receive` yazar. |
+| `373a847` | Kanal yalnızca ad: `Channel(name, framing, byte_order)`; `Rs422Channel` vb. ve kanaldaki protocol / interface kalktı. Her adaptör `Adapter(lines)` ile kurulur: `{kanal: {ayarlar}}`; UTS satırı `protocol`, `interface`, `config`. |
+| `921362d` | `AdapterSet([...])`: kanal → adaptör tablosu, Comm'a tek adaptör gibi görünür; UTS zamanı host zamanına çevrilir. **Comm değişmedi.** |
+| `7f8f1c9` | `adapter/link/`: `SerialAdapter` (pyserial) ve `UdpAdapter`; UTS ile aynı anda kullanılabilir. |
+| `5322683` | İstasyon dosyası (`stations/*.toml`, `[interfaces]` + `[<via>]`) ve sade `Bench` (istasyon + Comm, open / close). |
+| `2b8697f` | Local AI notu: `docs/local-ai/uts_adapter.md` (gerçek UTS adaptörü nasıl yazılır). |
+| `1be8278` → `76ec9a4` | Wrapper'ı adaptörün kendisinin kurması denendi, kullanıcı isteğiyle **geri alındı**. Gerçek UTS hâlâ `[httpcom] class = "real_uts.settings:make_uts"` ile kurulur; konu ileride ele alınacak. |
+| `1338907` | Örnek testler (`projects/example_project/tests/`): pytest `bench` fixture'ı ve unittest `setUpClass`. |
+| `ea0747f` | Güç kaynağı: `asl_testing/psu/` (cpx400dp, genesys, n5700, scpi, sim), `[power]` bölümü, `bench.power`. Açılışta değerler yazılır, çıkış açılmaz. |
+
+Kullanım:
+
+```python
+with Bench("stations/sim.toml", MyChannels, [ProjectBase]) as bench:
+    bench.comm.send(cmd)
+    bench.power.on()
+# Bench'siz: Comm(Station.load(path).adapters(MyChannels), projects)
+```
+
+Bilerek dışarıda: INI yazma ve UTS exe başlatma, `--station` / pytest eklentisi, durumlu splitter, `flush(kanal)`,
+doğrulama / rapor, DUT, kurallar, uyumluluk katmanı. PSU sürücüleri gerçek cihazda denenmedi.
+
+## Faz 2: test başı ve sonu
+
+| Dosya | Değişiklik |
+|---|---|
+| `asl_testing/bench.py` | `begin_test()`, `end_test()`, `with bench.test():` |
+| `asl_testing/events/bus.py` | `subscribers()`: o anki aboneler (yalnızca okuma) |
+| `asl_testing/adapter/set.py` | `mark_filters()` / `restore_filters()`: testte değişen kanalın filtresi ilk değişiklikten önce okunur, sonda geri yazılır |
+| `asl_testing/power.py` | `begin_test()` / `end_test()`: testte `set()` ile değişen çıkışın gerilim / akımı (ve bilinen ovp) sonda geri yazılır |
+| `projects/example_project/tests/` | conftest'te her testi saran `each_test` fixture'ı, unittest'te `setUp` / `tearDown` |
+| `tests/test_bench_test_scope.py` | Yeni testler |
+
+Kullanım farkı (testlerin içi değişmez, yalnızca sarılır):
+
+```python
+@pytest.fixture(autouse=True)
+def each_test(bench):
+    with bench.test():
+        yield
+
+def setUp(self):    self.bench.begin_test()       # unittest
+def tearDown(self): self.bench.end_test()
+```
+
+- Test başında: çalışan periyodikler ve aboneler not edilir, `rx_history` ve `comm.unknown` temizlenir.
+- Test sonunda: testte başlatılan periyodik durur, eklenen abone kalkar, filtre ve güç değerleri geri yazılır.
+- Comm değişmedi.
+
+Bilerek dışarıda: suite / run kapsamı (test başlamadan çalışanlar zaten kalır), adaptör tamponunu boşaltma, güç
+aç / kapa durumu, DUT.

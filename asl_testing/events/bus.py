@@ -56,6 +56,11 @@ class EventBus:
         sub.start()
         return sub
 
+    def subscribers(self) -> list[Subscriber]:
+        """The subscribers now (a copy; reading only)."""
+        with self._lock:
+            return [s for group in self._subs.values() for s in group]
+
     def unsubscribe(self, sub: Subscriber) -> None:
         """Stops a subscription; a second call does nothing."""
         with self._lock:

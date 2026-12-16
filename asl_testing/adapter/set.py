@@ -14,6 +14,8 @@ channel belongs to the project, the adapter to the station). A channel in two ad
     close()             closes them in reverse order
     adapter_of(target)  the adapter of a channel or a message (comm.adapter.adapter_of(MyChannels.SER2))
     manual_for(channel) whether the channel's adapter is manual; manual: True if one adapter is manual
+    mark_filters()      from now on, the filter of a channel is noted before its first change
+    restore_filters()   puts the noted filters back (bench.end_test); only the changed channels are written
 
 Time: the times of an adapter with its own clock (host_clock = False, UTS) are turned into host times, so every
 channel is on one time line: offset = host time - adapter time, the smallest seen (least delay); a larger one
@@ -53,6 +55,7 @@ class AdapterSet(Adapter):
                 names[channel.name] = channel
         self._clocks = {id(a): _Offset() for a in self.adapters if not a.host_clock}
         self._opened: list[Adapter] = []
+        self._filters_before: Optional[dict[Channel, tuple[str, FilterGroups]]] = None   # None: not noting
 
     # ---------------------------------------------------------------- routing
 
@@ -137,16 +140,40 @@ class AdapterSet(Adapter):
         return self.adapter_of(target).get_filter(target)
 
     def set_filter(self, target, groups: FilterGroups, kind: str = "INCLUSIVE") -> None:
+        self._note_filter(target)
         self.adapter_of(target).set_filter(target, groups, kind)
 
     def clear_filter(self, target) -> None:
+        self._note_filter(target)
         self.adapter_of(target).clear_filter(target)
 
     def add_filter(self, msg) -> None:
+        self._note_filter(msg)
         self.adapter_of(msg).add_filter(msg)
 
     def remove_filter(self, msg) -> None:
+        self._note_filter(msg)
         self.adapter_of(msg).remove_filter(msg)
+
+    def mark_filters(self) -> None:
+        """From now on, the filter of a channel is read and noted before its first change."""
+        self._filters_before = {}
+
+    def restore_filters(self) -> None:
+        """Writes back the noted filters (only the channels changed since mark_filters) and stops noting."""
+        before, self._filters_before = self._filters_before or {}, None
+        for channel, (kind, groups) in before.items():
+            if kind == "NONE" or not groups:
+                self.adapter_of(channel).clear_filter(channel)
+            else:
+                self.adapter_of(channel).set_filter(channel, groups, kind)
+
+    def _note_filter(self, target) -> None:
+        if self._filters_before is None:
+            return
+        channel = target if isinstance(target, Channel) else target.channel
+        if channel not in self._filters_before:
+            self._filters_before[channel] = self.adapter_of(channel).get_filter(channel)
 
     # ---------------------------------------------------------------- time
 

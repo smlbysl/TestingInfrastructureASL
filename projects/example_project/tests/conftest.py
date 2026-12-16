@@ -1,6 +1,7 @@
 """pytest: one Bench for the whole run, from the station file written here.
 
 Change STATION to run the same tests on another desk (stations/lab1.toml for the real one).
+Every test runs in bench.test(): what it starts, subscribes, filters or sets on the power is taken back at its end.
 """
 
 __author__ = "İsmail Baysal"
@@ -25,3 +26,10 @@ def bench():
         project.clear_registry()
     with Bench(STATION, MyChannels, PROJECTS) as b:
         yield b
+
+
+@pytest.fixture(autouse=True)
+def each_test(bench):
+    """Per test: bench.begin_test() before, bench.end_test() after."""
+    with bench.test():
+        yield

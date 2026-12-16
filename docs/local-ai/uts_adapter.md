@@ -148,6 +148,31 @@ class ExampleTests(unittest.TestCase):
 - Sahte UTS'de cihazın cevabı `bench.adapters.adapter_of(kanal).inject(...)` ile verilir; gerçek masada bu satır olmaz.
 - Koşma: `python -m pytest -q` (bu örnekler de toplanır), `python -m unittest projects.example_project.tests.test_example_unittest`.
 
+## 7b. Test başı ve sonu (`bench.test()`)
+
+Bir testin eklediği şeyler testin sonunda geri alınır, böylece testler birbirini etkilemez. Testler yine
+`comm.start`, `comm.on_receive`, `comm.adapter.add_filter`, `bench.power.set` kullanır; Bench'e özel çağrı yoktur.
+
+```python
+# pytest (conftest.py)
+@pytest.fixture(autouse=True)
+def each_test(bench):
+    with bench.test():              # = bench.begin_test() ... bench.end_test()
+        yield
+
+# unittest
+def setUp(self):    self.bench.begin_test()
+def tearDown(self): self.bench.end_test()
+```
+
+- `begin_test()`: o an çalışan periyodikleri ve aboneleri not eder; her mesajın `rx_history`'sini ve
+  `comm.unknown` listesini temizler.
+- `end_test()`: testte başlatılan periyodikleri durdurur, testte eklenen aboneleri kaldırır, testte filtresi değişen
+  kanalları eski filtreye, testte `bench.power.set` ile değişen çıkışları eski gerilim / akıma (ve bilinen ovp'ye)
+  döndürür. Her adım çalışır, ilk hata sonda verilir.
+- Yalnızca test kapsamı: test başlamadan önce başlatılan (setUpClass, fixture) her şey kalır.
+- Geri alınmayanlar: adaptör tamponları (yerine history temizlenir), güç aç / kapa durumu, DUT.
+
 ## 8. Güç kaynağı (`[power]`, `bench.power`)
 
 İstasyon dosyası güç kaynağını da tutar; Bench onu kurar. Modeller `asl_testing/psu/`: `cpx400dp`, `genesys`,

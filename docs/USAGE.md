@@ -570,8 +570,33 @@ bench.power.psu                                # cihazın kendisi (her çıkış
 
 - `bench.open()` `[power.output.N]` değerlerini yazar, çıkışı açmaz; `close()` çıkışlara dokunmaz.
 - `[power]` yoksa `bench.power` `None`. Yanlış bölüm Bench kurulurken `ValueError` verir.
-- Testin değiştirdiği değerler test sonunda geri alınmaz (şimdilik).
+- Testte `set()` ile değişen değerler `bench.test()` sonunda geri yazılır; aç / kapa durumu geri alınmaz.
 - Sürücüler emülatörle test edildi, gerçek cihazda henüz denenmedi.
+
+### Test başı ve sonu (`bench.test()`)
+
+Bir testin eklediği şeyler testin sonunda geri alınır, böylece testler birbirini etkilemez. Testler yine
+`comm.start`, `comm.on_receive`, `comm.adapter.add_filter`, `bench.power.set` kullanır; Bench'e özel çağrı yoktur.
+
+```python
+# pytest (conftest.py)
+@pytest.fixture(autouse=True)
+def each_test(bench):
+    with bench.test():              # = bench.begin_test() ... bench.end_test()
+        yield
+
+# unittest
+def setUp(self):    self.bench.begin_test()
+def tearDown(self): self.bench.end_test()
+```
+
+- `begin_test()`: o an çalışan periyodikleri ve aboneleri not eder; her mesajın `rx_history`'sini ve
+  `comm.unknown` listesini temizler.
+- `end_test()`: testte başlatılan periyodikleri durdurur, testte eklenen aboneleri kaldırır, testte filtresi değişen
+  kanalları eski filtreye, testte `bench.power.set` ile değişen çıkışları eski gerilim / akıma (ve bilinen ovp'ye)
+  döndürür. Her adım çalışır, ilk hata sonda verilir.
+- Yalnızca test kapsamı: test başlamadan önce başlatılan (setUpClass, fixture) her şey kalır.
+- Geri alınmayanlar: adaptör tamponları (yerine history temizlenir), güç aç / kapa durumu, DUT.
 
 ### Protokol: UTS'e ne gider
 

@@ -11,12 +11,27 @@
 
 The adapters and the power are built when the bench is made (a wrong station file fails at once, before anything
 opens). open() also writes the values of [power.output.N] but switches nothing on; close() leaves the outputs as they
-are. Nothing else is on the bench for now (no DUT, rules, report or reset per test).
+are. Nothing else is on the bench for now (no DUT, rules or report).
+
+Per test: what a test adds is taken back at its end, so tests do not touch each other.
+
+    with bench.test():              # = bench.begin_test() ... bench.end_test()
+        bench.comm.start(heartbeat)
+        bench.comm.on_receive(status, handler)
+
+    begin_test()    notes the periodic sends and the subscribers running now; clears the rx history of every
+                    message and comm.unknown; from now on filters and power values are noted before a change
+    end_test()      stops the periodic sends started in the test, removes the subscribers added in the test,
+                    puts back the filters of the channels changed in the test and the power values set in the test
+
+Only the test scope: what runs before begin_test (setUpClass, a fixture) stays. Not put back: the adapters' buffers
+(the history is cleared instead), the power on / off, a DUT.
 Without a bench: Comm(Station.load(path).adapters(MyChannels), projects).
 """
 
 __author__ = "İsmail Baysal"
 
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Optional, Sequence, Union
 
@@ -34,6 +49,8 @@ class Bench:
         self.adapters: AdapterSet = self.station.adapters(channels)
         self.comm = Comm(self.adapters, projects, logger=logger)
         self.power: Optional[PsuPower] = self.station.power()
+        self._running: list = []                    # periodic sends before the test
+        self._subscribers: list = []                # subscribers before the test
 
     def open(self) -> None:
         """Opens Comm (the adapters start reading, the TX and watchdog threads start), then writes the power values."""
@@ -52,6 +69,52 @@ class Bench:
         finally:
             if self.power is not None:
                 self.power.close()
+
+    # ---------------------------------------------------------------- per test
+
+    def begin_test(self) -> None:
+        """Notes what runs now and clears the received history; see the module doc."""
+        comm = self.comm
+        self._running = comm.tx.running()
+        self._subscribers = comm.bus.subscribers()
+        for project in comm.projects:
+            for reg in project.families():
+                for msg in list(reg.all):
+                    if msg.rx_history is not None:
+                        msg.rx_history.clear()
+        comm.dispatcher.unknown.clear()
+        self.adapters.mark_filters()
+        if self.power is not None:
+            self.power.begin_test()
+
+    def end_test(self) -> None:
+        """Takes back what the test added; every step runs, the first error is raised at the end."""
+        comm = self.comm
+        steps = [
+            lambda: [comm.stop(m) for m in comm.tx.running() if not any(m is r for r in self._running)],
+            lambda: [comm.bus.unsubscribe(s) for s in comm.bus.subscribers() if s not in self._subscribers],
+            self.adapters.restore_filters,
+        ]
+        if self.power is not None:
+            steps.append(self.power.end_test)
+        error = None
+        for step in steps:
+            try:
+                step()
+            except Exception as exc:
+                error = error or exc
+        self._running, self._subscribers = [], []
+        if error is not None:
+            raise error
+
+    @contextmanager
+    def test(self):
+        """with bench.test(): ... = begin_test(), the body, end_test() (also when the body fails)."""
+        self.begin_test()
+        try:
+            yield self
+        finally:
+            self.end_test()
 
     def __enter__(self) -> "Bench":
         self.open()

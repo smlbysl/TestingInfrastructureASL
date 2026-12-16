@@ -36,8 +36,5 @@ def test_wait_for_a_value(bench):
 def test_filter_on_the_channel(bench):
     status = comut(DEST, SRC, 0x20)
     bench.comm.adapter.add_filter(status)
-    try:
-        kind, groups = bench.comm.adapter.get_filter(MyChannels.CONTROL)
-        assert (kind, len(groups)) == ("INCLUSIVE", 1)
-    finally:
-        bench.comm.adapter.clear_filter(MyChannels.CONTROL)
+    kind, groups = bench.comm.adapter.get_filter(MyChannels.CONTROL)
+    assert (kind, len(groups)) == ("INCLUSIVE", 1)          # end_test (each_test fixture) puts the filter back

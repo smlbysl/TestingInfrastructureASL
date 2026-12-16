@@ -1,4 +1,5 @@
-"""The same example tests with unittest: one Bench per class (setUpClass / tearDownClass).
+"""The same example tests with unittest: one Bench per class (setUpClass / tearDownClass), begin_test / end_test
+per test (setUp / tearDown).
 
     python -m unittest projects.example_project.tests.test_example_unittest
 """
@@ -27,6 +28,12 @@ class ExampleTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.bench.close()
 
+    def setUp(self):
+        self.bench.begin_test()
+
+    def tearDown(self):
+        self.bench.end_test()
+
     def device_sends(self, msg) -> None:
         """Simulation only: msg arrives as if the device had sent it."""
         ch = msg.channel
@@ -49,9 +56,8 @@ class ExampleTests(unittest.TestCase):
     def test_filter_on_the_channel(self):
         status = comut(DEST, SRC, 0x20)
         self.bench.comm.adapter.add_filter(status)
-        self.addCleanup(self.bench.comm.adapter.clear_filter, MyChannels.CONTROL)
         kind, groups = self.bench.comm.adapter.get_filter(MyChannels.CONTROL)
-        self.assertEqual((kind, len(groups)), ("INCLUSIVE", 1))
+        self.assertEqual((kind, len(groups)), ("INCLUSIVE", 1))      # end_test puts the filter back
 
 
 if __name__ == "__main__":
