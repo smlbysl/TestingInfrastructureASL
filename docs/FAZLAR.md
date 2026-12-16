@@ -3,13 +3,13 @@
 Dal `v2.2-adapter` 7163149'dan açıldı. Bir fazın kodu son commit'iyle alınır: `git checkout <commit>`.
 Etiket istenirse bir kez (bu ortamdan etiket gönderilemedi):
 
-    git tag v2.3-faz1 ea0747f && git tag v2.3-faz2 5d14bb4 && git push origin v2.3-faz1 v2.3-faz2
+    git tag v2.3-faz1 ea0747f && git tag v2.3-faz2 5d14bb4 && git tag v2.3-faz3 e073bcb && git push origin v2.3-faz1 v2.3-faz2 v2.3-faz3
 
 | Faz | Etiket (önerilen) | Son commit | Test |
 |---|---|---|---|
 | Faz 1 | `v2.3-faz1` | `ea0747f` | 230 |
 | Faz 2 | `v2.3-faz2` | `5d14bb4` | 237 |
-| Faz 3 | `v2.3-faz3` | bu fazın son commit'i | 248 |
+| Faz 3 | `v2.3-faz3` | `e073bcb` | 248 |
 
 ## Faz 1: değiştirilebilir ve çoklu adaptör, istasyon, Bench, güç kaynağı
 
