@@ -77,7 +77,7 @@ comm.stop_all()
   ya da UTS tampon boyutunu büyüt. `Comm(..., poll_interval=...)` artık sadece zaman aşımı denetiminin aralığıdır.
 
 UTS adaptörünün okuması: kanallar adaptöre verilir; `comm.open()` adaptörü de açar (eski paketler atılır, okuma
-başlar), `comm.close()` kapatır. Her kanalı adaptörün kendi thread'i (`UtsRead-<kanal>`) `poll_interval`'de okur ve
+başlar), `comm.close()` kapatır. Her kanalı adaptörün kendi thread'i (`Read-<kanal>`) `poll_interval`'de okur ve
 gelen paketi aynı thread'de mesaja işler; GET, frame'i beklemez.
 
 ```python

@@ -1,4 +1,4 @@
-"""One reading thread per channel (UtsRead-<channel>, in the adapter): a channel whose request hangs does not
+"""One reading thread per channel (Read-<channel>, in the adapter): a channel whose request hangs does not
 hold up the others or the timeout check of the watchdog."""
 
 __author__ = "İsmail Baysal"
@@ -40,7 +40,7 @@ class RxThreadTests(CommTestCase):
         self.addCleanup(self.adapter.release)                  # runs first, so close() can join the threads
 
     def readers(self) -> list[str]:
-        return sorted(t.name for t in threading.enumerate() if t.name.startswith("UtsRead-"))
+        return sorted(t.name for t in threading.enumerate() if t.name.startswith("Read-"))
 
     def wait_until(self, condition) -> bool:
         deadline = time.monotonic() + self.timeout
@@ -74,7 +74,7 @@ class RxThreadTests(CommTestCase):
         self.assertFalse(any(m is diag for m in late))
 
     def test_every_channel_of_the_adapter_has_its_reading_thread_and_the_frame_has_none(self):
-        self.assertEqual(self.readers(), sorted(f"UtsRead-{ch}" for ch in MyChannels.all()))
+        self.assertEqual(self.readers(), sorted(f"Read-{ch}" for ch in MyChannels.all()))
         comut(DEST, SRC, 0x20)
         time.sleep(0.05)
         self.assertEqual([t.name for t in threading.enumerate() if t.name.startswith("Rx-")], [])
@@ -82,7 +82,7 @@ class RxThreadTests(CommTestCase):
     def test_close_ends_every_reading_thread(self):
         comut(DEST, SRC, 0x20)
         self.comm.close()
-        alive = [t.name for t in threading.enumerate() if t.name.startswith(("UtsRead-", "RxWatchdog"))]
+        alive = [t.name for t in threading.enumerate() if t.name.startswith(("Read-", "RxWatchdog"))]
         self.assertEqual(alive, [])
 
     def test_packets_of_one_channel_keep_their_order(self):

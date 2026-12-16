@@ -1,6 +1,6 @@
 """RX of the frame: the sink and one watchdog thread. The frame does not read; the adapter does.
 
-The adapter reads its channels (UtsAdapter: one UtsRead-<channel> thread each) and gives what it read to
+The adapter reads its channels (the Adapter base: one Read-<channel> thread each) and gives what it read to
 the sink (runtime/sink.py), which handles it in that thread: events, dispatcher, message.
 
 Watchdog (RxWatchdog), every interval:

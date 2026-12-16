@@ -40,7 +40,7 @@ def wait_until(condition, timeout=1.0) -> bool:
 
 
 def readers() -> list[str]:
-    return sorted(t.name for t in threading.enumerate() if t.name.startswith("UtsRead-"))
+    return sorted(t.name for t in threading.enumerate() if t.name.startswith("Read-"))
 
 
 class RecordingSink:
@@ -87,10 +87,10 @@ class ReadingTests(unittest.TestCase):
         adapter, sink = self.make(), RecordingSink()
         adapter.inject(DIAG, b"old")
         adapter.open(sink)
-        self.assertEqual(readers(), sorted(f"UtsRead-{ch}" for ch in MyChannels.all()))
+        self.assertEqual(readers(), sorted(f"Read-{ch}" for ch in MyChannels.all()))
         adapter.inject(DIAG, b"new")
         self.assertTrue(wait_until(lambda: sink.data(DIAG) == [b"new"]))
-        self.assertEqual(sink.threads, {"UtsRead-DIAG"})
+        self.assertEqual(sink.threads, {"Read-DIAG"})
 
     def test_periodic_read_keeps_the_order(self):
         adapter, sink = self.make(), RecordingSink()
@@ -167,7 +167,7 @@ class CommReadingTests(unittest.TestCase):
     def test_comm_opens_and_closes_the_adapter(self):
         adapter = FakeUtsAdapter(channels=MyChannels, poll_interval=0.002)
         comm = self.comm(adapter)
-        self.assertEqual(readers(), sorted(f"UtsRead-{ch}" for ch in MyChannels.all()))
+        self.assertEqual(readers(), sorted(f"Read-{ch}" for ch in MyChannels.all()))
         comm.close()
         self.assertEqual(readers(), [])
 
@@ -189,7 +189,7 @@ class CommReadingTests(unittest.TestCase):
         comm.dispatcher.dispatch = lambda frame: (threads.append(threading.current_thread().name), original(frame))[1]
         self.device_sends(adapter, self.reply())
         self.assertEqual(comm.wait_new(diag, timeout=1.0), 1)
-        self.assertEqual(threads, ["UtsRead-DIAG"])
+        self.assertEqual(threads, ["Read-DIAG"])
 
     def test_get_does_not_wait_for_the_frame(self):
         adapter = CountingUtsAdapter(channels=MyChannels, poll_interval=0.002)
@@ -221,7 +221,7 @@ class CommReadingTests(unittest.TestCase):
             time.sleep(0.05)
         self.assertEqual(sum("CONTROL has RX messages" in line for line in logs.output), 1)
         self.assertEqual(rx_threads(), [])
-        self.assertEqual(readers(), ["UtsRead-DIAG"])
+        self.assertEqual(readers(), ["Read-DIAG"])
 
     def test_manual_adapter_is_read_only_by_comm_receive(self):
         adapter = CountingUtsAdapter(channels=MyChannels, manual=True)

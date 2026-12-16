@@ -7,12 +7,24 @@
     reads(channel)          True if the adapter reads the channel
     open(sink), close()     comm.open() / comm.close(): the adapter starts / stops reading its channels and
                             gives what it read to sink.deliver(channel, polled) (sink.fail(channel, error)
-                            for a failed read), in its own thread
+                            for a failed read), in its own threads
 
-The frame does not read: every received packet comes from the adapter. manual=True: the adapter does not
-read by itself; the test reads with comm.receive(channel), which calls receive() once.
-An adapter that only sends keeps the defaults: reads nothing, open / close do nothing. A device without a message
+The base does the reading for every adapter; a subclass writes only send() and receive():
+
+    class MyAdapter(Adapter):
+        def send(self, channel, wire): ...              # write the bytes, return the time of the send or None
+        def receive(self, channel): ...                 # what arrived since the last call, without waiting
+
+    open(sink)      connect() (subclass hook: open ports, write settings), flush() (drop what was waiting),
+                    then, unless manual, one thread per channel (Read-<channel>) that calls receive() every
+                    poll_interval seconds and gives the packets to the sink
+    close()         stops the threads (a running receive() ends first), then disconnect() (subclass hook)
+    manual=True     no thread: the test reads with comm.receive(channel), which calls receive() once
+
+The frame does not read: every received packet comes from the adapter. A device without a message
 flow (power supply, relay) is not an adapter but an instrument (DESIGN.md, design 8).
+
+host_clock: True if the times the adapter gives are host times (time.time()); False if it has its own clock (UTS).
 
 Config and filters are optional; an adapter without them raises AdapterError("... not supported").
 The target of those calls is a channel or a message (its channel).
@@ -21,9 +33,11 @@ UtsAdapter (adapter/uts) is the adapter of UTS; another system gets its own adap
 
 __author__ = "İsmail Baysal"
 
+import logging
+import threading
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any, Iterable, Optional
 
 
 @dataclass(frozen=True)
@@ -54,7 +68,16 @@ FilterGroups = list[list[tuple[int, int]]]   # OR of groups; a group is an AND o
 
 
 class Adapter(ABC):
-    manual = False      # True: the channels the adapter reads are read only when the test asks (comm.receive)
+    host_clock = True       # the times of send() and receive() are host times (time.time())
+
+    def __init__(self, *, channels: Iterable = (), manual: bool = False, poll_interval: float = 0.005, log=None):
+        self.channels: list = _channel_list(channels)  # the channels the adapter carries and reads
+        self.manual = manual                    # True: no reading thread, receive() only when the test asks
+        self.poll_interval = poll_interval      # seconds between two receive() calls of a reading thread
+        self.log = log or logging.getLogger(type(self).__module__)
+        self._readers: list[threading.Thread] = []
+        self._stop = threading.Event()
+        self._open = False
 
     @abstractmethod
     def send(self, channel, wire: bytes) -> Optional[float]:
@@ -62,19 +85,82 @@ class Adapter(ABC):
 
     @abstractmethod
     def receive(self, channel) -> Polled:
-        """What the channel's interface received since the last call; AdapterError if it fails."""
+        """What the channel received since the last call, without waiting; AdapterError if it fails."""
 
     # ---------------------------------------------------------------- reading
 
     def reads(self, channel) -> bool:
-        """True if the adapter reads the channel. Default: False."""
-        return False
+        """True if the adapter reads the channel (it is one of its channels)."""
+        return channel in self.channels
+
+    def manual_for(self, channel) -> bool:
+        """True if the channel is read only when the test asks."""
+        return self.manual
+
+    def connect(self) -> None:
+        """Called by open() before reading starts (open ports, write settings). Default: nothing."""
+
+    def disconnect(self) -> None:
+        """Called by close() after reading stopped, and by a failed open(). Default: nothing."""
 
     def open(self, sink) -> None:
-        """Starts reading; sink gets what was read. Default: nothing."""
+        """connect(), flush(), then the reading threads (not if manual). Opened already: nothing.
+
+        sink gets what was read (sink.deliver / sink.fail). An error of connect() or flush() is raised
+        (disconnect() is called first): the test does not start.
+        """
+        if self._open:
+            return
+        try:
+            self.connect()
+            self.flush()
+        except Exception:
+            self.disconnect()
+            raise
+        self._stop.clear()
+        self._open = True
+        if not self.manual:
+            for channel in self.channels:
+                reader = threading.Thread(target=self._poll, args=(channel, sink), name=f"Read-{channel}",
+                                          daemon=True)
+                self._readers.append(reader)
+                reader.start()
+        self.log.info("%s opened: %s; %s", type(self).__name__, ", ".join(map(str, self.channels)) or "no channels",
+                      "manual read" if self.manual else f"read every {self.poll_interval} s")
 
     def close(self) -> None:
-        """Stops reading. Default: nothing."""
+        """Stops the reading threads (a running receive() ends first), then disconnect()."""
+        if not self._open:
+            return
+        self._stop.set()
+        for reader in self._readers:
+            reader.join()
+        self._readers.clear()
+        self.disconnect()
+        self._open = False
+        self.log.info("%s closed", type(self).__name__)
+
+    def flush(self) -> None:
+        """Drops what the channels received before open (packets left from an earlier run)."""
+        for channel in self.channels:
+            dropped = len(self.receive(channel).received)
+            if dropped:
+                self.log.info("%s: %d old packets dropped", channel, dropped)
+
+    def _poll(self, channel, sink) -> None:
+        """Reading thread of a channel: receive(), give the packets to the sink, wait poll_interval."""
+        while not self._stop.is_set():
+            try:
+                polled = self.receive(channel)
+            except Exception as error:
+                sink.fail(channel, error)
+            else:
+                if polled.received or polled.overflow:
+                    try:
+                        sink.deliver(channel, polled)
+                    except Exception:                   # e.g. a splitter error: the reading goes on
+                        self.log.exception("handling what was read on %s failed", channel)
+            self._stop.wait(self.poll_interval)
 
     # ---------------------------------------------------------------- config and filters (optional)
 
@@ -98,3 +184,10 @@ class Adapter(ABC):
 
     def remove_filter(self, msg) -> None:
         raise AdapterError(f"{type(self).__name__}: filters not supported")
+
+
+def _channel_list(channels) -> list:
+    """A ChannelSet class or channels -> list of channels."""
+    if isinstance(channels, type) and hasattr(channels, "all"):
+        return list(channels.all())
+    return list(channels)

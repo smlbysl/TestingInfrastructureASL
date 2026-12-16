@@ -120,7 +120,7 @@ def post(self, path, interface, body, timeout):
 - `send`, `receive`, `open`, `close`, `flush`, `reads`, `_poll`: **override etme.**
 - `get_config`, `set_config`, `get_filter`, `set_filter`, `clear_filter`, `add_filter`, `remove_filter`: **override
   etme.** Bunlar kanal / mesajı `(path, interface)`'e çevirip ham istekleri (`read_*` / `write_*`) çağırır; loglar.
-- Thread açma, okuma döngüsü, kuyruk: yok. Okuma thread'lerini (`UtsRead-<kanal>`) base açar.
+- Thread açma, okuma döngüsü, kuyruk: yok. Okuma thread'lerini (`Read-<kanal>`) base açar.
 - POST kilidi: base `send` interface başına bir POST'u zaten sıraya koyar. Ek kilit koyma.
 - Çekirdekte değişiklik yok: `asl_testing/` altında yalnızca yeni `adapter/uts/real.py` ve dışa aktarım satırları.
   Bir şey eksikse çekirdeği değiştirme, bölüm 7'ye not düş.

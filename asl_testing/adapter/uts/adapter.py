@@ -29,10 +29,10 @@ send() makes one POST at a time per interface: UTS may overwrite a message whose
 answered yet. Different interfaces do not wait for each other. GET takes no lock: one thread reads a channel (its reading thread, or the test with comm.receive() when
 manual=True). Config and filter calls are synchronous, independent of the RX / TX threads, logged as INFO.
 
-Reading: the adapter reads the channels defined in UTS itself (channels=, a ChannelSet or a list).
-comm.open() calls open(sink): it checks the channels, empties their receive buffers in UTS and, unless
-manual=True, starts one thread per channel (UtsRead-<channel>) that makes a GET every poll_interval seconds
-and gives the packets to the sink (the frame handles them in that thread). comm.close() calls close().
+Reading is done by the Adapter base (one Read-<channel> thread per channel, a GET every poll_interval seconds);
+the channels defined in UTS are given with channels= (a ChannelSet or a list). comm.open() calls open(sink):
+connect() checks the channels and their protocols, the base empties their receive buffers in UTS and, unless
+manual=True, starts the reading threads. comm.close() calls close().
 
     uts = MyUts(channels=MyChannels)                    # manual=False: periodic read
     comm = Comm(uts, [ProjectBase])
@@ -65,8 +65,12 @@ Target = Union[Channel, BaseMessageStructure]
 
 
 class UtsAdapter(Adapter):
+    host_clock = False      # times are UTS times
+
     def __init__(self, time_unit: float = 1e-6, timeout: Optional[float] = None, log=None, *,
                  channels: Iterable[Channel] = (), manual: bool = False, poll_interval: float = 0.005):
+        super().__init__(channels=channels, manual=manual, poll_interval=poll_interval,
+                         log=log or logging.getLogger(__name__))
         # protocol name (Channel.protocol) -> definition; time_unit: seconds per UTS time unit
         self.protocols: dict[str, Protocol] = {
             "ethernet": EthernetProtocol(time_unit),
@@ -74,16 +78,8 @@ class UtsAdapter(Adapter):
             "mil1553": Mil1553Protocol(time_unit),
         }
         self.timeout = timeout          # seconds for every request; None: the timeout of each protocol
-        self.log = log or logging.getLogger(__name__)
         self._post_locks: dict[tuple[str, int], threading.Lock] = {}     # one per (path, interface)
         self._guard = threading.Lock()                                   # creating a lock in _post_locks
-        # reading: see open()
-        self.channels: list[Channel] = _channel_list(channels)          # channels defined in UTS
-        self.manual = manual                    # True: no periodic read, receive() makes a GET
-        self.poll_interval = poll_interval      # seconds between two GETs of the periodic read
-        self._readers: list[threading.Thread] = []
-        self._stop = threading.Event()
-        self._open = False
 
     def protocol(self, channel) -> Protocol:
         """Definition of the channel's protocol."""
@@ -116,67 +112,13 @@ class UtsAdapter(Adapter):
         answer = self.get(protocol.path, channel.interface, self.timeout_of(protocol))
         return Polled([protocol.decode(channel, item) for item in protocol.items(answer)], protocol.overflow(answer))
 
-    def reads(self, channel) -> bool:
-        """True if the channel is in channels (the adapter reads it)."""
-        return channel in self.channels
+    # ---------------------------------------------------------------- open
 
-    # ---------------------------------------------------------------- open and close
-
-    def open(self, sink) -> None:
-        """Checks the channels, empties their receive buffers in UTS, starts the periodic read (not if manual).
-
-        sink gets what was read (sink.deliver / sink.fail). Opened already: nothing.
-        AdapterError if a GET fails (UTS not reachable): the test does not start.
-        """
-        if self._open or not self.channels:
-            return
+    def connect(self) -> None:
+        """Checks the channels: one per UTS interface, every protocol known (ValueError)."""
         check_channels(self.channels)
         for channel in self.channels:
-            self.protocol(channel)                          # ValueError for a protocol UTS does not have
-        self.flush()
-        self._stop.clear()
-        self._open = True
-        if not self.manual:
-            for channel in self.channels:
-                reader = threading.Thread(target=self._poll, args=(channel, sink), name=f"UtsRead-{channel}",
-                                          daemon=True)
-                self._readers.append(reader)
-                reader.start()
-        self.log.info("UTS adapter opened: %s; %s", ", ".join(map(str, self.channels)),
-                      "manual read" if self.manual else f"periodic read every {self.poll_interval} s")
-
-    def close(self) -> None:
-        """Stops the periodic read (a running GET ends first, at most its timeout)."""
-        if not self._open:
-            return
-        self._stop.set()
-        for reader in self._readers:
-            reader.join()
-        self._readers.clear()
-        self._open = False
-        self.log.info("UTS adapter closed")
-
-    def flush(self) -> None:
-        """Empties the receive buffers of the channels in UTS (packets left from an earlier run)."""
-        for channel in self.channels:
-            dropped = len(self.receive(channel).received)
-            if dropped:
-                self.log.info("%s: %d old packets dropped", channel, dropped)
-
-    def _poll(self, channel: Channel, sink) -> None:
-        """Periodic read of a channel: GET, give the packets to the sink, wait poll_interval."""
-        while not self._stop.is_set():
-            try:
-                polled = self.receive(channel)
-            except Exception as error:
-                sink.fail(channel, error)
-            else:
-                if polled.received or polled.overflow:
-                    try:
-                        sink.deliver(channel, polled)
-                    except Exception:                   # e.g. a splitter error: the reading goes on
-                        self.log.exception("handling what was read on %s failed", channel)
-            self._stop.wait(self.poll_interval)
+            self.protocol(channel)
 
     @staticmethod
     def answer(status: Optional[int], body: Optional[dict]) -> dict:
@@ -277,11 +219,4 @@ class UtsAdapter(Adapter):
 
 def _channel(target: Target) -> Channel:
     return target if isinstance(target, Channel) else target.channel
-
-
-def _channel_list(channels) -> list[Channel]:
-    """A ChannelSet class or channels -> list of channels."""
-    if isinstance(channels, type) and hasattr(channels, "all"):
-        return list(channels.all())
-    return list(channels)
 
