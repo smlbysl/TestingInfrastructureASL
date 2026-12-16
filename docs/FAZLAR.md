@@ -9,6 +9,7 @@ Etiket istenirse bir kez (bu ortamdan etiket gönderilemedi):
 |---|---|---|---|
 | Faz 1 | `v2.3-faz1` | `ea0747f` | 230 |
 | Faz 2 | `v2.3-faz2` | `5d14bb4` | 237 |
+| Faz 3 | `v2.3-faz3` | bu fazın son commit'i | 248 |
 
 ## Faz 1: değiştirilebilir ve çoklu adaptör, istasyon, Bench, güç kaynağı
 
@@ -67,3 +68,30 @@ def tearDown(self): self.bench.end_test()
 
 Bilerek dışarıda: suite / run kapsamı (test başlamadan çalışanlar zaten kalır), adaptör tamponunu boşaltma, güç
 aç / kapa durumu, DUT.
+
+## Faz 3: doğrulama (verify) ve log
+
+| Dosya | Değişiklik |
+|---|---|
+| `asl_testing/verify.py` | Yeni: `verify_*` (tutmazsa test durur), `soft_verify_*` (kaydeder, devam eder), `record`, `raise_soft` |
+| `asl_testing/log.py` | Yeni: tek loglama noktası; `log.use(...)` ile takılan sink'ler (`DefaultSink`, `ExpansionSink`, kendi `Sink`) |
+| `asl_testing/pytest_plugin.py` | Yeni: soft hata varsa test gövdesi sonunda FAILED (teardown ERROR değil) |
+| `asl_testing/bench.py` | `begin_test`: kontrolü tutmayan paket = soft hata, RX zaman aşımı = uyarı; `end_test` sonda `raise_soft` |
+| `pytest.ini` | `addopts = -p asl_testing.pytest_plugin` |
+| `projects/example_project/tests/` | `verify` / `soft_verify` örnekleri, conftest'te `log.use` notu |
+| `tests/test_verify.py` | Yeni testler |
+
+Kullanım:
+
+```python
+from asl_testing.verify import verify_equal, soft_verify_equal
+verify_equal(ret, WriteSuccess, "Status")
+soft_verify_equal(vals[3], "100", "Serial Number")
+```
+
+- Altyapı mevcut assertion modülünü ve conftest'i tanımaz; bağlama projede `log.use(...)` ile (local AI notu 7c).
+- `step` / `soft_step` altyapıda yok, projenin conftest'indekiler kullanılır.
+- Comm değişmedi.
+
+Bilerek dışarıda: kendi rapor biçimi (pytest-reporter-html ana rapor), test başına trace / trafik klasörü, sayaç ve
+kural kontrolleri.

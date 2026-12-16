@@ -9,6 +9,7 @@ __author__ = "İsmail Baysal"
 import unittest
 
 from asl_testing import Bench, Direction
+from asl_testing.verify import soft_verify_equal, verify_equal
 from projects.example_project.channels import MyChannels
 from projects.example_project.messages import comut
 from projects.example_project.tests.conftest import PROJECTS, STATION
@@ -32,7 +33,7 @@ class ExampleTests(unittest.TestCase):
         self.bench.begin_test()
 
     def tearDown(self):
-        self.bench.end_test()
+        self.bench.end_test()          # also: soft check failures of the test -> FAIL
 
     def device_sends(self, msg) -> None:
         """Simulation only: msg arrives as if the device had sent it."""
@@ -52,6 +53,13 @@ class ExampleTests(unittest.TestCase):
         self.device_sends(comut(DEST, SRC, 0x20, direction=Direction.TX, comut=(1, 0)))
         self.device_sends(comut(DEST, SRC, 0x20, direction=Direction.TX, comut=(7, 0)))
         self.assertIsNotNone(self.bench.comm.wait_for(status, lambda s: s.comut[0] == 7, timeout=1.0, after=mark))
+
+    def test_named_checks(self):
+        status = comut(DEST, SRC, 0x20)
+        status.has_new()
+        self.device_sends(comut(DEST, SRC, 0x20, direction=Direction.TX, comut=(7, 0)))
+        verify_equal(self.bench.comm.wait_new(status, timeout=1.0), 1, "Answer count")
+        soft_verify_equal(status.comut[0], 7, "Comut value")       # a soft failure: FAIL in tearDown (end_test)
 
     def test_filter_on_the_channel(self):
         status = comut(DEST, SRC, 0x20)

@@ -20,9 +20,13 @@ Per test: what a test adds is taken back at its end, so tests do not touch each 
         bench.comm.on_receive(status, handler)
 
     begin_test()    notes the periodic sends and the subscribers running now; clears the rx history of every
-                    message and comm.unknown; from now on filters and power values are noted before a change
+                    message and comm.unknown; from now on filters and power values are noted before a change;
+                    a packet that fails its check (checksum, length, size) is a soft check failure (verify.record),
+                    an RX timeout a warning (asl_testing.log)
     end_test()      stops the periodic sends started in the test, removes the subscribers added in the test,
-                    puts back the filters of the channels changed in the test and the power values set in the test
+                    puts back the filters of the channels changed in the test and the power values set in the test;
+                    last, the soft failures left raise one AssertionError (verify.raise_soft: unittest tearDown =
+                    FAIL; with pytest -p asl_testing.pytest_plugin they are raised already after the test body)
 
 Only the test scope: what runs before begin_test (setUpClass, a fixture) stays. Not put back: the adapters' buffers
 (the history is cleared instead), the power on / off, a DUT.
@@ -36,7 +40,9 @@ from pathlib import Path
 from typing import Optional, Sequence, Union
 
 from asl_testing.adapter.set import AdapterSet
+from asl_testing import log, verify
 from asl_testing.comm import Comm
+from asl_testing.events.types import InvalidReceived, RxTimeout
 from asl_testing.message.base import BaseMessageStructure
 from asl_testing.power import PsuPower
 from asl_testing.station import Station
@@ -51,6 +57,7 @@ class Bench:
         self.power: Optional[PsuPower] = self.station.power()
         self._running: list = []                    # periodic sends before the test
         self._subscribers: list = []                # subscribers before the test
+        self._checks: list = []                     # the bad packet / RX timeout subscribers of the test
 
     def open(self) -> None:
         """Opens Comm (the adapters start reading, the TX and watchdog threads start), then writes the power values."""
@@ -86,17 +93,22 @@ class Bench:
         self.adapters.mark_filters()
         if self.power is not None:
             self.power.begin_test()
+        verify.take_soft_failures()                         # not this test's
+        self._checks = [comm.subscribe(InvalidReceived, self._bad_packet),   # after the note: end_test removes them
+                        comm.subscribe(RxTimeout, self._rx_timeout)]
 
     def end_test(self) -> None:
         """Takes back what the test added; every step runs, the first error is raised at the end."""
         comm = self.comm
         steps = [
+            self._stop_checks,
             lambda: [comm.stop(m) for m in comm.tx.running() if not any(m is r for r in self._running)],
             lambda: [comm.bus.unsubscribe(s) for s in comm.bus.subscribers() if s not in self._subscribers],
             self.adapters.restore_filters,
         ]
         if self.power is not None:
             steps.append(self.power.end_test)
+        steps.append(verify.raise_soft)
         error = None
         for step in steps:
             try:
@@ -106,6 +118,23 @@ class Bench:
         self._running, self._subscribers = [], []
         if error is not None:
             raise error
+
+    def _stop_checks(self) -> None:
+        """Removes the packet / timeout subscribers after the events they have queued (so none is lost)."""
+        checks, self._checks = self._checks, []
+        for sub in checks:
+            self.comm.bus.unsubscribe(sub)
+        for sub in checks:
+            sub.join(timeout=1.0)
+
+    @staticmethod
+    def _bad_packet(event: InvalidReceived) -> None:
+        verify.record(f"Packet check {type(event.message).__name__} on {event.channel}", "valid packet",
+                      event.raw.hex(" "), False, op="is", soft=True)
+
+    @staticmethod
+    def _rx_timeout(event: RxTimeout) -> None:
+        log.warning(f"RX timeout {type(event.message).__name__}: no packet for {event.age:.3f} s")
 
     @contextmanager
     def test(self):

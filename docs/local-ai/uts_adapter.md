@@ -173,6 +173,26 @@ def tearDown(self): self.bench.end_test()
 - Yalnızca test kapsamı: test başlamadan önce başlatılan (setUpClass, fixture) her şey kalır.
 - Geri alınmayanlar: adaptör tamponları (yerine history temizlenir), güç aç / kapa durumu, DUT.
 
+## 7c. Doğrulama ve log: mevcut assertion yapısına bağlama
+
+Altyapıda `asl_testing/verify.py` (verify_* / soft_verify_*) ve `asl_testing/log.py` (sink'ler) var; kullanıcının
+`assert_expansion` modülünü ve conftest'ini altyapı tanımaz. Bağlama projenin conftest'inde yapılır, sırayla dene:
+
+1. Hiçbir şey bağlamadan koş (`pytest --report-html --keep-json`). `verify_*` satırları (`CHECK ... -> PASSED`)
+   raporda step'lerin altında görünüyorsa iş bitti.
+2. Görünüyor ama biçim farklıysa conftest'e: `log.use(ExpansionSink(logger))` (`logger` = conftest'in logger'ı).
+3. Hâlâ biçim tutmuyorsa: `assert_expansion.py` ve conftest'i oku; EXPECTED / ACTUAL / RESULT satırlarının tam
+   metnini, logger adını ve seviyesini bul. Projede (`asl_testing` içinde DEĞİL) bir `Sink` alt sınıfı yaz:
+   `write_check(check)` (check.name, op, expected, actual, passed, result) bu satırları birebir aynı yazsın,
+   `write_note(level, text)` düz satır. conftest'te `log.use(BizimSink(logger))`. Modülün kendisine dokunma,
+   repoya kopyalama.
+4. Kontrol: bir testte `verify_equal(1, 2, "deneme")` ve `assert actual(1) == 2, "deneme"` yan yana; raporda iki
+   kayıt aynı görünmeli. Soft hata (`soft_verify_equal`) test sonunda FAILED olmalı (pytest.ini'de
+   `-p asl_testing.pytest_plugin` var mı bak).
+
+Rapor: kullanıcının `step` / `soft_step`'i ve pytest-reporter-html aynen kalır; `verify` kayıtları açık adımın altına
+düşer. Adım kutusu yalnızca içinden istisna çıkınca FAILED olur (soft hata kırmızı satır, test FAILED).
+
 ## 8. Güç kaynağı (`[power]`, `bench.power`)
 
 İstasyon dosyası güç kaynağını da tutar; Bench onu kurar. Modeller `asl_testing/psu/`: `cpx400dp`, `genesys`,

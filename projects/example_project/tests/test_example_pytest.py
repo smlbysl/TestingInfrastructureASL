@@ -3,7 +3,8 @@ its packets into the fake UTS (device_sends); on a real desk the device answers 
 
 __author__ = "İsmail Baysal"
 
-from asl_testing import Direction
+from asl_testing import Direction, log
+from asl_testing.verify import soft_verify_between, verify_equal, verify_in
 from projects.example_project.channels import MyChannels
 from projects.example_project.messages import comut
 
@@ -38,3 +39,14 @@ def test_filter_on_the_channel(bench):
     bench.comm.adapter.add_filter(status)
     kind, groups = bench.comm.adapter.get_filter(MyChannels.CONTROL)
     assert (kind, len(groups)) == ("INCLUSIVE", 1)          # end_test (each_test fixture) puts the filter back
+
+
+def test_named_checks(bench):
+    """verify_* stops the test when it fails; soft_verify_* notes it and the test goes on (FAILED at its end)."""
+    status = comut(DEST, SRC, 0x20)
+    status.has_new()
+    device_sends(bench, comut(DEST, SRC, 0x20, direction=Direction.TX, comut=(7, 0)))
+    verify_equal(bench.comm.wait_new(status, timeout=1.0), 1, "Answer count")
+    verify_in(status.comut[0], (6, 7, 8), "Comut value")
+    soft_verify_between(status.comut[1], 0, 10, "Second value")
+    log.info("RET", list(status.comut))

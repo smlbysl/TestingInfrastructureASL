@@ -598,6 +598,32 @@ def tearDown(self): self.bench.end_test()
 - Yalnızca test kapsamı: test başlamadan önce başlatılan (setUpClass, fixture) her şey kalır.
 - Geri alınmayanlar: adaptör tamponları (yerine history temizlenir), güç aç / kapa durumu, DUT.
 
+### Doğrulama (`asl_testing.verify`) ve log (`asl_testing.log`)
+
+```python
+from asl_testing import log
+from asl_testing.verify import verify_equal, verify_in, soft_verify_equal
+
+verify_equal(ret, WriteSuccess, "Status")            # tutmazsa test durur (AssertionError)
+verify_in(vals[1], ("KKK", "ADOP"), "CAMNAME")
+soft_verify_equal(vals[3], "100", "Serial Number")   # tutmazsa kaydedilir, test devam eder, sonunda FAILED
+log.info("RET CAMINFO:DAY", vals)
+```
+
+- Fonksiyonlar: `verify_equal`, `verify_not_equal`, `verify_in`, `verify_approx(a, e, tol, name)`,
+  `verify_between(a, low, high, name)`, `verify_less`, `verify_greater`, `verify_true`, `verify_false`; her birinin
+  `soft_verify_*` eşi var.
+- Her çağrı, geçse de kalsa da `asl_testing.log` ile yazılır (varsayılan: `asl.verify` logger'ında
+  `CHECK ad: expected == 'x', actual 'y' -> PASSED`). Standart logging olduğu için log_cli ve pytest-reporter-html
+  satırları o an açık adımın altına alır.
+- Biçim değiştirme: `log.use(ExpansionSink(logger))` (EXPECTED / ACTUAL / RESULT), birden fazla sink:
+  `log.use(DefaultSink(), ExpansionSink(logger))`. Kendi biçimi: `Sink` alt sınıfı, `write_check` + `write_note`.
+- Soft hata testi FAILED yapar: pytest'te `-p asl_testing.pytest_plugin` (pytest.ini `addopts`), test gövdesi
+  bitince; unittest'te `bench.end_test()` (tearDown) `AssertionError` verir.
+- Bench, test sırasında kontrolü tutmayan paketi (checksum, uzunluk, boyut) soft hata olarak yazar
+  (`Packet check <mesaj> on <kanal>`); test durmaz, sonunda FAILED olur. RX zaman aşımı yalnızca uyarı satırıdır.
+- `step` / `soft_step` altyapıda yok: projenin conftest'indeki tanımlar kullanılır.
+
 ### Protokol: UTS'e ne gider
 
 Protokolün UTS'te nasıl yazıldığı `UtsAdapter`'daki tanımdadır: hattaki baytları UTS isteğine çevirir, UTS'ten geleni
