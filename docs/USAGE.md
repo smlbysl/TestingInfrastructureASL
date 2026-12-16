@@ -549,6 +549,30 @@ bench = Bench("stations/lab1.toml", MyChannels, [ProjectBase])          # aynıs
 - Örnekler: `stations/sim.toml` (cihazsız), `stations/lab1.toml`, `python -m examples.bench_example`.
 - Python 3.10'da `pip install tomli` gerekir (3.11+ `tomllib`).
 
+### Güç kaynağı (`[power]`, `bench.power`)
+
+```toml
+[power]
+type = "cpx400dp"            # genesys (model = "GEN60-40"), n5700 (model = "N5765A"), scpi, sim
+host = "192.168.1.60"        # LAN; USB / RS-232: transport = "serial", com = "COM7"
+switch = [1]                 # on / off'un anahtarladığı çıkışlar (varsayılan: hepsi)
+[power.output.1]
+voltage = 28.0
+current = 3.0                # ovp = 30.0 da verilebilir
+```
+
+```python
+bench.power.on(); bench.power.off(); bench.power.cycle(off_time=1.0)
+bench.power.set(voltage=24.0)                  # anahtarlanan çıkışlar (ya da output=2)
+bench.power.measure()                          # {1: Reading(voltage, current)}
+bench.power.psu                                # cihazın kendisi (her çıkış, ovp ...)
+```
+
+- `bench.open()` `[power.output.N]` değerlerini yazar, çıkışı açmaz; `close()` çıkışlara dokunmaz.
+- `[power]` yoksa `bench.power` `None`. Yanlış bölüm Bench kurulurken `ValueError` verir.
+- Testin değiştirdiği değerler test sonunda geri alınmaz (şimdilik).
+- Sürücüler emülatörle test edildi, gerçek cihazda henüz denenmedi.
+
 ### Protokol: UTS'e ne gider
 
 Protokolün UTS'te nasıl yazıldığı `UtsAdapter`'daki tanımdadır: hattaki baytları UTS isteğine çevirir, UTS'ten geleni

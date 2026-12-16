@@ -147,3 +147,25 @@ class ExampleTests(unittest.TestCase):
 
 - Sahte UTS'de cihazın cevabı `bench.adapters.adapter_of(kanal).inject(...)` ile verilir; gerçek masada bu satır olmaz.
 - Koşma: `python -m pytest -q` (bu örnekler de toplanır), `python -m unittest projects.example_project.tests.test_example_unittest`.
+
+## 8. Güç kaynağı (`[power]`, `bench.power`)
+
+İstasyon dosyası güç kaynağını da tutar; Bench onu kurar. Modeller `asl_testing/psu/`: `cpx400dp`, `genesys`,
+`n5700`, `scpi`, `sim`; bağlantı `tcp` (varsayılan), `serial`, `visa`.
+
+```toml
+[power]
+type = "cpx400dp"
+host = "192.168.1.60"
+switch = [1]
+[power.output.1]
+voltage = 28.0
+current = 3.0
+```
+
+- `bench.open()` değerleri yazar, çıkışı **açmaz**; testte `bench.power.on()` / `off()` / `cycle()` / `set(...)` /
+  `measure()`. `[power]` yoksa `bench.power` `None`.
+- Sürücüler yalnızca emülatörle test edildi. Gerçek cihazda ilk iş: `identify()`, bir çıkışa düşük gerilim yazıp
+  `settings()` ile geri okumak, `on` / `off`, `measure()`. Farkları (komut, cevap biçimi, satır sonu) rapora yaz;
+  sürücüyü düzelt ve `tests/test_psu*.py` geçmeye devam etsin.
+- Kullanıcıdan gereken: cihaz modeli, IP ya da COM portu, hangi çıkışın DUT'a bağlı olduğu, güvenli gerilim / akım.

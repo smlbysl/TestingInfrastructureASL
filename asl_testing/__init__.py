@@ -6,7 +6,8 @@ Tests and project definitions import everything from here:
 
 Sub-packages (each uses only the ones below it):
     bench.py     Bench: station + Comm, open / close
-    station.py   Station: station file (toml) -> adapters
+    station.py   Station: station file (toml) -> adapters, power
+    power.py     PsuPower: bench.power on a power supply; psu/: the supplies (models, transports)
     comm.py      Comm, the entry point
     services/    CSV log, error log, monitor
     runtime/     transport, RX sink and watchdog, dispatcher, TX scheduler
@@ -52,6 +53,7 @@ from asl_testing.adapter.uts.fake import FakeUtsAdapter
 # station and bench
 from asl_testing.station import Station
 from asl_testing.bench import Bench
+from asl_testing.power import PsuPower
 
 # services
 from asl_testing.services.errors import ErrorLog
@@ -66,6 +68,6 @@ __all__ = [
     "EventBus", "Subscriber", "MessageEvent", "MessageReceived", "MessageSent", "InvalidReceived",
     "UnknownReceived", "RxTimeout", "RxRestored", "RxOverflow", "LinkError", "WireReceived", "WireSent",
     "Adapter", "AdapterError", "AdapterSet", "LinkAdapter", "SerialAdapter", "UdpAdapter", "Polled", "UtsAdapter", "FakeUtsAdapter",
-    "Station", "Bench",
+    "Station", "Bench", "PsuPower",
     "ErrorLog", "CommLogger", "MonitorService",
 ]

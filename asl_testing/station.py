@@ -23,7 +23,10 @@ Built-in vias (VIAS): "sim" FakeUtsAdapter, "udp" UdpAdapter, "serial" SerialAda
 has no default: its adapter needs the user's wrapper, so the section names the class or function that makes it.
 A new kind of adapter needs no change here: a section with its own via name and class.
 
-The station only builds the adapters; it starts nothing and writes no file (no INI, no service start).
+[power]: optional, the power supply of the desk (asl_testing/power.py, asl_testing/psu/): station.power()
+gives its PsuPower, None without a [power] section.
+
+The station only builds; it starts nothing and writes no file (no INI, no service start).
 """
 
 __author__ = "İsmail Baysal"
@@ -58,6 +61,7 @@ class Station:
     interfaces: dict[str, dict]                     # channel name -> {via, settings of the line}
     sections: dict[str, dict] = field(default_factory=dict)     # via -> {class?, settings of the adapter}
     path: Optional[Path] = None
+    power_settings: Optional[dict] = None           # [power], None if the desk has no power supply
 
     @classmethod
     def load(cls, path: Union[str, Path]) -> "Station":
@@ -82,13 +86,16 @@ class Station:
             if not isinstance(line, dict) or not isinstance(line.get("via"), str):
                 raise ValueError(f"interface {name!r}: a line is a table with via = \"...\"")
         sections = {}
+        power = data.get("power")
+        if power is not None and not isinstance(power, dict):
+            raise ValueError("[power] is a section")
         for key, value in data.items():
-            if key == "interfaces":
+            if key in ("interfaces", "power"):
                 continue
             if not isinstance(value, dict):
-                raise ValueError(f"{key!r}: only [interfaces] and one section per via, e.g. [httpcom]")
+                raise ValueError(f"{key!r}: only [interfaces], [power] and one section per via, e.g. [httpcom]")
             sections[key] = dict(value)
-        return cls(dict(interfaces), sections, path)
+        return cls(dict(interfaces), sections, path, dict(power) if power is not None else None)
 
     def adapters(self, channels) -> AdapterSet:
         """Builds one adapter per via with the lines of its channels; returns them as an AdapterSet.
@@ -112,6 +119,17 @@ class Station:
             except TypeError as error:
                 raise ValueError(f"[{via}]: {error}") from None
         return AdapterSet(built)
+
+    def power(self):
+        """PsuPower of [power] (not connected yet), or None; ValueError for a wrong section."""
+        if self.power_settings is None:
+            return None
+        from asl_testing.power import PsuPower
+        from asl_testing.psu import PsuError
+        try:
+            return PsuPower.from_station(self.power_settings)
+        except PsuError as error:
+            raise ValueError(str(error)) from None
 
     @staticmethod
     def builder(via: str, name: Optional[str]) -> Callable[..., Adapter]:

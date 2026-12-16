@@ -13,3 +13,11 @@ poll_interval = 0.005
 
 [serial]
 poll_interval = 0.002
+
+[power]                                       # bench.power: open() writes the values, does not switch on
+type = "cpx400dp"                             # also: genesys (model = "GEN60-40"), n5700 (model = "N5765A"), scpi
+host = "192.168.1.60"                         # LAN; transport = "serial" + com = "COM7" for USB / RS-232
+switch = [1]                                  # outputs bench.power.on() / off() switch (default: every output)
+[power.output.1]
+voltage = 28.0
+current = 3.0

@@ -8,3 +8,10 @@
 
 [sim]
 poll_interval = 0.005
+
+[power]                                       # simulated power supply: two outputs, in memory
+type = "sim"
+switch = [1]
+[power.output.1]
+voltage = 28.0
+current = 3.0
