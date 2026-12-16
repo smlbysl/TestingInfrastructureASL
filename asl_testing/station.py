@@ -6,6 +6,7 @@
     "ethernet.p1" = { via = "udp", ip = "192.168.1.50", port = 5000, local_port = 5001 }
 
     [httpcom]                                       # settings of the adapter of the via "httpcom"
+    class = "myproj.uts:make_uts"                   # what builds it: a class or a function (lines, **settings)
     poll_interval = 0.005
 
     adapters = Station.load("stations/lab1.toml").adapters(MyChannels)    # -> AdapterSet
@@ -14,12 +15,13 @@
 [interfaces]: one line per channel, by the channel's name; via names the adapter, the other keys are the line
 of that channel (Adapter(lines)). A name that is not a channel of the ChannelSet is a ValueError.
 
-[<via>]: one optional section per via; its keys go to the adapter as keyword arguments (manual, poll_interval,
-timeout, ...). The adapter is built once per via with the lines of its channels: build(lines, **settings).
+[<via>]: one optional section per via. `class` = "module:name" says what builds the adapter (a built-in via has a
+default); the other keys go to it as keyword arguments (manual, poll_interval, timeout, ...). It is called once
+per via with the lines of its channels: build(lines, **settings) -> Adapter.
 
-Vias (VIAS): "httpcom" RealUtsAdapter (the real UTS), "sim" FakeUtsAdapter, "udp" UdpAdapter, "serial"
-SerialAdapter. An adapter that is not in the library: a section with its own via name and
-class = "module:name" (a class or a function (lines, **settings) -> Adapter).
+Built-in vias (VIAS): "sim" FakeUtsAdapter, "udp" UdpAdapter, "serial" SerialAdapter. "httpcom" (the real UTS)
+has no default: its adapter needs the user's wrapper, so the section names the class or function that makes it.
+A new kind of adapter needs no change here: a section with its own via name and class.
 
 The station only builds the adapters; it starts nothing and writes no file (no INI, no service start).
 """
@@ -43,10 +45,8 @@ from asl_testing.adapter.base import Adapter
 from asl_testing.adapter.link import SerialAdapter, UdpAdapter
 from asl_testing.adapter.set import AdapterSet
 from asl_testing.adapter.uts.fake import FakeUtsAdapter
-from asl_testing.adapter.uts.real import RealUtsAdapter
 
 VIAS: dict[str, Callable[..., Adapter]] = {
-    "httpcom": RealUtsAdapter,
     "sim": FakeUtsAdapter,
     "udp": UdpAdapter,
     "serial": SerialAdapter,

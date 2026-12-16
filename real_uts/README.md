@@ -5,7 +5,7 @@ Bu klasör (`real_uts/`) gerçek UTS işine ait her şeyi tutar:
 | Dosya | Ne | Kim yazar |
 |---|---|---|
 | `README.md` | Bu not | hazır |
-| `settings.py` | Yerel istasyon: kullanılan interface'ler, loopback çiftleri, yük limitleri (wrapper'ı adaptör kurar) | **yerel AI doldurur** |
+| `settings.py` | Yerel istasyon: wrapper'ın kurulumu, kullanılan interface'ler, loopback çiftleri, yük limitleri | **yerel AI doldurur** |
 | `conftest.py` | Test mesajı (`Probe`), `adapter` ve `comm` fixture'ları | hazır, değiştirme |
 | `test_real_uts.py` | Gerçek UTS testleri (kabul kriteri) | hazır, değiştirme |
 
@@ -41,9 +41,11 @@ Belirsiz bir şey varsa (URL, alan adı, hata biçimi) **tahmin etme**: listeye 
 
 ```python
 class RealUtsAdapter(UtsAdapter):
-    def __init__(self, lines, **settings):          # manual, poll_interval, time_unit, timeout, log
-        super().__init__(lines, **settings)
-        self.wrapper = self.make_wrapper()          # ApiWrapper'ı adaptör kendisi import edip kurar
+    def __init__(self, wrapper, lines, *, manual=False, poll_interval=0.005,
+                 time_unit=1e-6, timeout=None, log=None):
+        super().__init__(lines, time_unit=time_unit, timeout=timeout, manual=manual, poll_interval=poll_interval,
+                         log=log)
+        self.wrapper = wrapper                       # ApiWrapper örneği (dışarıdan verilir, import edilmez)
 
     # mesaj akışı (zorunlu)
     def post(self, path, interface, body, timeout) -> dict: ...
@@ -60,19 +62,21 @@ Kullanım:
 
 ```python
 from asl_testing.adapter.uts.real import RealUtsAdapter
+from my_tools.api_wrapper import ApiWrapper          # kullanıcının modülü; adaptör bunu import etmez
 
 lines = {MyChannels.CONTROL: {"protocol": "rs422", "interface": 0},          # kanal başına bir satır
          MyChannels.DIAG:    {"protocol": "ethernet", "interface": 1}}
-uts  = RealUtsAdapter(lines)                # ya da istasyon dosyasında via = "httpcom"
+uts  = RealUtsAdapter(ApiWrapper(...), lines)
 comm = Comm(uts, [ProjectBase])
 comm.open()                         # adaptörü açar: satırlardaki config, eski paketleri atma, okuma thread'leri
 comm.adapter.set_config(MyChannels.CONTROL, baudRate=115200)
 comm.adapter.add_filter(status)
 ```
 
-**Yer:** `asl_testing/adapter/uts/real.py` (iskelet hazır). Karar (kullanıcı, 2026-12-16): adaptör `ApiWrapper`'ı
-**kendi içinde import edip kurar** (`make_wrapper()`); dışarıdan verilmez. Wrapper'ın metot adlarına yalnızca bu
-dosya bağlıdır. Ayrıntı: `docs/local-ai/uts_adapter.md`.
+**Yer:** `asl_testing/adapter/uts/real.py`. Adaptör `ApiWrapper`'ı **import etmez**; hazır bir nesne olarak
+constructor'da alır (duck typing). Böylece kütüphane kullanıcının modülüne bağımlı olmaz. Wrapper'ın metot adlarına
+yalnızca bu dosya bağlıdır. `asl_testing/adapter/uts/__init__.py` ve `asl_testing/__init__.py`'ye `RealUtsAdapter`
+dışa aktarımı eklenebilir. Bench yapısı sonraki adım; bu işte yok.
 
 **İlk iş:** `ApiWrapper`'ın bütün public metotlarını listele ve her birini bölüm 2 / 6'daki bir adaptör metoduna eşle
 (tablo halinde, rapora koy). Eşlenemeyenleri de yaz.
@@ -144,6 +148,7 @@ Testleri **yazma, değiştirme**; yalnızca `real_uts/settings.py`'yi doldur:
 
 | Ayar | Ne |
 |---|---|
+| `make_wrapper()` | Yerel UTS'e bağlı `ApiWrapper` örneği (adres ortam değişkeninden, koda gömülmez) |
 | `make_unreachable_wrapper()` | Cevap vermeyen bir adres / port'a bağlı wrapper (bağlantı hatası testi) |
 | `RealChannels`, `LINES` | Testlerin kullandığı kanallar (yalnızca ad) ve her birinin UTS satırı: `protocol`, `interface` (INI'de olmalı) |
 | `LOOPBACKS` | `(gönderilen, alınan)` çiftleri: kablo ya da UTS loopback'i. Hangi interface'lerin bağlı olduğunu kendin bul (INI, wrapper, deneme gönderimi) |

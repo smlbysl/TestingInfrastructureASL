@@ -531,8 +531,9 @@ adaptörleri kurar; servis başlatmaz, INI yazmaz.
 "rs422.p0"    = { via = "httpcom", protocol = "rs422", interface = 0 }
 "ethernet.p1" = { via = "udp", ip = "192.168.1.50", port = 5000, local_port = 5001 }
 
-[httpcom]                                      # via başına isteğe bağlı bölüm: adaptörün ayarları
-poll_interval = 0.005                          # anahtarlar kurucuya gider
+[httpcom]                                      # via başına isteğe bağlı bölüm
+class = "real_uts.settings:make_uts"           # adaptörü kuran sınıf / fonksiyon: (lines, **ayarlar)
+poll_interval = 0.005                          # diğer anahtarlar kurucuya gider
 ```
 
 ```python
@@ -541,8 +542,8 @@ comm = Comm(adapters, [ProjectBase])
 bench = Bench("stations/lab1.toml", MyChannels, [ProjectBase])          # aynısı + open / close
 ```
 
-- Via'lar: `httpcom` (RealUtsAdapter, gerçek UTS; ApiWrapper'ı kendisi kurar), `sim` (FakeUtsAdapter), `udp`,
-  `serial`. Kütüphanede olmayan bir adaptör: kendi via adı + bölümünde `class = "modül:ad"`.
+- Hazır via'lar: `sim` (FakeUtsAdapter), `udp`, `serial`. Gerçek UTS (`httpcom`) kullanıcının wrapper'ına bağlı
+  olduğu için bölümünde `class` verilir. Yeni bir adaptör türü: kendi via adı + bölümünde `class`.
 - `[interfaces]` içindeki ad `ChannelSet`'te yoksa, via bilinmiyorsa ya da ayar yanlışsa `ValueError`
   (Bench kurulurken, hiçbir şey açılmadan).
 - Örnekler: `stations/sim.toml` (cihazsız), `stations/lab1.toml`, `python -m examples.bench_example`.

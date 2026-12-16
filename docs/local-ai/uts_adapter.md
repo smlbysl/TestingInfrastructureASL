@@ -19,20 +19,17 @@ bu not o işin bu daldaki yerini ve sırasını verir. Tahmin etme: bilmediğin 
 UTS satırı: `protocol` (`"rs422"`, `"ethernet"`, `"mil1553"`), `interface` (UTS interface numarası), isteğe bağlı
 `config` (adaptör açılırken `set_config` ile yazılır). Başka anahtar `ValueError` verir.
 
-## 2. Yazılacak: `asl_testing/adapter/uts/real.py` (iskelet hazır)
-
-Dosya hazır; `TO DO` yerleri doldurulur. Karar (kullanıcı): `ApiWrapper` dışarıdan verilmez, adaptör onu **kendi
-içinde import edip kurar**. Kurucu yalnızca satırları ve ayarları alır.
+## 2. Yazılacak: `asl_testing/adapter/uts/real.py`
 
 ```python
-class RealUtsAdapter(UtsAdapter):
-    def __init__(self, lines, **settings):              # settings: manual, poll_interval, timeout, time_unit, log
-        super().__init__(lines, **settings)
-        self.wrapper = self.make_wrapper()
+from asl_testing.adapter.base import AdapterError
+from asl_testing.adapter.uts.adapter import UtsAdapter
 
-    def make_wrapper(self):
-        from <kullanıcının modülü> import ApiWrapper    # TO DO
-        return ApiWrapper(...)                          # adres ortam değişkeninden, koda yazılmaz
+
+class RealUtsAdapter(UtsAdapter):
+    def __init__(self, wrapper, lines, **settings):     # settings: manual, poll_interval, timeout, time_unit, log
+        super().__init__(lines, **settings)
+        self.wrapper = wrapper                          # ApiWrapper nesnesi; bu dosya onu import ETMEZ
 
     def post(self, path, interface, body, timeout) -> dict:
         try:
@@ -42,7 +39,10 @@ class RealUtsAdapter(UtsAdapter):
         return self.answer(status, answer)
 
     def get(self, path, interface, timeout) -> dict: ...            # aynı kalıp
-    def read_config / write_config / read_filter / write_filter      # wrapper destekliyorsa
+    def read_config(self, path, interface) -> dict: ...
+    def write_config(self, path, interface, settings) -> None: ...
+    def read_filter(self, path, interface): ...                    # -> (kind, groups)
+    def write_filter(self, path, interface, kind, groups) -> None: ...
 ```
 
 - `host_clock = False` UtsAdapter'da zaten var (UTS zamanı). `AdapterSet` bu zamanları host zamanına çevirir.
@@ -55,8 +55,9 @@ class RealUtsAdapter(UtsAdapter):
 
 ## 3. İstasyona bağlama
 
-Gerçek UTS'nin via adı `httpcom`; istasyon onu doğrudan `RealUtsAdapter` ile kurar. `[httpcom]` bölümünde yalnızca
-adaptörün ayarları durur.
+Gerçek UTS'nin via adı `httpcom`. Adaptör kullanıcının wrapper'ına bağlı olduğu için istasyon dosyası onu kuran
+fonksiyonu adıyla verir. Fonksiyon hazır: `real_uts/settings.py` içindeki `make_uts(lines, **settings)`
+(`RealUtsAdapter(make_wrapper(), lines, **settings)`); senin işin `make_wrapper()`'ı doldurmak.
 
 ```toml
 # stations/lab1.toml
@@ -65,6 +66,7 @@ adaptörün ayarları durur.
 "ethernet.p1" = { via = "httpcom", protocol = "ethernet", interface = 1, config = { bufferSize = 2000 } }
 
 [httpcom]
+class = "real_uts.settings:make_uts"
 poll_interval = 0.005
 ```
 
@@ -74,13 +76,11 @@ with Bench("stations/lab1.toml", MyChannels, [ProjectBase]) as bench:
     bench.comm.send(cmd)
 ```
 
-Interface numaralarını ve config anahtarlarını yerel UTS'ye göre düzelt (bölüm 6). `make_wrapper()` yazılana kadar
-`httpcom` satırı olan bir istasyon `NotImplementedError` verir (bilerek).
+Interface numaralarını ve config anahtarlarını yerel UTS'ye göre düzelt (bölüm 6).
 
 ## 4. Kabul testleri
 
-1. `real_uts/settings.py`'yi doldur: `make_unreachable_wrapper()` (bağlantı hatası testi bu wrapper'ı adaptöre
-   takar), `LINES` (her kanalın
+1. `real_uts/settings.py`'yi doldur: `make_wrapper()`, `make_unreachable_wrapper()`, `LINES` (her kanalın
    `protocol` / `interface`'i), `LOOPBACKS`, `CONFIG`, yük limitleri. Testleri (`test_real_uts.py`, `conftest.py`)
    değiştirme.
 2. `python -m pytest -q -s real_uts`: hepsi geçmeli. Geçmeyeni sebebiyle incele, yalnızca onu yeniden koş (`-k`).
@@ -89,7 +89,7 @@ Interface numaralarını ve config anahtarlarını yerel UTS'ye göre düzelt (b
 
 ## 5. Teslim
 
-- Doldurulmuş `asl_testing/adapter/uts/real.py` ve `real_uts/settings.py`, güncel `stations/lab1.toml`.
+- `asl_testing/adapter/uts/real.py`, doldurulmuş `real_uts/settings.py`, güncel `stations/lab1.toml`.
 - Son `real_uts` çıktısı ve kısa rapor: wrapper metotları → adaptör metotları tablosu, biçim farkları ve nerede
   çevrildikleri, thread-safety notu, ölçümler (`real_uts/README.md` bölüm 7).
 
@@ -98,7 +98,7 @@ Interface numaralarını ve config anahtarlarını yerel UTS'ye göre düzelt (b
 | İş | Neden gerekli | Nereye yazılır |
 |---|---|---|
 | `ApiWrapper` modülünün yeri ve public metotları | `post` / `get` / config / filtre buna bağlanır | `real.py`, rapor |
-| `ApiWrapper`'ın nasıl kurulduğu, UTS adresinin nereden okunacağı (ortam değişkeni adı) | Adres koda yazılmaz | `RealUtsAdapter.make_wrapper()` |
+| UTS adresinin nereden okunacağı (ortam değişkeni adı) | Adres koda yazılmaz | `make_wrapper()` |
 | Yerel UTS'deki interface numaraları ve türleri (INI) | Satırlardaki `interface` | `LINES`, `stations/lab1.toml` |
 | Hangi interface'ler arasında loopback var | Loopback testleri | `LOOPBACKS` |
 | Config anahtar adları ve güvenle yazılabilecek bir ayar | `config = {...}` ve config testi | `CONFIG`, istasyon |

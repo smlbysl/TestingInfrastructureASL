@@ -1,5 +1,6 @@
 # A real desk (example): two channels on UTS, the second RS-422 line on a COM port of the PC.
-# via "httpcom" builds RealUtsAdapter (asl_testing/adapter/uts/real.py), which makes its ApiWrapper itself.
+# The adapter of "httpcom" needs the user's ApiWrapper, so [httpcom] names the function that makes it
+# (see docs/local-ai/uts_adapter.md).
 
 [interfaces]
 "rs422.p0"    = { via = "httpcom", protocol = "rs422", interface = 0 }
@@ -7,6 +8,7 @@
 "rs422.p2"    = { via = "serial", port = "COM5", baudrate = 115200 }
 
 [httpcom]
+class = "real_uts.settings:make_uts"      # make_uts(lines, **settings) -> RealUtsAdapter(wrapper, lines, ...)
 poll_interval = 0.005
 
 [serial]
