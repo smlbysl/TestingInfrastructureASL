@@ -1,12 +1,14 @@
 # v2.3-adapter-impl fazları
 
-Dal `v2.2-adapter` 7163149'dan açıldı. Her faz bir git etiketiyle işaretli; bir fazın kodu
-`git checkout <etiket>` ile alınır.
+Dal `v2.2-adapter` 7163149'dan açıldı. Bir fazın kodu son commit'iyle alınır: `git checkout <commit>`.
+Etiket istenirse bir kez (bu ortamdan etiket gönderilemedi):
 
-| Faz | Etiket | Son commit | Test |
+    git tag v2.3-faz1 ea0747f && git tag v2.3-faz2 5d14bb4 && git push origin v2.3-faz1 v2.3-faz2
+
+| Faz | Etiket (önerilen) | Son commit | Test |
 |---|---|---|---|
 | Faz 1 | `v2.3-faz1` | `ea0747f` | 230 |
-| Faz 2 | `v2.3-faz2` | bu dosyayı ekleyen commit | 237 |
+| Faz 2 | `v2.3-faz2` | `5d14bb4` | 237 |
 
 ## Faz 1: değiştirilebilir ve çoklu adaptör, istasyon, Bench, güç kaynağı
 
