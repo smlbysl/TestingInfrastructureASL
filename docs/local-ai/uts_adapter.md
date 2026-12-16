@@ -108,3 +108,42 @@ Interface numaralarını ve config anahtarlarını yerel UTS'ye göre düzelt (b
 | Python sürümü (3.10 ise `pip install tomli`) | İstasyon dosyası okuma | kurulum notu |
 
 Cevabı bulamadığın bir iş varsa işi durdurma: raporda "kullanıcıya soruldu" diye işaretle, geri kalanla devam et.
+
+## 7. Testte kullanımı
+
+İstasyon testin yanında, sabit bir yolla verilir; kütüphanede ayar ya da `--station` yok. Örnekler cihazsız çalışır
+(`stations/sim.toml`): `projects/example_project/tests/`.
+
+pytest (`conftest.py`, koşu boyunca tek Bench):
+
+```python
+STATION = Path(__file__).resolve().parents[3] / "stations" / "sim.toml"     # gerçek masa: lab1.toml
+
+@pytest.fixture(scope="session")
+def bench():
+    with Bench(STATION, MyChannels, [ProjectBase]) as b:
+        yield b
+
+def test_send_and_wait_for_the_answer(bench):
+    status = comut(DEST, SRC, 0x20)
+    status.has_new()
+    assert bench.comm.send(comut(SRC, DEST, 0x21, direction=Direction.TX))
+    assert bench.comm.wait_new(status, timeout=1.0) == 1
+```
+
+unittest (sınıf başına tek Bench):
+
+```python
+class ExampleTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.bench = Bench(STATION, MyChannels, [ProjectBase])
+        cls.bench.open()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.bench.close()
+```
+
+- Sahte UTS'de cihazın cevabı `bench.adapters.adapter_of(kanal).inject(...)` ile verilir; gerçek masada bu satır olmaz.
+- Koşma: `python -m pytest -q` (bu örnekler de toplanır), `python -m unittest projects.example_project.tests.test_example_unittest`.
