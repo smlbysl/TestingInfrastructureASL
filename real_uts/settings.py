@@ -6,7 +6,7 @@ the tests use, which of them are looped back, and the limits of the load test. T
 
 __author__ = "İsmail Baysal"
 
-from asl_testing import ChannelSet, EthernetChannel, Rs422Channel
+from asl_testing import Channel, ChannelSet
 
 
 # ---------------------------------------------------------------- wrapper and adapter
@@ -22,19 +22,34 @@ def make_unreachable_wrapper():
 
 
 def make_adapter(channels, wrapper=None, **reading):
-    """RealUtsAdapter on the given channels; reading: manual, poll_interval, timeout ..."""
+    """RealUtsAdapter on the lines of the given channels (LINES); reading: manual, poll_interval, timeout ..."""
     from asl_testing.adapter.uts.real import RealUtsAdapter
-    return RealUtsAdapter(wrapper if wrapper is not None else make_wrapper(), channels=channels, **reading)
+    channels = list(channels.all()) if isinstance(channels, type) else list(channels)
+    lines = {channel: LINES[channel] for channel in channels + [MISSING]}
+    return RealUtsAdapter(wrapper if wrapper is not None else make_wrapper(), lines, **reading)
 
 
 # ---------------------------------------------------------------- interfaces of the local UTS
 
 class RealChannels(ChannelSet):
-    """UTS interfaces the tests use; each must exist in the UTS INI. Change the numbers to the local setup."""
-    SER_A = Rs422Channel(0)
-    SER_B = Rs422Channel(1)
-    ETH_A = EthernetChannel(0)
-    ETH_B = EthernetChannel(1)
+    """Channels the tests use (names only); their UTS interfaces are in LINES."""
+    SER_A = Channel("rs422.a")
+    SER_B = Channel("rs422.b")
+    ETH_A = Channel("ethernet.a")
+    ETH_B = Channel("ethernet.b")
+
+
+MISSING = Channel("rs422.missing")  # an interface that does not exist in UTS: requests must fail with AdapterError
+
+# UTS line of every channel; each interface must exist in the UTS INI (but MISSING). Change the numbers to the
+# local setup.
+LINES = {
+    RealChannels.SER_A: {"protocol": "rs422", "interface": 0},
+    RealChannels.SER_B: {"protocol": "rs422", "interface": 1},
+    RealChannels.ETH_A: {"protocol": "ethernet", "interface": 0},
+    RealChannels.ETH_B: {"protocol": "ethernet", "interface": 1},
+    MISSING: {"protocol": "rs422", "interface": 99},
+}
 
 
 # (sent on, received on): a cable or a UTS loopback between the two interfaces. Remove a pair that has no loopback.
@@ -42,8 +57,6 @@ LOOPBACKS = [
     (RealChannels.SER_A, RealChannels.SER_B),
     (RealChannels.ETH_A, RealChannels.ETH_B),
 ]
-
-MISSING = Rs422Channel(99)          # an interface that does not exist in UTS: requests must fail with AdapterError
 
 # A setting that is safe to write during the test (it is restored afterwards); None: the config test is skipped.
 CONFIG = (RealChannels.SER_A, {"baudRate": 115200})

@@ -5,6 +5,7 @@ __author__ = "İsmail Baysal"
 import unittest
 
 from asl_testing import Adapter, AdapterError, FakeUtsAdapter, Polled, UtsAdapter
+from projects.example_project.lines import UTS_LINES
 from projects.example_project.channels import MyChannels
 from projects.example_project.messages import bambaşka, comut
 from tests.base import CommTestCase
@@ -48,6 +49,18 @@ class ConfigAndFilterTests(CommTestCase):
         self.assertEqual(self.comm.adapter.get_filter(MyChannels.CONTROL), ("INCLUSIVE", [[(4, 2)]]))
 
 
+class ConfigOfTheLineTests(unittest.TestCase):
+    def test_config_of_a_line_is_written_when_the_adapter_opens(self):
+        lines = dict(UTS_LINES)
+        lines[MyChannels.CONTROL] = {"protocol": "rs422", "interface": 0, "config": {"baudRate": 9600}}
+        adapter = FakeUtsAdapter(lines, manual=True)
+        self.assertEqual(adapter.configs[("serials", 0)], {})
+        adapter.open(sink=None)
+        self.addCleanup(adapter.close)
+        self.assertEqual(adapter.configs[("serials", 0)], {"baudRate": 9600})
+        self.assertEqual(adapter.configs[("ethernet", 1)], {})          # a line without config: nothing written
+
+
 class AdapterWithoutRequestsTests(unittest.TestCase):
     def test_adapter_without_config_and_filters(self):
         class BytesOnly(Adapter):
@@ -58,9 +71,9 @@ class AdapterWithoutRequestsTests(unittest.TestCase):
                 return Polled([])
 
         with self.assertRaises(AdapterError):
-            BytesOnly().add_filter(comut(DEST, SRC, 0x20))
+            BytesOnly({}).add_filter(comut(DEST, SRC, 0x20))
         with self.assertRaises(AdapterError):
-            BytesOnly().get_config(MyChannels.CONTROL)
+            BytesOnly({}).get_config(MyChannels.CONTROL)
 
     def test_uts_request_not_written_yet(self):
         class OnlyMessages(UtsAdapter):
@@ -71,10 +84,10 @@ class AdapterWithoutRequestsTests(unittest.TestCase):
                 return {}
 
         with self.assertRaises(NotImplementedError):
-            OnlyMessages().get_config(MyChannels.CONTROL)
+            OnlyMessages(UTS_LINES).get_config(MyChannels.CONTROL)
 
     def test_fake_is_a_uts_adapter(self):
-        self.assertIsInstance(FakeUtsAdapter(), UtsAdapter)
+        self.assertIsInstance(FakeUtsAdapter(UTS_LINES), UtsAdapter)
 
 
 if __name__ == "__main__":

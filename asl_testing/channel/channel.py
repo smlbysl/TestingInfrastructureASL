@@ -1,67 +1,46 @@
-"""Channel: one interface, the name of its protocol and its framing.
+"""Channel: a logical interface of the project, by name, and how its bytes are framed.
 
     class MyChannels(ChannelSet):
-        CONTROL = Rs422Channel(0)
-        DIAG    = EthernetChannel(1, Framing(envelope=EthHeader()))
-        BUS_A   = Mil1553Channel(1, byte_order="big")
+        CONTROL = Channel("rs422.p1")
+        DIAG    = Channel("ethernet.p1", Framing(envelope=EthHeader()))
+        BUS_A   = Channel("mil1553.p1", byte_order="big")
 
-A channel names its protocol; how that protocol is written to UTS is defined in the UTS client.
+A channel knows nothing of what carries it. The name is free; the library does not read it ("rs422.p1" is only a
+habit). Which adapter carries a channel, and with which settings, is given to the adapter (its lines:
+{channel: {settings}}), not to the channel: the channel belongs to the project, the adapter to the station.
 
-Messages get their channel as a class default (_channel). Equality is identity: each channel is
-defined once in the project, and an interface has one channel. Physical settings (IP, port, baud rate)
-are not part of a channel.
+Messages get their channel as a class default (_channel). Equality is identity: each channel is defined once
+in the project. byte_order is the order of the 16-bit words of a MIL-STD-1553 channel; it must match the
+message structures (other channels do not use it).
 """
 
 __author__ = "İsmail Baysal"
 
 from dataclasses import dataclass, field
-from typing import ClassVar, Iterable, Iterator
+from typing import Iterable, Iterator
 
 from asl_testing.channel.framing import Framing
 
 
 @dataclass(eq=False)
 class Channel:
-    interface: int
+    name: str
     framing: Framing = field(default_factory=Framing)
-    name: str = ""                              # set by ChannelSet
+    byte_order: str = "little"                  # of the 16-bit words (MIL-STD-1553)
 
-    protocol: ClassVar[str]                     # protocol name; the UTS client has its definition
-
-    @property
-    def key(self) -> tuple[str, int]:
-        """The interface: (protocol, interface number)."""
-        return (self.protocol, self.interface)
+    def __post_init__(self):
+        if not isinstance(self.name, str) or not self.name:
+            raise ValueError(f"a channel needs a name, e.g. Channel(\"rs422.p1\"), not {self.name!r}")
 
     def __str__(self) -> str:
-        return self.name or f"{self.protocol}:{self.interface}"
-
-
-@dataclass(eq=False)
-class EthernetChannel(Channel):
-    protocol = "ethernet"
-
-
-@dataclass(eq=False)
-class Rs422Channel(Channel):
-    protocol = "rs422"
-
-
-@dataclass(eq=False)
-class Mil1553Channel(Channel):
-    protocol = "mil1553"
-
-    byte_order: str = "little"                  # of the 16-bit words; must match the message structures
+        return self.name
 
 
 class ChannelSet:
-    """Channels of a project: names them and checks that no interface is used twice."""
+    """Channels of a project: collects them and checks that no name is used twice."""
 
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
-        for name, value in vars(cls).items():
-            if isinstance(value, Channel):
-                value.name = name
         check_channels(cls.all())
 
     @classmethod
@@ -73,10 +52,9 @@ class ChannelSet:
 
 
 def check_channels(channels: Iterable[Channel]) -> None:
-    """One channel per UTS interface."""
-    seen: dict[tuple[str, int], Channel] = {}
+    """One channel per name."""
+    seen: dict[str, Channel] = {}
     for ch in channels:
-        if ch.key in seen:
-            raise ValueError(f"{seen[ch.key]} and {ch} use the same interface {ch.protocol}:{ch.interface}; "
-                             f"an interface has one channel")
-        seen[ch.key] = ch
+        if ch.name in seen and seen[ch.name] is not ch:
+            raise ValueError(f"two channels are named {ch.name!r}; a name is one channel")
+        seen[ch.name] = ch

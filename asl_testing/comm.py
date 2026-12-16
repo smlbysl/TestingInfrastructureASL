@@ -3,7 +3,7 @@
     TX: TxScheduler -> Transport -> Adapter
     RX: Adapter (its reading thread) -> RxSink -> Dispatcher -> message, EventBus; RxWatchdog: timeouts
 
-    comm = Comm(FakeUtsAdapter(), [ProjectBase])
+    comm = Comm(FakeUtsAdapter(UTS_LINES), [ProjectBase])
     comm.open()
     comm.send(req)                                  # once
     comm.start(cmd)                                 # periodic, until comm.stop(cmd)
@@ -174,7 +174,7 @@ class Comm:
         AdapterError if the adapter reads the channel periodically or does not read it at all.
         """
         if not self.adapter.reads(channel):
-            raise AdapterError(f"{channel} is not read by the adapter (not in channels=)")
+            raise AdapterError(f"{channel} is not read by the adapter (not in its lines)")
         if not self.adapter.manual:
             raise AdapterError(f"{channel} is read periodically; comm.receive() is for a manual adapter")
         return self.rx.sink.deliver(channel, self.adapter.receive(channel))

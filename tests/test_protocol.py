@@ -5,15 +5,16 @@ __author__ = "İsmail Baysal"
 import time
 import unittest
 
-from asl_testing import (Direction, EthernetChannel, EthernetProtocol, FakeUtsAdapter, LinkError, Rs422Channel,
-                         Rs422Protocol, UnknownReceived, AdapterError)
+from asl_testing import (Channel, Direction, EthernetProtocol, FakeUtsAdapter, LinkError, Rs422Protocol,
+                         UnknownReceived, AdapterError)
 from projects.example_project.channels import MyChannels
 from projects.example_project.messages import bambaşka, comut
 from tests.base import CommTestCase
 from tests.settings import DEST, SRC
 
 
-SER, ETH = Rs422Channel(0), EthernetChannel(1)
+SER, ETH = Channel("rs422.p0"), Channel("ethernet.p1")
+LINES = {SER: {"protocol": "rs422", "interface": 0}, ETH: {"protocol": "ethernet", "interface": 1}}
 
 
 class Rs422ProtocolTests(unittest.TestCase):
@@ -48,28 +49,28 @@ class EthernetProtocolTests(unittest.TestCase):
 
 
 class AdapterProtocolTests(unittest.TestCase):
-    def test_adapter_finds_the_definition_by_the_channel_protocol(self):
-        adapter = FakeUtsAdapter()
+    def test_adapter_finds_the_definition_by_the_protocol_of_the_line(self):
+        adapter = FakeUtsAdapter(LINES)
         self.assertIsInstance(adapter.protocol(SER), Rs422Protocol)
         self.assertIsInstance(adapter.protocol(ETH), EthernetProtocol)
 
     def test_time_unit_of_the_adapter_reaches_every_definition(self):
-        adapter = FakeUtsAdapter(time_unit=1e-6)
+        adapter = FakeUtsAdapter(LINES, time_unit=1e-6)
         self.assertEqual({p.time_unit for p in adapter.protocols.values()}, {1e-6})
 
     def test_timeout_of_each_protocol(self):
-        adapter = FakeUtsAdapter()
+        adapter = FakeUtsAdapter(LINES)
         self.assertEqual({name: adapter.timeout_of(p) for name, p in adapter.protocols.items()},
                          {"ethernet": 2.0, "rs422": 3.0, "mil1553": 2.0})
 
     def test_timeout_given_to_the_adapter_is_used_for_every_protocol(self):
-        adapter = FakeUtsAdapter(timeout=0.5)
+        adapter = FakeUtsAdapter(LINES, timeout=0.5)
         self.assertEqual({adapter.timeout_of(p) for p in adapter.protocols.values()}, {0.5})
 
     def test_every_request_gets_the_timeout(self):
         class RecordingAdapter(FakeUtsAdapter):
             def __init__(self, **kw):
-                super().__init__(**kw)
+                super().__init__(LINES, **kw)
                 self.timeouts = []
 
             def post(self, path, interface, body, timeout=0.0):
@@ -88,11 +89,28 @@ class AdapterProtocolTests(unittest.TestCase):
         adapter.send(SER, b"\x01")
         self.assertEqual(adapter.timeouts, [("POST", "serials", 0.5)])
 
-    def test_channel_with_an_unknown_protocol_is_an_error(self):
-        class OtherChannel(Rs422Channel):
-            protocol = "other"
+    def test_line_with_an_unknown_protocol_is_an_error(self):
         with self.assertRaises(ValueError):
-            FakeUtsAdapter().send(OtherChannel(0), b"")
+            FakeUtsAdapter({SER: {"protocol": "other", "interface": 0}})
+
+    def test_line_needs_a_whole_interface_number(self):
+        for interface in (None, "1", 1.0, True):
+            with self.subTest(interface=interface), self.assertRaises(ValueError):
+                FakeUtsAdapter({SER: {"protocol": "rs422", "interface": interface}})
+
+    def test_unknown_setting_of_a_line_is_an_error(self):
+        with self.assertRaises(ValueError):
+            FakeUtsAdapter({SER: {"protocol": "rs422", "interface": 0, "baud": 9600}})
+
+    def test_one_uts_interface_has_one_channel(self):
+        other = Channel("rs422.other")
+        with self.assertRaises(ValueError):
+            FakeUtsAdapter({SER: {"protocol": "rs422", "interface": 0}, other: {"protocol": "rs422", "interface": 0}})
+        FakeUtsAdapter({SER: {"protocol": "rs422", "interface": 1}, ETH: {"protocol": "ethernet", "interface": 1}})
+
+    def test_channel_not_in_the_lines_is_an_error(self):
+        with self.assertRaises(AdapterError):
+            FakeUtsAdapter(LINES).send(Channel("rs422.p9"), b"")
 
 
 class EthernetThroughCommTests(CommTestCase):
@@ -118,7 +136,7 @@ class EthernetThroughCommTests(CommTestCase):
     def test_packet_rejected_by_the_envelope_is_unknown_on_its_channel(self):
         events = []
         self.comm.subscribe(UnknownReceived, events.append)
-        # no RX message on DIAG here: the adapter reads it all the same (it is in channels=)
+        # no RX message on DIAG here: the adapter reads it all the same (it is in the lines)
         self.adapter.inject(MyChannels.DIAG, b"\x01\x02\x03")                    # no header
         deadline = time.monotonic() + self.timeout
         while not events and time.monotonic() < deadline:

@@ -9,6 +9,12 @@
                             gives what it read to sink.deliver(channel, polled) (sink.fail(channel, error)
                             for a failed read), in its own threads
 
+An adapter is built with its lines: the channels it carries, each with the settings of its line
+(what the station file will give later, one line per channel):
+
+    uts = MyUts({MyChannels.CONTROL: {"protocol": "rs422", "interface": 0},
+                 MyChannels.DIAG:    {"protocol": "ethernet", "interface": 1, "config": {"bufferSize": 2000}}})
+
 The base does the reading for every adapter; a subclass writes only send() and receive():
 
     class MyAdapter(Adapter):
@@ -37,7 +43,9 @@ import logging
 import threading
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import Any, Iterable, Optional
+from typing import Any, Optional
+
+from asl_testing.channel.channel import Channel, check_channels
 
 
 @dataclass(frozen=True)
@@ -70,8 +78,10 @@ FilterGroups = list[list[tuple[int, int]]]   # OR of groups; a group is an AND o
 class Adapter(ABC):
     host_clock = True       # the times of send() and receive() are host times (time.time())
 
-    def __init__(self, *, channels: Iterable = (), manual: bool = False, poll_interval: float = 0.005, log=None):
-        self.channels: list = _channel_list(channels)  # the channels the adapter carries and reads
+    def __init__(self, lines: dict[Channel, dict], *, manual: bool = False, poll_interval: float = 0.005,
+                 log=None):
+        self.lines: dict[Channel, dict] = {channel: dict(line) for channel, line in lines.items()}
+        check_channels(self.lines)
         self.manual = manual                    # True: no reading thread, receive() only when the test asks
         self.poll_interval = poll_interval      # seconds between two receive() calls of a reading thread
         self.log = log or logging.getLogger(type(self).__module__)
@@ -87,11 +97,23 @@ class Adapter(ABC):
     def receive(self, channel) -> Polled:
         """What the channel received since the last call, without waiting; AdapterError if it fails."""
 
+    @property
+    def channels(self) -> list[Channel]:
+        """The channels the adapter carries and reads (the keys of its lines)."""
+        return list(self.lines)
+
+    def line(self, channel) -> dict:
+        """Settings of the channel's line; AdapterError if the adapter does not carry the channel."""
+        try:
+            return self.lines[channel]
+        except KeyError:
+            raise AdapterError(f"{channel} is not a channel of {type(self).__name__} (not in its lines)") from None
+
     # ---------------------------------------------------------------- reading
 
     def reads(self, channel) -> bool:
         """True if the adapter reads the channel (it is one of its channels)."""
-        return channel in self.channels
+        return channel in self.lines
 
     def manual_for(self, channel) -> bool:
         """True if the channel is read only when the test asks."""
@@ -185,9 +207,3 @@ class Adapter(ABC):
     def remove_filter(self, msg) -> None:
         raise AdapterError(f"{type(self).__name__}: filters not supported")
 
-
-def _channel_list(channels) -> list:
-    """A ChannelSet class or channels -> list of channels."""
-    if isinstance(channels, type) and hasattr(channels, "all"):
-        return list(channels.all())
-    return list(channels)

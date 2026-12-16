@@ -61,7 +61,7 @@ class RxWatchdog:
         for channel in self.channels() - self._unread:
             if not self.adapter.reads(channel):
                 self._unread.add(channel)
-                self.log.error("%s has RX messages but the adapter does not read it (not in channels=)", channel)
+                self.log.error("%s has RX messages but the adapter does not read it (not in its lines)", channel)
 
     # ---------------------------------------------------------------- timeouts
 

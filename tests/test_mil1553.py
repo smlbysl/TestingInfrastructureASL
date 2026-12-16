@@ -6,10 +6,10 @@ import time
 import unittest
 from ctypes import BigEndianStructure, LittleEndianStructure, c_uint16, c_uint32
 
-from asl_testing import (BaseMessageStructure, ChannelSet, Comm, Direction, FakeUtsAdapter, Mil1553Channel,
+from asl_testing import (BaseMessageStructure, ChannelSet, Comm, Direction, FakeUtsAdapter, Channel,
                          Mil1553Protocol, Signature)
 
-LITTLE, BIG = Mil1553Channel(8), Mil1553Channel(9, byte_order="big")
+LITTLE, BIG = Channel("mil1553.p8"), Channel("mil1553.p9", byte_order="big")
 
 
 def packet_type(base):
@@ -52,13 +52,16 @@ class ListFormatTests(unittest.TestCase):
 
     def test_wrong_byte_order_fails_on_first_use(self):
         with self.assertRaises(ValueError):
-            Mil1553Protocol().encode(Mil1553Channel(7, byte_order="middle"), b"\x01\x00")
+            Mil1553Protocol().encode(Channel("mil1553.p7", byte_order="middle"), b"\x01\x00")
 
 
 # Small 1553 projects, defined here so the example project stays as it is.
 class Bus(ChannelSet):
-    A = Mil1553Channel(1)
-    B = Mil1553Channel(2, byte_order="big")
+    A = Channel("mil1553.p1")
+    B = Channel("mil1553.p2", byte_order="big")
+
+
+BUS_LINES = {Bus.A: {"protocol": "mil1553", "interface": 1}, Bus.B: {"protocol": "mil1553", "interface": 2}}
 
 
 class Project1553(BaseMessageStructure, LittleEndianStructure):
@@ -92,7 +95,7 @@ class BigEndianThroughCommTests(unittest.TestCase):
 
     def setUp(self):
         BigEndian1553.clear_registry()
-        self.adapter = FakeUtsAdapter(channels=Bus)
+        self.adapter = FakeUtsAdapter(BUS_LINES)
         self.comm = Comm(self.adapter, [BigEndian1553])
         self.comm.open()
         self.addCleanup(self.comm.close)
@@ -111,7 +114,7 @@ class BigEndianThroughCommTests(unittest.TestCase):
 class ThroughCommTests(unittest.TestCase):
     def setUp(self):
         Project1553.clear_registry()
-        self.adapter = FakeUtsAdapter(channels=Bus)
+        self.adapter = FakeUtsAdapter(BUS_LINES)
         self.comm = Comm(self.adapter, [Project1553])
         self.comm.open()
         self.addCleanup(self.comm.close)
@@ -119,7 +122,7 @@ class ThroughCommTests(unittest.TestCase):
     def uts_item(self, item: dict) -> None:
         """Puts an item into the fake UTS exactly as UTS would return it."""
         with self.adapter._items_lock:
-            self.adapter._items[("mil1553", Bus.A.interface)].append(item)
+            self.adapter._items[("mil1553", 1)].append(item)
 
     def test_send_posts_the_list(self):
         msg = rt30_status(30, 1, direction=Direction.TX, mode=1, speed=0x11223344)

@@ -7,6 +7,7 @@ import threading
 import time
 
 from asl_testing import Direction, FakeUtsAdapter, RxTimeout, Timing
+from projects.example_project.lines import UTS_LINES
 from projects.example_project.channels import MyChannels
 from projects.example_project.messages import bambaşka, comut
 from tests.base import CommTestCase, open_comm
@@ -19,7 +20,7 @@ class HangingUtsAdapter(FakeUtsAdapter):
     """GET on the channels in `hanging` does not return until release() is called."""
 
     def __init__(self):
-        super().__init__(channels=MyChannels)
+        super().__init__(UTS_LINES)
         self.hanging: set = set()
         self._released = threading.Event()
 
@@ -27,7 +28,7 @@ class HangingUtsAdapter(FakeUtsAdapter):
         self._released.set()
 
     def get(self, path, interface, timeout=0.0):
-        if (path, interface) in {(self.protocol(ch).path, ch.interface) for ch in self.hanging}:
+        if (path, interface) in {(self.protocol(ch).path, self.interface(ch)) for ch in self.hanging}:
             self._released.wait()
         return super().get(path, interface, timeout)
 

@@ -41,9 +41,10 @@ Belirsiz bir şey varsa (URL, alan adı, hata biçimi) **tahmin etme**: listeye 
 
 ```python
 class RealUtsAdapter(UtsAdapter):
-    def __init__(self, wrapper, *, channels, manual=False, poll_interval=0.005,
+    def __init__(self, wrapper, lines, *, manual=False, poll_interval=0.005,
                  time_unit=1e-6, timeout=None, log=None):
-        super().__init__(time_unit, timeout, log, channels=channels, manual=manual, poll_interval=poll_interval)
+        super().__init__(lines, time_unit=time_unit, timeout=timeout, manual=manual, poll_interval=poll_interval,
+                         log=log)
         self.wrapper = wrapper                       # ApiWrapper örneği (dışarıdan verilir, import edilmez)
 
     # mesaj akışı (zorunlu)
@@ -63,9 +64,11 @@ Kullanım:
 from asl_testing.adapter.uts.real import RealUtsAdapter
 from my_tools.api_wrapper import ApiWrapper          # kullanıcının modülü; adaptör bunu import etmez
 
-uts  = RealUtsAdapter(ApiWrapper(...), channels=MyChannels)
+lines = {MyChannels.CONTROL: {"protocol": "rs422", "interface": 0},          # kanal başına bir satır
+         MyChannels.DIAG:    {"protocol": "ethernet", "interface": 1}}
+uts  = RealUtsAdapter(ApiWrapper(...), lines)
 comm = Comm(uts, [ProjectBase])
-comm.open()                         # adaptörü açar: kanal kontrolü, eski paketleri atma, okuma thread'leri
+comm.open()                         # adaptörü açar: satırlardaki config, eski paketleri atma, okuma thread'leri
 comm.adapter.set_config(MyChannels.CONTROL, baudRate=115200)
 comm.adapter.add_filter(status)
 ```
@@ -147,9 +150,9 @@ Testleri **yazma, değiştirme**; yalnızca `real_uts/settings.py`'yi doldur:
 |---|---|
 | `make_wrapper()` | Yerel UTS'e bağlı `ApiWrapper` örneği (adres ortam değişkeninden, koda gömülmez) |
 | `make_unreachable_wrapper()` | Cevap vermeyen bir adres / port'a bağlı wrapper (bağlantı hatası testi) |
-| `RealChannels` | Testlerin kullandığı UTS interface'leri (INI'de olmalı) |
+| `RealChannels`, `LINES` | Testlerin kullandığı kanallar (yalnızca ad) ve her birinin UTS satırı: `protocol`, `interface` (INI'de olmalı) |
 | `LOOPBACKS` | `(gönderilen, alınan)` çiftleri: kablo ya da UTS loopback'i. Hangi interface'lerin bağlı olduğunu kendin bul (INI, wrapper, deneme gönderimi) |
-| `MISSING` | UTS'te olmayan bir interface |
+| `MISSING` | UTS'te olmayan bir interface (`LINES` içindeki satırı) |
 | `CONFIG` | Yazılıp geri alınabilecek güvenli bir ayar; yoksa `None` (test atlanır) |
 | `LOAD_RATES`, `LOAD_SECONDS`, `POLL_INTERVAL`, `WAIT` | Yük testi ve bekleme süreleri |
 

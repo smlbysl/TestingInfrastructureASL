@@ -28,10 +28,10 @@ from asl_testing.message.signature import Signature
 from asl_testing.message.timing import Direction, Timing
 
 # channels and framing
-from asl_testing.channel.channel import Channel, ChannelSet, EthernetChannel, Mil1553Channel, Rs422Channel
+from asl_testing.channel.channel import Channel, ChannelSet
 from asl_testing.channel.framing import Envelope, Framing, Splitter
 
-# protocol definitions of UTS (one class per protocol name)
+# protocol definitions of UTS (one class per protocol name of a UTS line)
 from asl_testing.adapter.uts.protocols import EthernetProtocol, Mil1553Protocol, Protocol, Rs422Protocol
 
 # events
@@ -52,7 +52,7 @@ from asl_testing.services.monitor import MonitorService
 __all__ = [
     "Comm", "BaseMessageStructure", "Signature", "Timing", "Direction",
     "FieldType", "LengthType", "CounterType", "ChecksumType", "AsciiType", "MessageHistory", "Record",
-    "Channel", "ChannelSet", "EthernetChannel", "Rs422Channel", "Mil1553Channel",
+    "Channel", "ChannelSet",
     "Framing", "Envelope", "Splitter", "Protocol", "Received", "EthernetProtocol", "Rs422Protocol", "Mil1553Protocol",
     "EventBus", "Subscriber", "MessageEvent", "MessageReceived", "MessageSent", "InvalidReceived",
     "UnknownReceived", "RxTimeout", "RxRestored", "RxOverflow", "LinkError", "WireReceived", "WireSent",

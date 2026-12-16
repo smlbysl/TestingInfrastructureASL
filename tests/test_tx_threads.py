@@ -6,6 +6,7 @@ import threading
 import time
 
 from asl_testing import Direction, FakeUtsAdapter, Timing
+from projects.example_project.lines import UTS_LINES
 from projects.example_project.channels import MyChannels
 from projects.example_project.messages import bambaşka, comut, motor_cmd, request, ser_cmd
 from tests.base import CommTestCase, open_comm
@@ -18,7 +19,7 @@ class HangingUtsAdapter(FakeUtsAdapter):
     """POST on the channels in `hanging` does not return until release() is called."""
 
     def __init__(self):
-        super().__init__()
+        super().__init__(UTS_LINES)
         self.hanging: set = set()
         self._released = threading.Event()
 
@@ -26,12 +27,12 @@ class HangingUtsAdapter(FakeUtsAdapter):
         self._released.set()
 
     def post(self, path, interface, body, timeout=0.0):
-        if (path, interface) in {(self.protocol(ch).path, ch.interface) for ch in self.hanging}:
+        if (path, interface) in {(self.protocol(ch).path, self.interface(ch)) for ch in self.hanging}:
             self._released.wait()
         return super().post(path, interface, body, timeout)
 
     def sent_on(self, channel) -> int:
-        key = (self.protocol(channel).path, channel.interface)
+        key = (self.protocol(channel).path, self.interface(channel))
         return sum(1 for path, interface, _ in list(self.posted) if (path, interface) == key)
 
 
@@ -39,7 +40,7 @@ class SlowPostUtsAdapter(FakeUtsAdapter):
     """Some POSTs take longer than the period; records when every POST started."""
 
     def __init__(self, slow_every: int, delay: float):
-        super().__init__()
+        super().__init__(UTS_LINES)
         self.slow_every, self.delay = slow_every, delay
         self.started: list[float] = []
 
@@ -104,7 +105,7 @@ class TxThreadTests(CommTestCase):
         self.comm.start(motor_cmd(SRC, DEST, 0x30, direction=Direction.TX, tx=Timing(0.05)))
         self.comm.start(request(SRC, DEST, 0x10, direction=Direction.TX, tx=Timing(0.05)))     # CONTROL too
         self.comm.start(ser_cmd(SRC, DEST, 0x50, direction=Direction.TX, tx=Timing(0.05)))
-        self.assertEqual(self.tx_threads(), ["Tx-CONTROL", "Tx-SER2"])
+        self.assertEqual(self.tx_threads(), ["Tx-rs422.p0", "Tx-rs422.p2"])
 
     def test_starting_on_one_channel_from_many_threads_opens_one_thread(self):
         messages = [comut(SRC, DEST, 0x21 + i, direction=Direction.TX, tx=Timing(0.05)) for i in range(8)]
@@ -113,7 +114,7 @@ class TxThreadTests(CommTestCase):
             thread.start()
         for thread in threads:
             thread.join(self.timeout)
-        self.assertEqual(self.tx_threads(), ["Tx-CONTROL"])
+        self.assertEqual(self.tx_threads(), ["Tx-rs422.p0"])
         self.assertEqual(len(self.comm.tx.running(CONTROL)), 8)
         self.assertTrue(self.wait_until(lambda: all(m.peek_sent() for m in messages)))
 

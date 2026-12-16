@@ -22,12 +22,12 @@ class FakeUtsAdapter(UtsAdapter):
     isBufferOverflow}. overflow(channel) makes the next GET of the channel report a buffer overflow.
 
     inject() stores the item UTS would return, built by the protocol definition (protocol.simulate).
-    Give the channels like for the real UTS (FakeUtsAdapter(channels=MyChannels)): only they are read.
+    Give the lines like for the real UTS (FakeUtsAdapter({MyChannels.CONTROL: {"protocol": "rs422", "interface": 0}})).
     Configs and filters are only stored; the filter is not applied.
     """
 
-    def __init__(self, time_unit: float = 1e-6, timeout: Optional[float] = None, log=None, **reading):
-        super().__init__(time_unit, timeout, log, **reading)      # reading: channels, manual, poll_interval
+    def __init__(self, lines: dict[Channel, dict], *, time_unit: float = 1e-6, **settings):
+        super().__init__(lines, time_unit=time_unit, **settings)    # settings: timeout, manual, poll_interval, log
         self.time_unit = time_unit
         self.posted: list[tuple[str, int, dict]] = []                  # (path, interface, body)
         self._items: dict[tuple[str, int], list[dict]] = defaultdict(list)
@@ -50,7 +50,7 @@ class FakeUtsAdapter(UtsAdapter):
     def overflow(self, channel: Channel) -> None:
         """The next GET of the channel reports that the receive buffer of UTS overflowed."""
         with self._items_lock:
-            self._overflowed.add((self.protocol(channel).path, channel.interface))
+            self._overflowed.add((self.protocol(channel).path, self.interface(channel)))
 
     def inject(self, channel: Channel, data: bytes, timestamp: Optional[float] = None) -> None:
         """The device sent data (bytes on the line) on the channel's interface."""
@@ -58,7 +58,7 @@ class FakeUtsAdapter(UtsAdapter):
         protocol = self.protocol(channel)
         item = protocol.simulate(channel, bytes(data), stamp)
         with self._items_lock:
-            self._items[(protocol.path, channel.interface)].append(item)     # where get() looks
+            self._items[(protocol.path, self.interface(channel))].append(item)     # where get() looks
 
     # ---------------------------------------------------------------- config and filter requests
 

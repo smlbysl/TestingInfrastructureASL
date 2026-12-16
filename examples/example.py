@@ -15,6 +15,7 @@ import time
 
 from asl_testing import Comm, FakeUtsAdapter, WireReceived, WireSent, Direction, Timing, CommLogger, ErrorLog
 from projects.example_project.channels import MyChannels
+from projects.example_project.lines import UTS_LINES
 from projects.example_project.messages import bambaşka, comut, diag_log, motor_cmd, request, ser_cmd, ser_report
 from projects.example_project.header import ProjectBase
 
@@ -31,7 +32,7 @@ def main() -> None:
     # General log: every layer (and the test code) in one file; set once by the test side
     logging.basicConfig(filename="comm.log", filemode="w", level=logging.DEBUG,
                         format="%(asctime)s %(levelname)-7s %(name)-28s %(message)s")
-    adapter = FakeUtsAdapter(channels=MyChannels)
+    adapter = FakeUtsAdapter(UTS_LINES)
     comm = Comm(adapter, [ProjectBase], poll_interval=0.01)
     history = CommLogger(comm, "comm_history.csv")
     errors = ErrorLog(comm, "comm_errors.log")
@@ -83,7 +84,7 @@ def main() -> None:
     print(f"  diag.request[0] = 0x{diag.request[0]:X}  (DIAG: header removed)")
     print(f"  status valid={status.rx_state.count} invalid={status.rx_state.errors}, "
           f"unknown frames: {[str(f.channel) for f in comm.unknown]}")
-    eth_in = next(w for ch, w in wire_rx if ch == "DIAG")
+    eth_in = next(w for ch, w in wire_rx if ch == str(MyChannels.DIAG))
     print(f"  WireReceived on DIAG: {eth_in[:8].hex(' ')} | ... ({len(eth_in)} bytes, header included)")
 
     # --- Variable size: the checksum follows the used entries -----------------------

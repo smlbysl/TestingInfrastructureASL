@@ -5,7 +5,7 @@ __author__ = "İsmail Baysal"
 import time
 import unittest
 
-from asl_testing import (AdapterError, Direction, EthernetChannel, EthernetProtocol, LinkError, MessageSent,
+from asl_testing import (AdapterError, Channel, Direction, EthernetProtocol, LinkError, MessageSent,
                          RxOverflow, UtsAdapter)
 from projects.example_project.channels import MyChannels
 from projects.example_project.messages import comut
@@ -29,7 +29,7 @@ class ProtocolAnswerTests(unittest.TestCase):
         self.assertEqual((protocol.items({"statusInfo": OK}), protocol.overflow({})), ([], False))
 
     def test_simulate_gives_whole_microseconds(self):
-        item = EthernetProtocol().simulate(EthernetChannel(1), b"\x01", 1.25)
+        item = EthernetProtocol().simulate(Channel("ethernet.p1"), b"\x01", 1.25)
         self.assertEqual(item["timestamp"], 1_250_000)
 
 

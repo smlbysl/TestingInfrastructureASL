@@ -47,8 +47,8 @@ class CommLoggerTests(CommTestCase):
                                   "data"])
         by_direction = {row[2]: row for row in rows}
         self.assertEqual(set(by_direction), {"TX", "RX", "RX-INVALID", "RX-UNKNOWN"})
-        self.assertEqual(by_direction["TX"][3:5], ["CONTROL", "request"])
-        self.assertEqual(by_direction["RX"][3:5], ["CONTROL", "comut"])
+        self.assertEqual(by_direction["TX"][3:5], ["rs422.p0", "request"])
+        self.assertEqual(by_direction["RX"][3:5], ["rs422.p0", "comut"])
         self.assertEqual(by_direction["RX-UNKNOWN"][6:], ["12", "99 " * 11 + "99"])
         self.assertEqual(int(by_direction["RX"][6]), len(bytes.fromhex(by_direction["RX"][7])))
 
@@ -72,7 +72,7 @@ class ErrorLogTests(CommTestCase):
         self.assertFalse(self.comm.send(request(SRC, DEST, 0x10, direction=Direction.TX)))
         time.sleep(0.05)
         text = self.text()
-        self.assertIn("ERROR UTS send failed on CONTROL", text)
+        self.assertIn("ERROR UTS send failed on rs422.p0", text)
         self.assertIn("UTS unreachable", text)
 
     def test_rx_timeout_and_recovery_are_written(self):
@@ -82,8 +82,8 @@ class ErrorLogTests(CommTestCase):
         self.expect_new(rx)
         time.sleep(0.05)
         text = self.text()
-        self.assertIn("WARNING comut on CONTROL not received", text)
-        self.assertIn("INFO comut on CONTROL received again", text)
+        self.assertIn("WARNING comut on rs422.p0 not received", text)
+        self.assertIn("INFO comut on rs422.p0 received again", text)
 
 
 if __name__ == "__main__":

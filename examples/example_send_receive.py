@@ -13,11 +13,12 @@ import time
 from asl_testing import Comm, FakeUtsAdapter, MessageReceived, MessageSent, Direction
 from projects.example_project.messages import comut, request
 from projects.example_project.channels import MyChannels
+from projects.example_project.lines import UTS_LINES
 from projects.example_project.header import ProjectBase
 
 SRC, DEST = 0x01, 0x02
 
-adapter = FakeUtsAdapter(channels=MyChannels)
+adapter = FakeUtsAdapter(UTS_LINES)
 comm = Comm(adapter, [ProjectBase], poll_interval=0.01)
 
 # --- Message objects -------------------------------------------------------------

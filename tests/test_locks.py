@@ -7,6 +7,7 @@ import time
 import unittest
 
 from asl_testing import Direction, FakeUtsAdapter, Timing
+from projects.example_project.lines import UTS_LINES
 from projects.example_project.messages import motor_cmd, request, ser_cmd
 from projects.example_project.types import Counter8
 from tests.base import CommTestCase, open_comm
@@ -17,7 +18,7 @@ class SlowUtsAdapter(FakeUtsAdapter):
     """Every POST takes `delay` seconds; counts how many POSTs run at the same time."""
 
     def __init__(self, delay: float = 0.0):
-        super().__init__()
+        super().__init__(UTS_LINES)
         self.delay = delay
         self.running = self.most = 0
         self._count = threading.Lock()
@@ -100,7 +101,7 @@ class HoldingUtsAdapter(FakeUtsAdapter):
     """post() can be held: entered is set when a POST arrives, it waits until release() is called."""
 
     def __init__(self):
-        super().__init__()
+        super().__init__(UTS_LINES)
         self.holding = False
         self.entered = threading.Event()
         self._released = threading.Event()
@@ -177,7 +178,7 @@ class LockedUpdateTests(CommTestCase):
 
 class AdapterLockTests(unittest.TestCase):
     def test_lock_per_interface(self):
-        adapter = FakeUtsAdapter()
+        adapter = FakeUtsAdapter(UTS_LINES)
         self.assertIs(adapter._post_lock("serials", 0), adapter._post_lock("serials", 0))
         self.assertIsNot(adapter._post_lock("serials", 0), adapter._post_lock("serials", 2))
         self.assertIsNot(adapter._post_lock("serials", 1), adapter._post_lock("ethernet", 1))

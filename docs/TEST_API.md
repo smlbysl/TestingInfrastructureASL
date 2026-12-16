@@ -104,20 +104,18 @@ Test, mesajın değerlerini ve durumunu bu nesne üzerinden okur ve yazar.
 
 | Erişim | Ne yapar | Anlamlı mı | Tasarım |
 |---|---|---|---|
-| `ch.name`, `ch.interface` | Kimlik | Evet | Evet |
-| `ch.protocol` | Kanalın protokol adı (`"ethernet"`, `"rs422"`, `"mil1553"`); tanımı `UtsAdapter`'da | Evet | Evet |
-| `ch.key` | Interface: `(protocol, interface)` | Sınırlı | Evet |
+| `Channel(name, framing, byte_order)`, `ch.name` | Mantıksal ad (serbest, yorumlanmaz); taşıyan adaptör ve ayarı adaptörün satırında | Evet | Evet |
 | `ch.framing` | Splitter ve envelope | Evet (özel çerçeve için) | Evet |
 | `ChannelSet.all()` | Projedeki tüm kanallar | Evet | Evet |
-| `ChannelSet` kuralı (`check_channels`) | Bir interface, bir kanal; tanım sırasında kontrol | Evet (hata mesajı) | Evet |
-| `EthernetChannel`, `Rs422Channel`, `Mil1553Channel` | Kanal tipleri (protokole göre) | Evet (proje tanımı) | Evet |
+| `ChannelSet` kuralı (`check_channels`) | Bir ad, bir kanal; tanım sırasında kontrol | Evet (hata mesajı) | Evet |
 
 ### Protokoller
 
 | Erişim | Ne yapar | Anlamlı mı | Tasarım |
 |---|---|---|---|
-| `UtsAdapter(time_unit)` / `FakeUtsAdapter(time_unit)` | Protokol tanımlarını kurar; `time_unit` UTS birimi başına saniye (varsayılan 1e-6) | Evet (zaman birimi farklıysa) | Evet |
-| `adapter.protocols`, `adapter.protocol(channel)` | Protokol adı → tanım; kanalın tanımı | Sınırlı | Evet |
+| `UtsAdapter(lines, time_unit=...)` / `FakeUtsAdapter(lines, ...)` | Kanal başına satır (`protocol`, `interface`, `config`) ile kurulur; `time_unit` UTS birimi başına saniye (varsayılan 1e-6) | Evet | Evet |
+| `adapter.lines`, `adapter.line(channel)`, `adapter.channels` | Kanal → satır; kanalın satırı (yoksa `AdapterError`); taşıdığı kanallar | Evet | Evet |
+| `adapter.protocols`, `adapter.protocol(channel)`, `adapter.interface(channel)` | Protokol adı → tanım; kanal satırının tanımı ve UTS interface numarası | Sınırlı | Evet |
 | `UtsAdapter(timeout=...)`, `adapter.timeout_of(protocol)` | İstek bekleme süresi; verilmezse protokolünki (Ethernet / 1553: 2 sn, RS422: 3 sn) | Evet | Evet |
 | `post(path, interface, body, timeout)` / `get(path, interface, timeout)` | Gerçek adaptörün yazacağı istekler; UTS cevap gövdesini döndürür, süre içinde cevap yoksa `AdapterError` | Evet (gerçek adaptör) | Evet |
 | `UtsAdapter.answer(status, body)` | 200 ise gövde, değilse `statusInfo`'dan `AdapterError` (`status`, `code`) | Evet (gerçek adaptör) | Evet |
@@ -126,7 +124,7 @@ Test, mesajın değerlerini ve durumunu bu nesne üzerinden okur ve yazar.
 | `protocol.sent_time(answer)` / `items(answer)` / `overflow(answer)` | POST cevabındaki zaman (sn); GET cevabındaki öğeler ve taşma bayrağı | Sınırlı | Evet |
 | `Mil1553Protocol` | 16 bitlik değer listesi: `[rt, subnet, word_count, word, ...]`; kelime sırası kanaldan | Sınırlı | Evet |
 | `protocol.encode(channel, data)` / `decode(channel, item)` / `simulate(channel, data, ts)` | Bayt ↔ UTS gövdesi / öğesi | Sınırlı (protokol testi) | Evet |
-| `Mil1553Channel(1, byte_order="big")` | 16 bitlik kelimelerin bayt sırası; mesaj yapısıyla aynı olmalı | Evet (big-endian projede) | Evet |
+| `Channel("mil1553.p1", byte_order="big")` | 16 bitlik kelimelerin bayt sırası; mesaj yapısıyla aynı olmalı | Evet (big-endian projede) | Evet |
 
 ## 5. Çerçeveleme (`Framing`, `Splitter`, `Envelope`)
 

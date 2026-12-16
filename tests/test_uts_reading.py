@@ -7,6 +7,7 @@ import time
 import unittest
 
 from asl_testing import AdapterError, Comm, Direction, FakeUtsAdapter, RxTimeout, Timing
+from projects.example_project.lines import UTS_LINES
 from projects.example_project.channels import MyChannels
 from projects.example_project.messages import bambaşka
 from tests.settings import PROJECTS, SRC
@@ -17,8 +18,8 @@ CONTROL, DIAG = MyChannels.CONTROL, MyChannels.DIAG
 class CountingUtsAdapter(FakeUtsAdapter):
     """Counts the GETs; GET raises `error` while it is set."""
 
-    def __init__(self, **reading):
-        super().__init__(**reading)
+    def __init__(self, lines, **reading):
+        super().__init__(lines, **reading)
         self.gets = 0
         self.error = None
 
@@ -67,8 +68,8 @@ class RecordingSink:
 
 
 class ReadingTests(unittest.TestCase):
-    def make(self, **reading) -> CountingUtsAdapter:
-        adapter = CountingUtsAdapter(**{"channels": MyChannels, "poll_interval": 0.002, **reading})
+    def make(self, lines=UTS_LINES, **reading) -> CountingUtsAdapter:
+        adapter = CountingUtsAdapter(lines, **{"poll_interval": 0.002, **reading})
         self.addCleanup(adapter.close)
         return adapter
 
@@ -80,7 +81,7 @@ class ReadingTests(unittest.TestCase):
         self.assertEqual(readers(), [])
 
     def test_reads_only_the_channels_given(self):
-        adapter = self.make(channels=[DIAG])
+        adapter = self.make({DIAG: UTS_LINES[DIAG]})
         self.assertEqual((adapter.reads(DIAG), adapter.reads(CONTROL)), (True, False))
 
     def test_open_drops_old_packets_and_starts_one_reader_per_channel(self):
@@ -90,7 +91,7 @@ class ReadingTests(unittest.TestCase):
         self.assertEqual(readers(), sorted(f"Read-{ch}" for ch in MyChannels.all()))
         adapter.inject(DIAG, b"new")
         self.assertTrue(wait_until(lambda: sink.data(DIAG) == [b"new"]))
-        self.assertEqual(sink.threads, {"Read-DIAG"})
+        self.assertEqual(sink.threads, {"Read-ethernet.p1"})
 
     def test_periodic_read_keeps_the_order(self):
         adapter, sink = self.make(), RecordingSink()
@@ -165,14 +166,14 @@ class CommReadingTests(unittest.TestCase):
         return bambaşka(0x07, SRC, 0x40, direction=Direction.TX, request=(1, 2, 3, 4))
 
     def test_comm_opens_and_closes_the_adapter(self):
-        adapter = FakeUtsAdapter(channels=MyChannels, poll_interval=0.002)
+        adapter = FakeUtsAdapter(UTS_LINES, poll_interval=0.002)
         comm = self.comm(adapter)
         self.assertEqual(readers(), sorted(f"Read-{ch}" for ch in MyChannels.all()))
         comm.close()
         self.assertEqual(readers(), [])
 
     def test_message_defined_after_open_arrives_without_an_rx_thread_of_the_frame(self):
-        adapter = FakeUtsAdapter(channels=MyChannels, poll_interval=0.002)
+        adapter = FakeUtsAdapter(UTS_LINES, poll_interval=0.002)
         comm = self.comm(adapter)
         diag = bambaşka(0x07, SRC, 0x40)
         self.device_sends(adapter, self.reply())
@@ -180,7 +181,7 @@ class CommReadingTests(unittest.TestCase):
         self.assertEqual(rx_threads(), [])
 
     def test_packets_are_handled_in_the_reading_thread(self):
-        adapter = FakeUtsAdapter(channels=MyChannels, poll_interval=0.002)
+        adapter = FakeUtsAdapter(UTS_LINES, poll_interval=0.002)
         comm = self.comm(adapter)
         diag = bambaşka(0x07, SRC, 0x40)
         threads = []
@@ -189,10 +190,10 @@ class CommReadingTests(unittest.TestCase):
         comm.dispatcher.dispatch = lambda frame: (threads.append(threading.current_thread().name), original(frame))[1]
         self.device_sends(adapter, self.reply())
         self.assertEqual(comm.wait_new(diag, timeout=1.0), 1)
-        self.assertEqual(threads, ["Read-DIAG"])
+        self.assertEqual(threads, ["Read-ethernet.p1"])
 
     def test_get_does_not_wait_for_the_frame(self):
-        adapter = CountingUtsAdapter(channels=MyChannels, poll_interval=0.002)
+        adapter = CountingUtsAdapter(UTS_LINES, poll_interval=0.002)
         bambaşka(0x07, SRC, 0x40)
         self.comm(adapter)
         gets = adapter.gets
@@ -200,7 +201,7 @@ class CommReadingTests(unittest.TestCase):
         self.assertGreater(adapter.gets - gets, 10)
 
     def test_failing_dispatch_does_not_stop_the_reading(self):
-        adapter = FakeUtsAdapter(channels=MyChannels, poll_interval=0.002)
+        adapter = FakeUtsAdapter(UTS_LINES, poll_interval=0.002)
         comm = self.comm(adapter)
         diag = bambaşka(0x07, SRC, 0x40)
         original = comm.dispatcher.dispatch
@@ -213,18 +214,18 @@ class CommReadingTests(unittest.TestCase):
         self.assertEqual(comm.wait_new(diag, timeout=1.0), 1)
 
     def test_channel_not_defined_is_not_read_and_logged_once(self):
-        adapter = FakeUtsAdapter(channels=[DIAG], poll_interval=0.002)
+        adapter = FakeUtsAdapter({DIAG: UTS_LINES[DIAG]}, poll_interval=0.002)
         with self.assertLogs("asl_testing.runtime.rx", "ERROR") as logs:
             self.comm(adapter)
             from projects.example_project.messages import comut
             comut(0x0002, SRC, 0x20)                        # an RX message on CONTROL
             time.sleep(0.05)
-        self.assertEqual(sum("CONTROL has RX messages" in line for line in logs.output), 1)
+        self.assertEqual(sum("rs422.p0 has RX messages" in line for line in logs.output), 1)
         self.assertEqual(rx_threads(), [])
-        self.assertEqual(readers(), ["Read-DIAG"])
+        self.assertEqual(readers(), ["Read-ethernet.p1"])
 
     def test_manual_adapter_is_read_only_by_comm_receive(self):
-        adapter = CountingUtsAdapter(channels=MyChannels, manual=True)
+        adapter = CountingUtsAdapter(UTS_LINES, manual=True)
         comm = self.comm(adapter)
         diag = bambaşka(0x07, SRC, 0x40)
         self.device_sends(adapter, self.reply())
@@ -238,7 +239,7 @@ class CommReadingTests(unittest.TestCase):
         self.assertEqual(diag.has_new(), 1)
 
     def test_manual_adapter_has_no_rx_timeout(self):
-        adapter = FakeUtsAdapter(channels=MyChannels, manual=True)
+        adapter = FakeUtsAdapter(UTS_LINES, manual=True)
         comm = self.comm(adapter)
         timeouts = []
         comm.subscribe(RxTimeout, timeouts.append)
@@ -247,10 +248,10 @@ class CommReadingTests(unittest.TestCase):
         self.assertEqual(timeouts, [])
 
     def test_receive_is_refused_when_read_automatically(self):
-        comm = self.comm(FakeUtsAdapter(channels=MyChannels, poll_interval=0.002))
+        comm = self.comm(FakeUtsAdapter(UTS_LINES, poll_interval=0.002))
         with self.assertRaises(AdapterError):
             comm.receive(DIAG)
-        manual = self.comm(FakeUtsAdapter(channels=[CONTROL], manual=True))
+        manual = self.comm(FakeUtsAdapter({CONTROL: UTS_LINES[CONTROL]}, manual=True))
         with self.assertRaises(AdapterError):
             manual.receive(DIAG)                            # not in channels
 

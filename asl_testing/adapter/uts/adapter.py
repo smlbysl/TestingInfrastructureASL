@@ -6,8 +6,17 @@
     UTS requests    post, get, read_config, write_config, read_filter,        to be written for the real UTS
                     write_filter
 
-The adapter holds the protocol definitions (protocols.py). A channel names its protocol; the adapter
-finds the definition and uses it:
+The adapter holds the protocol definitions (protocols.py). It is built with one line per channel; the line
+names the protocol and the UTS interface number of the channel (the channel itself is only a name):
+
+    uts = MyUts({MyChannels.CONTROL: {"protocol": "rs422", "interface": 0},
+                 MyChannels.DIAG:    {"protocol": "ethernet", "interface": 1, "config": {"bufferSize": 2000}}})
+
+    protocol    "rs422" | "ethernet" | "mil1553" (keys of self.protocols)
+    interface   the UTS interface number; two channels on one interface: ValueError
+    config      optional; written to UTS with set_config when the adapter opens
+
+The adapter finds the definition of the line's protocol and uses it:
 
     send(channel, wire)     protocol.encode -> post(path, interface, body, timeout) -> time of the send
     receive(channel)        get(path, interface, timeout) -> protocol.decode of every item, overflow flag
@@ -29,19 +38,18 @@ send() makes one POST at a time per interface: UTS may overwrite a message whose
 answered yet. Different interfaces do not wait for each other. GET takes no lock: one thread reads a channel (its reading thread, or the test with comm.receive() when
 manual=True). Config and filter calls are synchronous, independent of the RX / TX threads, logged as INFO.
 
-Reading is done by the Adapter base (one Read-<channel> thread per channel, a GET every poll_interval seconds);
-the channels defined in UTS are given with channels= (a ChannelSet or a list). comm.open() calls open(sink):
-connect() checks the channels and their protocols, the base empties their receive buffers in UTS and, unless
-manual=True, starts the reading threads. comm.close() calls close().
+Reading is done by the Adapter base (one Read-<channel> thread per channel, a GET every poll_interval seconds).
+comm.open() calls open(sink): connect() writes the configs of the lines, the base empties the receive buffers in
+UTS and, unless manual=True, starts the reading threads. comm.close() calls close().
 
-    uts = MyUts(channels=MyChannels)                    # manual=False: periodic read
+    uts = MyUts(lines)                                  # manual=False: periodic read
     comm = Comm(uts, [ProjectBase])
     comm.open()                                         # opens the adapter too
 
     manual=False    periodic read; the frame handles the packets in the reading thread
     manual=True     no read by itself; the test reads with comm.receive(channel) (one GET)
 
-A channel that is not in channels is not read (the frame logs an error once). receive() makes one GET
+A channel that is not in the lines is not read (the frame logs an error once). receive() makes one GET
 (comm.receive(), or the adapter used without Comm).
 
 Open until the UTS API is available: body of config and filter calls
@@ -53,12 +61,12 @@ __author__ = "İsmail Baysal"
 import logging
 import threading
 from abc import abstractmethod
-from typing import Any, Iterable, Optional, Union
+from typing import Any, Optional, Union
 
 from asl_testing.adapter.base import Adapter, AdapterError, FilterGroups, Polled
 from asl_testing.adapter.uts.filters import signature_filter
 from asl_testing.adapter.uts.protocols import EthernetProtocol, Mil1553Protocol, Protocol, Rs422Protocol
-from asl_testing.channel.channel import Channel, check_channels
+from asl_testing.channel.channel import Channel
 from asl_testing.message.base import BaseMessageStructure
 
 Target = Union[Channel, BaseMessageStructure]
@@ -67,11 +75,12 @@ Target = Union[Channel, BaseMessageStructure]
 class UtsAdapter(Adapter):
     host_clock = False      # times are UTS times
 
-    def __init__(self, time_unit: float = 1e-6, timeout: Optional[float] = None, log=None, *,
-                 channels: Iterable[Channel] = (), manual: bool = False, poll_interval: float = 0.005):
-        super().__init__(channels=channels, manual=manual, poll_interval=poll_interval,
-                         log=log or logging.getLogger(__name__))
-        # protocol name (Channel.protocol) -> definition; time_unit: seconds per UTS time unit
+    line_keys = ("protocol", "interface", "config")
+
+    def __init__(self, lines: dict[Channel, dict], *, time_unit: float = 1e-6, timeout: Optional[float] = None,
+                 manual: bool = False, poll_interval: float = 0.005, log=None):
+        super().__init__(lines, manual=manual, poll_interval=poll_interval, log=log or logging.getLogger(__name__))
+        # protocol name (the "protocol" of a line) -> definition; time_unit: seconds per UTS time unit
         self.protocols: dict[str, Protocol] = {
             "ethernet": EthernetProtocol(time_unit),
             "rs422": Rs422Protocol(time_unit),
@@ -80,13 +89,36 @@ class UtsAdapter(Adapter):
         self.timeout = timeout          # seconds for every request; None: the timeout of each protocol
         self._post_locks: dict[tuple[str, int], threading.Lock] = {}     # one per (path, interface)
         self._guard = threading.Lock()                                   # creating a lock in _post_locks
+        self._check_lines()
+
+    def _check_lines(self) -> None:
+        """Every line: known keys, a known protocol, a whole interface number; one channel per UTS interface."""
+        used: dict[tuple[str, int], Channel] = {}
+        for channel, line in self.lines.items():
+            unknown = set(line) - set(self.line_keys)
+            if unknown:
+                raise ValueError(f"{channel}: unknown UTS line settings {sorted(unknown)} "
+                                 f"(known: {', '.join(self.line_keys)})")
+            if line.get("protocol") not in self.protocols:
+                raise ValueError(f"{channel}: UTS line needs protocol = one of {', '.join(self.protocols)}, "
+                                 f"not {line.get('protocol')!r}")
+            if not isinstance(line.get("interface"), int) or isinstance(line.get("interface"), bool):
+                raise ValueError(f"{channel}: UTS line needs interface = a whole number, not {line.get('interface')!r}")
+            if not isinstance(line.get("config", {}), dict):
+                raise ValueError(f"{channel}: config of a UTS line is a table of settings")
+            key = (line["protocol"], line["interface"])
+            if key in used:
+                raise ValueError(f"{used[key]} and {channel} use the same UTS interface {key[0]}:{key[1]}; "
+                                 f"an interface has one channel")
+            used[key] = channel
 
     def protocol(self, channel) -> Protocol:
-        """Definition of the channel's protocol."""
-        try:
-            return self.protocols[channel.protocol]
-        except KeyError:
-            raise ValueError(f"UTS adapter has no protocol {channel.protocol!r} (channel {channel})") from None
+        """Definition of the protocol of the channel's line."""
+        return self.protocols[self.line(channel)["protocol"]]
+
+    def interface(self, channel) -> int:
+        """UTS interface number of the channel's line."""
+        return self.line(channel)["interface"]
 
     def timeout_of(self, protocol: Protocol) -> float:
         """Seconds a request of the protocol waits for an answer."""
@@ -98,8 +130,9 @@ class UtsAdapter(Adapter):
         """Sends the bytes on the line of a channel; returns the UTS time of the send in seconds (or None)."""
         protocol = self.protocol(channel)
         body = protocol.encode(channel, wire)
-        with self._post_lock(protocol.path, channel.interface):
-            answer = self.post(protocol.path, channel.interface, body, self.timeout_of(protocol))
+        interface = self.interface(channel)
+        with self._post_lock(protocol.path, interface):
+            answer = self.post(protocol.path, interface, body, self.timeout_of(protocol))
         return protocol.sent_time(answer)
 
     def _post_lock(self, path: str, interface: int) -> threading.Lock:
@@ -109,16 +142,16 @@ class UtsAdapter(Adapter):
     def receive(self, channel) -> Polled:
         """One GET of the channel's interface: what it received since the last GET."""
         protocol = self.protocol(channel)
-        answer = self.get(protocol.path, channel.interface, self.timeout_of(protocol))
+        answer = self.get(protocol.path, self.interface(channel), self.timeout_of(protocol))
         return Polled([protocol.decode(channel, item) for item in protocol.items(answer)], protocol.overflow(answer))
 
     # ---------------------------------------------------------------- open
 
     def connect(self) -> None:
-        """Checks the channels: one per UTS interface, every protocol known (ValueError)."""
-        check_channels(self.channels)
-        for channel in self.channels:
-            self.protocol(channel)
+        """Writes the config of every line that has one (config = {...}) to UTS."""
+        for channel, line in self.lines.items():
+            if line.get("config"):
+                self.set_config(channel, **line["config"])
 
     @staticmethod
     def answer(status: Optional[int], body: Optional[dict]) -> dict:
@@ -182,7 +215,7 @@ class UtsAdapter(Adapter):
 
     def _interface(self, target: Target) -> tuple[str, int]:
         ch = _channel(target)
-        return self.protocol(ch).path, ch.interface
+        return self.protocol(ch).path, self.interface(ch)
 
     # ---------------------------------------------------------------- UTS requests
 

@@ -21,8 +21,9 @@ Bu belge, sık yapılan işler için ne yazacağını gösterir. Tam isim listes
 ```python
 from asl_testing import Comm, FakeUtsAdapter
 from projects.example_project.header import ProjectBase
+from projects.example_project.lines import UTS_LINES      # kanal -> UTS satırı (bkz. bölüm 8)
 
-adapter = FakeUtsAdapter()             # gerçek cihazda kendi UtsAdapter alt sınıfınız (bkz. bölüm 6)
+adapter = FakeUtsAdapter(UTS_LINES)    # gerçek cihazda kendi UtsAdapter alt sınıfınız (bkz. bölüm 6)
 comm = Comm(adapter, [ProjectBase])
 comm.open()                            # RX ve TX thread'leri başlar (kanal başına)
 ...
@@ -81,7 +82,7 @@ başlar), `comm.close()` kapatır. Her kanalı adaptörün kendi thread'i (`Read
 gelen paketi aynı thread'de mesaja işler; GET, frame'i beklemez.
 
 ```python
-uts  = MyUts(channels=MyChannels)            # manual=False (varsayılan), poll_interval=0.005
+uts  = MyUts(UTS_LINES)                      # manual=False (varsayılan), poll_interval=0.005
 comm = Comm(uts, [ProjectBase])
 comm.open()
 ```
@@ -89,9 +90,10 @@ comm.open()
 - `manual=True`: adaptör kendiliğinden okumaz; test `comm.receive(ch)` ile okur (tek GET, gelen paketler işlenir,
   frame'ler döner). `wait_*` sadece bekler, okumaz. Bu adaptörün mesajları zaman aşımı denetimine girmez.
   Periyodik okunan kanalda `comm.receive` `AdapterError` verir.
-- Frame kendisi okuma yapmaz; `channels` verilmemiş adaptör hiçbir şey okumaz.
-- `channels` içinde olmayan kanal okunmaz; o kanalda RX mesajı varsa bir kez hata loglanır.
-- Testlerde adaptör `tests/settings.make_adapter()`'dan gelir: `FakeUtsAdapter(channels=MyChannels)`.
+- Frame kendisi okuma yapmaz; adaptör yalnızca satırlarındaki (`lines`) kanalları okur.
+- Satırlarda olmayan kanal okunmaz; o kanalda RX mesajı varsa bir kez hata loglanır.
+- Testlerde adaptör `tests/settings.make_adapter()`'dan gelir: `FakeUtsAdapter(UTS_LINES)`
+  (`projects/example_project/lines.py`).
 - `comm.adapter.flush()`: UTS tamponunu boşaltır.
 - Windows: `Comm` açıkken zamanlayıcı çözünürlüğü 1 ms'ye alınır (`timeBeginPeriod(1)`, kapanınca geri verilir) ve
   TX zamanı `time.perf_counter()` ile ölçülür. Aksi halde Windows'ta uyuma ve `time.monotonic()` (Python 3.12 ve öncesi)
@@ -446,32 +448,49 @@ Bu bölüm proje tanımında kullanılır, test kodunda değil.
 
 ### Kanal tanımı
 
-Kanal, UTS'teki bir interface'tir. Her protokolün kendi kanal sınıfı vardır:
+Kanal projenin mantıksal bir arayüzüdür: yalnızca bir ad ve çerçevesi. Neyin taşıdığını bilmez.
 
 ```python
-from asl_testing import ChannelSet, EthernetChannel, Rs422Channel, Mil1553Channel, Framing
+from asl_testing import Channel, ChannelSet, Framing
 
 class MyChannels(ChannelSet):
-    CONTROL = Rs422Channel(0)                                   # RS422, interface 0
-    DIAG    = EthernetChannel(1, Framing(envelope=EthHeader()))  # Ethernet 1, 8 baytlık başlıkla
-    BUS_A   = Mil1553Channel(1)                                 # 1553, interface 1
+    CONTROL = Channel("rs422.p0")
+    DIAG    = Channel("ethernet.p1", Framing(envelope=EthHeader()))  # 8 baytlık başlıkla
+    BUS_A   = Channel("mil1553.p1", byte_order="big")
 ```
 
-- Bir interface'in tek kanalı vardır. Aynı interface iki kez tanımlanırsa `ChannelSet` tanımlanırken hata verir.
-  Farklı protokollerde aynı numara (Ethernet 1, 1553 1) farklı interface'tir.
+- Ad serbesttir; altyapı adı yorumlamaz ("rs422.p0" yalnızca bir alışkanlık). Aynı ad iki kez kullanılırsa
+  `ChannelSet` tanımlanırken hata verir.
 - Mesaj kanalını sınıf varsayılanından (`_channel = MyChannels.CONTROL`) ya da nesne oluştururken (`channel=`) alır.
+
+### Satırlar: kanalı hangi adaptör, hangi ayarla taşır
+
+Adaptör kanal başına bir satırla kurulur (`lines`). İleride istasyon dosyası aynı tabloyu verecek.
+
+```python
+UTS_LINES = {
+    MyChannels.CONTROL: {"protocol": "rs422", "interface": 0},
+    MyChannels.DIAG:    {"protocol": "ethernet", "interface": 1, "config": {"bufferSize": 2000}},
+    MyChannels.BUS_A:   {"protocol": "mil1553", "interface": 1},
+}
+uts = MyUts(UTS_LINES)
+```
+
+- UTS satırı: `protocol` (`"rs422"`, `"ethernet"`, `"mil1553"`), `interface` (UTS interface numarası), isteğe bağlı
+  `config` (adaptör açılırken `set_config` ile UTS'e yazılır). Başka bir anahtar, bilinmeyen protokol ya da aynı
+  interface'e iki kanal: adaptör kurulurken `ValueError`.
+- Satırlarda olmayan bir kanala gönderim `AdapterError` verir.
 
 ### Protokol: UTS'e ne gider
 
-Kanal sadece protokolünün adını taşır (`ch.protocol`: `"ethernet"`, `"rs422"`, `"mil1553"`). O protokolün UTS'te
-nasıl yazıldığı `UtsAdapter`'daki tanımdadır: hattaki baytları UTS isteğine çevirir, UTS'ten geleni geri baytlara çevirir.
-Test kodu bunu görmez; `comm.send` / `comm.start` / `wait_for` her protokolde aynıdır.
+Protokolün UTS'te nasıl yazıldığı `UtsAdapter`'daki tanımdadır: hattaki baytları UTS isteğine çevirir, UTS'ten geleni
+geri baytlara çevirir. Test kodu bunu görmez; `comm.send` / `comm.start` / `wait_for` her protokolde aynıdır.
 
-| Kanal | Protokol tanımı (`UtsAdapter`) | UTS yolu | UTS'e giden / UTS'ten gelen |
+| Satırdaki `protocol` | Protokol tanımı (`UtsAdapter`) | UTS yolu | UTS'e giden / UTS'ten gelen |
 |---|---|---|---|
-| `EthernetChannel` | `EthernetProtocol` | `/ethernet` | `{"message": [b0, b1, ...]}` |
-| `Rs422Channel` | `Rs422Protocol` | `/serials` | `{"message": [b0, b1, ...]}` |
-| `Mil1553Channel` | `Mil1553Protocol` | `/mil1553` | `{"message": [rt, subnet, word_count, word, ...]}` |
+| `"ethernet"` | `EthernetProtocol` | `/ethernet` | `{"message": [b0, b1, ...]}` |
+| `"rs422"` | `Rs422Protocol` | `/serials` | `{"message": [b0, b1, ...]}` |
+| `"mil1553"` | `Mil1553Protocol` | `/mil1553` | `{"message": [rt, subnet, word_count, word, ...]}` |
 
 UTS'in cevapları (seri port için belgelenmiş; diğerlerinde aynı biçim varsayılıyor):
 
@@ -494,9 +513,9 @@ Ayarın yeri, neye bağlı olduğuna göre:
 
 ```python
 class MyChannels(ChannelSet):
-    BUS_A = Mil1553Channel(1, byte_order="big")    # proje endian="big"
+    BUS_A = Channel("mil1553.p1", byte_order="big")    # proje endian="big"
 
-adapter = FakeUtsAdapter(time_unit=1e-3)            # UTS zamanı milisaniye olsaydı (varsayılan 1e-6)
+adapter = FakeUtsAdapter(UTS_LINES, time_unit=1e-3)     # UTS zamanı milisaniye olsaydı (varsayılan 1e-6)
 ```
 
 Gönderim, alım ve sahte UTS (`adapter.inject(kanal, ...)`) aynı tanımı adaptörden, kelime sırasını kanaldan alır.
@@ -551,7 +570,7 @@ class rt30_status(Bus1553):
 - Değerleri protokol tanımı kontrol etmez; `rt`, `subnet` ve `wordCount` mesaj tanımından ve testten gelir.
 - Her alan 16 bitlik sınırda başlamalı ve boyu çift bayt olmalı (`c_uint16`, `c_uint32`, `c_uint16` bit alanı).
   Aksi halde bir kelime iki alanın parçalarını taşır ve liste yanlış olur; kod bunu kontrol etmez.
-- `Mil1553Channel(..., byte_order=...)` projenin `ENDIAN` değeriyle aynı olmalı: `"little"` (32 bitlik alanda düşük kelime önce),
+- `Channel(..., byte_order=...)` projenin `ENDIAN` değeriyle aynı olmalı: `"little"` (32 bitlik alanda düşük kelime önce),
   `"big"` (yüksek kelime önce). Uyuşmazsa her değerin baytları ters gider: `30` → `7680`.
 
 ### Başlık ve akış (framing)
@@ -559,7 +578,7 @@ class rt30_status(Bus1553):
 - `Envelope.on_send` gönderimde başlık ekler, `Envelope.on_receive` alımda başlığı kontrol edip çıkarır. Paket bu kanala ait değilse `None` döner.
 - `Splitter` UTS'ten gelen akışı paketlere böler (ör. RS422'de bir GET öğesinde birden fazla paket). Protokol çözdükten sonra çalışır.
 - Envelope'u kabul etmeyen paket, geldiği kanalda bilinmeyen paket olur (`UnknownReceived`, `comm.unknown`).
-- RX mesajı olmayan bir kanalın paketleri de görünür: adaptör `channels=` listesindeki her kanalı okur (eşleşmeyen paket `UnknownReceived`).
+- RX mesajı olmayan bir kanalın paketleri de görünür: adaptör satırlarındaki her kanalı okur (eşleşmeyen paket `UnknownReceived`).
 
 ---
 
