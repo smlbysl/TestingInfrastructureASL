@@ -110,6 +110,23 @@ comm.adapter.adapter_of(MyChannels.SER2)     # -> serial
 - `open` adaptörleri sırayla açar; biri açılamazsa açılanları kapatıp hatayı yükseltir.
 - `manual` adaptör başınadır: `comm.receive(ch)` yalnızca manual adaptörün kanalında çalışır.
 - Zamanlar tek çizgide: kendi saati olan adaptörün (UTS) zamanları host zamanına çevrilir.
+
+UTS'siz doğrudan hat adaptörleri (`asl_testing/adapter/link/`): her kanal kendi portunu kullanır, zamanlar host zamanıdır,
+config ve filtre yoktur.
+
+```python
+SerialAdapter({MyChannels.SER2: {"port": "COM5", "baudrate": 115200}})          # pip install pyserial
+UdpAdapter({MyChannels.DIAG: {"ip": "192.168.1.50", "port": 5000, "local_port": 5001}})
+```
+
+- Seri satır: `port` (zorunlu; "COM5", "/dev/ttyUSB0" ya da pyserial URL'si "loop://"), `baudrate` (9600),
+  `bytesize` (8), `parity` ("N"), `stopbits` (1).
+- UDP satırı: `ip`, `port` (cihaz, zorunlu), `local_port` (zorunlu), `local_ip` ("0.0.0.0"). Bir datagram bir pakettir.
+- Bir port tek kanala verilir. Port açılamazsa `comm.open()` `AdapterError` verir.
+- Seri hatta iki okumaya bölünen paket iki parça olarak gelir: kanalın splitter'ı her okumayı ayrı görür.
+- Yeni bir adaptör: `Adapter`'dan türet, `send` ve `receive` yaz (gerekirse `connect` / `disconnect`); okuma thread'i,
+  `manual`, `flush` tabandadır. Doğrudan port açan bir adaptör için `LinkAdapter` (`open_port`, `read_port`,
+  `write_port`).
 - Windows: `Comm` açıkken zamanlayıcı çözünürlüğü 1 ms'ye alınır (`timeBeginPeriod(1)`, kapanınca geri verilir) ve
   TX zamanı `time.perf_counter()` ile ölçülür. Aksi halde Windows'ta uyuma ve `time.monotonic()` (Python 3.12 ve öncesi)
   15,6 ms adımlarla ilerler; 5 ms periyot ~64 Hz'de kalır.

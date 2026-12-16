@@ -1116,3 +1116,24 @@ Test kodu `with step` yazmak zorunda değildir. Altyapının çağrıları zaman
 - Eski altyapıda test başına ne yapılıyordu (rapor, adım logu, güç kontrolü)?
 - Test attribute bloklarının alanları.
 - Mimari, kod değişikliğinden önce modellerle desteklenmiş bir HTML belge olarak çıkarılacak.
+
+## Tasarım 9 (v2.3): Değiştirilebilir ve çoklu adaptör (dal `v2.3-adapter-impl`, uygulandı)
+
+Kapsam yalnızca Comm ve adaptör seçimi. Bench, istasyon dosyası, `via` tablosu ve INI yazımı sonraya kaldı.
+
+- **Kanal yalnızca ad:** `Channel(name, framing, byte_order)`. Ad serbesttir, altyapı yorumlamaz. `Rs422Channel` /
+  `EthernetChannel` / `Mil1553Channel`, kanaldaki `protocol` ve `interface` kalktı. `ChannelSet` aynı adın iki kez
+  kullanılmasına izin vermez.
+- **Adaptör satırlarla kurulur:** `Adapter(lines)`, `lines = {kanal: {ayarlar}}`. Kanalın hangi adaptörden ve hangi
+  ayarla geçtiği kanalda değil, adaptörün satırındadır. UTS satırı: `protocol`, `interface`, isteğe bağlı `config`
+  (açılışta yazılır). İleride istasyon dosyası aynı tabloyu üretir (`"rs422.p0" = {protocol = "rs422", interface = 0}`).
+- **Okuma tabanda:** kanal başına `Read-<kanal>` thread'i, `manual`, `poll_interval`, `flush`, `connect` / `disconnect`
+  kancaları ve `host_clock` `Adapter`'dadır. Yeni bir adaptör yalnızca `send` ve `receive` yazar.
+- **AdapterSet:** `Comm(AdapterSet([uts, serial]), projects)`. Kanal → adaptör tablosu satırlardan kurulur; bir kanal
+  iki adaptörde ise `ValueError`. Her çağrı kanalın adaptörüne gider; `manual` adaptör başınadır (watchdog
+  `manual_for(kanal)`); UTS zamanları host zamanına çevrilir. Comm'un kodu değişmedi.
+- **Hat adaptörleri:** `adapter/link/`: `LinkAdapter` tabanı, `SerialAdapter` (pyserial), `UdpAdapter`. Kanal başına
+  bir port, host zamanı, config / filtre yok.
+
+Açık: seri hatta parçalı gelen paketler için durumlu splitter; filtrenin genelleştirilmesi (yazılımsal süzme);
+UTS config anahtarlarının denetimi.
