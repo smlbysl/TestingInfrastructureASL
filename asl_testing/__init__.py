@@ -9,7 +9,8 @@ Sub-packages (each uses only the ones below it):
     services/    CSV log, error log, monitor
     runtime/     transport, RX sink and watchdog, dispatcher, TX scheduler
     events/      event types, event bus
-    adapter/     Adapter (what the core needs); adapter/uts: UtsAdapter, protocol definitions, fake
+    adapter/     Adapter (what the core needs, reading), AdapterSet (several adapters at once);
+                 adapter/uts: UtsAdapter, protocol definitions, fake
     channel/     channels, framing
     message/     message model
 """
@@ -41,6 +42,7 @@ from asl_testing.events.types import (InvalidReceived, LinkError, MessageEvent, 
 
 # adapters
 from asl_testing.adapter.base import Adapter, AdapterError, Polled, Received
+from asl_testing.adapter.set import AdapterSet
 from asl_testing.adapter.uts.adapter import UtsAdapter
 from asl_testing.adapter.uts.fake import FakeUtsAdapter
 
@@ -56,6 +58,6 @@ __all__ = [
     "Framing", "Envelope", "Splitter", "Protocol", "Received", "EthernetProtocol", "Rs422Protocol", "Mil1553Protocol",
     "EventBus", "Subscriber", "MessageEvent", "MessageReceived", "MessageSent", "InvalidReceived",
     "UnknownReceived", "RxTimeout", "RxRestored", "RxOverflow", "LinkError", "WireReceived", "WireSent",
-    "Adapter", "AdapterError", "Polled", "UtsAdapter", "FakeUtsAdapter",
+    "Adapter", "AdapterError", "AdapterSet", "Polled", "UtsAdapter", "FakeUtsAdapter",
     "ErrorLog", "CommLogger", "MonitorService",
 ]

@@ -95,6 +95,21 @@ comm.open()
 - Testlerde adaptör `tests/settings.make_adapter()`'dan gelir: `FakeUtsAdapter(UTS_LINES)`
   (`projects/example_project/lines.py`).
 - `comm.adapter.flush()`: UTS tamponunu boşaltır.
+
+Birden fazla adaptör aynı anda: `AdapterSet`. Her kanal, satırının bulunduğu adaptöre gider; Comm değişmez.
+
+```python
+uts    = MyUts({MyChannels.CONTROL: {"protocol": "rs422", "interface": 0},
+                MyChannels.DIAG:    {"protocol": "ethernet", "interface": 1}})
+serial = SerialAdapter({MyChannels.SER2: {"port": "COM5", "baudrate": 115200}})
+comm = Comm(AdapterSet([uts, serial]), [ProjectBase])
+comm.adapter.adapter_of(MyChannels.SER2)     # -> serial
+```
+
+- Bir kanal iki adaptörde varsa `AdapterSet` kurulurken `ValueError`; hiçbirinde olmayan kanala gönderim `AdapterError`.
+- `open` adaptörleri sırayla açar; biri açılamazsa açılanları kapatıp hatayı yükseltir.
+- `manual` adaptör başınadır: `comm.receive(ch)` yalnızca manual adaptörün kanalında çalışır.
+- Zamanlar tek çizgide: kendi saati olan adaptörün (UTS) zamanları host zamanına çevrilir.
 - Windows: `Comm` açıkken zamanlayıcı çözünürlüğü 1 ms'ye alınır (`timeBeginPeriod(1)`, kapanınca geri verilir) ve
   TX zamanı `time.perf_counter()` ile ölçülür. Aksi halde Windows'ta uyuma ve `time.monotonic()` (Python 3.12 ve öncesi)
   15,6 ms adımlarla ilerler; 5 ms periyot ~64 Hz'de kalır.
