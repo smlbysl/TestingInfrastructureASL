@@ -30,6 +30,14 @@ comm.open()                            # RX ve TX thread'leri başlar (kanal ba�
 comm.close()
 ```
 
+İstasyon dosyasıyla (masanın tarifi; bkz. bölüm 8, "İstasyon dosyası ve Bench"):
+
+```python
+from asl_testing import Bench
+with Bench("stations/sim.toml", MyChannels, [ProjectBase]) as bench:
+    bench.comm.send(cmd)
+```
+
 `with` ile de kullanılabilir:
 
 ```python
@@ -512,6 +520,34 @@ uts = MyUts(UTS_LINES)
   `config` (adaptör açılırken `set_config` ile UTS'e yazılır). Başka bir anahtar, bilinmeyen protokol ya da aynı
   interface'e iki kanal: adaptör kurulurken `ValueError`.
 - Satırlarda olmayan bir kanala gönderim `AdapterError` verir.
+
+### İstasyon dosyası ve Bench
+
+İstasyon dosyası (`stations/<ad>.toml`) hangi kanalın hangi adaptörle, hangi ayarla taşındığını tutar. Yalnızca
+adaptörleri kurar; servis başlatmaz, INI yazmaz.
+
+```toml
+[interfaces]                                   # kanal adı = { via, satır ayarları }
+"rs422.p0"    = { via = "httpcom", protocol = "rs422", interface = 0 }
+"ethernet.p1" = { via = "udp", ip = "192.168.1.50", port = 5000, local_port = 5001 }
+
+[httpcom]                                      # via başına isteğe bağlı bölüm
+class = "real_uts.settings:make_uts"           # adaptörü kuran sınıf / fonksiyon: (lines, **ayarlar)
+poll_interval = 0.005                          # diğer anahtarlar kurucuya gider
+```
+
+```python
+adapters = Station.load("stations/lab1.toml").adapters(MyChannels)      # AdapterSet
+comm = Comm(adapters, [ProjectBase])
+bench = Bench("stations/lab1.toml", MyChannels, [ProjectBase])          # aynısı + open / close
+```
+
+- Hazır via'lar: `sim` (FakeUtsAdapter), `udp`, `serial`. Gerçek UTS (`httpcom`) kullanıcının wrapper'ına bağlı
+  olduğu için bölümünde `class` verilir. Yeni bir adaptör türü: kendi via adı + bölümünde `class`.
+- `[interfaces]` içindeki ad `ChannelSet`'te yoksa, via bilinmiyorsa ya da ayar yanlışsa `ValueError`
+  (Bench kurulurken, hiçbir şey açılmadan).
+- Örnekler: `stations/sim.toml` (cihazsız), `stations/lab1.toml`, `python -m examples.bench_example`.
+- Python 3.10'da `pip install tomli` gerekir (3.11+ `tomllib`).
 
 ### Protokol: UTS'e ne gider
 

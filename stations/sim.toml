@@ -1,0 +1,10 @@
+# Simulated desk: every channel of the example project on the fake UTS (no device needed).
+#   Bench("stations/sim.toml", MyChannels, [ProjectBase])
+
+[interfaces]
+"rs422.p0"    = { via = "sim", protocol = "rs422", interface = 0 }
+"ethernet.p1" = { via = "sim", protocol = "ethernet", interface = 1 }
+"rs422.p2"    = { via = "sim", protocol = "rs422", interface = 2 }
+
+[sim]
+poll_interval = 0.005

@@ -5,6 +5,8 @@ Tests and project definitions import everything from here:
     from asl_testing import Comm, BaseMessageStructure, Timing, Direction, ChannelSet
 
 Sub-packages (each uses only the ones below it):
+    bench.py     Bench: station + Comm, open / close
+    station.py   Station: station file (toml) -> adapters
     comm.py      Comm, the entry point
     services/    CSV log, error log, monitor
     runtime/     transport, RX sink and watchdog, dispatcher, TX scheduler
@@ -47,6 +49,10 @@ from asl_testing.adapter.link import LinkAdapter, SerialAdapter, UdpAdapter
 from asl_testing.adapter.uts.adapter import UtsAdapter
 from asl_testing.adapter.uts.fake import FakeUtsAdapter
 
+# station and bench
+from asl_testing.station import Station
+from asl_testing.bench import Bench
+
 # services
 from asl_testing.services.errors import ErrorLog
 from asl_testing.services.comm_logger import CommLogger
@@ -60,5 +66,6 @@ __all__ = [
     "EventBus", "Subscriber", "MessageEvent", "MessageReceived", "MessageSent", "InvalidReceived",
     "UnknownReceived", "RxTimeout", "RxRestored", "RxOverflow", "LinkError", "WireReceived", "WireSent",
     "Adapter", "AdapterError", "AdapterSet", "LinkAdapter", "SerialAdapter", "UdpAdapter", "Polled", "UtsAdapter", "FakeUtsAdapter",
+    "Station", "Bench",
     "ErrorLog", "CommLogger", "MonitorService",
 ]

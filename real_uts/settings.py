@@ -29,6 +29,12 @@ def make_adapter(channels, wrapper=None, **reading):
     return RealUtsAdapter(wrapper if wrapper is not None else make_wrapper(), lines, **reading)
 
 
+def make_uts(lines, **settings):
+    """What a station file names for via "httpcom" ([httpcom] class = "real_uts.settings:make_uts")."""
+    from asl_testing.adapter.uts.real import RealUtsAdapter
+    return RealUtsAdapter(make_wrapper(), lines, **settings)
+
+
 # ---------------------------------------------------------------- interfaces of the local UTS
 
 class RealChannels(ChannelSet):

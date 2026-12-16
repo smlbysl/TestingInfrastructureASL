@@ -1,0 +1,131 @@
+"""Station: a toml file that says which adapter carries each channel of a desk, and with which settings.
+
+    # stations/lab1.toml
+    [interfaces]
+    "rs422.p0"    = { via = "httpcom", protocol = "rs422", interface = 0 }
+    "ethernet.p1" = { via = "udp", ip = "192.168.1.50", port = 5000, local_port = 5001 }
+
+    [httpcom]                                       # settings of the adapter of the via "httpcom"
+    class = "myproj.uts:make_uts"                   # what builds it: a class or a function (lines, **settings)
+    poll_interval = 0.005
+
+    adapters = Station.load("stations/lab1.toml").adapters(MyChannels)    # -> AdapterSet
+    comm = Comm(adapters, [ProjectBase])
+
+[interfaces]: one line per channel, by the channel's name; via names the adapter, the other keys are the line
+of that channel (Adapter(lines)). A name that is not a channel of the ChannelSet is a ValueError.
+
+[<via>]: one optional section per via. `class` = "module:name" says what builds the adapter (a built-in via has a
+default); the other keys go to it as keyword arguments (manual, poll_interval, timeout, ...). It is called once
+per via with the lines of its channels: build(lines, **settings) -> Adapter.
+
+Built-in vias (VIAS): "sim" FakeUtsAdapter, "udp" UdpAdapter, "serial" SerialAdapter. "httpcom" (the real UTS)
+has no default: its adapter needs the user's wrapper, so the section names the class or function that makes it.
+A new kind of adapter needs no change here: a section with its own via name and class.
+
+The station only builds the adapters; it starts nothing and writes no file (no INI, no service start).
+"""
+
+__author__ = "İsmail Baysal"
+
+import importlib
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable, Optional, Union
+
+try:
+    import tomllib
+except ImportError:                                 # Python 3.10
+    try:
+        import tomli as tomllib
+    except ImportError:
+        tomllib = None
+
+from asl_testing.adapter.base import Adapter
+from asl_testing.adapter.link import SerialAdapter, UdpAdapter
+from asl_testing.adapter.set import AdapterSet
+from asl_testing.adapter.uts.fake import FakeUtsAdapter
+
+VIAS: dict[str, Callable[..., Adapter]] = {
+    "sim": FakeUtsAdapter,
+    "udp": UdpAdapter,
+    "serial": SerialAdapter,
+}
+
+
+@dataclass
+class Station:
+    interfaces: dict[str, dict]                     # channel name -> {via, settings of the line}
+    sections: dict[str, dict] = field(default_factory=dict)     # via -> {class?, settings of the adapter}
+    path: Optional[Path] = None
+
+    @classmethod
+    def load(cls, path: Union[str, Path]) -> "Station":
+        """Reads a station file."""
+        if tomllib is None:
+            raise ImportError("reading a station file needs Python 3.11, or on Python 3.10: pip install tomli")
+        path = Path(path)
+        with open(path, "rb") as file:
+            data = tomllib.load(file)
+        try:
+            return cls.from_dict(data, path)
+        except ValueError as error:
+            raise ValueError(f"{path}: {error}") from None
+
+    @classmethod
+    def from_dict(cls, data: dict, path: Optional[Path] = None) -> "Station":
+        """A station from the content of a station file (what tomllib returns)."""
+        interfaces = data.get("interfaces")
+        if not isinstance(interfaces, dict) or not interfaces:
+            raise ValueError("a station needs [interfaces] with one line per channel")
+        for name, line in interfaces.items():
+            if not isinstance(line, dict) or not isinstance(line.get("via"), str):
+                raise ValueError(f"interface {name!r}: a line is a table with via = \"...\"")
+        sections = {}
+        for key, value in data.items():
+            if key == "interfaces":
+                continue
+            if not isinstance(value, dict):
+                raise ValueError(f"{key!r}: only [interfaces] and one section per via, e.g. [httpcom]")
+            sections[key] = dict(value)
+        return cls(dict(interfaces), sections, path)
+
+    def adapters(self, channels) -> AdapterSet:
+        """Builds one adapter per via with the lines of its channels; returns them as an AdapterSet.
+
+        channels: the ChannelSet of the project; every name in [interfaces] must be one of its channels.
+        """
+        by_name = {channel.name: channel for channel in channels.all()}
+        groups: dict[str, dict] = {}                # via -> {channel: line}, in the order of the file
+        for name, line in self.interfaces.items():
+            if name not in by_name:
+                raise ValueError(f"interface {name!r} is not a channel of {channels.__name__} "
+                                 f"(channels: {', '.join(by_name)})")
+            settings = {key: value for key, value in line.items() if key != "via"}
+            groups.setdefault(line["via"], {})[by_name[name]] = settings
+        built = []
+        for via, lines in groups.items():
+            section = dict(self.sections.get(via, {}))
+            build = self.builder(via, section.pop("class", None))
+            try:
+                built.append(build(lines, **section))
+            except TypeError as error:
+                raise ValueError(f"[{via}]: {error}") from None
+        return AdapterSet(built)
+
+    @staticmethod
+    def builder(via: str, name: Optional[str]) -> Callable[..., Adapter]:
+        """What builds the adapter of a via: class = "module:name" of its section, else the built-in one."""
+        if name is not None:
+            module, _, attr = name.partition(":")
+            if not module or not attr:
+                raise ValueError(f"[{via}] class = {name!r}: \"module:name\" expected")
+            try:
+                return getattr(importlib.import_module(module), attr)
+            except (ImportError, AttributeError) as error:
+                raise ValueError(f"[{via}] class = {name!r} not found: {error}") from None
+        try:
+            return VIAS[via]
+        except KeyError:
+            raise ValueError(f"via {via!r} has no adapter: give [{via}] class = \"module:name\" "
+                             f"(built-in: {', '.join(VIAS)})") from None
