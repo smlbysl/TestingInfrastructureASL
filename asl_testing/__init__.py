@@ -55,12 +55,24 @@ from asl_testing.station import Station
 from asl_testing.bench import Bench
 from asl_testing.power import PsuPower
 
+# checks and the test log
+from asl_testing import log, verify
+from asl_testing.log import Check, DefaultSink, ExpansionSink, Sink
+from asl_testing.verify import (
+    verify_equal, verify_not_equal, verify_in, verify_approx, verify_between, verify_less, verify_greater,
+    verify_true, verify_false,
+    soft_verify_equal, soft_verify_not_equal, soft_verify_in, soft_verify_approx, soft_verify_between,
+    soft_verify_less, soft_verify_greater, soft_verify_true, soft_verify_false)
+
 # services
 from asl_testing.services.errors import ErrorLog
 from asl_testing.services.comm_logger import CommLogger
 from asl_testing.services.monitor import MonitorService
 
 __all__ = [
+    "log", "verify", "Check", "Sink", "DefaultSink", "ExpansionSink",
+    "verify_equal", "verify_not_equal", "verify_in", "verify_approx", "verify_between", "verify_less", "verify_greater", "verify_true", "verify_false",
+    "soft_verify_equal", "soft_verify_not_equal", "soft_verify_in", "soft_verify_approx", "soft_verify_between", "soft_verify_less", "soft_verify_greater", "soft_verify_true", "soft_verify_false",
     "Comm", "BaseMessageStructure", "Signature", "Timing", "Direction",
     "FieldType", "LengthType", "CounterType", "ChecksumType", "AsciiType", "MessageHistory", "Record",
     "Channel", "ChannelSet",

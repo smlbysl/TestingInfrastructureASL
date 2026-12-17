@@ -602,7 +602,7 @@ def tearDown(self): self.bench.end_test()
 
 ```python
 from asl_testing import log
-from asl_testing.verify import verify_equal, verify_in, soft_verify_equal
+from asl_testing import verify_equal, verify_in, soft_verify_equal     # ya da: from asl_testing.verify import ...
 
 verify_equal(ret, WriteSuccess, "Status")            # tutmazsa test durur (AssertionError)
 verify_in(vals[1], ("KKK", "ADOP"), "CAMNAME")
