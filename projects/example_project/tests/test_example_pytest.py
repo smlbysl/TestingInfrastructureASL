@@ -20,11 +20,21 @@ def device_sends(bench, msg) -> None:
 
 
 def test_send_and_wait_for_the_answer(bench):
+    """The device answers 0x21 with 0x20 (on stations/sim.toml the node "device" of [nodes] plays it)."""
     status = comut(DEST, SRC, 0x20)                                    # RX: the answer
     status.has_new()
-    assert bench.comm.send(comut(SRC, DEST, 0x21, direction=Direction.TX))
-    device_sends(bench, comut(DEST, SRC, 0x20, direction=Direction.TX))
-    assert bench.comm.wait_new(status, timeout=1.0) == 1
+    assert bench.comm.send(comut(SRC, DEST, 0x21, direction=Direction.TX, comut=(5, 0)))
+    verify_equal(bench.comm.wait_new(status, timeout=1.0), 1, "Answer count")
+    verify_equal(status.comut[0], 6, "Answer value")
+
+
+def test_node_scenario(bench):
+    """A test changes how a node behaves; the next test starts with the node as it was."""
+    bench.node("device").scenario = "no_answer"
+    status = comut(DEST, SRC, 0x20)
+    status.has_new()
+    bench.comm.send(comut(SRC, DEST, 0x21, direction=Direction.TX))
+    verify_equal(bench.comm.wait_new(status, timeout=0.3), 0, "No answer")
 
 
 def test_wait_for_a_value(bench):

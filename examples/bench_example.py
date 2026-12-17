@@ -21,7 +21,7 @@ def main() -> None:
         status = comut(DEST, SRC, 0x20)                        # RX: what the device sends on CONTROL
         status.has_new()
 
-        bench.comm.send(comut(SRC, DEST, 0x21, direction=Direction.TX))
+        bench.comm.send(comut(SRC, DEST, 0x23, direction=Direction.TX))     # 0x21 would be answered by the node of sim.toml
         uts = bench.adapters.adapter_of(MyChannels.CONTROL)
         print("sent on", MyChannels.CONTROL, "->", uts.posted[-1][:2])
 

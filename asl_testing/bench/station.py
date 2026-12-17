@@ -26,6 +26,15 @@ A new kind of adapter needs no change here: a section with its own via name and 
 [power]: optional, the power supply of the desk (asl_testing/bench/power.py, asl_testing/psu/): station.power()
 gives its PsuPower, None without a [power] section.
 
+[nodes]: optional, the simulated units of the desk (asl_testing/bench/node.py), name = "module:Class":
+    [nodes]
+    motor = "projects.example_project.nodes:MotorNode"
+A real desk has no [nodes] (the real units answer); bench.node("motor") is then an error.
+
+[dut]: optional, the class that follows the device under test (asl_testing/bench/dut.py):
+    [dut]
+    class = "projects.example_project.dut:MyDut"
+
 The station only builds; it starts nothing and writes no file (no INI, no service start).
 """
 
@@ -62,6 +71,8 @@ class Station:
     sections: dict[str, dict] = field(default_factory=dict)     # via -> {class?, settings of the adapter}
     path: Optional[Path] = None
     power_settings: Optional[dict] = None           # [power], None if the desk has no power supply
+    nodes: dict[str, str] = field(default_factory=dict)        # [nodes] name -> "module:Class"
+    dut: Optional[str] = None                       # [dut] class = "module:Class"
 
     @classmethod
     def load(cls, path: Union[str, Path]) -> "Station":
@@ -89,13 +100,21 @@ class Station:
         power = data.get("power")
         if power is not None and not isinstance(power, dict):
             raise ValueError("[power] is a section")
+        nodes = data.get("nodes", {})
+        if not isinstance(nodes, dict) or not all(isinstance(v, str) for v in nodes.values()):
+            raise ValueError('[nodes]: one line per node, name = "module:Class"')
+        dut = data.get("dut")
+        if dut is not None and (not isinstance(dut, dict) or not isinstance(dut.get("class"), str) or len(dut) != 1):
+            raise ValueError('[dut]: class = "module:Class"')
         for key, value in data.items():
-            if key in ("interfaces", "power"):
+            if key in ("interfaces", "power", "nodes", "dut"):
                 continue
             if not isinstance(value, dict):
-                raise ValueError(f"{key!r}: only [interfaces], [power] and one section per via, e.g. [httpcom]")
+                raise ValueError(f"{key!r}: only [interfaces], [power], [nodes], [dut] and one section per via, "
+                                 f"e.g. [httpcom]")
             sections[key] = dict(value)
-        return cls(dict(interfaces), sections, path, dict(power) if power is not None else None)
+        return cls(dict(interfaces), sections, path, dict(power) if power is not None else None,
+                   dict(nodes), dut["class"] if dut is not None else None)
 
     def adapters(self, channels) -> AdapterSet:
         """Builds one adapter per via with the lines of its channels; returns them as an AdapterSet.
@@ -131,19 +150,32 @@ class Station:
         except PsuError as error:
             raise ValueError(str(error)) from None
 
+    def node_classes(self) -> dict[str, type]:
+        """The classes of [nodes] by name (imported; ValueError if one is not found)."""
+        return {name: load(f"[nodes] {name}", what) for name, what in self.nodes.items()}
+
+    def dut_class(self) -> Optional[type]:
+        """The class of [dut], or None."""
+        return None if self.dut is None else load("[dut] class", self.dut)
+
     @staticmethod
     def builder(via: str, name: Optional[str]) -> Callable[..., Adapter]:
         """What builds the adapter of a via: class = "module:name" of its section, else the built-in one."""
         if name is not None:
-            module, _, attr = name.partition(":")
-            if not module or not attr:
-                raise ValueError(f"[{via}] class = {name!r}: \"module:name\" expected")
-            try:
-                return getattr(importlib.import_module(module), attr)
-            except (ImportError, AttributeError) as error:
-                raise ValueError(f"[{via}] class = {name!r} not found: {error}") from None
+            return load(f"[{via}] class", name)
         try:
             return VIAS[via]
         except KeyError:
             raise ValueError(f"via {via!r} has no adapter: give [{via}] class = \"module:name\" "
                              f"(built-in: {', '.join(VIAS)})") from None
+
+
+def load(where: str, name: str):
+    """The object of "module:name"; ValueError naming where it was written if it is not found."""
+    module, _, attr = name.partition(":")
+    if not module or not attr:
+        raise ValueError(f"{where} = {name!r}: \"module:name\" expected")
+    try:
+        return getattr(importlib.import_module(module), attr)
+    except (ImportError, AttributeError) as error:
+        raise ValueError(f"{where} = {name!r} not found: {error}") from None

@@ -43,8 +43,7 @@ class ExampleTests(unittest.TestCase):
     def test_send_and_wait_for_the_answer(self):
         status = comut(DEST, SRC, 0x20)
         status.has_new()
-        self.assertTrue(self.bench.comm.send(comut(SRC, DEST, 0x21, direction=Direction.TX)))
-        self.device_sends(comut(DEST, SRC, 0x20, direction=Direction.TX))
+        self.assertTrue(self.bench.comm.send(comut(SRC, DEST, 0x21, direction=Direction.TX)))   # node "device" answers
         self.assertEqual(self.bench.comm.wait_new(status, timeout=1.0), 1)
 
     def test_wait_for_a_value(self):

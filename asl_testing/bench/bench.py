@@ -5,6 +5,7 @@
     bench.comm.send(cmd)
     bench.power.on()                # the power supply of [power] (None if the station has none)
     bench.rules.add(...)            # the rules (asl_testing.testing.rules); integrity rules are always there
+    bench.node("motor")             # a simulated unit of [nodes] (asl_testing/bench/node.py)
     bench.close()
 
     with Bench("stations/sim.toml", MyChannels, [ProjectBase]) as bench:
@@ -21,7 +22,7 @@ Scopes: what is added in a scope is taken back at its end, so tests (and suites)
     test     bench.begin_test(test) ... bench.end_test()       setUp / tearDown, an autouse fixture; with bench.test():
 
     taken back:  periodic sends started, subscribers added, rules added and allow(), filters changed (written back),
-                 power values set (written back)
+                 power values set (written back), attributes set on a node (node.scenario)
     not:         the power on / off, the adapters' buffers (begin_test clears the rx histories and comm.unknown)
 
 begin_test(test) also adds the @rules of the test (test = the unittest TestCase, or the pytest request.node) and
@@ -40,6 +41,7 @@ from pathlib import Path
 from typing import Optional, Sequence, Union
 
 from asl_testing.adapter.set import AdapterSet
+from asl_testing.bench.node import Node
 from asl_testing.bench.power import PsuPower
 from asl_testing.bench.station import Station
 from asl_testing.comm import Comm
@@ -65,6 +67,7 @@ class _Scope:
         bench.adapters.mark_filters()
         if bench.power is not None:
             bench.power.mark()
+        self.nodes = {name: node.values() for name, node in bench.nodes.items()}
 
     def revert(self, bench: "Bench") -> list:
         comm = bench.comm
@@ -73,6 +76,7 @@ class _Scope:
             lambda: [comm.bus.unsubscribe(s) for s in comm.bus.subscribers() if s not in self.subscribers],
             lambda: bench.rules.restore(self.rules),
             bench.adapters.restore_filters,
+            lambda: [bench.nodes[name].put_back(saved) for name, saved in self.nodes.items()],
         ]
         if bench.power is not None:
             steps.append(bench.power.restore)
@@ -99,28 +103,52 @@ class Bench:
         self.power: Optional[PsuPower] = self.station.power()
         self.rules = RuleEngine()
         self.rules.add(*default_rules(), *rules)
+        self.nodes: dict[str, Node] = {name: cls(self, name) for name, cls in self.station.node_classes().items()}
         self._scopes: list[_Scope] = []
 
     def open(self) -> None:
-        """Opens Comm (the adapters start reading, the TX and watchdog threads start), the rules, the power values."""
+        """Opens Comm (the adapters start reading, the TX and watchdog threads start), the rules, the power values,
+        then the nodes (their messages, handlers and periodic sends: for the run)."""
         self.comm.open()
         self.rules.attach(self.comm)
-        if self.power is not None:
-            try:
+        try:
+            if self.power is not None:
                 self.power.open()
-            except Exception:
-                self.rules.detach(self.comm)
-                self.comm.close()
-                raise
+            for node in self.nodes.values():
+                node.attach()
+        except Exception:
+            self._close_nodes()
+            self.rules.detach(self.comm)
+            self.comm.close()
+            if self.power is not None:
+                self.power.close()
+            raise
 
     def close(self) -> None:
-        """Closes Comm and the adapters, and the connection to the power supply (its outputs stay as they are)."""
+        """Closes the nodes, Comm and the adapters, and the connection to the power supply (its outputs stay)."""
         try:
+            self._close_nodes()
             self.rules.detach(self.comm)
             self.comm.close()
         finally:
             if self.power is not None:
                 self.power.close()
+
+    def node(self, name: str) -> Node:
+        """The node of [nodes] by name; LookupError if the station has no such node."""
+        try:
+            return self.nodes[name]
+        except KeyError:
+            where = self.station.path or "the station"
+            have = ", ".join(self.nodes) or "none"
+            raise LookupError(f"node {name!r} is not in [nodes] of {where} (nodes: {have})") from None
+
+    def _close_nodes(self) -> None:
+        for node in self.nodes.values():
+            try:
+                node.close()
+            except Exception:
+                pass
 
     # ---------------------------------------------------------------- suite
 

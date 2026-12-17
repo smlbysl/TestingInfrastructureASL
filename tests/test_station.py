@@ -87,7 +87,7 @@ class BenchTests(unittest.TestCase):
         with Bench(ROOT / "stations" / "sim.toml", MyChannels, [ProjectBase]) as bench:
             status = comut(DEST, SRC, 0x20)
             status.has_new()
-            self.assertTrue(bench.comm.send(comut(SRC, DEST, 0x21, direction=Direction.TX)))
+            self.assertTrue(bench.comm.send(comut(SRC, DEST, 0x23, direction=Direction.TX)))     # not answered by the node
             uts = bench.adapters.adapter_of(CONTROL)
             self.assertEqual(uts.posted[-1][:2], ("serials", 0))
             uts.inject(CONTROL, comut(DEST, SRC, 0x20, direction=Direction.TX).pack())

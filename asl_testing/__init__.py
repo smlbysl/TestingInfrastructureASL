@@ -54,6 +54,7 @@ from asl_testing.adapter.uts.fake import FakeUtsAdapter
 from asl_testing.bench.station import Station
 from asl_testing.bench.bench import Bench
 from asl_testing.bench.power import PsuPower
+from asl_testing.bench.node import Node, on
 
 # checks and the test log
 from asl_testing.testing import log, verify
@@ -86,6 +87,6 @@ __all__ = [
     "EventBus", "Subscriber", "MessageEvent", "MessageReceived", "MessageSent", "InvalidReceived",
     "UnknownReceived", "RxTimeout", "RxRestored", "RxOverflow", "LinkError", "WireReceived", "WireSent",
     "Adapter", "AdapterError", "AdapterSet", "LinkAdapter", "SerialAdapter", "UdpAdapter", "Polled", "UtsAdapter", "FakeUtsAdapter",
-    "Station", "Bench", "PsuPower",
+    "Station", "Bench", "PsuPower", "Node", "on",
     "ErrorLog", "CommLogger", "MonitorService",
 ]

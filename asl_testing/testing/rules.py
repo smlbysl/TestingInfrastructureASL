@@ -12,13 +12,14 @@ Groups (the line shows group/name: RULE timing/periodic: ...):
     integrity   Crc, ExtraBytes, UnknownPacket, LinkOk      on in every test (the bench adds them)
     timing      Periodic, NotReceived, ReceivedWithin, RxTimeoutWarning (on, warn)
     content     Counter, Range, InList, your own @rule
+    dut         transition, time                            the state manager of the DUT (asl_testing/bench/dut.py)
 
 On the bench (bench.rules, a RuleEngine):
 
     Bench(station, channels, projects, rules=[Periodic(status, 0.1)])        every test, beside integrity
     @rules(NotReceived(fault_report), Counter(status, "messageCounter", wrap=256))   on a test or its class
     bench.rules.add(Range(status, "speed", 0, 100))                          in a test: this test only
-    bench.rules.allow("crc")              this test: the rule (or a whole group: "integrity") only warns
+    bench.rules.allow("crc")              this test: the rule (or a whole group: "integrity", or "dut/time") only warns
     bench.rules.expect_violation("crc", count=1)    this test must see it (count times; None: at least once)
     with bench.rules.suspended("periodic"):         off inside the block (a rule or a group)
         ...
@@ -56,7 +57,7 @@ from asl_testing.testing import log, verify
 from asl_testing.testing.log import Check
 
 SEVERITIES = ("fail", "error", "warn")
-GROUPS = ("integrity", "timing", "content")
+GROUPS = ("integrity", "timing", "content", "dut")
 RULES_ATTR = "__asl_rules__"
 
 
@@ -119,6 +120,24 @@ def _key(msg):
     return type(msg), msg._channel, msg._signature_id
 
 
+def same_message(m, target) -> bool:
+    """m (the message of an event) is target: the object, one like it (class, channel, signature) or its class."""
+    if m is None:
+        return False
+    if isinstance(target, type):
+        return isinstance(m, target)
+    return m is target or _key(m) == _key(target)
+
+
+def ensure_received(msg) -> None:
+    """If no object like msg is registered, registers msg (else its packets would be unknown)."""
+    if isinstance(msg, type) or msg._registered or msg._rx is None:
+        return
+    registry = type(msg)._registry
+    if registry._find_same(msg) is None:
+        registry.add(msg)
+
+
 class MessageRule(Rule):
     """A rule about one message object (matched by class, channel, signature) or a message class."""
 
@@ -131,20 +150,10 @@ class MessageRule(Rule):
         return self.msg.__name__ if isinstance(self.msg, type) else type(self.msg).__name__
 
     def matches(self, event) -> bool:
-        m = getattr(event, "message", None)
-        if m is None:
-            return False
-        if isinstance(self.msg, type):
-            return isinstance(m, self.msg)
-        return m is self.msg or _key(m) == _key(self.msg)
+        return same_message(getattr(event, "message", None), self.msg)
 
     def start(self) -> None:
-        msg = self.msg
-        if isinstance(msg, type) or msg._registered or msg._rx is None:
-            return
-        registry = type(msg)._registry
-        if registry._find_same(msg) is None:            # nobody receives it now: register the rule's object
-            registry.add(msg)
+        ensure_received(self.msg)                       # nobody receives it now: register the rule's object
 
 
 def value_of(event, field: str):
@@ -432,7 +441,7 @@ class RuleEngine:
     def remove(self, name: str) -> None:
         """Removes the rules of a name or group (in the scope it is called in; e.g. after open: for the run)."""
         with self._lock:
-            self._rules = [r for r in self._rules if name not in (r.name, r.group)]
+            self._rules = [r for r in self._rules if name not in (r.name, r.group, r.key)]
 
     @property
     def all(self) -> list[Rule]:
@@ -563,15 +572,15 @@ class RuleEngine:
 
     def _off(self, r: Rule) -> bool:
         with self._lock:
-            return r.name in self._suspended or r.group in self._suspended
+            return any(n in self._suspended for n in (r.name, r.group, r.key))
 
     def _violate(self, r: Rule, reason: str) -> None:
         with self._lock:
-            expected = next((n for n in (r.name, r.group) if n in self._expected), None)
+            expected = next((n for n in (r.key, r.name, r.group) if n in self._expected), None)
             if expected is not None and self._in_test:
                 self._seen[expected] = self._seen.get(expected, 0) + 1
                 severity = "expected"
-            elif r.name in self._allowed or r.group in self._allowed:
+            elif any(n in self._allowed for n in (r.name, r.group, r.key)):
                 severity = "warn"
             else:
                 severity = r.severity
