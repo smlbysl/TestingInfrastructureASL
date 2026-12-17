@@ -86,9 +86,16 @@ class TestArıza:                           # tetik başına bir grup: TestArız
 | | Ne | Ömür |
 |---|---|---|
 | **history** | Her mesajın aldığı paketler (Comm). Her paketin tüm mesajlar boyunca geçerli bir sıra numarası var. | Koşu boyunca; **silinmez** (bellek sınırı dolarsa en eskiler düşer) |
-| **Test işareti** | Testin başladığı sıra numarası. Bench test başında koyar. | Test boyunca |
+| **Test işareti** | Testin başladığı sıra numarası. Bench test başında koyar (yalnızca canlı testlerde). | Test boyunca |
 | **`rec` (kayıt)** | Bir başlangıç ve bitiş işareti (+ zamanları, durum geçişleri). Geçişte Bench üretir; testte `bench.record()` ile de alınır. | Grubun sonuna kadar |
 
+- **İşaret, olayı kim başlattıysa ona aittir.**
+  - Canlı testlerde (`@precondition` ya da işaretsiz) olayı test başlatır, işaret **test başıdır**. Test cihaza bir
+    şey gönderir ve cevabı bekler. Test başından önceki paketler başka bir teste aittir.
+  - `@transition` grubunda olayı Bench başlatır, işaret **sınıf başında, tetikten hemen önce, bir kez** konur. Bu
+    işaret `rec` penceresidir. Grubun testleri cihaza bir şey yapmaz, hepsi aynı pencereye bakar. Bu yüzden test
+    sırası önemsizdir ve o grupta test başı işareti kullanılmaz: `rec.first(status)` her testte aynı cevabı verir.
+    Örneğin "güç → OPERATIONAL" geçişini inceleyen 10 test aynı açılışın kaydını okur.
 - **İzolasyon silerek değil işaretle sağlanır.** `wait_for`, `latest`, `wait_new` varsayılan olarak test işaretinden
   sonrasına bakar. Önceki bir testin paketi yanlışlıkla bu testin cevabı sayılmaz.
 - Önceki veriye bakmak açıkça yazılır: `status.rx_history.since(rec)`, `status.rx_history.all()`.
