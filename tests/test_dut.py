@@ -7,6 +7,8 @@ import unittest
 from pathlib import Path
 
 from asl_testing import Bench, DutNotReady, Station
+from asl_testing.bench import manual
+from asl_testing.bench.manual import ManualPower
 from asl_testing.testing import verify
 from projects.example_project.channels import MyChannels
 from projects.example_project.dut import MyDut
@@ -106,15 +108,39 @@ class DutTests(unittest.TestCase):
 
 
 class DutWithoutPowerTests(unittest.TestCase):
-    def test_not_ready_names_the_states(self):
+    """No [power]: bench.power is ManualPower, the operator is asked (manual.use gives the answers here)."""
+
+    def setUp(self):
+        self.questions = []
+        self.answer = True
+        manual.use(lambda q: self.questions.append(q) or self.answer)
+        self.addCleanup(manual.use, None)
+
+    def test_operator_switches_the_device_on(self):
         ProjectBase.clear_registry()
-        bench = bench_of(power=False)
-        with bench:
-            self.assertIsNone(bench.power)                     # no supply: the simulated device is on
-            with self.assertRaisesRegex(DutNotReady, "DUT not OPERATIONAL within 0.2 s: state (BOOTING|PBIT)"):
-                bench.dut.ensure(timeout=0.2)
-            with self.assertRaisesRegex(RuntimeError, "no \\[power\\]"):
-                bench.dut.power_off()
+        with bench_of(power=False) as bench:
+            self.assertIsInstance(bench.power, ManualPower)
+            bench.dut.ensure()
+            self.assertEqual(bench.dut.state, "OPERATIONAL")
+            self.assertIn("ON", self.questions[0])
+            self.assertLess(bench.dut.last_boot.to_ready, 1.0)
+            with self.assertRaises(NotImplementedError):
+                bench.power.set(voltage=28)
+
+    def test_operator_says_no(self):
+        ProjectBase.clear_registry()
+        self.answer = False
+        with bench_of(power=False) as bench:
+            with self.assertRaisesRegex(AssertionError, "manual step: .* -> no"):
+                bench.dut.ensure()
+
+    def test_no_response(self):
+        ProjectBase.clear_registry()
+        with bench_of(power=False) as bench:
+            bench.node("device").scenario = "silent"
+            bench.dut.boot_timeout = 0.2
+            with self.assertRaisesRegex(DutNotReady, "state NO_RESPONSE"):
+                bench.dut.ensure(timeout=0.5)
 
     def test_no_dut_section(self):
         ProjectBase.clear_registry()

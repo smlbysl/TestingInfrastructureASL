@@ -1,5 +1,5 @@
-"""The same example tests with unittest: one Bench per class (setUpClass / tearDownClass), begin_test / end_test
-per test (setUp / tearDown).
+"""The same example tests with unittest: BenchTestCase opens one Bench per station for the run and calls
+begin_suite / begin_test / end_test / end_suite (setUpClass / setUp / tearDown / tearDownClass).
 
     python -m unittest projects.example_project.tests.test_example_unittest
 """
@@ -8,8 +8,10 @@ __author__ = "İsmail Baysal"
 
 import unittest
 
-from asl_testing import Bench, Direction
-from asl_testing.testing.verify import soft_verify_equal, verify_equal
+import projects.example_project.conditions  # noqa: F401  (@precondition_def / @event_def of the project)
+from asl_testing import BenchTestCase, Direction, after_event, precondition
+from asl_testing.testing.unittest_case import close_benches
+from asl_testing.testing.verify import soft_verify_equal, verify_equal, verify_less
 from projects.example_project.channels import MyChannels
 from projects.example_project.messages import comut
 from projects.example_project.tests.conftest import PROJECTS, STATION
@@ -17,24 +19,12 @@ from projects.example_project.tests.conftest import PROJECTS, STATION
 SRC, DEST = 0x0001, 0x0002
 
 
-class ExampleTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        for project in PROJECTS:
-            project.clear_registry()
-        cls.bench = Bench(STATION, MyChannels, PROJECTS)       # rules=[...]: every test
-        cls.bench.open()
+class ProjectTestCase(BenchTestCase):
+    """The base of the project's unittest classes: the desk and the project."""
+    station, channels, projects = STATION, MyChannels, PROJECTS
 
-    @classmethod
-    def tearDownClass(cls):
-        cls.bench.close()
 
-    def setUp(self):
-        self.bench.begin_test(self)    # self: the @rules of the test and its class
-
-    def tearDown(self):
-        self.bench.end_test()          # soft failures / rule "fail" -> FAIL, rule "error" -> ERROR
-
+class ExampleTests(ProjectTestCase):
     def device_sends(self, msg) -> None:
         """Simulation only: msg arrives as if the device had sent it."""
         ch = msg.channel
@@ -69,6 +59,22 @@ class ExampleTests(unittest.TestCase):
         self.bench.comm.adapter.add_filter(status)
         kind, groups = self.bench.comm.adapter.get_filter(MyChannels.CONTROL)
         self.assertEqual((kind, len(groups)), ("INCLUSIVE", 1))      # end_test puts the filter back
+
+
+@precondition("operational")
+class DeviceTests(ProjectTestCase):
+    def test_ibit(self):
+        self.bench.dut.request("IBIT", timeout=1.0)
+
+
+@after_event("powerup")
+class PowerUpTests(ProjectTestCase):
+    def test_boot_time(self):
+        verify_less(self.bench.event_record("powerup").duration, 2.0, "Power on -> OPERATIONAL")
+
+
+def tearDownModule():
+    close_benches()                     # the shared bench of BenchTestCase ends with this module
 
 
 if __name__ == "__main__":

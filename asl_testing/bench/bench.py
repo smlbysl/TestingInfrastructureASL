@@ -37,6 +37,7 @@ Without a bench: Comm(Station.load(path).adapters(MyChannels), projects).
 
 __author__ = "İsmail Baysal"
 
+import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Optional, Sequence, Union
@@ -44,11 +45,15 @@ from typing import Optional, Sequence, Union
 from asl_testing.adapter.set import AdapterSet
 from asl_testing.bench.dut import Dut
 from asl_testing.bench.node import Node
+from asl_testing.bench.manual import ManualPower
 from asl_testing.bench.power import PsuPower
 from asl_testing.bench.station import Station
 from asl_testing.comm import Comm
 from asl_testing.message.base import BaseMessageStructure
-from asl_testing.testing import verify
+from asl_testing.message.history import current_seq
+from asl_testing.testing import log, verify
+from asl_testing.testing.conditions import (ConditionFailed, EventRecord, event_of, find_event, find_precondition,
+                                            precondition_of, run_event)
 from asl_testing.testing.rules import (Crc, ExtraBytes, LinkOk, RuleEngine, RuleError, RxTimeoutWarning,
                                        UnknownPacket, rules_of)
 
@@ -67,9 +72,9 @@ class _Scope:
         self.subscribers = bench.comm.bus.subscribers()
         self.rules = bench.rules.state()
         bench.adapters.mark_filters()
-        if bench.power is not None:
-            bench.power.mark()
+        bench.power.mark()
         self.nodes = {name: node.values() for name, node in bench.nodes.items()}
+        self.events: list[str] = []             # event records made in this scope (a suite)
 
     def revert(self, bench: "Bench") -> list:
         comm = bench.comm
@@ -79,9 +84,9 @@ class _Scope:
             lambda: bench.rules.restore(self.rules),
             bench.adapters.restore_filters,
             lambda: [bench.nodes[name].put_back(saved) for name, saved in self.nodes.items()],
+            *[node.on_reset for node in bench.nodes.values()],
+            bench.power.restore,
         ]
-        if bench.power is not None:
-            steps.append(bench.power.restore)
         return _run(steps)
 
 
@@ -102,7 +107,7 @@ class Bench:
         self.station: Station = station if isinstance(station, Station) else Station.load(station)
         self.adapters: AdapterSet = self.station.adapters(channels)
         self.comm = Comm(self.adapters, projects, logger=logger)
-        self.power: Optional[PsuPower] = self.station.power()
+        self.power: Union[PsuPower, ManualPower] = self.station.power() or ManualPower()   # no [power]: the operator
         self.rules = RuleEngine()
         self.rules.add(*default_rules(), *rules)
         self.nodes: dict[str, Node] = {name: cls(self, name) for name, cls in self.station.node_classes().items()}
@@ -111,6 +116,9 @@ class Bench:
         if self.dut is not None:
             self.rules.add(*self.dut.rules())
         self._scopes: list[_Scope] = []
+        self._gates: dict[str, Exception] = {}              # preconditions failed in this suite
+        self._records: dict[str, EventRecord] = {}          # event records of the open suite
+        self.test_mark = 0                                  # bench.mark() at the start of the test
 
     def open(self) -> None:
         """Opens Comm (the adapters start reading, the TX and watchdog threads start), the rules, the power values,
@@ -118,16 +126,14 @@ class Bench:
         self.comm.open()
         self.rules.attach(self.comm)
         try:
-            if self.power is not None:
-                self.power.open()
+            self.power.open()
             for unit in self._units():
                 unit.attach()
         except Exception:
             self._close_nodes()
             self.rules.detach(self.comm)
             self.comm.close()
-            if self.power is not None:
-                self.power.close()
+            self.power.close()
             raise
 
     def close(self) -> None:
@@ -137,8 +143,7 @@ class Bench:
             self.rules.detach(self.comm)
             self.comm.close()
         finally:
-            if self.power is not None:
-                self.power.close()
+            self.power.close()
 
     def node(self, name: str) -> Node:
         """The node of [nodes] by name; LookupError if the station has no such node."""
@@ -159,25 +164,76 @@ class Bench:
             except Exception:
                 pass
 
+    # ---------------------------------------------------------------- marks, preconditions, events
+
+    def mark(self) -> int:
+        """Now, as a mark of the packets (received and sent): msg.rx_history.since(bench.mark()) ..."""
+        return current_seq()
+
+    def run_precondition(self, name: str) -> None:
+        """Runs a precondition (@precondition_def); ConditionFailed if it cannot be met. Once failed in a suite,
+        it fails at once with the same reason until the suite ends."""
+        if name in self._gates:
+            raise ConditionFailed(f"precondition {name!r} failed before in this group: {self._gates[name]}")
+        fn = find_precondition(name)
+        t0 = time.time()
+        try:
+            fn(self)
+        except Exception as exc:
+            self._gates[name] = exc
+            log.error(f"PRECONDITION {name}: failed: {exc}")
+            raise ConditionFailed(f"precondition {name!r}: {exc}") from exc
+        log.info(f"PRECONDITION {name}: ok ({time.time() - t0:.2f} s)")
+
+    def event_record(self, name: str) -> EventRecord:
+        """The record of an event (@after_event of the class)."""
+        try:
+            return self._records[name]
+        except KeyError:
+            raise LookupError(f"event {name!r} has not happened in this group: put @after_event({name!r}) on the "
+                              f"test class") from None
+
     # ---------------------------------------------------------------- suite
 
-    def begin_suite(self) -> None:
-        """A test group starts: what it adds until end_suite() is taken back then."""
+    def begin_suite(self, test_class=None) -> None:
+        """A test group starts (test_class: for its @after_event): what it adds until end_suite() is taken back
+        then. The event of the class happens here, once; ConditionFailed if it cannot."""
         if self._scopes:
             raise RuntimeError(f"begin_suite() inside a {self._scopes[-1].kind}")
-        self._scopes.append(_Scope(self, "suite"))
+        self._gates.clear()
+        scope = _Scope(self, "suite")
+        self._scopes.append(scope)
+        name = event_of(test_class)
+        if name is None:
+            return
+        try:
+            record = run_event(self, find_event(name))
+        except Exception as exc:
+            self._scopes.pop().revert(self)
+            log.error(f"EVENT {name}: failed: {exc}")
+            if isinstance(exc, ConditionFailed):
+                raise
+            raise ConditionFailed(f"event {name!r}: {exc}") from exc
+        self._records[name] = record
+        scope.events.append(name)
+        log.info(f"EVENT {name}: {record.duration:.3f} s, states "
+                 f"{' -> '.join(a for _, _, a in record.states) or '-'}")
 
     def end_suite(self) -> None:
         if not self._scopes or self._scopes[-1].kind != "suite":
             raise RuntimeError("end_suite() without begin_suite() (or inside a test)")
-        errors = self._scopes.pop().revert(self)
+        scope = self._scopes.pop()
+        for name in scope.events:
+            self._records.pop(name, None)
+        self._gates.clear()
+        errors = scope.revert(self)
         if errors:
             raise errors[0]
 
     @contextmanager
-    def suite(self):
-        """with bench.suite(): ... = begin_suite(), the body, end_suite()."""
-        self.begin_suite()
+    def suite(self, test_class=None):
+        """with bench.suite(cls): ... = begin_suite(cls), the body, end_suite()."""
+        self.begin_suite(test_class)
         try:
             yield self
         finally:
@@ -186,18 +242,19 @@ class Bench:
     # ---------------------------------------------------------------- test
 
     def begin_test(self, test=None) -> None:
-        """A test starts; test: the unittest TestCase (self) or the pytest request.node, for its @rules."""
+        """A test starts; test: the unittest TestCase (self) or the pytest request.node, for its @rules and
+        @precondition. The precondition runs first (ConditionFailed: the test is an ERROR), then the mark of the test
+        (bench.test_mark) is set; the histories are kept."""
         if self._scopes and self._scopes[-1].kind == "test":
             raise RuntimeError("begin_test() inside a test (end_test() missing)")
-        comm = self.comm
-        for project in comm.projects:
-            for reg in project.families():
-                for msg in list(reg.all):
-                    if msg.rx_history is not None:
-                        msg.rx_history.clear()
-        comm.dispatcher.unknown.clear()
         self.rules.sync()                                   # violations of before are not this test's
         verify.take_soft_failures()
+        pre = precondition_of(test)
+        if pre is not None:
+            self.run_precondition(pre)
+            self.rules.sync()
+            verify.take_soft_failures()
+        self.test_mark = self.mark()
         self._scopes.append(_Scope(self, "test"))
         self.rules.begin_test(rules_of(test))
 

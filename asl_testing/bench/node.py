@@ -84,6 +84,10 @@ class Node:
     def on_open(self) -> None:
         """After the messages are made and the handlers subscribed: e.g. start the periodic sends."""
 
+    def on_reset(self) -> None:
+        """After every test and suite, after its attributes went back: inner state that is not an attribute
+        (e.g. self._faulted = False, a queue emptied)."""
+
     # ---------------------------------------------------------------- for the node
 
     @property

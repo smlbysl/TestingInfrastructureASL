@@ -28,10 +28,14 @@ In a test (bench.dut; None if the station has no [dut]):
     bench.dut.history                           # [(host time, before, after), ...]; time_in("BOOTING")
 
 States: the names are the project's. The DUT itself sets only "OFF" (no heartbeat since the bench opened, or
-power_off()) and "LOST" (the heartbeat stopped). The state is never taken back at the end of a test.
+power_off()), "NO_RESPONSE" (powered by the DUT, no heartbeat within boot_timeout) and "LOST" (the heartbeat
+stopped). The state is never taken back at the end of a test.
+
+Boots: every power_on() of the DUT is a Boot in bench.dut.boots; bench.dut.last_boot.to_first_beat / .to_ready (seconds
+from power on); a line "DUT boot: first heartbeat 0.21 s, OPERATIONAL 0.32 s" is written when it is ready.
 
 ensure(state): there already: done. "OFF" (or nothing seen within lost_after): power on (bench.power.on(); no power
-supply: only waits). A state of recover_from ("LOST", "FAULT"): restart() (default: power off and on; a project
+supply: the operator is asked, asl_testing/bench/manual.py). A state of recover_from ("LOST", "NO_RESPONSE", "FAULT"): restart() (default: power off and on; a project
 may write its own, e.g. a reset command). Then waits up to boot_timeout; else DutNotReady with the last states.
 
 State manager (optional, a class without them is not checked):
@@ -52,6 +56,7 @@ __author__ = "İsmail Baysal"
 import logging
 import threading
 import time
+from dataclasses import dataclass
 from typing import Callable, Optional
 
 from asl_testing.bench.node import Node
@@ -59,7 +64,25 @@ from asl_testing.events.types import DutStateChanged, DutStateTooLong, MessageRe
 from asl_testing.testing import log, verify
 from asl_testing.testing.rules import Rule, ensure_received, same_message
 
-OFF, LOST = "OFF", "LOST"
+OFF, LOST, NO_RESPONSE = "OFF", "LOST", "NO_RESPONSE"
+
+
+@dataclass
+class Boot:
+    """One power up by the DUT (power_on / restart / ensure): host times."""
+    power_on: float
+    first_beat: Optional[float] = None
+    ready: Optional[float] = None
+
+    @property
+    def to_first_beat(self) -> Optional[float]:
+        """Seconds from power on to the first heartbeat (None: none yet)."""
+        return None if self.first_beat is None else self.first_beat - self.power_on
+
+    @property
+    def to_ready(self) -> Optional[float]:
+        """Seconds from power on to the ready state (None: not yet)."""
+        return None if self.ready is None else self.ready - self.power_on
 
 
 class DutNotReady(Exception):
@@ -71,7 +94,7 @@ class Dut(Node):
     lost_after: float = 1.0
     boot_timeout: float = 10.0
     ready: str = "OPERATIONAL"
-    recover_from: tuple = (LOST, "FAULT")
+    recover_from: tuple = (LOST, NO_RESPONSE, "FAULT")
     transitions: Optional[dict] = None
     max_time: dict = {}
 
@@ -84,6 +107,7 @@ class Dut(Node):
         self._opened = time.time()
         self._too_long = False
         self._cond = threading.Condition()
+        self.boots: list[Boot] = []
 
     # ---------------------------------------------------------------- the state
 
@@ -102,6 +126,11 @@ class Dut(Node):
             self.history.append((now, before, new))
             self._cond.notify_all()
         log.info(f"DUT {before or '-'} -> {new}")
+        boot = self.last_boot
+        if new == self.ready and boot is not None and boot.ready is None:
+            boot.ready = now
+            beat = f"{boot.to_first_beat:.2f} s" if boot.first_beat is not None else "-"
+            log.info(f"DUT boot: first heartbeat {beat}, {new} {boot.to_ready:.2f} s")
         hooks = ([(f"on_exit_{before}", new)] if before is not None else []) + [(f"on_enter_{new}", before)]
         for hook, arg in hooks:
             fn = getattr(self, hook, None)
@@ -111,6 +140,11 @@ class Dut(Node):
                 except Exception:
                     logging.getLogger(__name__).exception("DUT %s failed", hook)
         self.comm.bus.publish(DutStateChanged(before, new, now))
+
+    @property
+    def last_boot(self) -> Optional[Boot]:
+        """The last power up by the DUT (bench.dut.last_boot.to_ready), None before the first."""
+        return self.boots[-1] if self.boots else None
 
     def wait_state(self, state: str, timeout: Optional[float] = None) -> bool:
         """Waits until the DUT is in state (timeout: boot_timeout); True if it is."""
@@ -162,22 +196,17 @@ class Dut(Node):
                             f"dut {state}")
 
     def power_on(self) -> None:
-        """Switches the power supply on (no [power]: nothing; the device is on by itself)."""
-        if self.bench.power is not None:
-            self.bench.power.on()
+        """Switches the power on (bench.power: the supply, or the operator without [power]); a new boot record."""
+        self.bench.power.on()
+        self.boots.append(Boot(time.time()))
 
     def power_off(self) -> None:
-        """Switches the power supply off; the state is OFF. RuntimeError without a [power]."""
-        if self.bench.power is None:
-            raise RuntimeError("power_off(): the station has no [power]")
+        """Switches the power off; the state is OFF."""
         self.bench.power.off()
         self.state = OFF
 
     def restart(self) -> None:
         """Starts the device again (from recover_from): power off, off_time, on. A project may write its own."""
-        if self.bench.power is None:
-            log.warning("DUT restart: the station has no [power]; waiting only")
-            return
         self.power_off()
         time.sleep(self.bench.power.off_time)
         self.power_on()
@@ -204,7 +233,10 @@ class Dut(Node):
 
             def alive(event):
                 if same_message(getattr(event, "message", None), beat):
-                    self._last_beat = time.time()
+                    self._last_beat = now = time.time()
+                    boot = self.last_boot
+                    if boot is not None and boot.first_beat is None:
+                        boot.first_beat = now
             self._subscriptions.append(self.comm.bus.subscribe(MessageReceived, alive, name=f"{self.name}.heartbeat"))
         if self.heartbeat is not None or self.max_time:
             self.every(min(0.05, self.lost_after / 4), self._watch)
@@ -215,8 +247,12 @@ class Dut(Node):
             last, state = self._last_beat, self._state
             if state is None and last is None and now - self._opened > self.lost_after:
                 self.state = OFF                                # nothing since the bench opened
-            elif state not in (None, OFF, LOST) and now - max(last or 0.0, self._since) > self.lost_after:
+            elif state not in (None, OFF, LOST, NO_RESPONSE) and now - max(last or 0.0, self._since) > self.lost_after:
                 self.state = LOST                               # beats stopped (counted from entering the state)
+            boot = self.last_boot
+            if (state in (None, OFF) and boot is not None and boot.first_beat is None
+                    and now - boot.power_on > self.boot_timeout):
+                self.state = NO_RESPONSE                        # powered, never a heartbeat
         limit = self.max_time.get(self._state) if self._state is not None else None
         if limit is not None and not self._too_long and now - self._since > limit:
             self._too_long = True

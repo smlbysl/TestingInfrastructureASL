@@ -5,6 +5,8 @@ __author__ = "İsmail Baysal"
 
 import unittest
 
+from asl_testing.bench.manual import ManualPower
+
 from asl_testing import Bench, PsuPower, Station
 from asl_testing.psu import (Cpx400dp, CpxEmulator, EmulatorTransport, PsuError, Reading, Setting, SimPsu,
                              TcpTransport, check_power, make_psu)
@@ -158,7 +160,7 @@ class BenchPowerTests(unittest.TestCase):
 
     def test_no_power_section_no_power(self):
         bench = Bench(Station.from_dict({"interfaces": self.LINE}), MyChannels, [ProjectBase])
-        self.assertIsNone(bench.power)
+        self.assertIsInstance(bench.power, ManualPower)                 # the operator switches the device
 
     def test_wrong_power_section_fails_before_anything_opens(self):
         for power in ({"type": "cpx400dp"}, {"type": "acme"}, {"type": "sim", "output": {"9": {"voltage": 1}}}):

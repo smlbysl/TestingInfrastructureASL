@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from asl_testing import Bench
+import projects.example_project.conditions  # noqa: F401  (@precondition_def / @event_def of the project)
 from projects.example_project.channels import MyChannels
 from projects.example_project.header import ProjectBase
 
@@ -32,14 +33,15 @@ def bench():
 
 
 @pytest.fixture(scope="class", autouse=True)
-def each_class(bench):
-    """Per test class (or module, for function tests): what the class sets up is taken back at its end."""
-    with bench.suite():
+def each_class(bench, request):
+    """Per test class (or module, for function tests): its @after_event happens here, once; what the class sets up
+    is taken back at its end."""
+    with bench.suite(request.cls):
         yield
 
 
 @pytest.fixture(autouse=True)
 def each_test(bench, each_class, request):
-    """Per test: bench.begin_test(test) before (its @rules too), bench.end_test() after."""
+    """Per test: bench.begin_test(test) before (its @rules and @precondition too), bench.end_test() after."""
     with bench.test(request.node):
         yield

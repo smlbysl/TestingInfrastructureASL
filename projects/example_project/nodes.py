@@ -19,7 +19,7 @@ MODES = {"BOOTING": 0, "PBIT": 1, "OPERATIONAL": 2, "IBIT": 3, "FAULT": 7}
 
 
 class DeviceNode(Node):
-    scenario = "normal"                 # a test may set "no_answer" / "ignore_ibit"; it goes back after the test
+    scenario = "normal"                 # a test may set "no_answer" / "ignore_ibit" / "silent"; back after the test
     answers = 0
 
     def messages(self):
@@ -32,13 +32,16 @@ class DeviceNode(Node):
         self._faulted = False
         self.every(0.05, self.play_status)
 
+    def on_reset(self):
+        self._ibit_until = 0.0                              # an IBIT asked by a test does not reach the next one
+
     def fault(self) -> None:
         """The device goes to FAULT and stays there until its power goes off."""
         self._faulted = True
 
     def play_status(self):
         power = self.bench.power
-        if power is not None and not power.is_on:           # off (or not switched yet): silent
+        if not power.is_on or self.scenario == "silent":    # off (or not switched yet), or "silent": no status
             self._on_since, self._faulted = None, False
             return
         now = time.time()

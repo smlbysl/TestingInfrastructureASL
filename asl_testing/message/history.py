@@ -11,7 +11,6 @@ Reading does not remove records, so every reader keeps its own mark.
 
 __author__ = "İsmail Baysal"
 
-import itertools
 import logging
 import threading
 from collections import deque
@@ -19,11 +18,21 @@ from dataclasses import dataclass
 from typing import Callable, Optional
 
 _log = logging.getLogger(__name__)
-_seq = itertools.count(1)               # one order for all messages
+_seq_lock = threading.Lock()
+_seq_last = 0                           # one order for all messages, received and sent
 
 
 def next_seq() -> int:
-    return next(_seq)
+    global _seq_last
+    with _seq_lock:
+        _seq_last += 1
+        return _seq_last
+
+
+def current_seq() -> int:
+    """The last number given: a mark; records after it have a greater seq (bench.mark())."""
+    with _seq_lock:
+        return _seq_last
 
 
 @dataclass(frozen=True)
@@ -68,10 +77,26 @@ class MessageHistory:
         with self._cond:
             return self._records[-1].seq if self._records else 0
 
-    def since(self, mark: int) -> list[Record]:
-        """Records after mark, oldest first."""
+    def since(self, mark: int, until: Optional[int] = None) -> list[Record]:
+        """Records after mark (and up to until), oldest first."""
         with self._cond:
-            return [r for r in self._records if r.seq > mark]
+            return [r for r in self._records if r.seq > mark and (until is None or r.seq <= until)]
+
+    def all(self) -> list[Record]:
+        """Every record kept, oldest first."""
+        with self._cond:
+            return list(self._records)
+
+    def first(self) -> Optional[Record]:
+        with self._cond:
+            return self._records[0] if self._records else None
+
+    @classmethod
+    def frozen(cls, records: list[Record], name: str = "") -> "MessageHistory":
+        """A history holding these records (a copy; nothing is added to it)."""
+        history = cls(max(1, len(records)), name)
+        history._records.extend(records)
+        return history
 
     def last(self) -> Optional[Record]:
         with self._cond:

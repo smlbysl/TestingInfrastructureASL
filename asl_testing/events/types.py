@@ -8,10 +8,11 @@ from __future__ import annotations
 
 __author__ = "İsmail Baysal"
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Optional
 
 from asl_testing.message.base import BaseMessageStructure
+from asl_testing.message.history import next_seq
 from asl_testing.channel.channel import Channel
 
 
@@ -40,6 +41,7 @@ class MessageReceived(MessageEvent):
 @dataclass(frozen=True)
 class MessageSent(MessageEvent):
     timestamp: Optional[float] = None   # adapter (UTS) time of the send in seconds, if it reports one
+    seq: int = field(default_factory=next_seq)      # the order of received and sent packets (history Record.seq)
 
 
 @dataclass(frozen=True)

@@ -51,14 +51,16 @@ class BenchTestScopeTests(unittest.TestCase):
         self.assertNotIn(added, subs)
         self.assertIn(kept, subs)
 
-    def test_begin_clears_the_history_and_unknown(self):
+    def test_begin_keeps_the_history_and_marks_the_start(self):
         status = comut(DEST, SRC, 0x20)
         self.device_sends(comut(DEST, SRC, 0x20, direction=Direction.TX))
         self.assertEqual(self.comm.wait_new(status, timeout=1.0), 1)
-        self.assertEqual(len(status.rx_history), 1)
         self.bench.begin_test()
-        self.assertEqual(len(status.rx_history), 0)
-        self.assertEqual(self.comm.unknown, [])
+        self.assertEqual(len(status.rx_history), 1)                     # kept: nothing is deleted
+        self.assertEqual(status.rx_history.since(self.bench.test_mark), [])
+        self.device_sends(comut(DEST, SRC, 0x20, direction=Direction.TX))
+        self.assertEqual(self.comm.wait_new(status, timeout=1.0), 1)
+        self.assertEqual(len(status.rx_history.since(self.bench.test_mark)), 1)
         self.bench.end_test()
 
     def test_filters_changed_in_the_test_are_put_back(self):

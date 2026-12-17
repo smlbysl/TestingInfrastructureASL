@@ -11,6 +11,7 @@ poll_interval = 0.005
 
 [power]                                       # simulated power supply: two outputs, in memory
 type = "sim"
+off_time = 0.2                                # seconds off in a power cycle
 switch = [1]
 [power.output.1]
 voltage = 28.0

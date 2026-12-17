@@ -1,0 +1,77 @@
+"""BenchTestCase: unittest with the bench, the same as the pytest fixtures do.
+
+    class TestCommands(BenchTestCase):
+        station, channels, projects = "stations/sim.toml", MyChannels, [ProjectBase]
+
+        def test_speed(self):
+            self.bench.comm.send(speed_cmd)
+
+One bench per station for the whole run (opened by the first class, closed when Python exits, or by close_benches(),
+e.g. in tearDownModule of a module), like the session fixture of pytest. setUpClass: bench.begin_suite(cls) (its @after_event happens here); setUp: bench.begin_test(self)
+(its @rules, its @precondition); tearDown / tearDownClass end them. Put the three settings in one base class of the
+project, and the test classes inherit them.
+"""
+
+__author__ = "İsmail Baysal"
+
+import atexit
+import unittest
+from pathlib import Path
+
+_benches: dict = {}
+
+
+def shared_bench(station, channels, projects):
+    """The open bench of a station (opened once; closed at exit)."""
+    from asl_testing.bench.bench import Bench
+
+    key = str(Path(station).resolve()) if isinstance(station, (str, Path)) else id(station)
+    bench = _benches.get(key)
+    if bench is None:
+        for project in projects:
+            project.clear_registry()
+        bench = Bench(station, channels, projects)
+        bench.open()
+        atexit.register(bench.close)
+        _benches[key] = bench
+    return bench
+
+
+def close_benches() -> None:
+    """Closes the shared benches (the next BenchTestCase opens a new one)."""
+    while _benches:
+        _, bench = _benches.popitem()
+        atexit.unregister(bench.close)
+        bench.close()
+
+
+class BenchTestCase(unittest.TestCase):
+    station = None
+    channels = None
+    projects: list = []
+    bench = None
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        if cls.station is None:
+            raise TypeError(f"{cls.__name__}: give station, channels and projects (class attributes)")
+        cls.bench = shared_bench(cls.station, cls.channels, cls.projects)
+        cls.bench.begin_suite(cls)
+
+    @classmethod
+    def tearDownClass(cls):
+        try:
+            cls.bench.end_suite()
+        finally:
+            super().tearDownClass()
+
+    def setUp(self):
+        super().setUp()
+        self.bench.begin_test(self)
+
+    def tearDown(self):
+        try:
+            self.bench.end_test()
+        finally:
+            super().tearDown()

@@ -7,6 +7,9 @@ After the test body, the soft failures kept by asl_testing.testing.verify (soft_
 report shows it so. A body that failed already keeps its own error; its soft failures are dropped (they are in the
 log). Rule violations of severity "error" are raised by bench.end_test() in the teardown: the test is an ERROR.
 Soft failures made in the setup (a rule violation right after bench.begin_test()) count for the test.
+
+Order: tests that need the same @after_event or @precondition (asl_testing.testing.conditions) run one after another,
+in the order their first test was collected (the device is not switched back and forth). Others keep their order.
 """
 
 __author__ = "İsmail Baysal"
@@ -14,6 +17,15 @@ __author__ = "İsmail Baysal"
 import pytest
 
 from asl_testing.testing import verify
+from asl_testing.testing.conditions import group_of
+
+
+def pytest_collection_modifyitems(session, config, items):
+    first: dict[str, int] = {}
+    for i, item in enumerate(items):
+        first.setdefault(group_of(item) or f"#{i}", i)
+    order = {id(item): (first[group_of(item) or f"#{i}"], i) for i, item in enumerate(items)}
+    items.sort(key=lambda item: order[id(item)])
 
 
 @pytest.hookimpl(wrapper=True)
