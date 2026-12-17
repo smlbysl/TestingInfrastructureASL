@@ -124,3 +124,23 @@ kural kontrolleri.
 
 Bilerek dışarıda: DUT (node'larla birlikte gelecek), run kapsamı ayrı API'si (open ile ilk suite arası zaten run),
 test başına trace / trafik klasörü, durumlu splitter, INI yazma.
+
+## Faz 5: node ve DUT (050129b, 7d1cb60)
+
+| Dosya | Değişiklik |
+|---|---|
+| `asl_testing/bench/node.py` | Yeni: `Node` (messages, on_open, send/start/stop, play, every), `@on` |
+| `asl_testing/bench/dut.py` | Yeni: `Dut` (node'un dinleyen hali): state, OFF/LOST, ensure, wait_state, request + `go_<DURUM>`, restart, history/time_in; isteğe bağlı durum yöneticisi (transitions, max_time, on_enter/on_exit) → kurallar `dut/transition`, `dut/time` |
+| `asl_testing/bench/station.py` | `[nodes]` ad = "modül:Sınıf", `[dut]` class = "modül:Sınıf" |
+| `asl_testing/bench/bench.py` | Node'lar ve DUT istasyondan; open'da bağlanır, close'da kapanır; `bench.node(ad)` (yoksa LookupError), `bench.dut`; node özellikleri kapsam sonunda geri döner |
+| `asl_testing/testing/rules.py` | `dut` grubu; ad, grup ya da `grup/ad` ile allow / suspended / expect_violation |
+| `asl_testing/events/types.py` | `DutStateChanged`, `DutStateTooLong` |
+| `projects/example_project/` | `nodes.py` (DeviceNode: sim'de cihaz), `dut.py` (MyDut), örnek testler |
+| `stations/sim.toml` | `[nodes] device`, `[dut]` |
+| `tests/test_node.py`, `tests/test_dut.py` | Yeni testler |
+
+- Testin istediği node istasyonda yoksa hata (kullanıcı kararı). Node mesajı kendi kanalından gönderir.
+- DUT durumu test sonunda geri alınmaz. Comm değişmedi.
+
+Bilerek dışarıda: BIT/IBIT yardımcıları (projede `go_` / kendi metodu), faz (phase) sıralaması, test başına trace
+klasörü, durumlu splitter, INI yazma.

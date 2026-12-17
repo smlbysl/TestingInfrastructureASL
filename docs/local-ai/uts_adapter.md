@@ -256,6 +256,94 @@ Local AI için işler:
 - Projede gereken içerik kuralları (sayaç alanı adı, aralıklar) ICD'den yazılır; `asl_testing` içine değil, projenin
   conftest'ine ya da test dosyasına.
 
+## 7e. Node ve DUT
+
+**Node:** masadaki bir birimi taklit eder (CANoe simülasyon node'u gibi). İstasyon dosyası hangi node'ların olduğunu
+söyler; gerçek masada `[nodes]` yoktur, gerçek birim cevap verir, testler aynı kalır.
+
+```python
+from asl_testing import Direction, MessageSent, Node, on
+
+class DeviceNode(Node):
+    scenario = "normal"                          # test değiştirebilir, test sonunda geri döner
+
+    def messages(self):                          # bench açılınca bir kez kurulur (self.answer)
+        return {"answer": comut(DEST, SRC, 0x20, direction=Direction.TX)}
+
+    def on_open(self):
+        self.every(0.05, self.play_status)       # periyodik iş (bench kapanana kadar)
+
+    @on(comut(SRC, DEST, 0x21, direction=Direction.TX), MessageSent)    # testin gönderdiği her istek
+    def answer_request(self, values):
+        if self.scenario != "no_answer":
+            self.play(self.answer)               # sim: cihaz göndermiş gibi gelir; gerçek hatta: self.send(...)
+```
+
+```toml
+[nodes]
+device = "projects.example_project.nodes:DeviceNode"
+```
+
+- Testte: `bench.node("device").scenario = "no_answer"`. İstasyonda olmayan node `LookupError` verir.
+- `@on(msg)` alınan her geçerli paket, `@on(msg, MessageSent)` gönderilen her paket (values: paketin kopyası),
+  `@on(LinkError)` bir olay türü. Node mesajı kendi kanalından gönderir: `send`, `start`, `stop`; `play` (sim),
+  `every(period, fn)`.
+- Node bench açılınca kurulur; mesajları, işleyicileri ve periyodikleri koşu boyunca kalır. Testte (suite'te)
+  değiştirilen özellikleri kapsam sonunda geri döner (`_` ile başlayanlar hariç).
+
+**DUT:** cihazı izleyen node; cevap vermez, paketlerden durumu çıkarır.
+
+```python
+from asl_testing import Dut, on
+
+class MyDut(Dut):
+    heartbeat = STATUS                           # paketleri geldikçe canlı
+    lost_after = 0.3                             # gelmezse "LOST"
+    boot_timeout = 2.0
+    ready = "OPERATIONAL"                        # ensure() varsayılanı
+
+    @on(STATUS)
+    def read_status(self, values):
+        self.state = {0: "BOOTING", 1: "PBIT", 2: "OPERATIONAL", 3: "IBIT", 7: "FAULT"}.get(values.comut[0])
+
+    def go_IBIT(self):                           # request("IBIT") bunu çağırır
+        self.send(comut(SRC, DEST, 0x51, direction=Direction.TX, comut=(1, 0)))
+
+    # isteğe bağlı durum yöneticisi
+    transitions = {"OFF": {"BOOTING"}, "BOOTING": {"PBIT", "LOST"}, "OPERATIONAL": {"IBIT", "FAULT", "LOST"}}
+    max_time = {"BOOTING": 1.0}
+    def on_enter_FAULT(self, before): ...        # on_enter_<DURUM>(before), on_exit_<DURUM>(after)
+    def restart(self): ...                       # varsayılan: güç kapat, off_time, aç
+```
+
+```toml
+[dut]
+class = "projects.example_project.dut:MyDut"
+```
+
+| Testte | Ne yapar |
+|---|---|
+| `bench.dut.ensure()` / `ensure("PBIT")` | Durumda değilse: `OFF` ise gücü açar, `recover_from` (`LOST`, `FAULT`) ise `restart()`; `boot_timeout` bekler; olmazsa `DutNotReady` (test ERROR) |
+| `bench.dut.state` | Şu anki durum (ilk paketten önce `None`) |
+| `bench.dut.wait_state("FAULT", timeout=2)` | True / False |
+| `bench.dut.request("IBIT", timeout=3)` | `go_IBIT()`, cihaz geçmeli (kontrol satırı; geçmezse test durur) |
+| `bench.dut.request("IBIT", timeout=2, reached=False)` | Negatif test: istek gider, cihaz geçmemeli |
+| `bench.dut.history`, `time_in("BOOTING")` | Geçişler (zaman, önce, sonra), bir durumda geçen süre |
+| `power_on()`, `power_off()`, `restart()` | `[power]` üzerinden; `power_off` durumu `OFF` yapar |
+
+- Durum adları projenin. Altyapı yalnızca `OFF` (açılıştan beri heartbeat yok ya da `power_off`) ve `LOST`
+  (heartbeat kesildi) koyar. DUT durumu test sonunda geri alınmaz.
+- Durum yöneticisi yalnızca cihazın yaptığını denetler (`request` her zaman gönderilir): tabloda olmayan geçiş
+  `RULE dut/transition: A -> B`, `max_time` aşımı `RULE dut/time` (seviye fail). Denetlenmez: ilk görülen durum,
+  `OFF`'a geçiş, tabloda anahtarı olmayan durumdan çıkış. `allow("dut")`, `expect_violation("dut/transition",
+  count=1)`, `suspended("dut/time")` diğer kurallar gibi.
+- Her durum değişimi log satırıdır (`DUT A -> B`), raporda açık adımın altında görünür.
+
+Local AI için işler:
+- Projenin gerçek DUT sınıfı: heartbeat / durum mesajı ve mod değerleri ICD'den, `go_<DURUM>` komutları, gerekiyorsa
+  `restart()` (reset komutu) ve `transitions` tablosu. `projects/<proje>/dut.py`, istasyonda `[dut] class`.
+- Gerçek masa istasyonunda `[nodes]` yazılmaz (sim'deki cihaz node'u yalnızca `sim.toml`'da).
+
 ## 8. Güç kaynağı (`[power]`, `bench.power`)
 
 İstasyon dosyası güç kaynağını da tutar; Bench onu kurar. Modeller `asl_testing/psu/`: `cpx400dp`, `genesys`,
