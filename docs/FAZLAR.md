@@ -144,3 +144,22 @@ test başına trace / trafik klasörü, durumlu splitter, INI yazma.
 
 Bilerek dışarıda: BIT/IBIT yardımcıları (projede `go_` / kendi metodu), faz (phase) sıralaması, test başına trace
 klasörü, durumlu splitter, INI yazma.
+
+## Faz 6: ön koşul, olay, history işareti, elle güç (7a1bf53)
+
+| Dosya | Değişiklik |
+|---|---|
+| `asl_testing/message/history.py` | Global `next_seq()`/`current_seq()`; `since(mark, until)`, `all()`, `first()`, `frozen()` |
+| `asl_testing/events/types.py` | `MessageSent.seq` (RX ile aynı sıra) |
+| `asl_testing/testing/conditions.py` | Yeni: `@precondition_def`, `@event_def`, `@precondition`, `@after_event`, `EventRecord`, `ConditionFailed` |
+| `asl_testing/bench/bench.py` | History test başında silinmez, `bench.mark()`, `test_mark`; ön koşul her testten önce + kapı; olay sınıf başında, `event_record`; `power` her zaman nesne; node `on_reset` |
+| `asl_testing/bench/manual.py` | Yeni: `ManualPower` (Evet/Hayır, Hayır = FAILED), `manual.use(fn)` |
+| `asl_testing/bench/dut.py` | `NO_RESPONSE`, `boots`/`last_boot` (`Boot`), `restart` = power_off + power_on |
+| `asl_testing/bench/node.py` | `on_reset()` kancası |
+| `asl_testing/testing/pytest_plugin.py` | Aynı ön koşul / olay grubundaki testler art arda |
+| `asl_testing/testing/unittest_case.py` | Yeni: `BenchTestCase`, `shared_bench`, `close_benches` |
+| `projects/example_project/` | `conditions.py` (operational, off, powerup, ibit), örnek pytest/unittest testleri |
+| `tests/test_conditions.py` | Yeni testler |
+
+- Tasarım: `docs/TASARIM_FAZ6.md`. Comm değişmedi.
+- Sonraya: `@spec` (rapor tarafıyla), test başına trace dosyası, durumlu splitter, INI yazma.

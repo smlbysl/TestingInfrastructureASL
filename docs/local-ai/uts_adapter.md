@@ -344,6 +344,20 @@ Local AI için işler:
   `restart()` (reset komutu) ve `transitions` tablosu. `projects/<proje>/dut.py`, istasyonda `[dut] class`.
 - Gerçek masa istasyonunda `[nodes]` yazılmaz (sim'deki cihaz node'u yalnızca `sim.toml`'da).
 
+## 7f. Ön koşul, olay, elle güç (Faz 6)
+
+- Tanımlar projede tek dosya: `projects/<proje>/conditions.py` (`@precondition_def`, `@event_def`), conftest'te
+  import edilir. Testler `@precondition("ad")` (her testten önce) ya da `@after_event("ad")` (sınıfta bir kez,
+  `bench.event_record("ad")` ile kayıt) kullanır. Ayrıntı `docs/USAGE.md` ve `docs/TASARIM_FAZ6.md`.
+- History artık test başında silinmez; `bench.test_mark` ile test başından sonrasına bakılır.
+- PSU yoksa `bench.power` = `ManualPower` (tkinter Evet/Hayır). Şirketin mevcut manual step penceresini bağlamak
+  için conftest'te: `from asl_testing.bench import manual; manual.use(benim_pencerem)` (soru metni alır, True/False döner).
+- unittest: `BenchTestCase` taban sınıfı (station/channels/projects sınıf özellikleri), modül sonunda `close_benches()`.
+
+Local AI için işler:
+- Projenin gerçek ön koşulları ve olayları (ör. powerup, ibit, fault): tetik komutları ve `until` durumları ICD'den.
+- Mevcut manual step penceresini `manual.use` ile bağlamak.
+
 ## 8. Güç kaynağı (`[power]`, `bench.power`)
 
 İstasyon dosyası güç kaynağını da tutar; Bench onu kurar. Modeller `asl_testing/psu/`: `cpx400dp`, `genesys`,

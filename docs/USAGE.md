@@ -590,13 +590,15 @@ def setUp(self):    self.bench.begin_test(self)
 def tearDown(self): self.bench.end_test()
 ```
 
-- `begin_test()`: o an çalışan periyodikleri ve aboneleri not eder; her mesajın `rx_history`'sini ve
-  `comm.unknown` listesini temizler.
+- `begin_test()`: o an çalışan periyodikleri ve aboneleri not eder, test işaretini koyar (`bench.test_mark`).
+  History **silinmez** (Faz 6): `wait_new`/`has_new` zaten yalnızca yeni paketlere bakar; geçmişe
+  `msg.rx_history.since(bench.test_mark)` ile test başından, `all()` ile koşu başından bakılır.
 - `end_test()`: testte başlatılan periyodikleri durdurur, testte eklenen aboneleri kaldırır, testte filtresi değişen
   kanalları eski filtreye, testte `bench.power.set` ile değişen çıkışları eski gerilim / akıma (ve bilinen ovp'ye)
   döndürür. Her adım çalışır, ilk hata sonda verilir.
 - Yalnızca test kapsamı: test başlamadan önce başlatılan (setUpClass, fixture) her şey kalır.
-- Geri alınmayanlar: adaptör tamponları (yerine history temizlenir), güç aç / kapa durumu, DUT.
+- Geri alınmayanlar: adaptör tamponları, güç aç / kapa durumu, DUT. Node'ların `on_reset()` kancası her test ve
+  suite sonunda çağrılır.
 
 ### Doğrulama (`asl_testing.testing.verify`) ve log (`asl_testing.testing.log`)
 
@@ -758,13 +760,78 @@ class = "projects.example_project.dut:MyDut"
 | `bench.dut.history`, `time_in("BOOTING")` | Geçişler (zaman, önce, sonra), bir durumda geçen süre |
 | `power_on()`, `power_off()`, `restart()` | `[power]` üzerinden; `power_off` durumu `OFF` yapar |
 
-- Durum adları projenin. Altyapı yalnızca `OFF` (açılıştan beri heartbeat yok ya da `power_off`) ve `LOST`
-  (heartbeat kesildi) koyar. DUT durumu test sonunda geri alınmaz.
+- Durum adları projenin. Altyapı yalnızca `OFF` (açılıştan beri heartbeat yok ya da `power_off`), `NO_RESPONSE`
+  (güç açık, `boot_timeout` içinde heartbeat yok) ve `LOST` (heartbeat kesildi) koyar. DUT durumu test sonunda geri alınmaz.
 - Durum yöneticisi yalnızca cihazın yaptığını denetler (`request` her zaman gönderilir): tabloda olmayan geçiş
   `RULE dut/transition: A -> B`, `max_time` aşımı `RULE dut/time` (seviye fail). Denetlenmez: ilk görülen durum,
   `OFF`'a geçiş, tabloda anahtarı olmayan durumdan çıkış. `allow("dut")`, `expect_violation("dut/transition",
   count=1)`, `suspended("dut/time")` diğer kurallar gibi.
 - Her durum değişimi log satırıdır (`DUT A -> B`), raporda açık adımın altında görünür.
+
+### Ön koşul ve olay (`@precondition`, `@after_event`) — Faz 6
+
+Cihazı bir duruma getirmenin iki yolu var. Tanımlar projede tek dosyada durur (örnek
+`projects/example_project/conditions.py`), testler yalnızca adı söyler.
+
+```python
+from asl_testing import precondition_def, event_def, precondition, after_event
+
+@precondition_def("operational")                 # cihaz nasıl hazırlanır
+def operational(bench):
+    bench.dut.ensure("OPERATIONAL")
+
+@event_def("powerup", requires="off",            # önce bu ön koşul
+           until="OPERATIONAL", timeout=3.0,     # bitiş: DUT durumu ya da lambda bench: ...
+           extra=0.1)                            # bitişten sonra biraz daha kaydet
+def powerup(bench):                              # gövde yalnızca tetik
+    bench.dut.power_on()
+
+@precondition("operational")                     # her testten önce
+class TestLive: ...
+
+@after_event("powerup")                          # sınıfta bir kez, testler kayda bakar
+class TestPowerUp:
+    def test_boot(self, bench):
+        rec = bench.event_record("powerup")
+        verify_less(rec.duration, 2.0, "Açılış süresi")
+        verify_equal(rec.states, ["BOOTING", "PBIT", "OPERATIONAL"], "Durumlar")
+        first = rec.history(STATUS).first()      # MessageHistory ile aynı metotlar
+        cmd = rec.sent(CMD).last()               # gönderilenler de var; seq ile sıra
+```
+
+| | `@precondition` | `@after_event` |
+|---|---|---|
+| Ne zaman | Her testten önce | Sınıf başında bir kez |
+| Test | Cihazla canlı konuşur | Donmuş kayda bakar (`bench.event_record`) |
+| Sağlanamazsa | O sınıfın kalan testleri tek tek denenmez, hepsi ERROR | Sınıfın bütün testleri ERROR |
+
+- Kayıt (`EventRecord`): `start`/`end` (seq), `duration`, `states`, `history(msg)` (RX), `sent(msg)` (TX).
+  Pencere bitişte kopyalanır; halka tampon dolsa da etkilenmez. Pencerenin başı tampondan düşmüşse olay ERROR.
+- `messages=[...]` verilmezse bütün kayıtlı RX mesajları kopyalanır.
+- pytest aynı ön koşulu / olayı isteyen sınıfları art arda koşturur. unittest için `BenchTestCase`:
+
+```python
+from asl_testing import BenchTestCase, close_benches
+
+class ProjectTestCase(BenchTestCase):
+    station = STATION; channels = MyChannels; projects = [ProjectBase]
+
+@after_event("powerup")
+class PowerUpTests(ProjectTestCase):
+    def test_boot(self):
+        rec = self.bench.event_record("powerup")
+
+def tearDownModule(): close_benches()
+```
+
+### Elle güç, açılış kaydı (Faz 6)
+
+- İstasyonda `[power]` yoksa `bench.power` bir `ManualPower` olur: `on()`/`off()`/`cycle()` operatöre Evet/Hayır
+  penceresi açar (tkinter), Hayır → test FAILED. Kendi pencereniz: `from asl_testing.bench import manual;
+  manual.use(lambda soru: ...)` (True/False döner). `set`/`measure` hata verir.
+- DUT: güç açılıp `boot_timeout` içinde heartbeat gelmezse durum `NO_RESPONSE`. Her açılış `bench.dut.boots`
+  listesine yazılır, `bench.dut.last_boot.to_first_beat` / `to_ready` (saniye); raporda `DUT boot: ...` satırı.
+- Node: `def on_reset(self):` her test ve suite sonunda çağrılır (özellik olmayan iç durumlar için).
 
 ### Protokol: UTS'e ne gider
 
