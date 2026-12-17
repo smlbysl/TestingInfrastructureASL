@@ -1,0 +1,43 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486638092,
+      "endTime": 1797486638098,
+      "name": "test_named_checks",
+      "status": "PASSED",
+      "events": [
+        {
+          "startTime": 1797486638098,
+          "level": "INFO",
+          "event": "CHECK Answer count: expected == 1, actual 1 -> PASSED",
+          "sourceFileName": "log.py",
+          "sourceLineNumber": 70
+        },
+        {
+          "startTime": 1797486638098,
+          "level": "INFO",
+          "event": "CHECK Comut value: expected in (6, 7, 8), actual 7 -> PASSED",
+          "sourceFileName": "log.py",
+          "sourceLineNumber": 70
+        },
+        {
+          "startTime": 1797486638098,
+          "level": "INFO",
+          "event": "CHECK Second value: expected between (0, 10), actual 0 -> PASSED",
+          "sourceFileName": "log.py",
+          "sourceLineNumber": 70
+        },
+        {
+          "startTime": 1797486638098,
+          "level": "INFO",
+          "event": "RET [7, 0]",
+          "sourceFileName": "log.py",
+          "sourceLineNumber": 73
+        }
+      ]
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "projects.example_project.tests.test_example_pytest",
+  "testName": "test_named_checks"
+}

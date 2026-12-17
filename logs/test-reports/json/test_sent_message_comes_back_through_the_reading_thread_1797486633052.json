@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486633052,
+      "endTime": 1797486633058,
+      "name": "test_sent_message_comes_back_through_the_reading_thread",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_loopback_adapter.LoopbackTests",
+  "testName": "test_sent_message_comes_back_through_the_reading_thread"
+}

@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486633113,
+      "endTime": 1797486633114,
+      "name": "test_line_needs_a_whole_interface_number",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_protocol.AdapterProtocolTests",
+  "testName": "test_line_needs_a_whole_interface_number"
+}

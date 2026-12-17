@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486633237,
+      "endTime": 1797486633237,
+      "name": "test_sim_station_has_a_sim_supply",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_psu.BenchPowerTests",
+  "testName": "test_sim_station_has_a_sim_supply"
+}

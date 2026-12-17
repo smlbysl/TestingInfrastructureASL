@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486636881,
+      "endTime": 1797486636885,
+      "name": "test_starting_on_one_channel_from_many_threads_opens_one_thread",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_tx_threads.TxThreadTests",
+  "testName": "test_starting_on_one_channel_from_many_threads_opens_one_thread"
+}

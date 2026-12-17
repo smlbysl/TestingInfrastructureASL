@@ -1,0 +1,22 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486633808,
+      "endTime": 1797486634162,
+      "name": "test_timeouts_are_checked_while_a_channel_hangs",
+      "status": "PASSED",
+      "events": [
+        {
+          "startTime": 1797486633910,
+          "level": "WARNING",
+          "event": "comut on rs422.p0 not received for 0.101 s (period 0.05 s)",
+          "sourceFileName": "rx.py",
+          "sourceLineNumber": 77
+        }
+      ]
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_rx_threads.RxThreadTests",
+  "testName": "test_timeouts_are_checked_while_a_channel_hangs"
+}

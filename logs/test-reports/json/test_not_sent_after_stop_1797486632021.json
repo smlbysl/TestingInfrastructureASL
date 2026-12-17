@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486632021,
+      "endTime": 1797486632135,
+      "name": "test_not_sent_after_stop",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_base_helpers.ExpectNothingTests",
+  "testName": "test_not_sent_after_stop"
+}

@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486634649,
+      "endTime": 1797486634650,
+      "name": "test_two_vias_two_adapters",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_station.StationTests",
+  "testName": "test_two_vias_two_adapters"
+}

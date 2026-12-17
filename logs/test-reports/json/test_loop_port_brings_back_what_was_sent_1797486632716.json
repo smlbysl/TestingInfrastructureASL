@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486632717,
+      "endTime": 1797486632726,
+      "name": "test_loop_port_brings_back_what_was_sent",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_link_adapters.SerialTests",
+  "testName": "test_loop_port_brings_back_what_was_sent"
+}

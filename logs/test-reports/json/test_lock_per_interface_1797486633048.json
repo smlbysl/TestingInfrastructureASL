@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486633048,
+      "endTime": 1797486633048,
+      "name": "test_lock_per_interface",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_locks.AdapterLockTests",
+  "testName": "test_lock_per_interface"
+}

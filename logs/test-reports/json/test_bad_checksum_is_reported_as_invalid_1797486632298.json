@@ -1,0 +1,22 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486632298,
+      "endTime": 1797486632310,
+      "name": "test_bad_checksum_is_reported_as_invalid",
+      "status": "PASSED",
+      "events": [
+        {
+          "startTime": 1797486632304,
+          "level": "WARNING",
+          "event": "invalid comut on rs422.p0 (26 bytes)",
+          "sourceFileName": "dispatcher.py",
+          "sourceLineNumber": 37
+        }
+      ]
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_comm.CommTests",
+  "testName": "test_bad_checksum_is_reported_as_invalid"
+}

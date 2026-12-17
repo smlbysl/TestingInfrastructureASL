@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486637413,
+      "endTime": 1797486637413,
+      "name": "test_failed_check_stops_with_its_text",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_verify.VerifyTests",
+  "testName": "test_failed_check_stops_with_its_text"
+}

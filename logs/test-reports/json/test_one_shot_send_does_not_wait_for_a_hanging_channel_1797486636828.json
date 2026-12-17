@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486636829,
+      "endTime": 1797486636881,
+      "name": "test_one_shot_send_does_not_wait_for_a_hanging_channel",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_tx_threads.TxThreadTests",
+  "testName": "test_one_shot_send_does_not_wait_for_a_hanging_channel"
+}

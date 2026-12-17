@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486637091,
+      "endTime": 1797486637192,
+      "name": "test_get_does_not_wait_for_the_frame",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_uts_reading.CommReadingTests",
+  "testName": "test_get_does_not_wait_for_the_frame"
+}

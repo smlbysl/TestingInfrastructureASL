@@ -51,14 +51,14 @@ from asl_testing.adapter.uts.adapter import UtsAdapter
 from asl_testing.adapter.uts.fake import FakeUtsAdapter
 
 # station and bench
-from asl_testing.station import Station
-from asl_testing.bench import Bench
-from asl_testing.power import PsuPower
+from asl_testing.bench.station import Station
+from asl_testing.bench.bench import Bench
+from asl_testing.bench.power import PsuPower
 
 # checks and the test log
-from asl_testing import log, verify
-from asl_testing.log import Check, DefaultSink, ExpansionSink, Sink
-from asl_testing.verify import (
+from asl_testing.testing import log, verify
+from asl_testing.testing.log import Check, DefaultSink, ExpansionSink, Sink
+from asl_testing.testing.verify import (
     verify_equal, verify_not_equal, verify_in, verify_approx, verify_between, verify_less, verify_greater,
     verify_true, verify_false,
     soft_verify_equal, soft_verify_not_equal, soft_verify_in, soft_verify_approx, soft_verify_between,

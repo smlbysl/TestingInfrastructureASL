@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486632310,
+      "endTime": 1797486632317,
+      "name": "test_device_packet_is_received",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_comm.CommTests",
+  "testName": "test_device_packet_is_received"
+}

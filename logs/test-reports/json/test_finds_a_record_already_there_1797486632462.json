@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486632462,
+      "endTime": 1797486632463,
+      "name": "test_finds_a_record_already_there",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_history.WaitForUnitTests",
+  "testName": "test_finds_a_record_already_there"
+}

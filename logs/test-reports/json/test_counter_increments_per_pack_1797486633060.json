@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486633060,
+      "endTime": 1797486633061,
+      "name": "test_counter_increments_per_pack",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_messages.MessageUnitTests",
+  "testName": "test_counter_increments_per_pack"
+}

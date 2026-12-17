@@ -1,0 +1,22 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486633132,
+      "endTime": 1797486633144,
+      "name": "test_packet_rejected_by_the_envelope_is_unknown_on_its_channel",
+      "status": "PASSED",
+      "events": [
+        {
+          "startTime": 1797486633138,
+          "level": "WARNING",
+          "event": "unknown packet on ethernet.p1 (3 bytes)",
+          "sourceFileName": "dispatcher.py",
+          "sourceLineNumber": 33
+        }
+      ]
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_protocol.EthernetThroughCommTests",
+  "testName": "test_packet_rejected_by_the_envelope_is_unknown_on_its_channel"
+}

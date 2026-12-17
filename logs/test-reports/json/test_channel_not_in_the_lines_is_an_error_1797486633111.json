@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486633111,
+      "endTime": 1797486633111,
+      "name": "test_channel_not_in_the_lines_is_an_error",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_protocol.AdapterProtocolTests",
+  "testName": "test_channel_not_in_the_lines_is_an_error"
+}

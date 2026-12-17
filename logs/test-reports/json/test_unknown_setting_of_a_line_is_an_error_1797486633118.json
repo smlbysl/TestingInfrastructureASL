@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486633118,
+      "endTime": 1797486633118,
+      "name": "test_unknown_setting_of_a_line_is_an_error",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_protocol.AdapterProtocolTests",
+  "testName": "test_unknown_setting_of_a_line_is_an_error"
+}

@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486633114,
+      "endTime": 1797486633115,
+      "name": "test_line_with_an_unknown_protocol_is_an_error",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_protocol.AdapterProtocolTests",
+  "testName": "test_line_with_an_unknown_protocol_is_an_error"
+}

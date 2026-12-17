@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486633112,
+      "endTime": 1797486633112,
+      "name": "test_every_request_gets_the_timeout",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_protocol.AdapterProtocolTests",
+  "testName": "test_every_request_gets_the_timeout"
+}

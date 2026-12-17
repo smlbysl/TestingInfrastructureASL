@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486633231,
+      "endTime": 1797486633231,
+      "name": "test_open_writes_the_values_and_switches_nothing_on",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_psu.PsuPowerTests",
+  "testName": "test_open_writes_the_values_and_switches_nothing_on"
+}

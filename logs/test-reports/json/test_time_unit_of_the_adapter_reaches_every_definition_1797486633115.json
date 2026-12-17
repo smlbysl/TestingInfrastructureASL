@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486633116,
+      "endTime": 1797486633116,
+      "name": "test_time_unit_of_the_adapter_reaches_every_definition",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_protocol.AdapterProtocolTests",
+  "testName": "test_time_unit_of_the_adapter_reaches_every_definition"
+}

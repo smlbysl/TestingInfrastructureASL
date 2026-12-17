@@ -77,14 +77,14 @@ aç / kapa durumu, DUT.
 | `asl_testing/log.py` | Yeni: tek loglama noktası; `log.use(...)` ile takılan sink'ler (`DefaultSink`, `ExpansionSink`, kendi `Sink`) |
 | `asl_testing/pytest_plugin.py` | Yeni: soft hata varsa test gövdesi sonunda FAILED (teardown ERROR değil) |
 | `asl_testing/bench.py` | `begin_test`: kontrolü tutmayan paket = soft hata, RX zaman aşımı = uyarı; `end_test` sonda `raise_soft` |
-| `pytest.ini` | `addopts = -p asl_testing.pytest_plugin` |
+| `pytest.ini` | `addopts = -p asl_testing.testing.pytest_plugin` |
 | `projects/example_project/tests/` | `verify` / `soft_verify` örnekleri, conftest'te `log.use` notu |
 | `tests/test_verify.py` | Yeni testler |
 
 Kullanım:
 
 ```python
-from asl_testing.verify import verify_equal, soft_verify_equal
+from asl_testing.testing.verify import verify_equal, soft_verify_equal
 verify_equal(ret, WriteSuccess, "Status")
 soft_verify_equal(vals[3], "100", "Serial Number")
 ```
@@ -95,3 +95,11 @@ soft_verify_equal(vals[3], "100", "Serial Number")
 
 Bilerek dışarıda: kendi rapor biçimi (pytest-reporter-html ana rapor), test başına trace / trafik klasörü, sayaç ve
 kural kontrolleri.
+
+### Faz 3 sonrası: klasör düzeni
+
+- `asl_testing/testing/`: `verify.py`, `log.py`, `pytest_plugin.py` (pytest.ini: `-p asl_testing.testing.pytest_plugin`).
+- `asl_testing/bench/`: `bench.py`, `station.py`, `power.py`.
+- Testlerdeki `from asl_testing import Bench, Station, verify_equal, log` aynen çalışır; eski modül yolları
+  (`asl_testing.verify`, `asl_testing.bench` dosyası vb.) için uyumluluk katmanı yok.
+- Yukarıdaki tablolardaki dosya yolları commit anındaki yollardır.

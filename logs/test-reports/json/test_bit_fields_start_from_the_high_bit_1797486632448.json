@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486632448,
+      "endTime": 1797486632449,
+      "name": "test_bit_fields_start_from_the_high_bit",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_endian.EndianTests",
+  "testName": "test_bit_fields_start_from_the_high_bit"
+}

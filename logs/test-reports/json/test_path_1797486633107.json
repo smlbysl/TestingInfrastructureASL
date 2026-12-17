@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486633107,
+      "endTime": 1797486633107,
+      "name": "test_path",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_protocol.Rs422ProtocolTests",
+  "testName": "test_path"
+}

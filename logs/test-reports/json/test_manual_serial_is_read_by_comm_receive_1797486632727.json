@@ -1,0 +1,22 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486632727,
+      "endTime": 1797486632738,
+      "name": "test_manual_serial_is_read_by_comm_receive",
+      "status": "PASSED",
+      "events": [
+        {
+          "startTime": 1797486632737,
+          "level": "WARNING",
+          "event": "unknown packet on rs422.p2 (2 bytes)",
+          "sourceFileName": "dispatcher.py",
+          "sourceLineNumber": 33
+        }
+      ]
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_link_adapters.SerialTests",
+  "testName": "test_manual_serial_is_read_by_comm_receive"
+}

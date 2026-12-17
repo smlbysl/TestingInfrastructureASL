@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486636516,
+      "endTime": 1797486636828,
+      "name": "test_messages_of_one_channel_keep_their_periods",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_tx_threads.TxThreadTests",
+  "testName": "test_messages_of_one_channel_keep_their_periods"
+}

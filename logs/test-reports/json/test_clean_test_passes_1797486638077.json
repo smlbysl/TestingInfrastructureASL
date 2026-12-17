@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486638077,
+      "endTime": 1797486638078,
+      "name": "test_clean_test_passes",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_verify.BenchBadPacketTests",
+  "testName": "test_clean_test_passes"
+}

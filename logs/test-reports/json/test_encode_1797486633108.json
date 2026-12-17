@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486633108,
+      "endTime": 1797486633109,
+      "name": "test_encode",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_protocol.EthernetProtocolTests",
+  "testName": "test_encode"
+}

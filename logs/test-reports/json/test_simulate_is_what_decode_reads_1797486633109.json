@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486633109,
+      "endTime": 1797486633109,
+      "name": "test_simulate_is_what_decode_reads",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_protocol.EthernetProtocolTests",
+  "testName": "test_simulate_is_what_decode_reads"
+}

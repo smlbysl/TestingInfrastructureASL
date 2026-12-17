@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486632705,
+      "endTime": 1797486632705,
+      "name": "test_serial_line_needs_a_port_and_one_port_is_one_channel",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_link_adapters.LineRuleTests",
+  "testName": "test_serial_line_needs_a_port_and_one_port_is_one_channel"
+}

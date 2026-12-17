@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486632433,
+      "endTime": 1797486632439,
+      "name": "test_start_all_on_a_channel",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_comm.StartAllTests",
+  "testName": "test_start_all_on_a_channel"
+}

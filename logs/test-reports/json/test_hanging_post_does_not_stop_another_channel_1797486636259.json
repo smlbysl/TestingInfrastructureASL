@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486636259,
+      "endTime": 1797486636461,
+      "name": "test_hanging_post_does_not_stop_another_channel",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_tx_threads.TxThreadTests",
+  "testName": "test_hanging_post_does_not_stop_another_channel"
+}

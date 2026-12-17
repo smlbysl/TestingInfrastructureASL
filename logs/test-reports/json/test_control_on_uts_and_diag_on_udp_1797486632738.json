@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486632738,
+      "endTime": 1797486632745,
+      "name": "test_control_on_uts_and_diag_on_udp",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_link_adapters.UtsAndUdpTogetherTests",
+  "testName": "test_control_on_uts_and_diag_on_udp"
+}

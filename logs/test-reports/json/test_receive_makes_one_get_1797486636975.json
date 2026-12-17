@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486636975,
+      "endTime": 1797486636976,
+      "name": "test_receive_makes_one_get",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_uts_reading.ReadingTests",
+  "testName": "test_receive_makes_one_get"
+}

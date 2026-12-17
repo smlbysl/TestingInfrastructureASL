@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486632289,
+      "endTime": 1797486632291,
+      "name": "test_subscriber_added_in_the_test_is_removed",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_bench_test_scope.BenchTestScopeTests",
+  "testName": "test_subscriber_added_in_the_test_is_removed"
+}

@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486636971,
+      "endTime": 1797486636974,
+      "name": "test_periodic_read_keeps_the_order",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_uts_reading.ReadingTests",
+  "testName": "test_periodic_read_keeps_the_order"
+}

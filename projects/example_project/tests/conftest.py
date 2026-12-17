@@ -2,9 +2,9 @@
 
 Change STATION to run the same tests on another desk (stations/lab1.toml for the real one).
 Every test runs in bench.test(): what it starts, subscribes, filters or sets on the power is taken back at its end.
-Checks (asl_testing.verify) are logged by asl_testing.log; to write them in another format, one line here:
+Checks (asl_testing.testing.verify) are logged by asl_testing.testing.log; to write them in another format, one line here:
     log.use(ExpansionSink(logger))              # EXPECTED / ACTUAL / RESULT on your logger
-Soft failures make a test FAILED through the plugin in pytest.ini (-p asl_testing.pytest_plugin).
+Soft failures make a test FAILED through the plugin in pytest.ini (-p asl_testing.testing.pytest_plugin).
 """
 
 __author__ = "İsmail Baysal"

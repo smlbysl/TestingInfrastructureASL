@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486636889,
+      "endTime": 1797486636889,
+      "name": "test_error_answer_is_an_adapter_error",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_uts_answer.ErrorAnswerTests",
+  "testName": "test_error_answer_is_an_adapter_error"
+}

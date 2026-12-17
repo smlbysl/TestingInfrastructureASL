@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486632703,
+      "endTime": 1797486632704,
+      "name": "test_one_local_port_is_one_channel",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_link_adapters.LineRuleTests",
+  "testName": "test_one_local_port_is_one_channel"
+}

@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486633023,
+      "endTime": 1797486633045,
+      "name": "test_request_bit_written_during_a_send_is_not_lost",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_locks.LockedUpdateTests",
+  "testName": "test_request_bit_written_during_a_send_is_not_lost"
+}

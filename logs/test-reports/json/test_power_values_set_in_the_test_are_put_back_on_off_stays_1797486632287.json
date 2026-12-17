@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486632287,
+      "endTime": 1797486632288,
+      "name": "test_power_values_set_in_the_test_are_put_back_on_off_stays",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_bench_test_scope.BenchTestScopeTests",
+  "testName": "test_power_values_set_in_the_test_are_put_back_on_off_stays"
+}

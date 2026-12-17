@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486636886,
+      "endTime": 1797486636886,
+      "name": "test_get_answer",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_uts_answer.ProtocolAnswerTests",
+  "testName": "test_get_answer"
+}

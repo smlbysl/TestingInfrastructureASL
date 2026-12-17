@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486632459,
+      "endTime": 1797486632459,
+      "name": "test_snapshot_is_a_separate_copy",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_history.HistoryUnitTests",
+  "testName": "test_snapshot_is_a_separate_copy"
+}

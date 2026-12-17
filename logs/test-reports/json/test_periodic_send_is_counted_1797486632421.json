@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486632421,
+      "endTime": 1797486632423,
+      "name": "test_periodic_send_is_counted",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_comm.CommTests",
+  "testName": "test_periodic_send_is_counted"
+}

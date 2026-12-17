@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486633332,
+      "endTime": 1797486633332,
+      "name": "test_ratings_come_from_the_model",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_psu_models.GenesysTests",
+  "testName": "test_ratings_come_from_the_model"
+}

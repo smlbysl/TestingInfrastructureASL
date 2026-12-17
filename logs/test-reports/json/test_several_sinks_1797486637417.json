@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486637417,
+      "endTime": 1797486637418,
+      "name": "test_several_sinks",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_verify.SinkFormatTests",
+  "testName": "test_several_sinks"
+}

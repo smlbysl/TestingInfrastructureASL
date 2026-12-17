@@ -4,7 +4,7 @@ its packets into the fake UTS (device_sends); on a real desk the device answers 
 __author__ = "İsmail Baysal"
 
 from asl_testing import Direction, log
-from asl_testing.verify import soft_verify_between, verify_equal, verify_in
+from asl_testing.testing.verify import soft_verify_between, verify_equal, verify_in
 from projects.example_project.channels import MyChannels
 from projects.example_project.messages import comut
 

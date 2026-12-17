@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486632709,
+      "endTime": 1797486632716,
+      "name": "test_send_and_receive_through_comm",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_link_adapters.UdpTests",
+  "testName": "test_send_and_receive_through_comm"
+}

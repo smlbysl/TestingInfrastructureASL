@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486631645,
+      "endTime": 1797486631646,
+      "name": "test_remove_and_clear_filter",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_adapter.ConfigAndFilterTests",
+  "testName": "test_remove_and_clear_filter"
+}

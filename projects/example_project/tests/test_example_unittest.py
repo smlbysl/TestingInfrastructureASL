@@ -9,7 +9,7 @@ __author__ = "İsmail Baysal"
 import unittest
 
 from asl_testing import Bench, Direction
-from asl_testing.verify import soft_verify_equal, verify_equal
+from asl_testing.testing.verify import soft_verify_equal, verify_equal
 from projects.example_project.channels import MyChannels
 from projects.example_project.messages import comut
 from projects.example_project.tests.conftest import PROJECTS, STATION

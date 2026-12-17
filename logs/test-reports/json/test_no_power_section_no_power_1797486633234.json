@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486633234,
+      "endTime": 1797486633235,
+      "name": "test_no_power_section_no_power",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_psu.BenchPowerTests",
+  "testName": "test_no_power_section_no_power"
+}

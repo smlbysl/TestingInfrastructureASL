@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486633068,
+      "endTime": 1797486633068,
+      "name": "test_byte_order_not_matching_the_structure_swaps_every_value",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_mil1553.ListFormatTests",
+  "testName": "test_byte_order_not_matching_the_structure_swaps_every_value"
+}

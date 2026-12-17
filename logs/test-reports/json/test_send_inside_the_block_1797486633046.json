@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486633046,
+      "endTime": 1797486633047,
+      "name": "test_send_inside_the_block",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_locks.LockedUpdateTests",
+  "testName": "test_send_inside_the_block"
+}

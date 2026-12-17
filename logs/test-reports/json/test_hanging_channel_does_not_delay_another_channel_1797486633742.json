@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486633742,
+      "endTime": 1797486633799,
+      "name": "test_hanging_channel_does_not_delay_another_channel",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_rx_threads.RxThreadTests",
+  "testName": "test_hanging_channel_does_not_delay_another_channel"
+}

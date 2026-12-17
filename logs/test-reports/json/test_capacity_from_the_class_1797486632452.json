@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486632452,
+      "endTime": 1797486632453,
+      "name": "test_capacity_from_the_class",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_history.HistoryUnitTests",
+  "testName": "test_capacity_from_the_class"
+}

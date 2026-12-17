@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486633239,
+      "endTime": 1797486633240,
+      "name": "test_commands_and_answers",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_psu_models.ScpiTests",
+  "testName": "test_commands_and_answers"
+}

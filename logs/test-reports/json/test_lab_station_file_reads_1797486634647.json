@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486634648,
+      "endTime": 1797486634648,
+      "name": "test_lab_station_file_reads",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_station.StationTests",
+  "testName": "test_lab_station_file_reads"
+}

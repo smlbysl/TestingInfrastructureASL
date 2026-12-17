@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486632461,
+      "endTime": 1797486632462,
+      "name": "test_variable_size_record",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_history.HistoryUnitTests",
+  "testName": "test_variable_size_record"
+}

@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486631647,
+      "endTime": 1797486631648,
+      "name": "test_set_filter_writes_the_whole_filter",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_adapter.ConfigAndFilterTests",
+  "testName": "test_set_filter_writes_the_whole_filter"
+}

@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486633049,
+      "endTime": 1797486633049,
+      "name": "test_failed_connect_disconnects_and_raises",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_loopback_adapter.LoopbackTests",
+  "testName": "test_failed_connect_disconnects_and_raises"
+}

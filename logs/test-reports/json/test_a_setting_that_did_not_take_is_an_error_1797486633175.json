@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486633175,
+      "endTime": 1797486633175,
+      "name": "test_a_setting_that_did_not_take_is_an_error",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_psu.Cpx400dpTests",
+  "testName": "test_a_setting_that_did_not_take_is_an_error"
+}

@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486637397,
+      "endTime": 1797486637403,
+      "name": "test_message_defined_after_open_arrives_without_an_rx_thread_of_the_frame",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_uts_reading.CommReadingTests",
+  "testName": "test_message_defined_after_open_arrives_without_an_rx_thread_of_the_frame"
+}

@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486633232,
+      "endTime": 1797486633233,
+      "name": "test_set_one_output_or_the_switched_ones",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_psu.PsuPowerTests",
+  "testName": "test_set_one_output_or_the_switched_ones"
+}

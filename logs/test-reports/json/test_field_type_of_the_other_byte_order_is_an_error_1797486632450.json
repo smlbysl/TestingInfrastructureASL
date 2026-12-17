@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486632450,
+      "endTime": 1797486632450,
+      "name": "test_field_type_of_the_other_byte_order_is_an_error",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_endian.EndianTests",
+  "testName": "test_field_type_of_the_other_byte_order_is_an_error"
+}

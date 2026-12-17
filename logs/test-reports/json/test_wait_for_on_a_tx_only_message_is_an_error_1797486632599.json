@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486632599,
+      "endTime": 1797486632600,
+      "name": "test_wait_for_on_a_tx_only_message_is_an_error",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_history.HistoryThroughCommTests",
+  "testName": "test_wait_for_on_a_tx_only_message_is_an_error"
+}

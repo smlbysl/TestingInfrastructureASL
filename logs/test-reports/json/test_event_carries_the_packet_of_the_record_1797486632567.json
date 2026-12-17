@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486632567,
+      "endTime": 1797486632579,
+      "name": "test_event_carries_the_packet_of_the_record",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_history.HistoryThroughCommTests",
+  "testName": "test_event_carries_the_packet_of_the_record"
+}

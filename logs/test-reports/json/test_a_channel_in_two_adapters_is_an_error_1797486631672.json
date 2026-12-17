@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486631672,
+      "endTime": 1797486631672,
+      "name": "test_a_channel_in_two_adapters_is_an_error",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_adapter_set.SetRuleTests",
+  "testName": "test_a_channel_in_two_adapters_is_an_error"
+}

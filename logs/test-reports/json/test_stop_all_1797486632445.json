@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486632445,
+      "endTime": 1797486632447,
+      "name": "test_stop_all",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_comm.StartAllTests",
+  "testName": "test_stop_all"
+}

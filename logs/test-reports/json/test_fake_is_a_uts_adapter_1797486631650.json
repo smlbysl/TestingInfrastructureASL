@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486631650,
+      "endTime": 1797486631651,
+      "name": "test_fake_is_a_uts_adapter",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_adapter.AdapterWithoutRequestsTests",
+  "testName": "test_fake_is_a_uts_adapter"
+}

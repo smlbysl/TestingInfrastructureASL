@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486633086,
+      "endTime": 1797486633092,
+      "name": "test_received_list_reaches_the_message",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_mil1553.ThroughCommTests",
+  "testName": "test_received_list_reaches_the_message"
+}

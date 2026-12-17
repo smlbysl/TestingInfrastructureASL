@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486637416,
+      "endTime": 1797486637416,
+      "name": "test_default_and_expansion_lines",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_verify.SinkFormatTests",
+  "testName": "test_default_and_expansion_lines"
+}

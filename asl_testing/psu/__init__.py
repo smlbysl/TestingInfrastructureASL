@@ -10,7 +10,7 @@
 
 A new model is one file with one @psu_type("name") class: asl_testing/psu/<name>.py is found by the station
 file's type = "name" without being imported anywhere. A model outside the library: type = "module:Class".
-bench.power (asl_testing/power.py, PsuPower) switches the outputs of the DUT and writes their settings.
+bench.power (asl_testing/bench/power.py, PsuPower) switches the outputs of the DUT and writes their settings.
 """
 
 __author__ = "İsmail Baysal"

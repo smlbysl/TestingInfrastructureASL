@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486632272,
+      "endTime": 1797486632278,
+      "name": "test_begin_clears_the_history_and_unknown",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_bench_test_scope.BenchTestScopeTests",
+  "testName": "test_begin_clears_the_history_and_unknown"
+}

@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486637418,
+      "endTime": 1797486638063,
+      "name": "test_soft_failure_makes_the_test_failed_not_error",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_verify.PytestPluginTests",
+  "testName": "test_soft_failure_makes_the_test_failed_not_error"
+}

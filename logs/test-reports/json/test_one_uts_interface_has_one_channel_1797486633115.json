@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486633115,
+      "endTime": 1797486633115,
+      "name": "test_one_uts_interface_has_one_channel",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_protocol.AdapterProtocolTests",
+  "testName": "test_one_uts_interface_has_one_channel"
+}

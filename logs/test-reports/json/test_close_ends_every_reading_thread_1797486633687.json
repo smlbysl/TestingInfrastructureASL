@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486633687,
+      "endTime": 1797486633689,
+      "name": "test_close_ends_every_reading_thread",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_rx_threads.RxThreadTests",
+  "testName": "test_close_ends_every_reading_thread"
+}

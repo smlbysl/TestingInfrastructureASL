@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486632706,
+      "endTime": 1797486632706,
+      "name": "test_udp_line_needs_its_settings",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_link_adapters.LineRuleTests",
+  "testName": "test_udp_line_needs_its_settings"
+}

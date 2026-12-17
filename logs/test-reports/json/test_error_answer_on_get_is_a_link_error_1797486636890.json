@@ -1,0 +1,43 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486636890,
+      "endTime": 1797486636904,
+      "name": "test_error_answer_on_get_is_a_link_error",
+      "status": "PASSED",
+      "events": [
+        {
+          "startTime": 1797486636897,
+          "level": "ERROR",
+          "event": "UTS poll failed on rs422.p0\nTraceback (most recent call last):\n  File \"/home/user/testinginfrastructureasl/asl_testing/adapter/base.py\", line 176, in _poll\n    polled = self.receive(channel)\n  File \"/home/user/testinginfrastructureasl/asl_testing/adapter/uts/adapter.py\", line 145, in receive\n    answer = self.get(protocol.path, self.interface(channel), self.timeout_of(protocol))\n  File \"/home/user/testinginfrastructureasl/tests/test_uts_answer.py\", line 83, in not_ready\n    return UtsAdapter.answer(503, {\"statusInfo\": {\"status\": \"eINIT\", \"code\": 503, \"message\": \"not ready\"}})\n           ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/user/testinginfrastructureasl/asl_testing/adapter/uts/adapter.py\", line 162, in answer\n    raise AdapterError(f\"UTS answered {status}: {info.get('status')} {info.get('message')}\",\n                       status=status, code=info.get(\"status\"))\nasl_testing.adapter.base.AdapterError: UTS answered 503: eINIT not ready",
+          "sourceFileName": "sink.py",
+          "sourceLineNumber": 56
+        },
+        {
+          "startTime": 1797486636897,
+          "level": "ERROR",
+          "event": "UTS poll failed on ethernet.p1\nTraceback (most recent call last):\n  File \"/home/user/testinginfrastructureasl/asl_testing/adapter/base.py\", line 176, in _poll\n    polled = self.receive(channel)\n  File \"/home/user/testinginfrastructureasl/asl_testing/adapter/uts/adapter.py\", line 145, in receive\n    answer = self.get(protocol.path, self.interface(channel), self.timeout_of(protocol))\n  File \"/home/user/testinginfrastructureasl/tests/test_uts_answer.py\", line 83, in not_ready\n    return UtsAdapter.answer(503, {\"statusInfo\": {\"status\": \"eINIT\", \"code\": 503, \"message\": \"not ready\"}})\n           ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/user/testinginfrastructureasl/asl_testing/adapter/uts/adapter.py\", line 162, in answer\n    raise AdapterError(f\"UTS answered {status}: {info.get('status')} {info.get('message')}\",\n                       status=status, code=info.get(\"status\"))\nasl_testing.adapter.base.AdapterError: UTS answered 503: eINIT not ready",
+          "sourceFileName": "sink.py",
+          "sourceLineNumber": 56
+        },
+        {
+          "startTime": 1797486636898,
+          "level": "ERROR",
+          "event": "UTS poll failed on rs422.p2\nTraceback (most recent call last):\n  File \"/home/user/testinginfrastructureasl/asl_testing/adapter/base.py\", line 176, in _poll\n    polled = self.receive(channel)\n  File \"/home/user/testinginfrastructureasl/asl_testing/adapter/uts/adapter.py\", line 145, in receive\n    answer = self.get(protocol.path, self.interface(channel), self.timeout_of(protocol))\n  File \"/home/user/testinginfrastructureasl/tests/test_uts_answer.py\", line 83, in not_ready\n    return UtsAdapter.answer(503, {\"statusInfo\": {\"status\": \"eINIT\", \"code\": 503, \"message\": \"not ready\"}})\n           ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/user/testinginfrastructureasl/asl_testing/adapter/uts/adapter.py\", line 162, in answer\n    raise AdapterError(f\"UTS answered {status}: {info.get('status')} {info.get('message')}\",\n                       status=status, code=info.get(\"status\"))\nasl_testing.adapter.base.AdapterError: UTS answered 503: eINIT not ready",
+          "sourceFileName": "sink.py",
+          "sourceLineNumber": 56
+        },
+        {
+          "startTime": 1797486636903,
+          "level": "ERROR",
+          "event": "UTS poll failed on rs422.p0\nTraceback (most recent call last):\n  File \"/home/user/testinginfrastructureasl/asl_testing/adapter/base.py\", line 176, in _poll\n    polled = self.receive(channel)\n  File \"/home/user/testinginfrastructureasl/asl_testing/adapter/uts/adapter.py\", line 145, in receive\n    answer = self.get(protocol.path, self.interface(channel), self.timeout_of(protocol))\n  File \"/home/user/testinginfrastructureasl/tests/test_uts_answer.py\", line 83, in not_ready\n    return UtsAdapter.answer(503, {\"statusInfo\": {\"status\": \"eINIT\", \"code\": 503, \"message\": \"not ready\"}})\n           ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/user/testinginfrastructureasl/asl_testing/adapter/uts/adapter.py\", line 162, in answer\n    raise AdapterError(f\"UTS answered {status}: {info.get('status')} {info.get('message')}\",\n                       status=status, code=info.get(\"status\"))\nasl_testing.adapter.base.AdapterError: UTS answered 503: eINIT not ready",
+          "sourceFileName": "sink.py",
+          "sourceLineNumber": 56
+        }
+      ]
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_uts_answer.ThroughCommTests",
+  "testName": "test_error_answer_on_get_is_a_link_error"
+}

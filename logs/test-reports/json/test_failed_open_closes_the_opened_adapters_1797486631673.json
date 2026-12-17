@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486631673,
+      "endTime": 1797486631673,
+      "name": "test_failed_open_closes_the_opened_adapters",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_adapter_set.SetRuleTests",
+  "testName": "test_failed_open_closes_the_opened_adapters"
+}

@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486633116,
+      "endTime": 1797486633116,
+      "name": "test_timeout_given_to_the_adapter_is_used_for_every_protocol",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_protocol.AdapterProtocolTests",
+  "testName": "test_timeout_given_to_the_adapter_is_used_for_every_protocol"
+}

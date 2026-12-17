@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486636904,
+      "endTime": 1797486636911,
+      "name": "test_message_sent_carries_the_uts_time",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_uts_answer.ThroughCommTests",
+  "testName": "test_message_sent_carries_the_uts_time"
+}

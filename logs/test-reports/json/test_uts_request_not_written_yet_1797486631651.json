@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486631651,
+      "endTime": 1797486631651,
+      "name": "test_uts_request_not_written_yet",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_adapter.AdapterWithoutRequestsTests",
+  "testName": "test_uts_request_not_written_yet"
+}

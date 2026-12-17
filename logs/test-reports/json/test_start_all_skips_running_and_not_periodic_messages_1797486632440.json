@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486632440,
+      "endTime": 1797486632441,
+      "name": "test_start_all_skips_running_and_not_periodic_messages",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_comm.StartAllTests",
+  "testName": "test_start_all_skips_running_and_not_periodic_messages"
+}

@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486634651,
+      "endTime": 1797486634657,
+      "name": "test_bench_opens_sends_receives_and_closes",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_station.BenchTests",
+  "testName": "test_bench_opens_sends_receives_and_closes"
+}

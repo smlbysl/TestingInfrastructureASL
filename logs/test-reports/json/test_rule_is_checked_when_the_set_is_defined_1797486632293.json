@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486632293,
+      "endTime": 1797486632294,
+      "name": "test_rule_is_checked_when_the_set_is_defined",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_channels.ChannelRuleTests",
+  "testName": "test_rule_is_checked_when_the_set_is_defined"
+}

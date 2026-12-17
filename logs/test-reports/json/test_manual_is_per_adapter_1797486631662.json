@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486631662,
+      "endTime": 1797486631663,
+      "name": "test_manual_is_per_adapter",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_adapter_set.RoutingTests",
+  "testName": "test_manual_is_per_adapter"
+}

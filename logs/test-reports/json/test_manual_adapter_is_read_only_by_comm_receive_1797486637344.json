@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486637345,
+      "endTime": 1797486637396,
+      "name": "test_manual_adapter_is_read_only_by_comm_receive",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_uts_reading.CommReadingTests",
+  "testName": "test_manual_adapter_is_read_only_by_comm_receive"
+}

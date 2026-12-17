@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486633178,
+      "endTime": 1797486633180,
+      "name": "test_no_supply_there",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_psu.Cpx400dpTests",
+  "testName": "test_no_supply_there"
+}

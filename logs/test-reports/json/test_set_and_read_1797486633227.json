@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486633227,
+      "endTime": 1797486633228,
+      "name": "test_set_and_read",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_psu.Cpx400dpTests",
+  "testName": "test_set_and_read"
+}

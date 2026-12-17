@@ -14,7 +14,7 @@ bu not o işin bu daldaki yerini ve sırasını verir. Tahmin etme: bilmediğin 
 | `UtsAdapter` | UTS'ye özgü: protokol tanımları, `send`/`receive`, config, filtre. Soyut: `post`, `get` | `asl_testing/adapter/uts/adapter.py` |
 | `FakeUtsAdapter` | Aynı sözleşmenin bellekteki örneği (cevap biçimleri için bak) | `asl_testing/adapter/uts/fake.py` |
 | `AdapterSet` | Birden fazla adaptör, Comm'a tek adaptör gibi | `asl_testing/adapter/set.py` |
-| `Station`, `Bench` | `stations/<ad>.toml` → adaptörler → Comm | `asl_testing/station.py`, `asl_testing/bench.py` |
+| `Station`, `Bench` | `stations/<ad>.toml` → adaptörler → Comm | `asl_testing/bench/station.py`, `asl_testing/bench/bench.py` |
 
 UTS satırı: `protocol` (`"rs422"`, `"ethernet"`, `"mil1553"`), `interface` (UTS interface numarası), isteğe bağlı
 `config` (adaptör açılırken `set_config` ile yazılır). Başka anahtar `ValueError` verir.
@@ -175,7 +175,7 @@ def tearDown(self): self.bench.end_test()
 
 ## 7c. Doğrulama ve log: mevcut assertion yapısına bağlama
 
-Altyapıda `asl_testing/verify.py` (verify_* / soft_verify_*) ve `asl_testing/log.py` (sink'ler) var; kullanıcının
+Altyapıda `asl_testing/testing/verify.py` (verify_* / soft_verify_*) ve `asl_testing/testing/log.py` (sink'ler) var; kullanıcının
 `assert_expansion` modülünü ve conftest'ini altyapı tanımaz. Bağlama projenin conftest'inde yapılır, sırayla dene:
 
 1. Hiçbir şey bağlamadan koş (`pytest --report-html --keep-json`). `verify_*` satırları (`CHECK ... -> PASSED`)
@@ -188,7 +188,7 @@ Altyapıda `asl_testing/verify.py` (verify_* / soft_verify_*) ve `asl_testing/lo
    repoya kopyalama.
 4. Kontrol: bir testte `verify_equal(1, 2, "deneme")` ve `assert actual(1) == 2, "deneme"` yan yana; raporda iki
    kayıt aynı görünmeli. Soft hata (`soft_verify_equal`) test sonunda FAILED olmalı (pytest.ini'de
-   `-p asl_testing.pytest_plugin` var mı bak).
+   `-p asl_testing.testing.pytest_plugin` var mı bak).
 
 Rapor: kullanıcının `step` / `soft_step`'i ve pytest-reporter-html aynen kalır; `verify` kayıtları açık adımın altına
 düşer. Adım kutusu yalnızca içinden istisna çıkınca FAILED olur (soft hata kırmızı satır, test FAILED).

@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486632296,
+      "endTime": 1797486632296,
+      "name": "test_the_name_is_free_and_not_read",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_channels.ChannelTests",
+  "testName": "test_the_name_is_free_and_not_read"
+}

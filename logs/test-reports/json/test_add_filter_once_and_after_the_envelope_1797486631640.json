@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486631641,
+      "endTime": 1797486631643,
+      "name": "test_add_filter_once_and_after_the_envelope",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_adapter.ConfigAndFilterTests",
+  "testName": "test_add_filter_once_and_after_the_envelope"
+}

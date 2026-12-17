@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486632707,
+      "endTime": 1797486632708,
+      "name": "test_close_frees_the_port",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_link_adapters.UdpTests",
+  "testName": "test_close_frees_the_port"
+}

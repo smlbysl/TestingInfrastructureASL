@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486634645,
+      "endTime": 1797486634645,
+      "name": "test_class_of_a_section_builds_a_new_via",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_station.StationTests",
+  "testName": "test_class_of_a_section_builds_a_new_via"
+}

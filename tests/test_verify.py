@@ -14,8 +14,8 @@ import unittest
 from pathlib import Path
 
 from asl_testing import Bench, Direction, Station, log, verify
-from asl_testing.log import Check, DefaultSink, ExpansionSink, Sink
-from asl_testing.verify import (soft_verify_equal, verify_approx, verify_between, verify_equal, verify_false,
+from asl_testing.testing.log import Check, DefaultSink, ExpansionSink, Sink
+from asl_testing.testing.verify import (soft_verify_equal, verify_approx, verify_between, verify_equal, verify_false,
                                 verify_greater, verify_in, verify_less, verify_not_equal, verify_true)
 from projects.example_project.channels import MyChannels
 from projects.example_project.header import ProjectBase
@@ -118,13 +118,13 @@ class PytestPluginTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, folder, True)
         (folder / "test_soft.py").write_text(textwrap.dedent(body))
         env = dict(os.environ, PYTHONPATH=str(ROOT))
-        return subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "asl_testing.pytest_plugin",
+        return subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "asl_testing.testing.pytest_plugin",
                                "-p", "no:cacheprovider", "-c", os.devnull, str(folder)],
                               capture_output=True, text=True, env=env, cwd=ROOT)
 
     def test_soft_failure_makes_the_test_failed_not_error(self):
         done = self.run_pytest('''
-            from asl_testing.verify import soft_verify_equal, verify_equal
+            from asl_testing.testing.verify import soft_verify_equal, verify_equal
 
             def test_soft():
                 soft_verify_equal(1, 2, "soft one")

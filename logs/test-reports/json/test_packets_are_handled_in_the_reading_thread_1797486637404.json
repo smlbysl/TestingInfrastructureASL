@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486637404,
+      "endTime": 1797486637410,
+      "name": "test_packets_are_handled_in_the_reading_thread",
+      "status": "PASSED",
+      "events": []
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_uts_reading.CommReadingTests",
+  "testName": "test_packets_are_handled_in_the_reading_thread"
+}

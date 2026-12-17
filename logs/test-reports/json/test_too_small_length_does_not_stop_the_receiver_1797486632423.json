@@ -1,0 +1,22 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486632423,
+      "endTime": 1797486632430,
+      "name": "test_too_small_length_does_not_stop_the_receiver",
+      "status": "PASSED",
+      "events": [
+        {
+          "startTime": 1797486632429,
+          "level": "WARNING",
+          "event": "invalid diag_log on rs422.p0 (28 bytes)",
+          "sourceFileName": "dispatcher.py",
+          "sourceLineNumber": 37
+        }
+      ]
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_comm.CommTests",
+  "testName": "test_too_small_length_does_not_stop_the_receiver"
+}

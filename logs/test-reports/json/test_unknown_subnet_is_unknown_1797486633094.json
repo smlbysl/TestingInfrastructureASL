@@ -1,0 +1,22 @@
+{
+  "steps": [
+    {
+      "startTime": 1797486633094,
+      "endTime": 1797486633105,
+      "name": "test_unknown_subnet_is_unknown",
+      "status": "PASSED",
+      "events": [
+        {
+          "startTime": 1797486633099,
+          "level": "WARNING",
+          "event": "unknown packet on mil1553.p1 (12 bytes)",
+          "sourceFileName": "dispatcher.py",
+          "sourceLineNumber": 33
+        }
+      ]
+    }
+  ],
+  "testStatus": "PASSED",
+  "className": "tests.test_mil1553.ThroughCommTests",
+  "testName": "test_unknown_subnet_is_unknown"
+}
