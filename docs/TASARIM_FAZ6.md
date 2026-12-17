@@ -180,8 +180,8 @@ Comm'un gönderme / alma yolu değişmez.
    test başında sayaçlar sıfırlansın. Davranışı bugünküyle aynı kalır.
 3. **Geçiş grubu ve test sonu geri alma:** geçiş grubunda testler cihaza bir şey yapmadığı için test sonunda geri
    alınacak bir şey yok. Ama bir test periyodik başlatırsa yine durdurulur. Öneri: aynı kural, istisna yok.
-4. **Kapı ERROR mı SKIP mi?** Öneri: ERROR (ön koşul sağlanamadı, test sonucu bilinmiyor). SKIP yalnızca istasyonda
-   gerekli bir şey yoksa (ör. node).
+4. **Kapı ERROR mı SKIP mi?** Öneri: ERROR (ön koşul sağlanamadı, test sonucu bilinmiyor). İstasyonda testin
+   kullandığı bir node yoksa da hata (`LookupError`, kullanıcı kararı; Faz 5'te böyle). SKIP kullanılmaz.
 5. **Elle güç penceresi:** varsayılan tkinter yeterli mi, yoksa ilk günden sizin pencerenize mi bağlanalım?
    (`manual.use` her iki durumda da var.)
 6. **unittest sıralaması:** unittest'te sıralama yok. Gerekirse `BenchTestCase` için küçük bir yükleyici
