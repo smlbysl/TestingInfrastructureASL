@@ -103,3 +103,24 @@ kural kontrolleri.
 - Testlerdeki `from asl_testing import Bench, Station, verify_equal, log` aynen çalışır; eski modül yolları
   (`asl_testing.verify`, `asl_testing.bench` dosyası vb.) için uyumluluk katmanı yok.
 - Yukarıdaki tablolardaki dosya yolları commit anındaki yollardır.
+
+## Faz 4: kurallar ve kapsamlar
+
+| Dosya | Değişiklik |
+|---|---|
+| `asl_testing/testing/rules.py` | Yeni: `Rule`, `MessageRule`, `RuleEngine`, `RuleError`, `@rule`, `@rules`; gruplar integrity / timing / content; seviyeler fail / error / warn; `when`, `allow`, `suspended`, `expect_violation` |
+| `asl_testing/bench/bench.py` | `Bench(rules=[...])`, `bench.rules`; varsayılan integrity kuralları; `begin_suite` / `end_suite` / `suite()`; `begin_test(test)` testin `@rules`'unu okur; `end_test` error ihlalde `RuleError` |
+| `asl_testing/testing/verify.py`, `log.py` | `add_soft`, test sonu kural kontrolü (`add_finisher`); `Check.detail` |
+| `asl_testing/testing/pytest_plugin.py` | Kurulumda (fixture) oluşan soft hatalar da sayılır |
+| `asl_testing/adapter/set.py`, `bench/power.py` | Filtre ve güç geri alması katmanlı (suite + test) |
+| `asl_testing/message/base.py`, `events/types.py`, `runtime/dispatcher.py` | Fazla bayt bilgisi: `MessageReceived.extra` |
+| `projects/example_project/tests/` | `each_class` (suite) fixture, `@rules` ve `expect_violation` örnekleri, unittest `begin_test(self)` |
+| `tests/test_rules.py` | Yeni testler |
+
+- Rapor ve `step` / `soft_step` mantığı değişmedi: kural yalnızca satır yazar; fail test gövdesi bitince FAILED,
+  error teardown'da ERROR.
+- Bench'in eski "Packet check" soft hatası artık `RULE integrity/crc` satırı.
+- Comm değişmedi.
+
+Bilerek dışarıda: DUT (node'larla birlikte gelecek), run kapsamı ayrı API'si (open ile ilk suite arası zaten run),
+test başına trace / trafik klasörü, durumlu splitter, INI yazma.

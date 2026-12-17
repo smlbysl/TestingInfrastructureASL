@@ -22,7 +22,7 @@ class ExampleTests(unittest.TestCase):
     def setUpClass(cls):
         for project in PROJECTS:
             project.clear_registry()
-        cls.bench = Bench(STATION, MyChannels, PROJECTS)
+        cls.bench = Bench(STATION, MyChannels, PROJECTS)       # rules=[...]: every test
         cls.bench.open()
 
     @classmethod
@@ -30,10 +30,10 @@ class ExampleTests(unittest.TestCase):
         cls.bench.close()
 
     def setUp(self):
-        self.bench.begin_test()
+        self.bench.begin_test(self)    # self: the @rules of the test and its class
 
     def tearDown(self):
-        self.bench.end_test()          # also: soft check failures of the test -> FAIL
+        self.bench.end_test()          # soft failures / rule "fail" -> FAIL, rule "error" -> ERROR
 
     def device_sends(self, msg) -> None:
         """Simulation only: msg arrives as if the device had sent it."""

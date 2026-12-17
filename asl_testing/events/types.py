@@ -34,6 +34,7 @@ class MessageEvent:
 @dataclass(frozen=True)
 class MessageReceived(MessageEvent):
     timestamp: Optional[float] = None   # UTS time in seconds
+    extra: int = 0                      # bytes after the packet (the packet is used; rule ExtraBytes)
 
 
 @dataclass(frozen=True)

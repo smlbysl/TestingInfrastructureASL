@@ -37,6 +37,7 @@ class Check:
     actual: Any
     passed: bool
     soft: bool = False
+    detail: str = ""            # a ready text (a rule violation): text() gives "name: detail"
 
     @property
     def result(self) -> str:
@@ -44,6 +45,8 @@ class Check:
 
     def text(self) -> str:
         """One line: Serial Number: expected == '100', actual '100'."""
+        if self.detail:
+            return f"{self.name}: {self.detail}"
         return f"{self.name}: expected {self.op} {self.expected!r}, actual {self.actual!r}"
 
 

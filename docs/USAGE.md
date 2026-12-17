@@ -586,7 +586,7 @@ def each_test(bench):
         yield
 
 # unittest
-def setUp(self):    self.bench.begin_test()
+def setUp(self):    self.bench.begin_test(self)
 def tearDown(self): self.bench.end_test()
 ```
 
@@ -620,9 +620,68 @@ log.info("RET CAMINFO:DAY", vals)
   `log.use(DefaultSink(), ExpansionSink(logger))`. Kendi biçimi: `Sink` alt sınıfı, `write_check` + `write_note`.
 - Soft hata testi FAILED yapar: pytest'te `-p asl_testing.testing.pytest_plugin` (pytest.ini `addopts`), test gövdesi
   bitince; unittest'te `bench.end_test()` (tearDown) `AssertionError` verir.
-- Bench, test sırasında kontrolü tutmayan paketi (checksum, uzunluk, boyut) soft hata olarak yazar
-  (`Packet check <mesaj> on <kanal>`); test durmaz, sonunda FAILED olur. RX zaman aşımı yalnızca uyarı satırıdır.
+- Bench, test sırasında kontrolü tutmayan paketi (checksum, uzunluk, boyut) `Crc` kuralıyla soft hata olarak yazar
+  (`RULE integrity/crc: ...`); test durmaz, sonunda FAILED olur. RX zaman aşımı yalnızca uyarı satırıdır.
 - `step` / `soft_step` altyapıda yok: projenin conftest'indeki tanımlar kullanılır.
+
+### Kurallar (`asl_testing.testing.rules`) ve kapsamlar (`bench.suite()`)
+
+Kurallar test sürerken arka planda gelen paketleri izler. Bir ihlal yalnızca `RULE grup/ad: sebep (seviye)`
+satırı yazar; test gövdesinde ya da adımda istisna atmaz, bu yüzden `step` / `soft_step` ve rapor aynen kalır.
+
+```python
+from asl_testing import rules, NotReceived, Periodic, Counter, Range, rule
+
+@rules(NotReceived(fault_msg))                      # yalnızca bu testte: bu mesaj gelmemeli
+def test_normal_mod(bench): ...
+
+@rules(Periodic(status, 0.1).when(lambda: mode.value == OPERATIONAL))   # yalnızca koşul doğruyken
+class TestCalisma(unittest.TestCase): ...           # sınıfın her testinde
+
+def test_hata_enjeksiyonu(bench):
+    bench.rules.expect_violation("crc", count=1)    # CRC hatası beklenir; gelmezse FAILED
+    bench.rules.allow("timing")                     # bu testte timing grubu yalnızca uyarı
+    with bench.rules.suspended("integrity"):        # bu blokta integrity kuralları bakmaz
+        ...
+    bench.rules.add(Range(status, "temp", 0, 80))   # yalnızca bu testte
+
+bench = Bench(STATION, MyChannels, [ProjectBase], rules=[Counter(status, "cnt")])   # her testte
+```
+
+| Grup | Kurallar | Varsayılan |
+|---|---|---|
+| integrity | `Crc` (fail), `ExtraBytes` (warn), `UnknownPacket` (fail), `LinkOk` (error) | Bench'te hep açık |
+| timing | `Periodic(msg, period, tolerance)`, `NotReceived(msg)`, `ReceivedWithin(msg, s)`, `RxTimeoutWarning` (warn) | `RxTimeoutWarning` açık |
+| content | `Counter(msg, field, step, wrap)`, `Range(msg, field, low, high)`, `InList(msg, field, values)`, `@rule` | kapalı |
+
+- Seviyeler: **fail** soft hata olur, test sonunda FAILED; **error** testin sonunda (teardown) `RuleError` verir,
+  test ERROR; **warn** yalnızca satır. Seviye kurala verilir: `Periodic(status, 0.1, severity="warn")`.
+- Kendi kuralı: `@rule` ile bir fonksiyon `event -> sebep ya da None` (`@rule(severity="warn", events=(InvalidReceived,))`), ya da `Rule` alt sınıfı.
+- `expect_violation(ad, count=None)`: beklenen ihlal FAILED yazmaz; hiç gelmezse (ya da sayı tutmazsa) FAILED.
+- Kapsamlar: `bench.suite()` (ya da `begin_suite()` / `end_suite()`) bir test grubunun (sınıf) başı ve sonu; grupta
+  başlatılan periyodik, abone, filtre, güç değeri ve kural grup sonunda geri alınır. Test kapsamı onun içindedir.
+
+```python
+# pytest (conftest.py)
+@pytest.fixture(scope="class", autouse=True)
+def each_class(bench):
+    with bench.suite():
+        yield
+
+@pytest.fixture(autouse=True)
+def each_test(bench, each_class, request):
+    with bench.test(request.node):      # request.node: @rules dekoratörünü okumak için
+        yield
+
+# unittest
+@classmethod
+def setUpClass(cls):    cls.bench.begin_suite()
+def setUp(self):        self.bench.begin_test(self)
+def tearDown(self):     self.bench.end_test()
+@classmethod
+def tearDownClass(cls): cls.bench.end_suite()
+```
+
 
 ### Protokol: UTS'e ne gider
 

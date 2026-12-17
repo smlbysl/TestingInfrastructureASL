@@ -20,8 +20,9 @@ The station file gives the supply and its values:
     current = 3.0
 
 open() writes the values of [power.output.N]; it does not switch an output on.
-Per test (bench.begin_test / end_test): before the first set() of an output in a test, its voltage and current are
-read from the supply (and its ovp noted, if known); end_test() writes them back. On / off is not put back.
+Per test or suite (bench.begin_test / begin_suite: mark(), end_test / end_suite: restore()): before the first set() of
+an output in a layer, its voltage and current are read from the supply (and its ovp noted, if known); restore()
+writes them back. On / off is not put back.
 """
 
 __author__ = "İsmail Baysal"
@@ -41,7 +42,7 @@ class PsuPower:
         self.off_time = off_time
         self.is_on: Optional[bool] = None
         self._ovp = {out: v["ovp"] for out, v in self.defaults.items() if "ovp" in v}   # last ovp written
-        self._before: Optional[dict[int, dict]] = None          # None: not in a test
+        self._before: list[dict[int, dict]] = []                # one per open layer (suite, test)
 
     @classmethod
     def from_station(cls, settings: dict) -> "PsuPower":
@@ -75,21 +76,23 @@ class PsuPower:
         """Changes the values of an output (default: the switched ones)."""
         values = {k: v for k, v in (("voltage", voltage), ("current", current), ("ovp", ovp)) if v is not None}
         for out in self._targets(output):
-            if self._before is not None and out not in self._before:
+            missing = [layer for layer in self._before if out not in layer]
+            if missing:
                 setting = self.psu.settings(out)
                 saved = {"voltage": setting.voltage, "current": setting.current}
                 if out in self._ovp:
                     saved["ovp"] = self._ovp[out]
-                self._before[out] = saved
+                for layer in missing:
+                    layer[out] = dict(saved)
             self._write(out, values)
 
-    def begin_test(self) -> None:
-        """From now on, an output's values are noted before its first set()."""
-        self._before = {}
+    def mark(self) -> None:
+        """Opens a layer: from now on, an output's values are noted before its first set()."""
+        self._before.append({})
 
-    def end_test(self) -> None:
-        """Writes back the values of the outputs changed by set() since begin_test; on / off stays."""
-        before, self._before = self._before or {}, None
+    def restore(self) -> None:
+        """Closes the last layer: writes back the values of the outputs set() changed in it; on / off stays."""
+        before = self._before.pop() if self._before else {}
         for out, values in before.items():
             self._write(out, values)
 

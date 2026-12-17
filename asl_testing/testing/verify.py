@@ -19,8 +19,10 @@ Every call, passed or failed, is written by asl_testing.testing.log (format: the
 step / soft_step of the project (conftest) are used; the records fall inside the open step.
 
 Soft failures: kept until the end of the test. raise_soft() raises one AssertionError for all of them (and forgets
-them): pytest -p asl_testing.testing.pytest_plugin calls it after the test body, bench.end_test() calls it last (unittest
-tearDown). record() is the same path for the infrastructure (a packet that failed its checksum is a soft failure).
+them): pytest -p asl_testing.testing.pytest_plugin calls it after the test body, bench.end_test() calls it (unittest
+tearDown). The infrastructure adds its own: the bench's rules (asl_testing.testing.rules) add a violation with
+add_soft(), and a finisher (add_finisher) runs first in raise_soft() / discard_soft(), so the checks made at the end
+of a test (a periodic message that stopped, an expected violation that did not come) are in too.
 """
 
 __author__ = "İsmail Baysal"
@@ -48,6 +50,35 @@ def record(name: str, expected: Any, actual: Any, passed: bool, op: str = "==", 
     return result
 
 
+def add_soft(check: Check) -> None:
+    """Keeps a soft failure written elsewhere (a rule writes its own line)."""
+    with _lock:
+        _soft.append(check)
+
+
+_finishers: list = []
+
+
+def add_finisher(fn) -> None:
+    """fn() runs before the soft failures are raised or dropped (once per test is the finisher's own care)."""
+    with _lock:
+        if fn not in _finishers:
+            _finishers.append(fn)
+
+
+def remove_finisher(fn) -> None:
+    with _lock:
+        if fn in _finishers:
+            _finishers.remove(fn)
+
+
+def _finish() -> None:
+    with _lock:
+        finishers = list(_finishers)
+    for fn in finishers:
+        fn()
+
+
 def soft_failures() -> list[Check]:
     """The soft failures kept so far (a copy)."""
     with _lock:
@@ -62,8 +93,15 @@ def take_soft_failures() -> list[Check]:
     return taken
 
 
+def discard_soft() -> None:
+    """Runs the finishers and forgets the soft failures (the test failed already; they are in the log)."""
+    _finish()
+    take_soft_failures()
+
+
 def raise_soft() -> None:
-    """AssertionError listing the soft failures (then forgotten); nothing if there is none."""
+    """Runs the finishers, then AssertionError listing the soft failures (then forgotten); nothing if none."""
+    _finish()
     failures = take_soft_failures()
     if failures:
         lines = "\n".join(f"  {c.text()}" for c in failures)

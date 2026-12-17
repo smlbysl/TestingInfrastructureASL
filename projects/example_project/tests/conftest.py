@@ -27,12 +27,19 @@ def bench():
     """Opened bench (adapters + Comm); closed when the run ends."""
     for project in PROJECTS:
         project.clear_registry()
-    with Bench(STATION, MyChannels, PROJECTS) as b:
+    with Bench(STATION, MyChannels, PROJECTS) as b:       # rules=[...]: for every test, beside integrity
         yield b
 
 
+@pytest.fixture(scope="class", autouse=True)
+def each_class(bench):
+    """Per test class (or module, for function tests): what the class sets up is taken back at its end."""
+    with bench.suite():
+        yield
+
+
 @pytest.fixture(autouse=True)
-def each_test(bench):
-    """Per test: bench.begin_test() before, bench.end_test() after."""
-    with bench.test():
+def each_test(bench, each_class, request):
+    """Per test: bench.begin_test(test) before (its @rules too), bench.end_test() after."""
+    with bench.test(request.node):
         yield

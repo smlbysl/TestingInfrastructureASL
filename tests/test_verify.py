@@ -166,8 +166,8 @@ class BenchBadPacketTests(SinkTestCase):
         verify_equal(1, 1, "the test goes on")
         with self.assertRaises(AssertionError) as caught:
             self.bench.end_test()
-        self.assertIn("Packet check comut on rs422.p0", str(caught.exception))
-        self.assertEqual(self.bench.comm.bus.subscribers(), [])           # its subscribers are gone
+        self.assertIn("RULE integrity/crc: invalid comut on rs422.p0", str(caught.exception))
+        self.assertEqual(self.bench.comm.bus.subscribers(), [self.bench.rules._sub])   # only the rule engine
 
     def test_clean_test_passes(self):
         with self.bench.test():
