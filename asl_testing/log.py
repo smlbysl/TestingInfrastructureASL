@@ -60,6 +60,10 @@ class Sink:
 class DefaultSink(Sink):
     def __init__(self, logger: Optional[logging.Logger] = None):
         self.logger = logger or logging.getLogger("asl.verify")
+        if self.logger.level == logging.NOTSET:
+            # Python's default (root WARNING) would drop the INFO lines of passed checks before any handler
+            # (pytest log_cli, pytest-reporter-html, a file) sees them; a level set by the project stays.
+            self.logger.setLevel(logging.INFO)
 
     def write_check(self, check: Check) -> None:
         level = logging.INFO if check.passed else logging.ERROR
@@ -74,6 +78,8 @@ class ExpansionSink(Sink):
 
     def __init__(self, logger: logging.Logger):
         self.logger = logger
+        if self.logger.level == logging.NOTSET:
+            self.logger.setLevel(logging.INFO)
 
     def write_check(self, check: Check) -> None:
         self.logger.info("EXPECTED  %s %s %r", check.name, check.op, check.expected)

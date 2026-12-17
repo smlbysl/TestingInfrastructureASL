@@ -94,6 +94,16 @@ class SinkFormatTests(unittest.TestCase):
                          ["EXPECTED  CRC == 4660", "ACTUAL    CRC = 4661", "RESULT    FAILED"])
         self.assertEqual(expansion.records[-1].levelno, logging.ERROR)
 
+    def test_info_lines_pass_with_python_default_levels(self):
+        logger = logging.getLogger("asl.verify.level_check")
+        self.assertEqual(logger.level, logging.NOTSET)
+        DefaultSink(logger)
+        self.assertTrue(logger.isEnabledFor(logging.INFO))              # root WARNING would drop PASSED lines
+        kept = logging.getLogger("asl.verify.kept")
+        kept.setLevel(logging.ERROR)
+        ExpansionSink(kept)
+        self.assertEqual(kept.level, logging.ERROR)                     # a level the project set stays
+
     def test_several_sinks(self):
         a, b = ListSink(), ListSink()
         log.use(a, b)
