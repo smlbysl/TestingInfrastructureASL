@@ -104,7 +104,7 @@ kural kontrolleri.
   (`asl_testing.verify`, `asl_testing.bench` dosyası vb.) için uyumluluk katmanı yok.
 - Yukarıdaki tablolardaki dosya yolları commit anındaki yollardır.
 
-## Faz 4: kurallar ve kapsamlar
+## Faz 4: kurallar ve kapsamlar (327775b)
 
 | Dosya | Değişiklik |
 |---|---|
