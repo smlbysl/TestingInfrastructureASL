@@ -41,7 +41,8 @@ from asl_testing.adapter.uts.protocols import EthernetProtocol, Mil1553Protocol,
 # events
 from asl_testing.events.bus import EventBus, Subscriber
 from asl_testing.events.types import (InvalidReceived, LinkError, MessageEvent, MessageReceived, MessageSent,
-                                      RxOverflow, RxRestored, RxTimeout, UnknownReceived, WireReceived, WireSent)
+                                      RxOverflow, RxRestored, RxTimeout, UnknownReceived, WireReceived, WireSent,
+                                      DutStateChanged, DutStateTooLong)
 
 # adapters
 from asl_testing.adapter.base import Adapter, AdapterError, Polled, Received
@@ -55,6 +56,7 @@ from asl_testing.bench.station import Station
 from asl_testing.bench.bench import Bench
 from asl_testing.bench.power import PsuPower
 from asl_testing.bench.node import Node, on
+from asl_testing.bench.dut import Dut, DutNotReady
 
 # checks and the test log
 from asl_testing.testing import log, verify
@@ -87,6 +89,6 @@ __all__ = [
     "EventBus", "Subscriber", "MessageEvent", "MessageReceived", "MessageSent", "InvalidReceived",
     "UnknownReceived", "RxTimeout", "RxRestored", "RxOverflow", "LinkError", "WireReceived", "WireSent",
     "Adapter", "AdapterError", "AdapterSet", "LinkAdapter", "SerialAdapter", "UdpAdapter", "Polled", "UtsAdapter", "FakeUtsAdapter",
-    "Station", "Bench", "PsuPower", "Node", "on",
+    "Station", "Bench", "PsuPower", "Node", "on", "Dut", "DutNotReady", "DutStateChanged", "DutStateTooLong",
     "ErrorLog", "CommLogger", "MonitorService",
 ]

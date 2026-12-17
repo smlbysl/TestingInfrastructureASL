@@ -108,3 +108,22 @@ class WireSent:
     message: BaseMessageStructure
     wire: bytes
     host_time: float
+
+
+# ---------------------------------------------------------------- device under test (asl_testing/bench/dut.py)
+
+@dataclass(frozen=True)
+class DutStateChanged:
+    """The state of the DUT changed (before is None for the first state seen)."""
+    before: Optional[str]
+    after: str
+    host_time: float
+
+
+@dataclass(frozen=True)
+class DutStateTooLong:
+    """The DUT stayed in a state longer than its max_time."""
+    state: str
+    seconds: float
+    limit: float
+    host_time: float

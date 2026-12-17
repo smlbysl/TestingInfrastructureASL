@@ -6,6 +6,7 @@
     bench.power.on()                # the power supply of [power] (None if the station has none)
     bench.rules.add(...)            # the rules (asl_testing.testing.rules); integrity rules are always there
     bench.node("motor")             # a simulated unit of [nodes] (asl_testing/bench/node.py)
+    bench.dut.ensure()              # the device under test of [dut] (asl_testing/bench/dut.py), None without
     bench.close()
 
     with Bench("stations/sim.toml", MyChannels, [ProjectBase]) as bench:
@@ -23,7 +24,7 @@ Scopes: what is added in a scope is taken back at its end, so tests (and suites)
 
     taken back:  periodic sends started, subscribers added, rules added and allow(), filters changed (written back),
                  power values set (written back), attributes set on a node (node.scenario)
-    not:         the power on / off, the adapters' buffers (begin_test clears the rx histories and comm.unknown)
+    not:         the power on / off, the state of the DUT, the adapters' buffers (begin_test clears the rx histories and comm.unknown)
 
 begin_test(test) also adds the @rules of the test (test = the unittest TestCase, or the pytest request.node) and
 starts the rules again. end_test() ends the rules' checks, takes back what the test added, then raises: rule
@@ -41,6 +42,7 @@ from pathlib import Path
 from typing import Optional, Sequence, Union
 
 from asl_testing.adapter.set import AdapterSet
+from asl_testing.bench.dut import Dut
 from asl_testing.bench.node import Node
 from asl_testing.bench.power import PsuPower
 from asl_testing.bench.station import Station
@@ -104,6 +106,10 @@ class Bench:
         self.rules = RuleEngine()
         self.rules.add(*default_rules(), *rules)
         self.nodes: dict[str, Node] = {name: cls(self, name) for name, cls in self.station.node_classes().items()}
+        dut_class = self.station.dut_class()
+        self.dut: Optional[Dut] = dut_class(self) if dut_class is not None else None
+        if self.dut is not None:
+            self.rules.add(*self.dut.rules())
         self._scopes: list[_Scope] = []
 
     def open(self) -> None:
@@ -114,8 +120,8 @@ class Bench:
         try:
             if self.power is not None:
                 self.power.open()
-            for node in self.nodes.values():
-                node.attach()
+            for unit in self._units():
+                unit.attach()
         except Exception:
             self._close_nodes()
             self.rules.detach(self.comm)
@@ -143,10 +149,13 @@ class Bench:
             have = ", ".join(self.nodes) or "none"
             raise LookupError(f"node {name!r} is not in [nodes] of {where} (nodes: {have})") from None
 
+    def _units(self) -> list[Node]:
+        return list(self.nodes.values()) + ([self.dut] if self.dut is not None else [])
+
     def _close_nodes(self) -> None:
-        for node in self.nodes.values():
+        for unit in self._units():
             try:
-                node.close()
+                unit.close()
             except Exception:
                 pass
 

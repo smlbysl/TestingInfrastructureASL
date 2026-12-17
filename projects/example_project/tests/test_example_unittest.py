@@ -40,6 +40,10 @@ class ExampleTests(unittest.TestCase):
         ch = msg.channel
         self.bench.adapters.adapter_of(ch).inject(ch, ch.framing.envelope.on_send(msg.pack()))
 
+    def test_device_ready_and_ibit(self):
+        self.bench.dut.ensure()                                 # [dut]: OPERATIONAL, else DutNotReady (ERROR)
+        self.bench.dut.request("IBIT", timeout=1.0)
+
     def test_send_and_wait_for_the_answer(self):
         status = comut(DEST, SRC, 0x20)
         status.has_new()

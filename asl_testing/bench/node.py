@@ -35,7 +35,7 @@ Handlers:
 
 A node sends on the channel of the message (self.send / start / stop, through the bench's Comm). On a simulated
 desk a node can play the device: self.play(msg) makes msg arrive as if the device had sent it (adapters with
-inject(), e.g. the "sim" via). Handlers run in their own subscriber thread (the event bus); a node needs no thread.
+inject(), e.g. the "sim" via); self.every(period, fn) calls fn periodically until the bench closes. Handlers run in their own subscriber thread (the event bus); a node needs no thread.
 
 An object is matched by class, channel and signature, so a message made at import time works; if no object like it
 is registered, the node registers it.
@@ -43,6 +43,8 @@ is registered, the node registers it.
 
 __author__ = "İsmail Baysal"
 
+import logging
+import threading
 from typing import Callable, Optional
 
 from asl_testing.events.types import MessageReceived
@@ -68,6 +70,7 @@ class Node:
         self.bench = bench
         self.name = name
         self._subscriptions: list = []
+        self._timers: list[threading.Event] = []
 
     def __repr__(self) -> str:
         return f"<{type(self).__name__} {self.name}>"
@@ -105,6 +108,19 @@ class Node:
                             f"(a simulated desk), not {type(adapter).__name__}")
         adapter.inject(channel, channel.framing.envelope.on_send(msg.pack()))
 
+    def every(self, period: float, fn: Callable[[], None]) -> None:
+        """Calls fn() every period seconds in a thread of its own, until the bench closes (e.g. to play a status)."""
+        stop = threading.Event()
+
+        def loop():
+            while not stop.wait(period):
+                try:
+                    fn()
+                except Exception:
+                    logging.getLogger(__name__).exception("%s: %s failed", self, getattr(fn, "__name__", fn))
+        threading.Thread(target=loop, name=f"{self.name}.every", daemon=True).start()
+        self._timers.append(stop)
+
     # ---------------------------------------------------------------- called by the bench
 
     def attach(self) -> None:
@@ -119,6 +135,9 @@ class Node:
         self.on_open()
 
     def close(self) -> None:
+        for stop in self._timers:
+            stop.set()
+        self._timers.clear()
         for sub in self._subscriptions:
             self.comm.bus.unsubscribe(sub)
         self._subscriptions.clear()
