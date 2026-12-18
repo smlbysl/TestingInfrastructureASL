@@ -81,8 +81,32 @@ def _name_of(item) -> str:
     return str(item)
 
 
+def _result_of(test) -> str:
+    """The outcome of the test body: the pytest item (asl_result, set by the plugin) or the unittest TestCase in its
+    tearDown (what its result holds for it so far); UNKNOWN if neither tells."""
+    result = getattr(test, "asl_result", None)
+    if result is not None:
+        return result
+    outcome = getattr(test, "_outcome", None)
+    if outcome is None:
+        return "UNKNOWN"
+    excs = [exc for t, exc in getattr(outcome, "errors", []) if exc is not None]       # Python 3.10
+    collector = getattr(outcome, "result", None)
+    for name in ("errors", "failures"):                     # Python 3.11+: unittest TestResult
+        for t, text in getattr(collector, name, []) or []:
+            if t is test:
+                return "ERROR" if name == "errors" and "AssertionError" not in text else "FAILED"
+    excs += [e._excinfo if hasattr(e, "_excinfo") else e for e in getattr(collector, "_excinfo", None) or []]
+    for exc in excs:                                        # (type, value, tb) or a pytest ExceptionInfo
+        kind = exc[0] if isinstance(exc, tuple) else getattr(exc, "type", None)
+        if kind is not None and not issubclass(kind, AssertionError):
+            return "ERROR"
+    return "FAILED" if excs else "PASSED"
+
+
 class _Scope:
     name = ""
+    test = None
     """What runs when a suite / test starts; revert() takes back what was added since."""
 
     def __init__(self, bench: "Bench", kind: str):
@@ -318,6 +342,7 @@ class Bench:
         self.test_mark = self.mark()
         scope = _Scope(self, "test")
         scope.name = _name_of(test)
+        scope.test = test
         self._scopes.append(scope)
         self.marker("TEST_BEGIN", scope.name)
         self.rules.begin_test(rules_of(test))
@@ -326,11 +351,17 @@ class Bench:
         """The test ends: see the module doc. Without begin_test() it does nothing."""
         if not self._scopes or self._scopes[-1].kind != "test":
             return
-        self.marker("TEST_END", self._scopes[-1].name)
         errors = _run([self.rules.finish])
         rule_errors = self.rules.take_errors()
-        errors += self._scopes.pop().revert(self)
+        scope = self._scopes.pop()
+        errors += scope.revert(self)
         errors += _run([verify.raise_soft])
+        result = _result_of(scope.test)
+        if rule_errors or any(not isinstance(e, AssertionError) for e in errors):
+            result = "ERROR"
+        elif errors and result != "ERROR":
+            result = "FAILED"
+        self.marker("TEST_END", f"{scope.name} {result}")
         if rule_errors:
             raise RuleError(f"{len(rule_errors)} rule violation(s) of severity error:\n"
                             + "\n".join(f"  {e}" for e in rule_errors))

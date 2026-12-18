@@ -8,6 +8,9 @@ report shows it so. A body that failed already keeps its own error; its soft fai
 log). Rule violations of severity "error" are raised by bench.end_test() in the teardown: the test is an ERROR.
 Soft failures made in the setup (a rule violation right after bench.begin_test()) count for the test.
 
+Result: the outcome of the body (setup / call) is kept on the item for bench.end_test(), which writes it on the
+TEST_END line of traffic.csv.
+
 Order: tests that need the same @after_event or @precondition (asl_testing.testing.conditions) run one after another,
 in the order their first test was collected (the device is not switched back and forth). Others keep their order.
 """
@@ -37,3 +40,11 @@ def pytest_runtest_call(item):
         raise
     verify.raise_soft()
     return result
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item, call):
+    report = yield
+    if report.when == "call" or (report.when == "setup" and not report.passed):
+        item.asl_result = report.outcome.upper()          # PASSED, FAILED, SKIPPED
+    return report

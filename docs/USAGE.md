@@ -843,10 +843,12 @@ class ProjectTestCase(BenchTestCase): log_dir = "logs/runs"                     
 - Her koşu kendi klasörüne yazar: `logs/runs/<YYYY-MM-DD_HH-MM-SS>_<istasyon>/`. Aynı saniyede ikinci koşu `_2`
   ekiyle açılır; dosyalar karışmaz. Klasör `bench.run_dir`.
 - `traffic.csv`: bütün RX/TX paketleri (CommLogger) ve sınır satırları `RUN_BEGIN`, `SUITE_BEGIN/END`,
-  `TEST_BEGIN/END`, `EVENT_BEGIN/END`, `RUN_END` (`message` sütununda test / sınıf / olay adı). Paketlerle aynı
+  `TEST_BEGIN/END`, `EVENT_BEGIN/END`, `RUN_END` (`message` sütununda test / sınıf / olay adı; `TEST_END`
+  satırında adın arkasında sonuç: `PASSED`, `FAILED`, `ERROR`, `SKIPPED`). Paketlerle aynı
   sırada yazılır; bir testin paketleri onun `TEST_BEGIN` ile `TEST_END` satırları arasındadır.
 - `errors.log`: hat hataları, tampon taşması, RX zaman aşımı (ErrorLog).
-- `log_dir` verilmezse dosya yazılmaz. Test sonucu (PASSED/FAILED) CSV'de yok, rapordadır.
+- `log_dir` verilmezse dosya yazılmaz. Sonuç pytest'te eklentiden, unittest'te tearDown anındaki sonuçtan gelir;
+  soft hata ya da kural ihlali sonucu `FAILED` / `ERROR` yapar.
 
 ### Protokol: UTS'e ne gider
 

@@ -176,4 +176,5 @@ klasörü, durumlu splitter, INI yazma.
 | `projects/example_project/tests/` | Örnekler `logs/runs` kullanır |
 | `tests/test_run_files.py` | Yeni testler |
 
-- Kullanıcı kararı: koşu başına tek dosya (test başına değil). Test sonucu CSV'de yok.
+- Kullanıcı kararı: koşu başına tek dosya (test başına değil). `TEST_END` satırında test adı + sonuç
+  (PASSED/FAILED/ERROR/SKIPPED; pytest eklentisi `asl_result`, unittest tearDown'daki sonuç).
