@@ -257,8 +257,9 @@ class MotorTests(CommTestCase):
 
 Hata mesajı örneği: `comut: no packet met the condition (waited 1.0 s); last 2: [7, 8]`.
 
-Özel alan tipleri (`CounterType`, `LengthType`, …) sayıyla doğrudan karşılaştırılabilir: `s.messageCounter == 4`,
-`int(s.messageCounter)`. `.val` de aynen çalışır. Tek değeri olmayan tipler (yalnız bit alanları, ör. `CmdByte`) sayıyla eşit sayılmaz;
+Özel alan tipleri (`CounterType`, `LengthType`, …) `.val` olmadan sayı gibi kullanılır: `s.messageCounter == 4`,
+`< > <= >=`, `s.messageCounter + 1`, `int(...)`, atama `msg.messageCounter = 7`; log ve `verify_*` değeri yazar
+(`actual 4`). `.val` de aynen çalışır. Tek değeri olmayan tipler (yalnız bit alanları, ör. `CmdByte`) sayıyla eşit sayılmaz;
 bit alanına adıyla bakılır: `s.cmd.mode == 2`.
 
 ### Bütün paketleri görmek: mesaj geçmişi

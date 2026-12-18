@@ -206,3 +206,9 @@ klasörü, durumlu splitter, INI yazma.
 - Kullanıcı kararı: UTS dosyaları paketin içinde, istasyon yalnızca ezer. Varsayım (kullanıcıya bildirildi): UTS exe
   olarak çalışır, INI yalnızca açılışta okunur (değişirse yeniden başlatılır), kapanışta açık kalır.
 - Faz 1'deki `1be8278 → 76ec9a4` geri almasının yerini alır.
+
+## Faz 10: alanlar `.val` olmadan
+
+- `asl_testing/message/fields.py`: `FieldType` `< <= > >=`, `+ -` (iki yönlü), `repr` = değer (log'da `actual 4`).
+- `asl_testing/message/base.py`: `msg.messageCounter = 7` özel alanın `.val`'ine yazar.
+- `tests/test_field_ops.py`.
