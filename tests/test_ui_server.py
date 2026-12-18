@@ -257,6 +257,49 @@ class InteractiveBenchTests(Api, unittest.TestCase):
         self.assertEqual(self.get("/api/status")["owner"], "idle")
 
 
+class DecoratorEditTests(Api, unittest.TestCase):
+    """@spec / @precondition / @after_event / @rules rewritten in the source: diff first, then written with a backup."""
+
+    def setUp(self):
+        self.start_server()
+        self.file = "projects/example_project/tests/test_ui_spec.py"
+
+    def tearDown(self):
+        self.stop_server()
+
+    def test_read_plan_write(self):
+        q = f"/api/source/decorators?path={self.file}&func=test_with_spec"
+        found = self.get(q)
+        self.assertEqual(found["spec"]["id"], "TC-900")
+        self.assertEqual(found["precondition"], "operational")
+        changes = {"spec": {"id": "TC-901", "requirements": ["SRS-900", "SRS-901"], "description": "Changed"},
+                   "precondition": "", "rules": ["NotReceived(X)"]}
+        plan = self.post("/api/source/decorators", {"path": self.file, "func": "test_with_spec", "changes": changes})
+        self.assertIn('+@spec(id="TC-901", requirements=["SRS-900", "SRS-901"], description="Changed")', plan["diff"])
+        self.assertIn('-@precondition("operational")', plan["diff"])
+        self.assertIn("+from asl_testing import rules", plan["diff"])
+        self.assertEqual(plan["unknown_names"], ["NotReceived", "X"])
+        before = (self.root / self.file).read_text(encoding="utf-8")
+        self.assertIn('@spec(id="TC-900"', before)                                         # dry run: unchanged
+        self.assertEqual(self.error("/api/source/decorators", {"path": self.file, "func": "test_with_spec",
+                                                               "changes": changes, "sha": "0" * 64,
+                                                               "dry_run": False}), 400)  # stale file
+        changes["rules"] = []
+        written = self.post("/api/source/decorators", {"path": self.file, "func": "test_with_spec", "changes": changes,
+                                                       "sha": found["sha"], "dry_run": False})
+        self.assertTrue(written["written"])
+        self.assertTrue(Path(written["backup"]).is_file())
+        after = (self.root / self.file).read_text(encoding="utf-8")
+        self.assertIn('@spec(id="TC-901"', after)
+        self.assertNotIn("@precondition", after.split("def test_with_spec")[0].split("def test_fails")[0][-200:])
+        self.assertIn("def test_fails(bench):", after)                                      # the rest stays
+        test = next(t for t in self.get("/api/tests")["tests"] if t["name"] == "test_with_spec")
+        self.assertEqual(test["tc_id"], "TC-901")
+
+    def test_outside_the_project_is_refused(self):
+        self.assertEqual(self.error("/api/source/decorators", {"path": "../x.py", "func": "f", "changes": {}}), 400)
+
+
 class StationEditTests(Api, unittest.TestCase):
     """Station files edited through the API: checked first, comments stay, locked while a run goes."""
 

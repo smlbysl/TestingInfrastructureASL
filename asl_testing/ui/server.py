@@ -34,6 +34,8 @@ API (JSON):
     POST /api/bench/cmd                 {cmd, ...}: power, power_cycle, dut_request, node_set, node_close, node_open,
                                         create, set, send, start, stop, remove (asl_testing.ui.bench_worker)
     POST /api/bench/answer              {yes}: the answer to a manual step
+    GET  /api/source/decorators?path=&cls=&func=   @spec / @precondition / @after_event / @rules of a test or class
+    POST /api/source/decorators         {path, cls, func, changes, sha, dry_run}: the diff, or written (backup first)
     POST /api/decode                    {rows: [{message, data}]}: the fields of traffic rows by the message classes
 
 A POST must carry the header X-ASL: 1 (a page of another site cannot send it without asking first).
@@ -55,7 +57,7 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import parse_qs, unquote, urlparse
 
-from asl_testing.ui import instance, launcher, station_edit
+from asl_testing.ui import decorators, instance, launcher, station_edit
 from asl_testing.ui.project import Project, StationError
 from asl_testing.ui.runner import Busy, Runner
 from asl_testing.ui.bench_session import BenchSession
@@ -209,6 +211,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({**status, "version": VERSION, "bench_open": app.bench.is_open})
         if parts == ["bench"]:
             return self._json(app.bench.status())
+        if parts == ["source", "decorators"]:
+            found = decorators.read(app.project, q("path"), q("cls"), q("func"))
+            return self._json({**found, "defined": (app._tests or {}).get("conditions", {})})
         if parts == ["project"]:
             return self._json(app.project.info())
         if parts == ["stations"]:
@@ -281,6 +286,18 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(rows, list) or len(rows) > 200:
                     raise ValueError("rows: a list of at most 200 {message, data} expected")
                 return self._json({"rows": app.project.decode(rows)})
+            if parts[1:] == ["source", "decorators"]:
+                args = (app.project, str(body.get("path") or ""), str(body.get("cls") or ""),
+                        str(body.get("func") or ""), body.get("changes") or {})
+                if body.get("dry_run", True):
+                    result = decorators.plan(*args)
+                    return self._json({k: v for k, v in result.items() if k != "text"})
+                if app.runner.status()["busy"] or app.bench.is_open:
+                    raise Busy("a run or the bench is going: test files are locked until it ends")
+                result = decorators.apply(*args, sha=str(body.get("sha") or ""),
+                                          backup_dir=app.project.results / ".source-backup")
+                app._tests = None                       # collected again with the new decorators
+                return self._json(result)
             if parts[1:] == ["measure"]:
                 signals = body.get("signals") or []
                 if not isinstance(signals, list) or len(signals) > 32:

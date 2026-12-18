@@ -1642,6 +1642,7 @@ export default function App() {
             tests={tests}
             projectRoot={project?.root}
             conditions={conditions}
+            onTestsChanged={live ? () => { notify(t('Dekoratörler yazıldı; testler yeniden toplanıyor…')); loadTests(true); } : undefined}
             onShowInTrace={(t) => {
               setTraceFocus(t);
               setActiveTab('traffic');

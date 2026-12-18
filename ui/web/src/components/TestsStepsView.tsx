@@ -28,6 +28,8 @@ interface TestsStepsViewProps {
   projectRoot?: string;
   /** Canlı modda projede tanımlı ön koşullar ve olaylar. */
   conditions?: DefinedConditions;
+  /** Canlı mod: dekoratörler yazılınca testleri yeniden topla. */
+  onTestsChanged?: () => void;
   tests: TestCaseSpec[];
   variant: VariantId;
   runOwner: 'idle' | 'ui' | 'vscode';
@@ -51,6 +53,7 @@ export const TestsStepsView: React.FC<TestsStepsViewProps> = ({
   liveStreamLines,
   projectRoot,
   conditions,
+  onTestsChanged,
   onShowInTrace,
   onToggleStrictMode,
   onRunTest,
@@ -589,7 +592,7 @@ export const TestsStepsView: React.FC<TestsStepsViewProps> = ({
         defaultWidth={340}
       >
         {activeTest?.asl && (
-          <TestProperties test={activeTest} tests={tests} conditions={conditions} projectRoot={projectRoot} onSelect={setSelectedTestId} />
+          <TestProperties test={activeTest} tests={tests} conditions={conditions} projectRoot={projectRoot} onSelect={setSelectedTestId} locked={runOwner !== 'idle'} onSaved={onTestsChanged} />
         )}
         {activeTest && !activeTest.asl && (
           <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs">

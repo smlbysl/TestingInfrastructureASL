@@ -119,7 +119,41 @@ npm run build   # asl_testing/ui/static'e yazar
 
 Yeni metin eklerken Türkçe metni `t("...")` içine yaz, İngilizcesini `src/i18n_en.ts`'e ekle.
 
+## Trace, Measurement ve Rapor
+
+- **Trace & Messages:** koşunun RX/TX satırları; her satır düştüğü testi taşır. Satıra tıklayınca alanları
+  projenin mesaj sınıflarıyla ayrı süreçte çözülür (`asl_testing/ui/decode.py`). Sağ panel trafikten mesaj
+  listesi (ad · kanal · yön, sayaç, son değer).
+- **Measurement:** "Sinyal ekle" ile koşunun traffic.csv'sindeki bir mesaj akışı ve alanı seçilir; seriler
+  `services/monitor` Recorder ile çözülür (`asl_testing/ui/measure.py`), koşu sürerken 2 s'de bir yenilenir.
+- **Rapor:** koşu seçilir; test başına sonuç, süre, RX/TX sayısı, spec.csv alanları, gereksinim izlenebilirlik
+  matrisi (CSV'ye aktarılır), errors.log ve dosya bağlantıları.
+
+## Etkileşimli Bench
+
+Bench sekmesi → **Etkileşimli** (ya da sağ üstteki Open Bench). Seçili istasyonla bir Bench ayrı süreçte açılır
+(`asl_testing/ui/bench_worker.py`), koşu gibi kendi klasörüne yazar; Trace ve Measurement onu canlı gösterir.
+
+- Güç: ON / OFF / cycle (DUT varsa `dut.restart()`). İstasyonda `[power]` yoksa elle adım sorusu sayfada
+  Evet / Hayır olarak çıkar.
+- DUT: durum ve `go_<DURUM>` yazılmış her istek için `dut.request(...)`.
+- Node'lar: özellikleri (ör. `scenario`) değiştirme, node'u durdurma / başlatma.
+- Mesaj gönderme: kayıtlı TX mesajları ve "Yeni gönderim satırı" (mesaj sınıfı + kurucu değerleri + periyot).
+  Alan değerleri yazılır, tek gönderim ya da periyodik başlat / durdur. Aynı liste Trace'in sağ panelinde de var.
+
+Tek sahip kuralı: Bench açıkken test koşusu başlatılamaz, istasyon ve test dosyaları yazılamaz; koşu sürerken
+Bench açılamaz.
+
+## Test ve suite özelliklerini düzenleme
+
+Tests & Steps → sağ panel → **Testi düzenle** / **Suite'i düzenle**. `@spec` alanları (yeni alan da eklenir),
+`@precondition` ve (suite için) `@after_event` projede tanımlı olanlardan seçilir, `@rules` ifadeleri eklenir /
+çıkarılır. Yalnızca bu dekoratör satırları değişir (`asl_testing/ui/decorators.py`, ast ile; kod çalıştırılmaz),
+eksik import (`from asl_testing import ...`) eklenir. Önce fark gösterilir; "Dosyaya yaz" dosya okunduğundan beri
+değişmediyse yazar, eski dosya `<logs>/.source-backup/` içine kopyalanır. Kodla yazılmış (sabit olmayan) değerler
+düzenlenmez; precondition / event / kural tanımları ve test gövdesi kodda kalır.
+
 ## Plan durumu
 
-U1 taşıma ve U2 istasyon düzenleyici yapıldı. Sırada: U3 test koşturma ve test/suite özellik paneli, U4 mesaj
-izleme, U5 Measurement, U6 etkileşimli Bench, U7 rapor, U8 test/suite özelliklerini düzenleme.
+U1-U8 yapıldı: taşıma, istasyon düzenleyici, koşu ve özellik paneli, Trace, Measurement, etkileşimli Bench, rapor,
+dekoratör düzenleme.

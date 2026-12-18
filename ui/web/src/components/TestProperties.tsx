@@ -1,5 +1,6 @@
-import React from 'react';
-import { AlertTriangle, CheckCircle2, ExternalLink, Layers } from 'lucide-react';
+import React, { useState } from 'react';
+import { AlertTriangle, CheckCircle2, ExternalLink, Layers, Pencil } from 'lucide-react';
+import { DecoratorEditor } from './DecoratorEditor';
 import { TestCaseSpec } from '../types/bench';
 import { fill, useT } from '../i18n';
 
@@ -15,6 +16,10 @@ interface Props {
   conditions?: DefinedConditions;
   projectRoot?: string;
   onSelect: (id: string) => void;
+  /** Koşu ya da Bench sürüyor: dosya yazılmaz. */
+  locked?: boolean;
+  /** Dekoratörler yazıldı: testler yeniden toplanır. */
+  onSaved?: () => void;
 }
 
 const SPEC_ORDER = ['id', 'requirements', 'description', 'type', 'priority'];
@@ -43,7 +48,8 @@ const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title
 const Empty: React.FC<{ text: string }> = ({ text }) => <div className="text-[11px] text-slate-400 italic">{text}</div>;
 
 /** Canlı modda bir testin ve suite'inin koddaki özellikleri (salt okunur). */
-export const TestProperties: React.FC<Props> = ({ test, tests, conditions, projectRoot, onSelect }) => {
+export const TestProperties: React.FC<Props> = ({ test, tests, conditions, projectRoot, onSelect, locked = false, onSaved }) => {
+  const [editing, setEditing] = useState<null | 'test' | 'suite'>(null);
   const t = useT();
   const tt = (x: string, v: Record<string, string | number>) => fill(t(x), v);
   const a = test.asl || {};
@@ -67,12 +73,34 @@ export const TestProperties: React.FC<Props> = ({ test, tests, conditions, proje
           {a.class ? `${a.class}.` : ''}
           {a.name || test.name}
         </div>
-        {href && (
-          <a href={href} className="inline-flex items-center gap-1 text-[11px] text-sky-600 dark:text-sky-400 hover:underline">
-            <ExternalLink className="w-3 h-3" /> {t("VS Code'da aç")}
-          </a>
-        )}
+        <div className="flex flex-wrap items-center gap-3">
+          {href && (
+            <a href={href} className="inline-flex items-center gap-1 text-[11px] text-sky-600 dark:text-sky-400 hover:underline">
+              <ExternalLink className="w-3 h-3" /> {t("VS Code'da aç")}
+            </a>
+          )}
+          {onSaved && (
+            <button type="button" onClick={() => setEditing('test')} className="inline-flex items-center gap-1 text-[11px] text-sky-600 dark:text-sky-400 hover:underline">
+              <Pencil className="w-3 h-3" /> {t('Testi düzenle')}
+            </button>
+          )}
+          {onSaved && a.class && (
+            <button type="button" onClick={() => setEditing('suite')} className="inline-flex items-center gap-1 text-[11px] text-sky-600 dark:text-sky-400 hover:underline">
+              <Pencil className="w-3 h-3" /> {t("Suite'i düzenle")}
+            </button>
+          )}
+        </div>
       </div>
+      {editing && (
+        <DecoratorEditor
+          path={test.file}
+          cls={a.class || ''}
+          func={editing === 'test' ? String(a.name || test.name).split('[')[0] : ''}
+          locked={locked}
+          onClose={() => setEditing(null)}
+          onSaved={onSaved!}
+        />
+      )}
 
       <Section title="@spec">
         {keys.length ? (
@@ -202,7 +230,7 @@ export const TestProperties: React.FC<Props> = ({ test, tests, conditions, proje
       </Section>
 
       <div className="px-2.5 py-1.5 rounded border border-slate-200 dark:border-slate-700 text-[11px] text-slate-500 dark:text-slate-400">
-        {t('Özellikler test dosyasından okunur. Arayüzden düzenleme sonraki aşamada (U8) gelecek; şimdilik VS Code\'da düzenleyin.')}
+        {t('Özellikler test dosyasından okunur. "Testi düzenle" / "Suite\'i düzenle" yalnızca bu dekoratör satırlarını değiştirir; önce fark gösterilir, eski dosya yedeklenir.')}
       </div>
     </div>
   );
