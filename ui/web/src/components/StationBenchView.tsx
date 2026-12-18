@@ -64,7 +64,7 @@ type InspectorSelection =
   | { kind: 'services_all' }
   | { kind: 'service'; id: 'CommLogger' | 'ErrorLog' | 'MonitorService' };
 
-type MainSubTab = 'modular' | 'canoe' | 'bench' | 'services' | 'file';
+type MainSubTab = 'modular' | 'canoe' | 'bench' | 'services' | 'file' | 'live';
 
 interface StationBenchViewProps {
   station: StationConfig;
@@ -99,6 +99,8 @@ interface StationBenchViewProps {
   onToggleNodeEnabled: (nodeId: string) => void;
   onToggleService: (serviceId: 'CommLogger' | 'ErrorLog' | 'MonitorService') => void;
   onApplyStation: () => void;
+  /** Canlı mod: etkileşimli Bench paneli (Bench sekmesi → Etkileşimli). */
+  interactive?: React.ReactNode;
   /** İstasyon dosyası düzenleyici (canlı modda sunucuya yazar). */
   editor?: {
     live: boolean;
@@ -138,6 +140,7 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
   onToggleService,
   onApplyStation,
   editor,
+  interactive,
 }) => {
   const t = useT();
   const [selection, setSelectionState] = useState<InspectorSelection>({ kind: 'station' });
@@ -591,6 +594,20 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
               <FileCode className="w-3.5 h-3.5" />
               {t("İstasyon dosyası")}
             </button>
+            {interactive && (
+              <button
+                type="button"
+                onClick={() => setMainSubTab('live')}
+                className={`px-2.5 py-1.5 rounded flex items-center gap-1.5 font-medium transition-colors ${
+                  mainSubTab === 'live'
+                    ? 'bg-sky-500/10 text-sky-600 dark:text-sky-400'
+                    : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                }`}
+              >
+                <Zap className="w-3.5 h-3.5" />
+                {t("Etkileşimli")}
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-2 text-xs shrink-0">
@@ -1549,6 +1566,8 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
           </div>
         )}
 
+        {mainSubTab === 'live' && interactive}
+
         {/* SUB-TAB 2: SERVICE SETUP (Strictly Services & EventBus Loggers — NO RuleEngine) */}
         {mainSubTab === 'file' && (
           <StationEditor
@@ -1752,7 +1771,7 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
       </main>
 
       {/* RESIZABLE & PINNABLE RIGHT INSPECTOR PANEL */}
-      {mainSubTab !== 'file' && (
+      {mainSubTab !== 'file' && mainSubTab !== 'live' && (
       <ResizableRightPanel
         title={inspectorTitle}
         icon={<Sliders className="w-4 h-4 text-sky-500" />}

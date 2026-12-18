@@ -35,6 +35,8 @@ interface TrafficMessagesViewProps {
   /** Canlı mod: satırın alanlarını projenin mesaj sınıflarıyla çözer. */
   onDecode?: (row: TrafficRecord) => Promise<Decoded>;
   live?: boolean;
+  /** Canlı mod, Bench açık: gönderim satırları (BenchMessages). */
+  benchPanel?: React.ReactNode;
   onChangeFaultInjection: (
     msgId: string,
     fault: MessageDefinition['faultInjection']
@@ -54,6 +56,7 @@ export const TrafficMessagesView: React.FC<TrafficMessagesViewProps> = ({
   onSendMessageOnce,
   onDecode,
   live = false,
+  benchPanel,
   onChangeFaultInjection,
 }) => {
   const t = useT();
@@ -377,6 +380,12 @@ export const TrafficMessagesView: React.FC<TrafficMessagesViewProps> = ({
         defaultWidth={380}
       >
         <div className="flex-1 overflow-y-auto p-3 space-y-3">
+          {benchPanel && (
+            <div className="space-y-2">
+              <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">{t('Gönderim (etkileşimli Bench)')}</div>
+              {benchPanel}
+            </div>
+          )}
           {selected && (
             <div className="p-3.5 rounded-lg border border-sky-500/40 bg-sky-500/5 space-y-2 text-xs">
               <div className="flex items-center justify-between gap-2">

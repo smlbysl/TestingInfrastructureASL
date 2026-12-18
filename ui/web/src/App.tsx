@@ -46,6 +46,7 @@ import { fill, useLang, useT } from './i18n';
 import * as L from './live';
 import { DefinedConditions } from './components/TestProperties';
 import type { MeasureStream } from './components/MeasurementView';
+import { BenchControl, BenchMessages, BenchSessionStatus } from './components/BenchControl';
 import * as F from './lib/files';
 
 const NAV_TABS: { id: WorkspaceTab; label: string }[] = [
@@ -80,6 +81,11 @@ export default function App() {
   const [isSignalsPaused, setIsSignalsPaused] = useState(false);
   // Canlı Measurement: koşunun traffic.csv'sinden seçilen sinyaller (akış id|alan)
   const [liveSignals, setLiveSignals] = useState<SignalDefinition[]>([]);
+  // Canlı etkileşimli Bench (asl_testing.ui.bench_worker)
+  const [benchSession, setBenchSession] = useState<BenchSessionStatus | null>(null);
+  const [benchOwnsHw, setBenchOwnsHw] = useState(false);
+  const benchOwnsHwRef = useRef(false);
+  benchOwnsHwRef.current = benchOwnsHw;
   const [measureStreams, setMeasureStreams] = useState<MeasureStream[]>([]);
   const [measureSpan, setMeasureSpan] = useState(0);
   const [liveStreamLines, setLiveStreamLines] = useState<string[]>([
@@ -244,6 +250,7 @@ export default function App() {
           return s;
         });
         setRunOwner(s.owner === 'ui' ? 'ui' : s.owner === 'external' ? 'vscode' : 'idle');
+        setBenchOwnsHw(s.owner === 'bench');
         if (s.run && s.run !== liveRunRef.current) {
           liveRunRef.current = s.run;
           offsetsRef.current = { live: 0, traffic: 0 };
@@ -334,7 +341,7 @@ export default function App() {
     for (const ln of lines) {
       if (ln.type === 'run_start') {
         runT0Ref.current = ln.t;
-        setRunProgress({ done: 0, total: ln.total || 0, current: '', failed: 0 });
+        if (!benchOwnsHwRef.current) setRunProgress({ done: 0, total: ln.total || 0, current: '', failed: 0 });
         stream.push(`[asl] ▶ RUN station=${ln.station || '-'} · ${ln.total} test${ln.pid ? ` · pid ${ln.pid}` : ''}`);
       } else if (ln.type === 'test_start') {
         currentTestRef.current = ln.tc_id;
@@ -490,8 +497,49 @@ export default function App() {
     }
     return true;
   };
+  // Etkileşimli Bench: açıkken 1 s'de bir durum
+  const loadBench = async () => {
+    try {
+      setBenchSession(await L.api<BenchSessionStatus>('bench'));
+    } catch {
+      /* sunucu yok */
+    }
+  };
+  useEffect(() => {
+    if (!live) return;
+    loadBench();
+    if (!benchOwnsHw && !benchSession?.open) return;
+    const id = window.setInterval(loadBench, 1000);
+    return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, benchOwnsHw, benchSession?.open]);
+  const benchCmd = async (cmd: string, args: Record<string, unknown> = {}) => {
+    try {
+      const r: any = cmd === '__answer' ? await L.api('bench/answer', args) : await L.api('bench/cmd', { cmd, ...args });
+      if (r?.pending) notify(t('Komut sürüyor (ör. operatör cevabı bekleniyor).'));
+      return r;
+    } catch (e) {
+      notify(tt('Bench: {e}', { e: (e as Error).message }));
+      return null;
+    } finally {
+      loadBench();
+    }
+  };
+  const benchOpenClose = async (open: boolean) => {
+    notify(open ? tt("Bench açılıyor: {s}…", { s: station.id }) : t('Bench kapanıyor…'));
+    try {
+      await L.api(open ? 'bench/open' : 'bench/close', open ? { station: station.id } : {});
+    } catch (e) {
+      notify(tt('Bench: {e}', { e: (e as Error).message }));
+    }
+    loadBench();
+  };
+
+  const liveBench = live && benchSession?.open ? benchSession.bench : undefined;
+  const devState = liveBench?.dut?.state ?? dev.state;
+
   const notInLive = () => {
-    notify(t("Canlı modda Bench'i pytest açar; arayüz yalnızca izler (etkileşimli Bench sonraki sürümde)."));
+    notify(t("Önce Bench'i açın (Open Bench ya da Bench → Etkileşimli)."));
   };
 
   useEffect(() => {
@@ -702,7 +750,7 @@ export default function App() {
   };
 
   const handleToggleOpenBench = () => {
-    if (live) return notInLive();
+    if (live) return void benchOpenClose(!benchSession?.open);
     setBenchOpen((prev) => {
       const next = !prev;
       setLiveStreamLines((lines) => [
@@ -716,7 +764,12 @@ export default function App() {
   };
 
   const handleDevAction = (action: 'power_on' | 'power_off' | 'power_cycle' | 'run_ibit') => {
-    if (live) return notInLive();
+    if (live) {
+      if (!benchSession?.open) return notInLive();
+      if (action === 'power_on' || action === 'power_off') return void benchCmd('power', { on: action === 'power_on' });
+      if (action === 'power_cycle') return void benchCmd('power_cycle');
+      return void benchCmd('dut_request', { state: 'IBIT' });
+    }
     if (action === 'power_off') {
       setStations((prev) => ({
         ...prev,
@@ -1348,15 +1401,15 @@ export default function App() {
           <button
             type="button"
             onClick={handleToggleOpenBench}
-            disabled={runOwner !== 'idle' || live}
-            title={live ? t("Canlı modda Bench'i pytest açar; arayüz yalnızca izler (etkileşimli Bench sonraki sürümde).") : runOwner !== 'idle' ? t("Koşu sürerken donanım pytest'te: Bench açılıp kapatılamaz (tek sahip kuralı)") : t("Bench'i arayüzden aç/kapat (donanım arayüze geçer)")}
+            disabled={runOwner !== 'idle' && !(live && benchSession?.open)}
+            title={live ? t("Etkileşimli Bench: istasyonla ayrı süreçte açılır, açıkken test koşusu başlatılamaz (tek sahip).") : runOwner !== 'idle' ? t("Koşu sürerken donanım pytest'te: Bench açılıp kapatılamaz (tek sahip kuralı)") : t("Bench'i arayüzden aç/kapat (donanım arayüze geçer)")}
             className={`px-4 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed ${
-              benchOpen
+              (live ? benchSession?.open : benchOpen)
                 ? 'bg-rose-600 hover:bg-rose-500 text-white'
                 : 'bg-sky-600 hover:bg-sky-500 text-white'
             }`}
           >
-            {benchOpen ? (
+            {(live ? benchSession?.open : benchOpen) ? (
               <>
                 <Square className="w-3.5 h-3.5" />
                 Close Bench
@@ -1384,25 +1437,27 @@ export default function App() {
           <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
           <span
             className={
-              dev.state === 'OPERATIONAL'
+              devState === 'OPERATIONAL'
                 ? 'text-emerald-600 dark:text-emerald-400'
-                : dev.state === 'LOST' || dev.state === 'FAULT' || dev.state === 'NO_RESPONSE'
+                : devState === 'LOST' || devState === 'FAULT' || devState === 'NO_RESPONSE'
                   ? 'text-rose-500'
                   : 'text-amber-500'
             }
           >
-            DEV: {dev.state}
+            DEV: {devState}
           </span>
           <span aria-hidden="true" className="text-slate-300 dark:text-slate-700 hidden md:inline">·</span>
           <span className="hidden md:inline text-slate-600 dark:text-slate-300">
             PSU:{' '}
-            {station.power.outputOn
-              ? `${station.power.measuredVoltageV.toFixed(2)}V / ${station.power.measuredCurrentA.toFixed(2)}A`
-              : 'OFF'}
+            {liveBench
+              ? liveBench.power.is_on === null ? '?' : liveBench.power.is_on ? 'ON' : 'OFF'
+              : station.power.outputOn
+                ? `${station.power.measuredVoltageV.toFixed(2)}V / ${station.power.measuredCurrentA.toFixed(2)}A`
+                : 'OFF'}
           </span>
           <span aria-hidden="true" className="text-slate-300 dark:text-slate-700 hidden lg:inline">·</span>
           <span className="hidden lg:inline text-slate-500 dark:text-slate-400">
-            {t('Donanım')}: {runOwner === 'idle' ? (benchOpen ? t('arayüz') : t('boş')) : runOwner === 'vscode' ? t('pytest (VS Code / terminal)') : t('pytest (arayüzden başlatıldı)')}
+            {t('Donanım')}: {liveBench ? t('etkileşimli Bench') : runOwner === 'idle' ? (benchOpen && !live ? t('arayüz') : t('boş')) : runOwner === 'vscode' ? t('pytest (VS Code / terminal)') : t('pytest (arayüzden başlatıldı)')}
           </span>
           {runProgress && (
             <>
@@ -1447,7 +1502,7 @@ export default function App() {
           <StationBenchView
             station={station}
             allStations={Object.values(stations)}
-            benchOpen={benchOpen}
+            benchOpen={live ? !!benchSession?.open : benchOpen}
             dev={dev}
             messages={messages}
             traffic={traffic}
@@ -1527,6 +1582,18 @@ export default function App() {
                 ),
               });
             }}
+            interactive={
+              live ? (
+                <BenchControl
+                  station={station.id}
+                  session={benchSession}
+                  locked={runOwner !== 'idle'}
+                  onOpen={() => benchOpenClose(true)}
+                  onClose={() => benchOpenClose(false)}
+                  cmd={benchCmd}
+                />
+              ) : undefined
+            }
             editor={{
               live,
               defaultStation,
@@ -1602,6 +1669,7 @@ export default function App() {
             messages={live ? liveMessages : messages}
             live={live}
             onDecode={live ? decodeRow : undefined}
+            benchPanel={live && benchSession?.open && benchSession.bench ? <BenchMessages state={benchSession.bench} cmd={benchCmd} /> : undefined}
             channelOrder={station.channels.filter((c) => !c.variantOnly || c.variantOnly === station.variant).map((c) => c.name)}
             violations={violations}
             focusTimeSec={traceFocus}

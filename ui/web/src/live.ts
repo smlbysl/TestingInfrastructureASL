@@ -69,7 +69,8 @@ export const fileUrl = (run: string, name: string) =>
 
 export interface ServerStatus {
   busy: boolean;
-  owner: 'idle' | 'ui' | 'external';
+  owner: 'idle' | 'ui' | 'external' | 'bench';
+  bench_open?: boolean;
   pid?: number | null;
   run?: string | null;
   argv: string[];

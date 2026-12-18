@@ -28,6 +28,12 @@ API (JSON):
     POST /api/run                       {station, tests: [node ids], keyword}: starts pytest
     POST /api/run/stop                  stops it like Ctrl+C
     POST /api/measure                   {run, signals: [[stream, path]], points}: signals of a run on one time grid
+    GET  /api/bench                     the interactive bench: open, run, question, log, and the bench's state
+    POST /api/bench/open                {station}: opens a Bench in a process of its own (no run may go)
+    POST /api/bench/close               closes it
+    POST /api/bench/cmd                 {cmd, ...}: power, power_cycle, dut_request, node_set, node_close, node_open,
+                                        create, set, send, start, stop, remove (asl_testing.ui.bench_worker)
+    POST /api/bench/answer              {yes}: the answer to a manual step
     POST /api/decode                    {rows: [{message, data}]}: the fields of traffic rows by the message classes
 
 A POST must carry the header X-ASL: 1 (a page of another site cannot send it without asking first).
@@ -52,6 +58,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 from asl_testing.ui import instance, launcher, station_edit
 from asl_testing.ui.project import Project, StationError
 from asl_testing.ui.runner import Busy, Runner
+from asl_testing.ui.bench_session import BenchSession
 from asl_testing.ui.runs import Runs, split_result
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -74,6 +81,7 @@ class App:
         self.project = project
         self.runs = Runs(project.results)
         self.runner = Runner(project, self.runs)
+        self.bench = BenchSession(project, self.runner)
         self.token = token
         self._tests: Optional[dict] = None
         self._tests_lock = threading.Lock()
@@ -195,7 +203,12 @@ class Handler(BaseHTTPRequestHandler):
         app = self.app
         q = lambda k, d="": (query.get(k) or [d])[0]                                  # noqa: E731
         if parts == ["status"]:
-            return self._json({**app.runner.status(), "version": VERSION})
+            status = app.runner.status()
+            if app.bench.is_open:                       # the page's own bench owns the hardware
+                status.update(busy=True, owner="bench", run=app.bench.run)
+            return self._json({**status, "version": VERSION, "bench_open": app.bench.is_open})
+        if parts == ["bench"]:
+            return self._json(app.bench.status())
         if parts == ["project"]:
             return self._json(app.project.info())
         if parts == ["stations"]:
@@ -248,6 +261,17 @@ class Handler(BaseHTTPRequestHandler):
         app = self.app
         try:
             body = self._body()
+            if parts[1:] == ["bench", "open"]:
+                return self._json(app.bench.open(str(body.get("station") or "")))
+            if parts[1:] == ["bench", "close"]:
+                return self._json(app.bench.close())
+            if parts[1:] == ["bench", "answer"]:
+                return self._json(app.bench.answer(bool(body.get("yes"))))
+            if parts[1:] == ["bench", "cmd"]:
+                args = {k: v for k, v in body.items() if k != "cmd"}
+                return self._json(app.bench.request(str(body.get("cmd") or ""), **args))
+            if parts[1:] == ["run"] and app.bench.is_open:
+                raise Busy("the bench is open in the interface: close it first (one owner of the hardware)")
             if parts[1:] == ["run"]:
                 return self._json(app.runner.start(station=str(body.get("station") or ""),
                                                    tests=body.get("tests") or [],
@@ -267,7 +291,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(app.runner.stop())
             editing = parts[1:] in (["stations"], ["default-station"]) or (
                 len(parts) == 4 and parts[1] == "stations" and parts[3] == "save" and not body.get("dry_run"))
-            if editing and app.runner.status()["busy"]:
+            if editing and (app.runner.status()["busy"] or app.bench.is_open):
                 raise Busy("a run is going: station files are locked until it ends")
             if parts[1:] == ["stations"]:
                 return self._json(station_edit.create(app.project, str(body.get("name") or ""),
@@ -388,6 +412,7 @@ def main(argv: Optional[list] = None) -> int:
     finally:
         instance.remove(root)
         app.runner.stop(wait=5)
+        app.bench.close(wait=10)
         server.server_close()
     return 0
 

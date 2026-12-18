@@ -1,0 +1,314 @@
+"""Interactive Bench for asl-ui: one Bench opened on a station, driven by JSON lines on stdin.
+
+Started by the asl-ui server as a separate process (the project code never runs inside the server):
+
+    python -m asl_testing.ui.bench_worker --root R --station stations/sim.toml --log-dir logs/runs
+
+The bench is made like a test run makes it (Bench(station, channels, projects, log_dir)), so its traffic goes to a
+run folder of its own and the page follows it in Trace and Measurement like any run. One command per line:
+    {"id": 1, "cmd": "status"}
+answered by {"id": 1, "ok": true, "result": ...} or {"id": 1, "ok": false, "error": "..."}. Commands run in threads
+of their own, so a manual step can be answered while power on waits: the question goes out as
+{"event": "question", "text": ...} and comes back as {"cmd": "answer", "yes": true}.
+
+Commands: status, power {on}, power_cycle, dut_request {state}, node_set {name, attr, value}, node_close {name},
+node_open {name}, create {class, args, period}, set {key, fields}, send {key}, start {key}, stop {key},
+remove {key}, answer {yes}, close.
+"""
+
+__author__ = "İsmail Baysal"
+
+import argparse
+import importlib
+import inspect
+import json
+import queue
+import re
+import sys
+import threading
+import traceback
+from pathlib import Path
+
+from asl_testing.ui.decode import _import_neighbours, _subclasses
+from asl_testing.ui.project import Project
+
+_out_lock = threading.Lock()
+SIMPLE = (int, float, str, bool, type(None))
+
+
+def emit(obj: dict) -> None:
+    with _out_lock:
+        sys.stdout.write(json.dumps(obj, ensure_ascii=False, default=str) + "\n")
+        sys.stdout.flush()
+
+
+def _load(spec: str):
+    module, _, attr = spec.partition(":")
+    return getattr(importlib.import_module(module), attr)
+
+
+# ------------------------------------------------------------------------ field paths ("a.b[2]")
+
+_PART = re.compile(r"([A-Za-z_]\w*)|\[(\d+)\]")
+
+
+def _parts(path: str) -> list:
+    out = [int(i) if i else n for n, i in _PART.findall(path)]
+    if not out:
+        raise ValueError(f"field path {path!r}")
+    return out
+
+
+def set_path(msg, path: str, value) -> None:
+    parts = _parts(path)
+    obj = msg
+    for p in parts[:-1]:
+        obj = obj[p] if isinstance(p, int) else getattr(obj, p)
+    last = parts[-1]
+    current = obj[last] if isinstance(last, int) else getattr(obj, last)
+    if hasattr(current, "val"):                         # a special field (length, counter, checksum ...)
+        current.val = value
+    elif isinstance(last, int):
+        obj[last] = value
+    else:
+        setattr(obj, last, value)
+
+
+class Worker:
+    def __init__(self, root: Path, station: Path, log_dir: Path):
+        self.project = Project(root)
+        sys.path[:0] = [str(self.project.root)]
+        settings = self.project.settings
+        from asl_testing import Bench
+        from asl_testing.bench import manual
+        for name in settings.get("messages", []) or []:
+            importlib.import_module(name)
+        self.bases = []
+        for spec in settings.get("projects", []) or []:
+            _import_neighbours(spec.partition(":")[0])
+            self.bases.append(_load(spec))
+        channels = _load(settings["channels"]) if settings.get("channels") else None
+        if channels is None:
+            raise ValueError("[tool.asl] channels is not set: the bench needs the channel class")
+        self._answers: "queue.Queue[bool]" = queue.Queue()
+        self.question = ""
+        manual.use(self._ask)
+        self.bench = Bench(station, channels, self.bases, log_dir=log_dir)
+        self.bench.open()
+        self.mine: dict = {}                            # key -> message made from the page
+        self.closed_nodes: set = set()
+
+    # ---------------------------------------------------------------- manual steps
+
+    def _ask(self, text: str) -> bool:
+        while not self._answers.empty():
+            self._answers.get_nowait()
+        self.question = text
+        emit({"event": "question", "text": text})
+        try:
+            return self._answers.get(timeout=600)
+        finally:
+            self.question = ""
+
+    # ---------------------------------------------------------------- what the page shows
+
+    def _messages(self) -> list:
+        from asl_testing import Direction
+        from asl_testing.services.monitor.signals import signal_paths
+        owners = {}
+        for node in self.bench.nodes.values():
+            for key, value in vars(node).items():
+                if not key.startswith("_") and hasattr(value, "_registry"):
+                    owners[id(value)] = node.name
+        seen, rows = set(), []
+        for base in self.bases:
+            for reg in base.families():
+                for msg in list(reg.all):
+                    if id(msg) in seen or msg._direction is None or Direction.TX not in msg._direction:
+                        continue
+                    seen.add(id(msg))
+                    fields = []
+                    for path, get in signal_paths(type(msg)):
+                        try:
+                            v = get(msg)
+                        except Exception:               # noqa: BLE001
+                            v = None
+                        fields.append({"path": path, "value": v if isinstance(v, SIMPLE) else str(v)})
+                    timing = msg._tx.timing if msg._tx is not None else None
+                    rows.append({
+                        "key": str(id(msg)), "name": type(msg).__name__, "channel": str(msg._channel),
+                        "signature": f"0x{msg._signature_id:X}" if msg._signature_id is not None else "",
+                        "period": timing.period if timing is not None else None,
+                        "running": self.bench.comm.tx.is_running(msg),
+                        "owner": "ui" if str(id(msg)) in self.mine else owners.get(id(msg), ""),
+                        "fields": fields,
+                    })
+        return rows
+
+    def _classes(self) -> list:
+        out, seen = [], set()
+        for base in self.bases:
+            for cls in [base, *_subclasses(base)]:
+                if cls in seen or cls.__dict__.get("_fields_") is None or cls is base:
+                    continue
+                seen.add(cls)
+                params = []
+                try:
+                    for p in list(inspect.signature(cls.__init__).parameters.values())[1:]:
+                        if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD) and p.default is p.empty:
+                            params.append(p.name)
+                except (TypeError, ValueError):
+                    pass
+                out.append({"name": cls.__name__, "params": params})
+        return sorted(out, key=lambda c: c["name"])
+
+    def status(self) -> dict:
+        b = self.bench
+        power = b.power
+        dut = None
+        if b.dut is not None:
+            dut = {"class": type(b.dut).__name__, "state": b.dut.state,
+                   "requests": sorted(a[3:] for a in dir(type(b.dut)) if a.startswith("go_"))}
+        nodes = []
+        for name, node in b.nodes.items():
+            attrs = {k: v for k, v in {**vars(type(node)), **vars(node)}.items()
+                     if not k.startswith("_") and isinstance(v, SIMPLE) and not callable(v)}
+            nodes.append({"name": name, "class": type(node).__name__, "open": name not in self.closed_nodes,
+                          "attrs": attrs})
+        return {
+            "station": b._station_name(), "run": b.run_dir.name if b.run_dir else "",
+            "power": {"kind": "manual" if type(power).__name__ == "ManualPower" else "psu",
+                      "is_on": power.is_on, "outputs": getattr(power, "outputs", None)},
+            "dut": dut, "nodes": nodes, "messages": self._messages(), "classes": self._classes(),
+            "question": self.question,
+        }
+
+    # ---------------------------------------------------------------- commands
+
+    def _msg(self, key: str):
+        for row_msg in self._all_tx():
+            if str(id(row_msg)) == key:
+                return row_msg
+        raise KeyError(f"message {key} is gone")
+
+    def _all_tx(self):
+        for base in self.bases:
+            for reg in base.families():
+                yield from list(reg.all)
+
+    def handle(self, cmd: str, req: dict):
+        b = self.bench
+        if cmd == "status":
+            return self.status()
+        if cmd == "power":
+            (b.dut.power_on if req.get("on") and b.dut else b.power.on if req.get("on") else
+             b.dut.power_off if b.dut else b.power.off)()
+            return {"is_on": b.power.is_on}
+        if cmd == "power_cycle":
+            (b.dut.restart if b.dut else b.power.cycle)()
+            return {"is_on": b.power.is_on}
+        if cmd == "dut_request":
+            if b.dut is None:
+                raise ValueError("the station has no [dut]")
+            b.dut.request(str(req["state"]), timeout=req.get("timeout"))
+            return {"state": b.dut.state}
+        if cmd == "node_set":
+            node = b.node(str(req["name"]))
+            setattr(node, str(req["attr"]), req.get("value"))
+            return {}
+        if cmd == "node_close":
+            node = b.node(str(req["name"]))
+            node.close()
+            for value in vars(node).values():
+                if hasattr(value, "_registry") and b.comm.tx.is_running(value):
+                    b.comm.stop(value)
+            self.closed_nodes.add(node.name)
+            return {}
+        if cmd == "node_open":
+            node = b.node(str(req["name"]))
+            if node.name in self.closed_nodes:
+                node.attach()
+                self.closed_nodes.discard(node.name)
+            return {}
+        if cmd == "create":
+            from asl_testing import Direction, Timing
+            cls = next((c for base in self.bases for c in _subclasses(base) if c.__name__ == req.get("class")), None)
+            if cls is None:
+                raise ValueError(f"no message class {req.get('class')!r}")
+            period = req.get("period")
+            kw = {"direction": Direction.TX}
+            if period:
+                kw["tx"] = Timing(period=float(period))
+            msg = cls(*req.get("args", []), **kw)
+            self.mine[str(id(msg))] = msg
+            return {"key": str(id(msg))}
+        if cmd == "set":
+            msg = self._msg(str(req["key"]))
+            with msg._lock:
+                for path, value in (req.get("fields") or {}).items():
+                    set_path(msg, path, value)
+            return {}
+        if cmd == "send":
+            return {"sent": bool(b.comm.send(self._msg(str(req["key"]))))}
+        if cmd == "start":
+            b.comm.start(self._msg(str(req["key"])))
+            return {}
+        if cmd == "stop":
+            b.comm.stop(self._msg(str(req["key"])))
+            return {}
+        if cmd == "remove":
+            key = str(req["key"])
+            msg = self.mine.pop(key, None)
+            if msg is None:
+                raise ValueError("only messages made from the page can be removed")
+            if b.comm.tx.is_running(msg):
+                b.comm.stop(msg)
+            msg._registry.remove(msg)
+            return {}
+        raise ValueError(f"unknown command {cmd!r}")
+
+    def close(self) -> None:
+        self.bench.close()
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--root", required=True)
+    ap.add_argument("--station", required=True)
+    ap.add_argument("--log-dir", required=True)
+    args = ap.parse_args(argv)
+    try:
+        worker = Worker(Path(args.root), Path(args.station), Path(args.log_dir))
+    except Exception as e:                              # noqa: BLE001
+        emit({"event": "failed", "error": f"{type(e).__name__}: {e}", "trace": traceback.format_exc()[-2000:]})
+        return 1
+    emit({"event": "ready", "run": worker.bench.run_dir.name if worker.bench.run_dir else ""})
+
+    def run(req: dict) -> None:
+        try:
+            emit({"id": req.get("id"), "ok": True, "result": worker.handle(str(req.get("cmd")), req)})
+        except BaseException as e:                      # noqa: BLE001  (verify failures are AssertionError)
+            emit({"id": req.get("id"), "ok": False, "error": f"{type(e).__name__}: {e}"})
+
+    for line in sys.stdin:
+        try:
+            req = json.loads(line)
+        except ValueError:
+            continue
+        cmd = req.get("cmd")
+        if cmd == "answer":
+            worker._answers.put(bool(req.get("yes")))
+            emit({"id": req.get("id"), "ok": True, "result": {}})
+        elif cmd == "close":
+            break
+        else:
+            threading.Thread(target=run, args=(req,), daemon=True).start()
+    try:
+        worker.close()
+    finally:
+        emit({"event": "closed"})
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -204,6 +204,55 @@ class UiTests(Api, unittest.TestCase):
 
 
 @unittest.skipUnless(importlib.util.find_spec("tomlkit"), "tomlkit is not installed")
+class InteractiveBenchTests(Api, unittest.TestCase):
+    """The page's own bench: a Bench in a process of its own, one owner of the hardware."""
+
+    def setUp(self):
+        self.start_server()
+
+    def tearDown(self):
+        try:
+            self.post("/api/bench/close")
+        finally:
+            self.stop_server()
+
+    def test_open_drive_close(self):
+        self.assertFalse(self.get("/api/bench")["open"])
+        self.assertEqual(self.error("/api/bench/cmd", {"cmd": "status"}), 400)              # not open
+        opened = self.post("/api/bench/open", {"station": "sim"})
+        self.assertTrue(opened["open"])
+        status = self.get("/api/status")
+        self.assertEqual((status["owner"], status["run"]), ("bench", opened["run"]))
+        self.assertEqual(self.error("/api/run", {"station": "sim"}), 409)                    # one owner
+        self.assertEqual(self.error("/api/bench/open", {"station": "sim"}), 409)
+        self.assertEqual(self.post("/api/bench/cmd", {"cmd": "power", "on": True}), {"is_on": True})
+        end = time.time() + 5
+        while time.time() < end and self.get("/api/bench")["bench"]["dut"]["state"] != "OPERATIONAL":
+            time.sleep(0.1)
+        self.post("/api/bench/cmd", {"cmd": "dut_request", "state": "IBIT", "timeout": 1.0})
+        bench = self.get("/api/bench")["bench"]
+        self.assertIn(bench["dut"]["state"], ("IBIT", "OPERATIONAL"))
+        self.assertIn("IBIT", bench["dut"]["requests"])
+        self.assertEqual([n["name"] for n in bench["nodes"]], ["device"])
+        self.assertIn("comut", [c["name"] for c in bench["classes"]])
+        key = self.post("/api/bench/cmd", {"cmd": "create", "class": "comut", "args": [1, 2, 0x33],
+                                           "period": 0.05})["key"]
+        self.post("/api/bench/cmd", {"cmd": "set", "key": key, "fields": {"comut[0]": 7}})
+        self.assertEqual(self.post("/api/bench/cmd", {"cmd": "send", "key": key}), {"sent": True})
+        self.post("/api/bench/cmd", {"cmd": "start", "key": key})
+        time.sleep(0.3)
+        row = next(m for m in self.get("/api/bench")["bench"]["messages"] if m["key"] == key)
+        self.assertTrue(row["running"])
+        self.assertEqual(next(f["value"] for f in row["fields"] if f["path"] == "comut[0]"), 7)
+        self.post("/api/bench/cmd", {"cmd": "node_set", "name": "device", "attr": "scenario", "value": "silent"})
+        self.post("/api/bench/cmd", {"cmd": "remove", "key": key})
+        self.assertFalse(self.post("/api/bench/close")["open"])
+        traffic = self.get(f"/api/runs/{opened['run']}/traffic?offset=0")["lines"]
+        sent = [r for r in traffic if r[2] == "TX" and r[5] == "0x3300000002"]
+        self.assertGreaterEqual(len(sent), 2)                                               # send + periodic
+        self.assertEqual(self.get("/api/status")["owner"], "idle")
+
+
 class StationEditTests(Api, unittest.TestCase):
     """Station files edited through the API: checked first, comments stay, locked while a run goes."""
 
