@@ -80,7 +80,11 @@ from asl_testing.services.errors import ErrorLog
 from asl_testing.services.comm_logger import CommLogger
 from asl_testing.services.monitor import MonitorService
 
+from asl_testing.testing.spec import Spec, spec
+
 __all__ = [
+    "Spec",
+    "spec",
     "BenchMarker",
     "Rule", "MessageRule", "RuleEngine", "RuleError", "rule", "rules", "Crc", "ExtraBytes", "UnknownPacket",
     "LinkOk", "Periodic", "NotReceived", "ReceivedWithin", "RxTimeoutWarning", "Counter", "Range", "InList",

@@ -9,7 +9,7 @@ __author__ = "İsmail Baysal"
 import unittest
 
 import projects.example_project.conditions  # noqa: F401  (@precondition_def / @event_def of the project)
-from asl_testing import BenchTestCase, Direction, after_event, precondition
+from asl_testing import BenchTestCase, Direction, after_event, precondition, spec
 from asl_testing.testing.unittest_case import close_benches
 from asl_testing.testing.verify import soft_verify_equal, verify_equal, verify_less
 from projects.example_project.channels import MyChannels
@@ -62,8 +62,10 @@ class ExampleTests(ProjectTestCase):
         self.assertEqual((kind, len(groups)), ("INCLUSIVE", 1))      # end_test puts the filter back
 
 
+@spec(type="normal", priority="high")                 # for every test of the class
 @precondition("operational")
 class DeviceTests(ProjectTestCase):
+    @spec(id="TC-EX-02", requirements="SRS-102", description="IBIT on command")
     def test_ibit(self):
         self.bench.dut.request("IBIT", timeout=1.0)
 

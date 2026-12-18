@@ -178,3 +178,15 @@ klasörü, durumlu splitter, INI yazma.
 
 - Kullanıcı kararı: koşu başına tek dosya (test başına değil). `TEST_END` satırında test adı + sonuç
   (PASSED/FAILED/ERROR/SKIPPED; pytest eklentisi `asl_result`, unittest tearDown'daki sonuç).
+
+## Faz 8: test kimliği (`@spec`)
+
+| Dosya | Değişiklik |
+|---|---|
+| `asl_testing/testing/spec.py` | Yeni: `@spec(id, requirements, description, type, priority, **diğer)`, `spec_of`, `format_lines` / `use_format` (satır biçimi tek yerde), spec.csv satırı |
+| `asl_testing/bench/bench.py` | begin_test spec satırlarını log'a yazar; koşu klasöründe `spec.csv` (test + alanlar + sonuç) |
+| `projects/example_project/tests/` | `@spec` örnekleri (pytest fonksiyon, unittest sınıf + metot) |
+| `tests/test_spec.py` | Yeni testler |
+
+- Kullanıcı kararı: marker'ları (`requirement`, `description`) gibi log'a çıksın, rapor değişmesin. Satır biçimini
+  kullanıcının marker satırlarıyla eşleştirmek local AI'ın işi (`use_format`).

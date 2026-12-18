@@ -5,7 +5,7 @@ __author__ = "İsmail Baysal"
 
 import time
 
-from asl_testing import Direction, NotReceived, log, rules
+from asl_testing import Direction, NotReceived, log, rules, spec
 from asl_testing.testing.verify import soft_verify_between, verify_equal, verify_in
 from projects.example_project.channels import MyChannels
 from projects.example_project.messages import comut
@@ -83,6 +83,8 @@ def test_expected_violation(bench):
     time.sleep(0.05)                                    # end_test waits for the events still in the queue
 
 
+@spec(id="TC-EX-01", requirements=["SRS-101", "SRS-102"], description="IBIT on command, back to OPERATIONAL",
+      type="normal", priority="high")                 # written to the log at the start of the test, and to spec.csv
 def test_device_ready_and_ibit(bench):
     """[dut] of the station: ensure() powers the device on and waits until it is OPERATIONAL; request() asks for
     a state with go_IBIT() and checks that the device gets there."""

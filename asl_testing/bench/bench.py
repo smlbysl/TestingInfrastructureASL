@@ -37,6 +37,7 @@ Without a bench: Comm(Station.load(path).adapters(MyChannels), projects).
 
 __author__ = "İsmail Baysal"
 
+import csv
 import time
 from datetime import datetime
 from contextlib import contextmanager
@@ -55,7 +56,7 @@ from asl_testing.message.base import BaseMessageStructure
 from asl_testing.message.history import current_seq
 from asl_testing.services.comm_logger import CommLogger
 from asl_testing.services.errors import ErrorLog
-from asl_testing.testing import log, verify
+from asl_testing.testing import log, spec as spec_mod, verify
 from asl_testing.testing.conditions import (ConditionFailed, EventRecord, event_of, find_event, find_precondition,
                                             precondition_of, run_event)
 from asl_testing.testing.rules import (Crc, ExtraBytes, LinkOk, RuleEngine, RuleError, RxTimeoutWarning,
@@ -107,6 +108,7 @@ def _result_of(test) -> str:
 class _Scope:
     name = ""
     test = None
+    spec = None
     """What runs when a suite / test starts; revert() takes back what was added since."""
 
     def __init__(self, bench: "Bench", kind: str):
@@ -165,6 +167,7 @@ class Bench:
         self.log_dir = Path(log_dir) if log_dir is not None else None
         self.run_dir: Optional[Path] = None                 # <log_dir>/<date_time>_<station>/ while open
         self._loggers: list = []
+        self._spec_csv = None                               # (file, csv writer) of spec.csv while open
 
     def open(self) -> None:
         """Opens Comm (the adapters start reading, the TX and watchdog threads start), the rules, the power values,
@@ -199,7 +202,8 @@ class Bench:
 
     def _open_logs(self) -> None:
         """With log_dir: one folder per run, <log_dir>/<YYYY-MM-DD_HH-MM-SS>_<station>/ (_2, _3 ... if it exists),
-        traffic.csv (CommLogger, with the boundary lines) and errors.log (ErrorLog)."""
+        traffic.csv (CommLogger, with the boundary lines), errors.log (ErrorLog) and spec.csv (one line per test: its
+        @spec and result)."""
         if self.log_dir is None:
             return
         stem = f"{datetime.now():%Y-%m-%d_%H-%M-%S}_{self._station_name()}"
@@ -211,6 +215,9 @@ class Bench:
         self.run_dir = run_dir
         self._loggers = [CommLogger(self.comm, str(run_dir / "traffic.csv")),
                          ErrorLog(self.comm, str(run_dir / "errors.log"))]
+        file = open(run_dir / "spec.csv", "w", newline="", encoding="utf-8")
+        self._spec_csv = (file, csv.writer(file))
+        self._spec_csv[1].writerow(spec_mod.CSV_HEADER)
         log.info(f"RUN files: {run_dir}")
         self.marker("RUN_BEGIN", self._station_name())
 
@@ -221,6 +228,9 @@ class Bench:
         for logger in self._loggers:                        # after comm.close(): the queued lines are written
             logger.close()
         self._loggers = []
+        if self._spec_csv is not None:
+            self._spec_csv[0].close()
+            self._spec_csv = None
 
     def marker(self, kind: str, name: str) -> None:
         """A boundary line in traffic.csv (and to every other subscriber of BenchMarker), in publish order with the
@@ -345,6 +355,10 @@ class Bench:
         scope.test = test
         self._scopes.append(scope)
         self.marker("TEST_BEGIN", scope.name)
+        scope.spec = spec_mod.spec_of(test)
+        if scope.spec is not None:
+            for line in spec_mod.format_lines(scope.spec):
+                log.info(line)
         self.rules.begin_test(rules_of(test))
 
     def end_test(self) -> None:
@@ -362,6 +376,9 @@ class Bench:
         elif errors and result != "ERROR":
             result = "FAILED"
         self.marker("TEST_END", f"{scope.name} {result}")
+        if self._spec_csv is not None:
+            self._spec_csv[1].writerow(spec_mod.csv_row(scope.name, scope.spec, result))
+            self._spec_csv[0].flush()
         if rule_errors:
             raise RuleError(f"{len(rule_errors)} rule violation(s) of severity error:\n"
                             + "\n".join(f"  {e}" for e in rule_errors))

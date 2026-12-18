@@ -850,6 +850,26 @@ class ProjectTestCase(BenchTestCase): log_dir = "logs/runs"                     
 - `log_dir` verilmezse dosya yazılmaz. Sonuç pytest'te eklentiden, unittest'te tearDown anındaki sonuçtan gelir;
   soft hata ya da kural ihlali sonucu `FAILED` / `ERROR` yapar.
 
+### Test kimliği (`@spec`)
+
+```python
+from asl_testing import spec
+
+@spec(id="TC-012", requirements=["SRS-101", "SRS-102"], description="IBIT komutu",
+      type="normal", priority="high")
+def test_ibit(bench): ...
+
+@spec(type="normal", priority="high")       # sınıfa: bütün testlerine; testteki alanlar sınıftakini ezer
+class DeviceTests(ProjectTestCase): ...
+```
+
+- Test başında (`bench.begin_test`) her alan bir log satırıdır (`SPEC id: TC-012`, `SPEC requirements: ...`);
+  raporda testin ilk adımının altında görünür. Rapor biçimi değişmez.
+- Başka anahtarlar da verilebilir (`level="system"`), onlar da satır olur.
+- Koşu klasöründe `spec.csv`: test, id, requirements, description, type, priority, result (her test bir satır).
+- Satırların görünüşü tek yerde: `asl_testing/testing/spec.py` `format_lines()`. Değiştirmek için conftest'te
+  `from asl_testing.testing import spec as spec_mod; spec_mod.use_format(lambda s: [...])`.
+
 ### Protokol: UTS'e ne gider
 
 Protokolün UTS'te nasıl yazıldığı `UtsAdapter`'daki tanımdadır: hattaki baytları UTS isteğine çevirir, UTS'ten geleni

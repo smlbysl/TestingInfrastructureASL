@@ -363,6 +363,15 @@ Local AI için işler:
 - `Bench(..., log_dir="logs/runs")` ya da `BenchTestCase.log_dir`: koşu başına `logs/runs/<tarih_saat>_<istasyon>/`
   içinde `traffic.csv` (paketler + TEST_BEGIN/TEST_END gibi sınır satırları) ve `errors.log`. Ayrıntı USAGE.md.
 
+## 7h. Test kimliği (`@spec`)
+
+- `@spec(id=..., requirements=[...], description=..., type=..., priority=...)` test başında log'a satır yazar
+  (varsayılan `SPEC id: ...`), koşu klasörüne `spec.csv`.
+- Local AI için iş: projedeki conftest'in `@pytest.mark.requirement` / `description` marker'larını log'a yazdığı
+  satır biçimini bul; `@spec` satırlarını aynı biçimde yazdırmak için conftest'te
+  `from asl_testing.testing import spec as spec_mod; spec_mod.use_format(lambda s: [...])` yaz (Spec alanları:
+  id, requirements (tuple), description, type, priority, extra). `asl_testing` içinde değişiklik gerekmez.
+
 ## 8. Güç kaynağı (`[power]`, `bench.power`)
 
 İstasyon dosyası güç kaynağını da tutar; Bench onu kurar. Modeller `asl_testing/psu/`: `cpx400dp`, `genesys`,
