@@ -116,7 +116,7 @@ export interface ServerTest {
 }
 
 export interface LiveLine {
-  type: 'run_start' | 'test_start' | 'record' | 'test_end' | 'run_end';
+  type: 'run_start' | 'test_start' | 'record' | 'test_end' | 'run_end' | 'suite_begin' | 'suite_end' | 'event';
   t: number;
   [k: string]: any;
 }

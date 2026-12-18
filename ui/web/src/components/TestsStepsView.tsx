@@ -20,11 +20,14 @@ import {
 } from 'lucide-react';
 import { TestCaseSpec, TestResultStatus, VariantId } from '../types/bench';
 import { ResizableRightPanel } from './ResizableRightPanel';
+import { DefinedConditions, TestProperties } from './TestProperties';
 import { useT } from '../i18n';
 
 interface TestsStepsViewProps {
   /** Canlı modda proje kökü: "VS Code'da aç" vscode://file/<kök>/<dosya>:<satır> açar. */
   projectRoot?: string;
+  /** Canlı modda projede tanımlı ön koşullar ve olaylar. */
+  conditions?: DefinedConditions;
   tests: TestCaseSpec[];
   variant: VariantId;
   runOwner: 'idle' | 'ui' | 'vscode';
@@ -47,6 +50,7 @@ export const TestsStepsView: React.FC<TestsStepsViewProps> = ({
   strictMode,
   liveStreamLines,
   projectRoot,
+  conditions,
   onShowInTrace,
   onToggleStrictMode,
   onRunTest,
@@ -317,7 +321,7 @@ export const TestsStepsView: React.FC<TestsStepsViewProps> = ({
                           <Terminal className="w-3.5 h-3.5 text-slate-400" />
                           {t("VS Code Akışı İzle")}
                         </span>
-                        <span className="font-mono text-[10px] text-slate-400">live.jsonl</span>
+                        <span className="font-mono text-[10px] text-slate-400">traffic.csv</span>
                       </button>
 
                       <div className="my-1 border-t border-slate-200 dark:border-slate-800" />
@@ -390,7 +394,7 @@ export const TestsStepsView: React.FC<TestsStepsViewProps> = ({
             {runOwner === 'vscode' && (
               <div className="px-4 py-1.5 bg-amber-500/10 border-b border-amber-500/30 text-xs text-amber-600 dark:text-amber-300 shrink-0">
                 {t("Donanım şu an")} <strong>VS Code (pytest --station)</strong> sürecine bağlı. Arayüz{' '}
-                <code className="font-mono">results/&lt;run&gt;/live.jsonl</code> {t("akışını salt-okunur takip ediyor.")}
+                <code className="font-mono">logs/runs/&lt;koşu&gt;/traffic.csv</code> {t("akışını salt-okunur takip ediyor.")}
               </div>
             )}
 
@@ -410,6 +414,15 @@ export const TestsStepsView: React.FC<TestsStepsViewProps> = ({
                     </div>
                   )}
 
+                  {activeTest.asl && activeTest.steps.length === 0 && (
+                    <div className="p-4 rounded-md border border-dashed border-slate-300 dark:border-slate-700 text-xs text-slate-500 dark:text-slate-400 space-y-1">
+                      <div>
+                        {t("Sonuç")}: <span className="font-mono text-slate-900 dark:text-white">{activeTest.status}</span>
+                        {activeTest.durationSec !== undefined ? ` · ${Number(activeTest.durationSec).toFixed(2)} s` : ''}
+                      </div>
+                      <div>{t("Koşu dosyaları adım ve doğrulama kaydı tutmuyor. Testin mesajları Trace & Messages sekmesinde, adım çıktıları pytest raporunda.")}</div>
+                    </div>
+                  )}
                   {activeTest.steps.map((step) => (
                     <div
                       key={step.id}
@@ -537,7 +550,7 @@ export const TestsStepsView: React.FC<TestsStepsViewProps> = ({
               <div className="px-4 py-1.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs">
                 <div className="flex items-center gap-2 font-semibold text-slate-700 dark:text-slate-200">
                   <Terminal className="w-3.5 h-3.5 text-sky-500" />
-                  {t("Canlı Test Çıktısı")} (results/&lt;run&gt;/live.jsonl)
+                  {t("Canlı Test Çıktısı")} (logs/runs/&lt;koşu&gt;/traffic.csv)
                 </div>
                 <span className="font-mono text-[11px] text-slate-400">
                   {t('Kaynak')}: {runOwner === 'vscode' ? 'VS Code / terminal' : runOwner === 'ui' ? 'UI pytest' : t("Hazır")}
@@ -571,11 +584,14 @@ export const TestsStepsView: React.FC<TestsStepsViewProps> = ({
       {/* Right Inspector: Resizable & Pinnable @spec & Ön Koşullar */}
       <ResizableRightPanel
         title={t("@spec & Ön Koşullar")}
-        subtitle={activeTest ? `${activeTest.tcId} · ${activeTest.phase}` : undefined}
+        subtitle={activeTest ? [activeTest.tcId, activeTest.asl ? activeTest.level : activeTest.phase].filter(Boolean).join(' · ') : undefined}
         icon={<FileCode2 className="w-4 h-4 text-sky-500" />}
         defaultWidth={340}
       >
-        {activeTest && (
+        {activeTest?.asl && (
+          <TestProperties test={activeTest} tests={tests} conditions={conditions} projectRoot={projectRoot} onSelect={setSelectedTestId} />
+        )}
+        {activeTest && !activeTest.asl && (
           <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs">
             <div className="px-2.5 py-1.5 rounded border border-slate-200 dark:border-slate-700 text-[11px] text-slate-500 dark:text-slate-400">
               {t("@spec alanları test dosyasından okunur (salt okunur). Değiştirmek için VS Code'da düzenleyin.")}

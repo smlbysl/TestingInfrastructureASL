@@ -44,6 +44,7 @@ import { ReportView } from './components/ReportView';
 import { MenuBar, MenuDef, MenuItem } from './components/MenuBar';
 import { fill, useLang, useT } from './i18n';
 import * as L from './live';
+import { DefinedConditions } from './components/TestProperties';
 import * as F from './lib/files';
 
 const NAV_TABS: { id: WorkspaceTab; label: string }[] = [
@@ -101,6 +102,7 @@ export default function App() {
   const importKindRef = useRef<'report' | 'station' | 'traffic' | 'requirements'>('report');
   const [requirementIds, setRequirementIds] = useState<string[]>([]);
   const [phaseFilter, setPhaseFilter] = useState<string>('hepsi');
+  const [conditions, setConditions] = useState<DefinedConditions | undefined>();
 
   const station = stations[activeStationId] ?? Object.values(stations)[0];
 
@@ -123,7 +125,8 @@ export default function App() {
   testsRef.current = tests;
 
   const loadTests = async (refresh = false) => {
-    const data = await L.api<{ tests: L.ServerTest[]; error: string }>(`tests${refresh ? '?refresh=1' : ''}`);
+    const data = await L.api<{ tests: L.ServerTest[]; conditions?: DefinedConditions; error: string }>(`tests${refresh ? '?refresh=1' : ''}`);
+    setConditions(data.conditions);
     if (data.error && !data.tests.length) notify(tt('Testler toplanamadı: {e}', { e: data.error.slice(-300) }));
     let mapped = data.tests.map(L.toTest);
     const files = Array.from(new Set(mapped.map((x) => x.file)));
@@ -260,7 +263,7 @@ export default function App() {
       if (ln.type === 'run_start') {
         runT0Ref.current = ln.t;
         setRunProgress({ done: 0, total: ln.total || 0, current: '', failed: 0 });
-        stream.push(`[asl] ▶ RUN station=${ln.station || '-'} · ${ln.total} test · pid ${ln.pid}`);
+        stream.push(`[asl] ▶ RUN station=${ln.station || '-'} · ${ln.total} test${ln.pid ? ` · pid ${ln.pid}` : ''}`);
       } else if (ln.type === 'test_start') {
         currentTestRef.current = ln.tc_id;
         setRunProgress((p) => (p ? { ...p, current: ln.tc_id } : p));
@@ -319,6 +322,12 @@ export default function App() {
         patch(ln.id, (x) => ({ ...x, status: L.outcomeStatus(ln.outcome), durationSec: ln.duration_s }));
         setRunProgress((p) => (p ? { ...p, done: p.done + 1, failed: p.failed + (ln.outcome === 'passed' || ln.outcome === 'skipped' ? 0 : 1) } : p));
         stream.push(`[asl]   ${ln.outcome === 'passed' ? '✔' : ln.outcome === 'skipped' ? '○' : '✘'} ${ln.tc_id} ${ln.outcome} (${Number(ln.duration_s).toFixed(2)}s)${ln.message ? ` — ${String(ln.message).split('\n')[0]}` : ''}`);
+      } else if (ln.type === 'suite_begin') {
+        stream.push(`[asl] ┌ SUITE ${ln.name}`);
+      } else if (ln.type === 'suite_end') {
+        stream.push(`[asl] └ SUITE ${ln.name}`);
+      } else if (ln.type === 'event') {
+        stream.push(`[asl]   ◆ EVENT ${ln.name}`);
       } else if (ln.type === 'run_end') {
         currentTestRef.current = null;
         setRunProgress(null);
@@ -378,7 +387,7 @@ export default function App() {
 
   const liveRunTests = async (ids: string[]) => {
     try {
-      await L.api('run', { station: station?.id, tests: ids, phase: phaseFilter !== 'hepsi' ? phaseFilter : '', strict: strictMode });
+      await L.api('run', { station: station?.id, tests: ids });
       notify(tt('pytest başlatıldı: {n} test', { n: ids.length || tests.length }));
     } catch (e) {
       notify(tt('Koşu başlatılamadı: {e}', { e: (e as Error).message }));
@@ -884,7 +893,7 @@ export default function App() {
       ? owner === 'vscode'
         ? notify(t('VS Code\'dan (ya da terminalden) pytest koşun; arayüz koşuyu kendiliğinden izler.'))
         : liveRunTests([])
-      : runSequence(tests.filter((x) => phaseFilter === 'hepsi' || x.phase === phaseFilter).map((x) => x.id), owner);
+      : runSequence(tests.filter((x) => phaseFilter === 'hepsi' || (live ? x.level : x.phase) === phaseFilter).map((x) => x.id), owner);
 
   const handleSendMessageOnce = (msgId: string) => {
     if (live) return notInLive();
@@ -990,9 +999,9 @@ export default function App() {
       notify(text);
     }
   };
-  const pytestCmd = `pytest --station=${station.id}${phaseFilter !== 'hepsi' ? ` --phase=${phaseFilter}` : ''}`;
+  const pytestCmd = live ? `ASL_STATION=stations/${station.id}.toml pytest` : `pytest --station=${station.id}${phaseFilter !== 'hepsi' ? ` --phase=${phaseFilter}` : ''}`;
   const tag = `${station.id}_variant_${station.variant}`;
-  const phases = Array.from(new Set(tests.map((x) => x.phase).filter(Boolean))) as string[];
+  const phases = Array.from(new Set(tests.map((x) => (live ? x.level : x.phase)).filter(Boolean))) as string[];
   const vscodeRoot = project?.root ? `vscode://file/${project.root.replace(/\\/g, '/')}` : '';
   const openVsCode = () => {
     if (vscodeRoot) window.open(vscodeRoot, '_blank');
@@ -1129,8 +1138,8 @@ export default function App() {
         { label: 'VS Code koşusunu izle', hint: 'results/<koşu>/live.jsonl', disabled: busy, onClick: () => handleRunAll('vscode') },
         { label: 'Seçili test / dosya…', hint: 'Tests & Steps', onClick: () => setActiveTab('tests') },
         { separator: true },
-        { heading: 'Faz (--phase)' },
-        ...['hepsi', ...(phases.length ? phases : ['power-up', 'operation', 'diagnostics', 'bus', 'shutdown'])].map((p) => ({
+        { heading: live ? 'Test türü (@spec type)' : 'Faz (--phase)' },
+        ...['hepsi', ...(phases.length || live ? phases : ['power-up', 'operation', 'diagnostics', 'bus', 'shutdown'])].map((p) => ({
           label: p,
           checked: phaseFilter === p,
           disabled: busy,
@@ -1186,7 +1195,7 @@ export default function App() {
         right={
           <span className="flex items-center gap-3">
             <span className="font-mono text-[10px] text-slate-400 hidden md:inline">
-              {phaseFilter !== 'hepsi' ? `--phase=${phaseFilter} · ` : ''}{strictMode ? 'strict · ' : ''}{requirementIds.length ? tt('{n} gereksinim yüklü', { n: requirementIds.length }) + ' · ' : ''}stations/{station.id}.toml
+              {phaseFilter !== 'hepsi' ? `${live ? 'type' : '--phase'}=${phaseFilter} · ` : ''}{strictMode ? 'strict · ' : ''}{requirementIds.length ? tt('{n} gereksinim yüklü', { n: requirementIds.length }) + ' · ' : ''}stations/{station.id}.toml
             </span>
             <span
               title={live ? project?.root : t('Sunucu yok: demo veri. Gerçek proje için asl-ui çalıştırın.')}
@@ -1464,6 +1473,7 @@ export default function App() {
           <TestsStepsView
             tests={tests}
             projectRoot={project?.root}
+            conditions={conditions}
             onShowInTrace={(t) => {
               setTraceFocus(t);
               setActiveTab('traffic');
