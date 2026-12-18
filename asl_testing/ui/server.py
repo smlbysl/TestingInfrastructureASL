@@ -27,6 +27,7 @@ API (JSON):
     GET  /api/runs/<run>/file/<name>    traffic.csv, errors.log, spec.csv
     POST /api/run                       {station, tests: [node ids], keyword}: starts pytest
     POST /api/run/stop                  stops it like Ctrl+C
+    POST /api/measure                   {run, signals: [[stream, path]], points}: signals of a run on one time grid
     POST /api/decode                    {rows: [{message, data}]}: the fields of traffic rows by the message classes
 
 A POST must carry the header X-ASL: 1 (a page of another site cannot send it without asking first).
@@ -256,6 +257,12 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(rows, list) or len(rows) > 200:
                     raise ValueError("rows: a list of at most 200 {message, data} expected")
                 return self._json({"rows": app.project.decode(rows)})
+            if parts[1:] == ["measure"]:
+                signals = body.get("signals") or []
+                if not isinstance(signals, list) or len(signals) > 32:
+                    raise ValueError("signals: a list of at most 32 [stream id, path] expected")
+                return self._json(app.project.measure(app.runs._path(str(body.get("run") or "")), signals,
+                                                      int(body.get("points") or 300)))
             if parts[1:] == ["run", "stop"]:
                 return self._json(app.runner.stop())
             editing = parts[1:] in (["stations"], ["default-station"]) or (

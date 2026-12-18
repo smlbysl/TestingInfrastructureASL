@@ -188,6 +188,14 @@ class UiTests(Api, unittest.TestCase):
             self.assertEqual(decoded[0]["message"], named[0][4])
             self.assertIn("fields", decoded[0])
             self.assertEqual(decoded[1]["error"], "unknown message")
+        m = self.post("/api/measure", {"run": run["id"], "signals": [], "points": 10})
+        self.assertTrue(m["streams"])
+        stream = m["streams"][0]
+        path = next(f["path"] for f in stream["fields"] if f["plot"])
+        m = self.post("/api/measure", {"run": run["id"], "signals": [[stream["id"], path]], "points": 10})
+        values = m["series"][f"{stream['id']}|{path}"]
+        self.assertEqual(len(values), 10)
+        self.assertIsNotNone(values[-1])                    # the grid ends on the last packet
         report = self.get(f"/api/runs/{run['id']}/report")
         self.assertEqual({t["result"] for t in report["tests"]}, {"PASSED", "FAILED"})
         self.assertIn(b"RUN_BEGIN", self.get(f"/api/runs/{run['id']}/file/traffic.csv"))

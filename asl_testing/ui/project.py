@@ -180,13 +180,20 @@ class Project:
 
     def decode(self, rows: list) -> list:
         """Fields of traffic rows ({message, data}) by the project's message classes (asl_testing.ui.decode)."""
-        proc = subprocess.run([self.python, "-m", "asl_testing.ui.decode", "--root", str(self.root)], cwd=self.root,
-                              env=self.env(), input=json.dumps(rows), capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", timeout=60)
+        return self._json_tool("asl_testing.ui.decode", [], rows)
+
+    def measure(self, run_dir: Path, signals: list, points: int = 300) -> dict:
+        """Signals of a run's traffic.csv on one time grid (asl_testing.ui.measure)."""
+        return self._json_tool("asl_testing.ui.measure", ["--run", str(run_dir)], {"signals": signals, "points": points})
+
+    def _json_tool(self, module: str, args: list, request) -> object:
+        proc = subprocess.run([self.python, "-m", module, "--root", str(self.root), *args], cwd=self.root,
+                              env=self.env(), input=json.dumps(request), capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=120)
         try:
             return json.loads(proc.stdout.strip().splitlines()[-1])
         except (ValueError, IndexError):
-            raise ValueError(f"decode failed: {(proc.stderr or proc.stdout)[-500:]}") from None
+            raise ValueError(f"{module.rsplit('.', 1)[-1]} failed: {(proc.stderr or proc.stdout)[-500:]}") from None
 
     def env(self, **extra) -> dict:
         environ = {**os.environ, **extra, "PYTHONIOENCODING": "utf-8"}

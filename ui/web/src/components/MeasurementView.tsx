@@ -4,8 +4,24 @@ import { SignalDefinition, VariantId } from '../types/bench';
 import { ResizableRightPanel } from './ResizableRightPanel';
 import { useT } from '../i18n';
 
+/** Canlı mod: koşunun trafiğindeki bir mesaj akışı ve çizilebilir alanları. */
+export interface MeasureStream {
+  id: string;
+  label: string;
+  paths: string[];
+}
+
+const fmt = (v: number | undefined) => (v !== undefined && Number.isFinite(v) ? v.toFixed(2) : '—');
+const range = (a: number, b: number) => (Number.isFinite(a) && Number.isFinite(b) ? `${a}..${b}` : '—');
+
 interface MeasurementViewProps {
   liveNote?: string;
+  /** Canlı mod: eklenebilecek sinyaller; verilirse sağ panelde "Sinyal ekle" görünür. */
+  available?: MeasureStream[];
+  onAddSignal?: (stream: string, path: string) => void;
+  onRemoveSignal?: (id: string) => void;
+  /** Canlı mod: grafiğin kapsadığı süre (s); örnek numarası yerine zaman gösterilir. */
+  spanSec?: number;
   signals: SignalDefinition[];
   variant: VariantId;
   isPaused: boolean;
@@ -15,6 +31,10 @@ interface MeasurementViewProps {
 
 export const MeasurementView: React.FC<MeasurementViewProps> = ({
   liveNote,
+  available,
+  onAddSignal,
+  onRemoveSignal,
+  spanSec,
   signals,
   variant,
   isPaused,
@@ -23,6 +43,9 @@ export const MeasurementView: React.FC<MeasurementViewProps> = ({
 }) => {
   const t = useT();
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const [pickStream, setPickStream] = useState('');
+  const [pickPath, setPickPath] = useState('');
+  const streamPaths = available?.find((x) => x.id === pickStream)?.paths ?? [];
   const [openMenu, setOpenMenu] = useState<'measure' | 'signals' | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
@@ -49,12 +72,15 @@ export const MeasurementView: React.FC<MeasurementViewProps> = ({
   const buildPath = (sig: SignalDefinition) =>
     sig.samples
       .map((val, idx) => {
+        if (!Number.isFinite(val)) return '';
         const x = padX + (idx / Math.max(1, sig.samples.length - 1)) * plotW;
         const norm = (val - sig.scaleMin) / Math.max(0.001, sig.scaleMax - sig.scaleMin);
         const clamped = Math.max(0, Math.min(1, norm));
         const y = padY + plotH - clamped * plotH;
-        return `${idx === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`;
+        const move = idx === 0 || !Number.isFinite(sig.samples[idx - 1]);
+        return `${move ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`;
       })
+      .filter(Boolean)
       .join(' ');
 
   const handleMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
@@ -210,14 +236,16 @@ export const MeasurementView: React.FC<MeasurementViewProps> = ({
             {/* SVG Signal Plot */}
             <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0E131D] p-4">
               <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-2 border-b border-slate-100 dark:border-slate-800 text-xs font-mono tabular-nums">
-                <span className="text-slate-400">{t("Örnek")} #{inspectedIdx}</span>
+                <span className="text-slate-400">
+                  {spanSec !== undefined ? `t = ${((inspectedIdx / Math.max(1, sampleCount - 1)) * spanSec).toFixed(2)} s` : `${t("Örnek")} #${inspectedIdx}`}
+                </span>
                 <div className="flex flex-wrap items-center gap-4">
                   {activeSignals.map((s) => (
                     <span key={s.id} className="flex items-center gap-1.5">
                       <span className="w-2 h-2 rounded-xs" style={{ backgroundColor: s.color }} />
                       <span className="text-slate-400">{s.name}:</span>
                       <strong className="text-slate-900 dark:text-white">
-                        {(s.samples[inspectedIdx] ?? 0).toFixed(2)} {s.unit}
+                        {fmt(s.samples[inspectedIdx])} {s.unit}
                       </strong>
                     </span>
                   ))}
@@ -299,10 +327,10 @@ export const MeasurementView: React.FC<MeasurementViewProps> = ({
                         </td>
                         <td className="py-2 px-4 text-slate-500 dark:text-slate-400">{src}</td>
                         <td className="py-2 px-4 text-right text-slate-900 dark:text-white font-semibold">
-                          {val.toFixed(2)} {sig.unit}
+                          {fmt(val)} {sig.unit}
                         </td>
                         <td className="py-2 px-4 text-right text-slate-400">
-                          {sig.minLimit}..{sig.maxLimit} {sig.unit}
+                          {range(sig.minLimit, sig.maxLimit)} {sig.unit}
                         </td>
                         <td className="py-2 px-4 text-right font-semibold">
                           <span className={out ? 'text-rose-500' : 'text-emerald-500'}>
@@ -327,6 +355,55 @@ export const MeasurementView: React.FC<MeasurementViewProps> = ({
         defaultWidth={330}
       >
         <div className="flex-1 overflow-y-auto p-3 space-y-2">
+          {available && (
+            <div className="p-3 rounded-lg border border-sky-500/30 bg-sky-500/5 space-y-2 text-xs">
+              <div className="font-semibold text-slate-800 dark:text-slate-200">{t('Sinyal ekle')}</div>
+              {available.length === 0 ? (
+                <div className="text-[11px] text-slate-400">{t('Bu koşuda çözülebilen mesaj yok.')}</div>
+              ) : (
+                <>
+                  <select
+                    value={pickStream}
+                    onChange={(e) => {
+                      setPickStream(e.target.value);
+                      setPickPath('');
+                    }}
+                    className="w-full px-2 py-1 font-mono text-[11px] rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131A27] text-slate-800 dark:text-slate-200"
+                  >
+                    <option value="">{t('Mesaj seç…')}</option>
+                    {available.map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.label}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="flex gap-2">
+                    <select
+                      value={pickPath}
+                      onChange={(e) => setPickPath(e.target.value)}
+                      disabled={!pickStream}
+                      className="flex-1 min-w-0 px-2 py-1 font-mono text-[11px] rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131A27] text-slate-800 dark:text-slate-200"
+                    >
+                      <option value="">{t('Alan seç…')}</option>
+                      {streamPaths.map((path) => (
+                        <option key={path} value={path}>
+                          {path}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={!pickStream || !pickPath}
+                      onClick={() => onAddSignal?.(pickStream, pickPath)}
+                      className="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 disabled:opacity-40 text-white text-[11px]"
+                    >
+                      {t('Ekle')}
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
           {signals.map((sig) => {
             const latest = sig.samples[sig.samples.length - 1] ?? 0;
             const outOfRange = latest < sig.minLimit || latest > sig.maxLimit;
@@ -352,14 +429,28 @@ export const MeasurementView: React.FC<MeasurementViewProps> = ({
                       {sig.name}
                     </span>
                   </div>
-                  <span className="text-xs font-mono tabular-nums font-semibold text-slate-900 dark:text-white">
-                    {latest.toFixed(2)} {sig.unit}
+                  <span className="flex items-center gap-2 text-xs font-mono tabular-nums font-semibold text-slate-900 dark:text-white">
+                    {fmt(latest)} {sig.unit}
+                    {onRemoveSignal && (
+                      <span
+                        role="button"
+                        tabIndex={0}
+                        title={t('Kaldır')}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onRemoveSignal(sig.id);
+                        }}
+                        className="text-slate-400 hover:text-rose-500"
+                      >
+                        ✕
+                      </span>
+                    )}
                   </span>
                 </div>
                 <div className="mt-1.5 flex items-center justify-between text-[11px] font-mono">
                   <span className="text-slate-500 dark:text-slate-400 truncate">{src}</span>
                   <span className={outOfRange ? 'text-rose-500' : 'text-emerald-500'}>
-                    {sig.minLimit}..{sig.maxLimit}
+                    {range(sig.minLimit, sig.maxLimit)}
                   </span>
                 </div>
               </button>

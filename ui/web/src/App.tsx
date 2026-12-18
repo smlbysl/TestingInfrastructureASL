@@ -45,6 +45,7 @@ import { MenuBar, MenuDef, MenuItem } from './components/MenuBar';
 import { fill, useLang, useT } from './i18n';
 import * as L from './live';
 import { DefinedConditions } from './components/TestProperties';
+import type { MeasureStream } from './components/MeasurementView';
 import * as F from './lib/files';
 
 const NAV_TABS: { id: WorkspaceTab; label: string }[] = [
@@ -77,6 +78,10 @@ export default function App() {
   const [strictMode, setStrictMode] = useState(true);
   const [isTrafficPaused, setIsTrafficPaused] = useState(false);
   const [isSignalsPaused, setIsSignalsPaused] = useState(false);
+  // Canlı Measurement: koşunun traffic.csv'sinden seçilen sinyaller (akış id|alan)
+  const [liveSignals, setLiveSignals] = useState<SignalDefinition[]>([]);
+  const [measureStreams, setMeasureStreams] = useState<MeasureStream[]>([]);
+  const [measureSpan, setMeasureSpan] = useState(0);
   const [liveStreamLines, setLiveStreamLines] = useState<string[]>([
     '[asl] ▶ STEP 1  Temperature read  (SRS-021)',
     '[asl]   ✘ temperature: expected 0..60 °C, actual 63.4 °C',
@@ -256,6 +261,59 @@ export default function App() {
     const id = window.setInterval(tick, 1000);
     return () => window.clearInterval(id);
   }, [live]);
+
+  const SIGNAL_COLORS = ['#38BDF8', '#F59E0B', '#34D399', '#F472B6', '#A78BFA', '#FB7185', '#FACC15', '#2DD4BF'];
+  const measure = async () => {
+    if (!liveRunRef.current) return;
+    const ids = liveSignals.map((x) => x.id);
+    const r = await L.api<{ streams: any[]; t0: number | null; t1: number | null; series: Record<string, (number | null)[] | null> }>('measure', {
+      run: liveRunRef.current,
+      signals: ids.map((id) => {
+        const cut = id.lastIndexOf('|');
+        return [id.slice(0, cut), id.slice(cut + 1)];
+      }),
+      points: 300,
+    });
+    setMeasureStreams(
+      r.streams.map((x) => ({
+        id: x.id,
+        label: `${x.direction} ${x.name} · ${x.channel}${x.signature ? ` · ${x.signature}` : ''} (${x.count})`,
+        paths: x.fields.filter((f: any) => f.plot).map((f: any) => f.path),
+      }))
+    );
+    setMeasureSpan(r.t0 != null && r.t1 != null ? r.t1 - r.t0 : 0);
+    setLiveSignals((prev) =>
+      prev.map((sig) => {
+        const vals = (r.series[sig.id] || []).map((v) => (v === null ? NaN : v));
+        const finite = vals.filter((v) => Number.isFinite(v));
+        const lo = finite.length ? Math.min(...finite) : 0;
+        const hi = finite.length ? Math.max(...finite) : 1;
+        const pad = hi === lo ? Math.max(1, Math.abs(hi) * 0.1) : (hi - lo) * 0.08;
+        return { ...sig, samples: vals, scaleMin: lo - pad, scaleMax: hi + pad };
+      })
+    );
+  };
+  useEffect(() => {
+    if (!live || activeTab !== 'signals' || !liveRun) return;
+    let stop = false;
+    const loop = async () => {
+      while (!stop) {
+        try {
+          await measure();
+        } catch (e) {
+          notify(tt('Ölçüm okunamadı: {e}', { e: (e as Error).message.slice(0, 200) }));
+          return;
+        }
+        if (isSignalsPaused || runOwner === 'idle') return;      // koşu yoksa bir kez yeter
+        await new Promise((res) => setTimeout(res, 2000));
+      }
+    };
+    loop();
+    return () => {
+      stop = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, activeTab, liveRun, isSignalsPaused, runOwner, liveSignals.map((x) => x.id).join(',')]);
 
   const liveMessages = useMemo(() => (live ? L.messagesFromTraffic(traffic) : []), [live, traffic]);
   const decodeRow = async (row: TrafficRecord): Promise<L.Decoded> => {
@@ -1562,13 +1620,31 @@ export default function App() {
 
         {activeTab === 'signals' && (
           <MeasurementView
-            liveNote={live ? t('Canlı modda ölçüm grafiği henüz yok: sinyal değerleri sonraki sürümde koşudan gelecek. Şimdilik Trace & Messages ve test kontrollerini kullanın.') : undefined}
-            signals={signals}
+            liveNote={live ? t("Koşunun trafiğinden: bir mesaj ve alanını ekleyin. Koşu sürerken grafik 2 s'de bir yenilenir.") : undefined}
+            available={live ? measureStreams : undefined}
+            spanSec={live ? measureSpan : undefined}
+            onAddSignal={(stream, path) => {
+              const id = `${stream}|${path}`;
+              setLiveSignals((prev) =>
+                prev.some((x) => x.id === id)
+                  ? prev
+                  : [
+                      ...prev,
+                      {
+                        id, name: `${stream.split('|')[1]}.${path}`, unit: '', minLimit: NaN, maxLimit: NaN, scaleMin: 0, scaleMax: 1,
+                        color: SIGNAL_COLORS[prev.length % SIGNAL_COLORS.length], enabled: true,
+                        variantASource: `${stream.split('|')[0]} ${stream.split('|')[2]}`, variantBSource: `${stream.split('|')[0]} ${stream.split('|')[2]}`, samples: [],
+                      },
+                    ]
+              );
+            }}
+            onRemoveSignal={live ? (id) => setLiveSignals((prev) => prev.filter((x) => x.id !== id)) : undefined}
+            signals={live ? liveSignals : signals}
             variant={station.variant}
             isPaused={isSignalsPaused}
             onTogglePause={() => setIsSignalsPaused((p) => !p)}
             onToggleSignal={(id) =>
-              setSignals((prev) =>
+              (live ? setLiveSignals : setSignals)((prev) =>
                 prev.map((s) => (s.id === id ? { ...s, enabled: !s.enabled } : s))
               )
             }

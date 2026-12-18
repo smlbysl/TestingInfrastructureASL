@@ -446,4 +446,11 @@ export const EN: Record<string, string> = {
   "Henüz trafik yok.": "No traffic yet.",
   "trafikten: ad · kanal · yön": "from the traffic: name · channel · direction",
   "test": "test",
+  "Sinyal ekle": "Add signal",
+  "Bu koşuda çözülebilen mesaj yok.": "No decodable message in this run.",
+  "Mesaj seç…": "Pick a message…",
+  "Alan seç…": "Pick a field…",
+  "Kaldır": "Remove",
+  "Koşunun trafiğinden: bir mesaj ve alanını ekleyin. Koşu sürerken grafik 2 s'de bir yenilenir.": "From the run's traffic: add a message and its field. While a run goes the plot refreshes every 2 s.",
+  "Ölçüm okunamadı: {e}": "Could not read the measurement: {e}",
 };
