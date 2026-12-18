@@ -31,12 +31,15 @@ testpaths = projects/example_project/tests
 addopts = -p asl_testing.testing.pytest_plugin
 '''
 
-SPEC_TEST = '''from asl_testing.testing.spec import spec
+SPEC_TEST = '''from asl_testing import precondition
+from asl_testing.testing.spec import spec
 from asl_testing.testing.verify import verify_equal
 
 
 @spec(id="TC-900", requirements=["SRS-900"], description="Spec on a test")
+@precondition("operational")            # the device is powered and talks: traffic inside the test
 def test_with_spec(bench):
+    bench.dut.request("IBIT", timeout=1.0)
     verify_equal(1, 1, "one")
 
 
@@ -176,6 +179,15 @@ class UiTests(Api, unittest.TestCase):
         self.assertEqual(self.get(f"/api/runs/{run['id']}/live?offset={live['offset']}")["lines"], [])
         traffic = self.get(f"/api/runs/{run['id']}/traffic?offset=0")["lines"]
         self.assertTrue(all(row[2] in ("RX", "TX") for row in traffic))
+        self.assertTrue(all(len(row) == 9 for row in traffic))          # + the test the row fell in
+        self.assertTrue(any(row[8].endswith("test_with_spec") for row in traffic))
+        named = [row for row in traffic if row[4]][:1]
+        if named:
+            decoded = self.post("/api/decode", {"rows": [{"message": named[0][4], "data": named[0][7]},
+                                                         {"message": "no_such", "data": ""}]})["rows"]
+            self.assertEqual(decoded[0]["message"], named[0][4])
+            self.assertIn("fields", decoded[0])
+            self.assertEqual(decoded[1]["error"], "unknown message")
         report = self.get(f"/api/runs/{run['id']}/report")
         self.assertEqual({t["result"] for t in report["tests"]}, {"PASSED", "FAILED"})
         self.assertIn(b"RUN_BEGIN", self.get(f"/api/runs/{run['id']}/file/traffic.csv"))

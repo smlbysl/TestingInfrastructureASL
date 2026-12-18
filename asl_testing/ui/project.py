@@ -178,6 +178,16 @@ class Project:
 
     # ---------------------------------------------------------------- helpers
 
+    def decode(self, rows: list) -> list:
+        """Fields of traffic rows ({message, data}) by the project's message classes (asl_testing.ui.decode)."""
+        proc = subprocess.run([self.python, "-m", "asl_testing.ui.decode", "--root", str(self.root)], cwd=self.root,
+                              env=self.env(), input=json.dumps(rows), capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=60)
+        try:
+            return json.loads(proc.stdout.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            raise ValueError(f"decode failed: {(proc.stderr or proc.stdout)[-500:]}") from None
+
     def env(self, **extra) -> dict:
         environ = {**os.environ, **extra, "PYTHONIOENCODING": "utf-8"}
         paths = [str(Path(__file__).resolve().parents[2]), str(self.root), environ.get("PYTHONPATH", "")]

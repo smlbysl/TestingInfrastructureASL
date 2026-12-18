@@ -440,4 +440,10 @@ export const EN: Record<string, string> = {
   "Test türü (@spec type)": "Test type (@spec type)",
   "VS Code'da aç": "Open in VS Code",
   "Koşu dosyaları adım ve doğrulama kaydı tutmuyor. Testin mesajları Trace & Messages sekmesinde, adım çıktıları pytest raporunda.": "The run files keep no step or check records. The test's messages are in Trace & Messages, step output is in the pytest report.",
+  "Çözülüyor…": "Decoding…",
+  "Çözülemedi": "Could not decode",
+  "Paket geçersiz (uzunluk ya da checksum).": "Invalid packet (length or checksum).",
+  "Henüz trafik yok.": "No traffic yet.",
+  "trafikten: ad · kanal · yön": "from the traffic: name · channel · direction",
+  "test": "test",
 };

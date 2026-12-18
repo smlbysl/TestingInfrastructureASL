@@ -145,6 +145,14 @@ export default function App() {
     const last = runs.runs.find((r) => !r.running);
     if (last) {
       const report = await L.api<any>(`runs/${encodeURIComponent(last.id)}/report`).catch(() => null);
+      if (!liveRunRef.current) {
+        // son koşunun trafiği Trace'te görünsün (yeni koşu başlayınca o gelir)
+        liveRunRef.current = last.id;
+        offsetsRef.current = { live: 0, traffic: 0 };
+        trafficCountRef.current = 0;
+        setTraffic([]);
+        setLiveRun(last.id);
+      }
       if (report) {
         mapped = L.applyReport(mapped, report);
         const rv = L.rulesFromReport(report);
@@ -249,6 +257,12 @@ export default function App() {
     return () => window.clearInterval(id);
   }, [live]);
 
+  const liveMessages = useMemo(() => (live ? L.messagesFromTraffic(traffic) : []), [live, traffic]);
+  const decodeRow = async (row: TrafficRecord): Promise<L.Decoded> => {
+    const r = await L.api<{ rows: L.Decoded[] }>('decode', { rows: [{ message: row.message, data: row.raw || '' }] });
+    return r.rows[0];
+  };
+
   const relTime = (ts: number) => (runT0Ref.current ? Math.max(0, ts - runT0Ref.current) : 0);
 
   const applyLive = (lines: L.LiveLine[]) => {
@@ -326,8 +340,12 @@ export default function App() {
         stream.push(`[asl] ┌ SUITE ${ln.name}`);
       } else if (ln.type === 'suite_end') {
         stream.push(`[asl] └ SUITE ${ln.name}`);
-      } else if (ln.type === 'event') {
+      } else if (ln.type === 'event_begin') {
         stream.push(`[asl]   ◆ EVENT ${ln.name}`);
+      } else if (ln.type === 'event_end') {
+        stream.push(`[asl]   ◇ EVENT ${ln.name} bitti`);
+      } else if (ln.type === 'marker') {
+        stream.push(`[asl]   · ${ln.kind} ${ln.name}`);
       } else if (ln.type === 'run_end') {
         currentTestRef.current = null;
         setRunProgress(null);
@@ -1523,7 +1541,9 @@ export default function App() {
         {activeTab === 'traffic' && (
           <TrafficMessagesView
             traffic={traffic}
-            messages={messages}
+            messages={live ? liveMessages : messages}
+            live={live}
+            onDecode={live ? decodeRow : undefined}
             channelOrder={station.channels.filter((c) => !c.variantOnly || c.variantOnly === station.variant).map((c) => c.name)}
             violations={violations}
             focusTimeSec={traceFocus}

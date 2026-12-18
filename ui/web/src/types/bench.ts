@@ -133,6 +133,10 @@ export interface TrafficRecord {
   lengthBytes: number;
   values: string;
   origin: string;
+  /** Canlı modda: tüm baytlar (hex) ve satırın düştüğü test. */
+  raw?: string;
+  test?: string;
+  signature?: string;
 }
 
 export interface RuleDefinition {

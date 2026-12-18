@@ -2,6 +2,7 @@
 // Sayfa asl-ui tarafından sunulduğunda "canlı" moddadır; sunucu yoksa (ör. önizleme) demo veri gösterilir.
 import {
   CheckRecord,
+  MessageDefinition,
   RuleDefinition,
   RuleViolation,
   StationConfig,
@@ -116,7 +117,7 @@ export interface ServerTest {
 }
 
 export interface LiveLine {
-  type: 'run_start' | 'test_start' | 'record' | 'test_end' | 'run_end' | 'suite_begin' | 'suite_end' | 'event';
+  type: 'run_start' | 'test_start' | 'record' | 'test_end' | 'run_end' | 'suite_begin' | 'suite_end' | 'event_begin' | 'event_end' | 'marker';
   t: number;
   [k: string]: any;
 }
@@ -267,16 +268,51 @@ export function rulesFromReport(_report: any): { rules: RuleDefinition[]; violat
 
 /** traffic.csv satırı -> trafik kaydı (zaman: koşu başlangıcından saniye). */
 export function trafficRow(row: string[], i: number, t0: number): TrafficRecord {
-  const [host, , direction, channel, message, , length, data, note] = row;
+  const [host, , direction, channel, message, signature, length, data, test] = row;
   const ms = Date.parse((host || '').replace(' ', 'T'));
+  const short = (test || '').split('::').pop()!.split('.').pop() || '';
   return {
     id: `tr-${i}-${host}`,
     timeSec: Number.isFinite(ms) && t0 ? Math.max(0, ms / 1000 - t0) : 0,
     channel: channel || '',
     direction: (direction === 'TX' || direction === 'TX-FAULT' ? direction : 'RX') as TrafficRecord['direction'],
-    message: message || (direction || ''),
+    message: message || '?',
     lengthBytes: Number(length) || 0,
     values: (data || '').length > 120 ? `${data.slice(0, 120)}…` : data || '',
-    origin: note || direction || '',
+    origin: short || '—',
+    raw: data || '',
+    test: test || '',
+    signature: signature || '',
   };
+}
+
+/** Trafikten mesaj listesi: ad + kanal + yön başına sayaç ve son değer. */
+export function messagesFromTraffic(rows: TrafficRecord[]): MessageDefinition[] {
+  const by = new Map<string, MessageDefinition>();
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const r = rows[i];
+    const key = `${r.message}|${r.channel}|${r.direction}`;
+    const m = by.get(key);
+    if (m) {
+      if (r.direction === 'RX') m.rxCount++;
+      else m.txCount++;
+      m.lastValues = r.values;
+    } else {
+      by.set(key, {
+        id: key, name: r.message, family: r.signature || '—', channel: r.channel,
+        direction: r.direction === 'RX' ? 'RX' : 'TX', periodSec: null, tolerance: 0,
+        lengthBytes: r.lengthBytes, signature: r.signature || '', fields: [],
+        rxCount: r.direction === 'RX' ? 1 : 0, txCount: r.direction === 'RX' ? 0 : 1,
+        lastValues: r.values, faultInjection: 'none',
+      });
+    }
+  }
+  return Array.from(by.values()).sort((a, b) => a.channel.localeCompare(b.channel) || a.name.localeCompare(b.name));
+}
+
+export interface Decoded {
+  message: string;
+  valid?: boolean;
+  fields?: [string, unknown][];
+  error?: string;
 }

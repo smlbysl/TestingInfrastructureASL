@@ -21,7 +21,8 @@ from typing import Optional
 
 TRAFFIC = "traffic.csv"
 STALE_S = 30.0
-BOUNDARIES = {"RUN_BEGIN", "RUN_END", "SUITE_BEGIN", "SUITE_END", "TEST_BEGIN", "TEST_END", "EVENT"}
+BOUNDARIES = {"RUN_BEGIN", "RUN_END", "SUITE_BEGIN", "SUITE_END", "TEST_BEGIN", "TEST_END", "EVENT_BEGIN", "EVENT_END"}
+TRAFFIC_KINDS = ("RX", "TX")                            # the rest of the direction column marks a boundary
 RESULTS = ("PASSED", "FAILED", "ERROR", "SKIPPED", "UNKNOWN")
 
 
@@ -34,6 +35,7 @@ def split_result(text: str) -> tuple[str, str]:
 class Runs:
     def __init__(self, folder: Path):
         self.folder = Path(folder)
+        self._in_test: dict = {}                    # (run, offset) -> test the traffic rows up to there fell in
         self._states: dict = {}                     # run -> ((mtime, size), state): traffic.csv read once per change
 
     def _path(self, run: str) -> Path:
@@ -126,9 +128,22 @@ class Runs:
         if offset == 0 and rows and rows[0] and rows[0][0] == "host_time":
             rows = rows[1:]
         if kind == "live":
-            lines = [row for row in rows if len(row) >= 5 and row[2] in BOUNDARIES]
-        else:
-            lines = [row for row in rows if len(row) >= 5 and row[2] not in BOUNDARIES]
+            lines = [row for row in rows if len(row) >= 5 and not row[2].startswith(TRAFFIC_KINDS)]
+        else:                                           # each RX / TX row gets the test it fell in (9th column)
+            current = self._in_test.pop((run, offset), "") if offset else ""
+            lines = []
+            for row in rows:
+                if len(row) < 5:
+                    continue
+                if row[2] == "TEST_BEGIN":
+                    current = row[4]
+                elif row[2] == "TEST_END":
+                    current = ""
+                elif row[2].startswith(TRAFFIC_KINDS):
+                    lines.append([*row[:8], current])
+            if len(self._in_test) > 64:
+                self._in_test.clear()
+            self._in_test[(run, offset + end)] = current
         return {"offset": offset + end, "lines": lines, "size": size}
 
     def latest_running(self) -> Optional[dict]:

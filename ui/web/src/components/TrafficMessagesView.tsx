@@ -17,6 +17,7 @@ import {
 import { MessageDefinition, RuleViolation, TrafficRecord } from '../types/bench';
 import { ResizableRightPanel } from './ResizableRightPanel';
 import { useT } from '../i18n';
+import type { Decoded } from '../live';
 
 interface TrafficMessagesViewProps {
   traffic: TrafficRecord[];
@@ -31,6 +32,9 @@ interface TrafficMessagesViewProps {
   focusTimeSec?: number | null;
   onClearFocus?: () => void;
   onSendMessageOnce: (msgId: string) => void;
+  /** Canlı mod: satırın alanlarını projenin mesaj sınıflarıyla çözer. */
+  onDecode?: (row: TrafficRecord) => Promise<Decoded>;
+  live?: boolean;
   onChangeFaultInjection: (
     msgId: string,
     fault: MessageDefinition['faultInjection']
@@ -48,9 +52,18 @@ export const TrafficMessagesView: React.FC<TrafficMessagesViewProps> = ({
   onTogglePause,
   onClearTraffic,
   onSendMessageOnce,
+  onDecode,
+  live = false,
   onChangeFaultInjection,
 }) => {
   const t = useT();
+  const [selected, setSelected] = useState<TrafficRecord | null>(null);
+  const [decoded, setDecoded] = useState<Decoded | null>(null);
+  const pick = (row: TrafficRecord) => {
+    setSelected(row);
+    setDecoded(null);
+    if (onDecode) onDecode(row).then(setDecoded).catch((e) => setDecoded({ message: row.message, error: String(e?.message || e) }));
+  };
   const [channelFilter, setChannelFilter] = useState('ALL');
   const [dirFilter, setDirFilter] = useState('ALL');
   const [query, setQuery] = useState('');
@@ -307,15 +320,16 @@ export const TrafficMessagesView: React.FC<TrafficMessagesViewProps> = ({
                 <th className="py-2 px-3 font-medium w-36">message</th>
                 <th className="py-2 px-3 font-medium text-right w-16">len</th>
                 <th className="py-2 px-3 font-medium">values</th>
-                <th className="py-2 px-3 font-medium w-32">{t("kaynak")}</th>
+                <th className="py-2 px-3 font-medium w-32">{live ? t("test") : t("kaynak")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800/70">
               {filteredTraffic.map((row) => (
                 <tr
                   key={row.id}
+                  onClick={() => pick(row)}
                   title={nearViolation(row.timeSec) ? `${t('Yakın ihlal')}: ${nearViolation(row.timeSec)!.ruleName}` : undefined}
-                  className={`hover:bg-slate-100/70 dark:hover:bg-slate-800/40 ${nearViolation(row.timeSec) ? 'bg-rose-500/5 shadow-[inset_2px_0_0_#F43F5E]' : ''}`}
+                  className={`cursor-pointer hover:bg-slate-100/70 dark:hover:bg-slate-800/40 ${selected?.id === row.id ? 'bg-sky-500/10' : ''} ${nearViolation(row.timeSec) ? 'bg-rose-500/5 shadow-[inset_2px_0_0_#F43F5E]' : ''}`}
                 >
                   <td className="py-2 px-3 text-right text-slate-500 dark:text-slate-400">
                     {row.timeSec.toFixed(3)}
@@ -348,7 +362,7 @@ export const TrafficMessagesView: React.FC<TrafficMessagesViewProps> = ({
                     {row.lengthBytes}
                   </td>
                   <td className="py-2 px-3 text-slate-700 dark:text-slate-200">{row.values}</td>
-                  <td className="py-2 px-3 text-slate-400 font-sans">[{row.origin}]</td>
+                  <td className="py-2 px-3 text-slate-400 font-sans truncate max-w-[220px]" title={row.test || row.origin}>[{row.origin}]</td>
                 </tr>
               ))}
             </tbody>
@@ -359,12 +373,43 @@ export const TrafficMessagesView: React.FC<TrafficMessagesViewProps> = ({
       {/* Resizable & Pinnable Right Drawer: Message Registry, Counters, Last Values & Fault Injection */}
       <ResizableRightPanel
         title={t("Mesaj Kayıt Defteri (Registry)")}
-        subtitle="(channel, signature) & msg.inject()"
+        subtitle={live ? t("trafikten: ad · kanal · yön") : "(channel, signature) & msg.inject()"}
         defaultWidth={380}
       >
         <div className="flex-1 overflow-y-auto p-3 space-y-3">
+          {selected && (
+            <div className="p-3.5 rounded-lg border border-sky-500/40 bg-sky-500/5 space-y-2 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <div className="font-mono font-semibold text-slate-900 dark:text-white">
+                  {selected.message} <span className="font-normal text-slate-400">{selected.direction} · {selected.channel} · {selected.lengthBytes}B</span>
+                </div>
+                <button type="button" onClick={() => setSelected(null)} className="text-slate-400 hover:text-slate-200 text-[11px]">✕</button>
+              </div>
+              <div className="font-mono text-[11px] text-slate-500">
+                t={selected.timeSec.toFixed(3)} s{selected.signature ? ` · ${selected.signature}` : ''}{selected.test ? ` · ${selected.test}` : ''}
+              </div>
+              {onDecode && !decoded && <div className="text-[11px] text-slate-400">{t('Çözülüyor…')}</div>}
+              {decoded?.error && <div className="text-[11px] text-amber-600 dark:text-amber-300">{t('Çözülemedi')}: {decoded.error}</div>}
+              {decoded?.fields && (
+                <table className="w-full font-mono text-[11px]">
+                  <tbody>
+                    {decoded.fields.map(([k, v]) => (
+                      <tr key={k} className="border-b border-slate-200/60 dark:border-slate-800/60 last:border-0">
+                        <td className="py-0.5 pr-2 text-slate-400">{k}</td>
+                        <td className="py-0.5 text-slate-900 dark:text-white break-all">{Array.isArray(v) ? `[${v.join(', ')}]` : String(v)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+              {decoded?.valid === false && <div className="text-[11px] text-rose-500">{t('Paket geçersiz (uzunluk ya da checksum).')}</div>}
+              <div className="font-mono text-[10px] text-slate-500 break-all bg-white dark:bg-[#131A27] px-2 py-1 rounded border border-slate-200/70 dark:border-slate-800">
+                {selected.raw || selected.values}
+              </div>
+            </div>
+          )}
           {messages.length === 0 && (
-            <div className="p-4 text-xs text-slate-400">{t('Mesaj sınıfları koddan okunur; canlı modda bu liste sonraki sürümde dolacak.')}</div>
+            <div className="p-4 text-xs text-slate-400">{live ? t('Henüz trafik yok.') : t('Mesaj sınıfları koddan okunur; canlı modda bu liste sonraki sürümde dolacak.')}</div>
           )}
           {messages.map((msg) => (
             <div
@@ -390,7 +435,7 @@ export const TrafficMessagesView: React.FC<TrafficMessagesViewProps> = ({
                 {msg.lastValues}
               </div>
 
-              {msg.direction !== 'RX' && (
+              {msg.direction !== 'RX' && !live && (
                 <div className="pt-1 flex items-center justify-between gap-2">
                   <select
                     aria-label={`${msg.name} fault injection`}

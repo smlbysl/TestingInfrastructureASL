@@ -27,6 +27,7 @@ API (JSON):
     GET  /api/runs/<run>/file/<name>    traffic.csv, errors.log, spec.csv
     POST /api/run                       {station, tests: [node ids], keyword}: starts pytest
     POST /api/run/stop                  stops it like Ctrl+C
+    POST /api/decode                    {rows: [{message, data}]}: the fields of traffic rows by the message classes
 
 A POST must carry the header X-ASL: 1 (a page of another site cannot send it without asking first).
 """
@@ -110,8 +111,10 @@ class App:
                     events.append({"type": "test_end", "t": t, "id": ident, "tc_id": tc, "name": name,
                                    "outcome": OUTCOMES.get(result, "error"), "result": result,
                                    "duration_s": round(t - begun.pop(name, t), 3), "message": ""})
-            elif kind in ("SUITE_BEGIN", "SUITE_END", "EVENT"):
+            elif kind in ("SUITE_BEGIN", "SUITE_END", "EVENT_BEGIN", "EVENT_END"):
                 events.append({"type": kind.lower(), "t": t, "name": text})
+            else:                                       # a boundary of a newer bench: shown as it is
+                events.append({"type": "marker", "t": t, "kind": kind, "name": text})
         return {"offset": tail["offset"], "lines": events, "size": tail["size"]}
 
     def check(self, name: str) -> dict:
@@ -248,6 +251,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(app.runner.start(station=str(body.get("station") or ""),
                                                    tests=body.get("tests") or [],
                                                    keyword=str(body.get("keyword") or "")))
+            if parts[1:] == ["decode"]:
+                rows = body.get("rows")
+                if not isinstance(rows, list) or len(rows) > 200:
+                    raise ValueError("rows: a list of at most 200 {message, data} expected")
+                return self._json({"rows": app.project.decode(rows)})
             if parts[1:] == ["run", "stop"]:
                 return self._json(app.runner.stop())
             editing = parts[1:] in (["stations"], ["default-station"]) or (
