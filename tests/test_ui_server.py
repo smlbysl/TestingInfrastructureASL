@@ -198,6 +198,10 @@ class UiTests(Api, unittest.TestCase):
         self.assertIsNotNone(values[-1])                    # the grid ends on the last packet
         report = self.get(f"/api/runs/{run['id']}/report")
         self.assertEqual({t["result"] for t in report["tests"]}, {"PASSED", "FAILED"})
+        with_spec = next(t for t in report["tests"] if t["name"].endswith("test_with_spec"))
+        self.assertGreaterEqual(with_spec["duration_s"], 0)
+        self.assertGreater(with_spec["rx"] + with_spec["tx"], 0)                    # packets inside the test
+        self.assertEqual(with_spec["spec"]["requirements"], "SRS-900")
         self.assertIn(b"RUN_BEGIN", self.get(f"/api/runs/{run['id']}/file/traffic.csv"))
         with self.assertRaises(urllib.error.HTTPError):
             self.get(f"/api/runs/{run['id']}/file/..%2F..%2Fpyproject.toml")

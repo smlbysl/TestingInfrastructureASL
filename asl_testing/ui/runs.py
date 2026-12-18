@@ -16,6 +16,7 @@ import io
 import os
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
@@ -53,7 +54,7 @@ class Runs:
 
     def summary(self, run: str) -> dict:
         state = self.state(run)
-        return {"id": run, **{k: v for k, v in state.items() if k != "tests"}}
+        return {"id": run, **{k: v for k, v in state.items() if k not in ("tests", "times", "packets")}}
 
     def state(self, run: str) -> dict:
         """What the boundary rows of traffic.csv say: station, started, ended, tests and their results."""
@@ -71,10 +72,18 @@ class Runs:
 
     def _read_state(self, path: Path) -> dict:
         state = {"station": "", "started": None, "finished": None, "begun": False, "ended": False,
-                 "done": 0, "summary": {}, "tests": {}, "current": ""}
+                 "done": 0, "summary": {}, "tests": {}, "current": "", "times": {}, "packets": {}}
+        begun_at: dict = {}
         with open(path, encoding="utf-8", errors="replace", newline="") as f:
             for row in csv.reader(f):
-                if len(row) < 5 or row[2] not in BOUNDARIES:
+                if len(row) < 5:
+                    continue
+                if row[2].startswith(TRAFFIC_KINDS):
+                    if state["current"]:
+                        counts = state["packets"].setdefault(state["current"], [0, 0])
+                        counts[0 if row[2] == "RX" else 1] += 1
+                    continue
+                if row[2] not in BOUNDARIES:
                     continue
                 kind, text = row[2], row[4]
                 if kind == "RUN_BEGIN":
@@ -84,9 +93,11 @@ class Runs:
                 elif kind == "TEST_BEGIN":
                     state["current"] = text
                     state["tests"].setdefault(text, "")
+                    begun_at[text] = row[0]
                 elif kind == "TEST_END":
                     name, result = split_result(text)
                     state["tests"][name] = result or "UNKNOWN"
+                    state["times"][name] = (begun_at.get(name, row[0]), row[0])
                     state["done"] += 1
                     state["current"] = ""
         summary: dict = {}
@@ -108,7 +119,12 @@ class Runs:
         errors = ""
         if (path / "errors.log").is_file():
             errors = (path / "errors.log").read_text(encoding="utf-8", errors="replace")[-200_000:]
-        tests = [{"name": name, "result": result, "spec": spec.get(name)} for name, result in state["tests"].items()]
+        tests = []
+        for name, result in state["tests"].items():
+            begin, end = state.get("times", {}).get(name, (None, None))
+            rx, tx = state.get("packets", {}).get(name, (0, 0))
+            tests.append({"name": name, "result": result, "spec": spec.get(name), "begin": begin, "end": end,
+                          "duration_s": _seconds(begin, end), "rx": rx, "tx": tx})
         return {"run": self.summary(run), "tests": tests, "errors": errors}
 
     def tail(self, run: str, kind: str, offset: int = 0, limit: int = 512 * 1024) -> dict:
@@ -173,3 +189,10 @@ def pid_alive(pid) -> bool:
     except PermissionError:
         return True
     return True
+
+
+def _seconds(begin, end):
+    try:
+        return round((datetime.fromisoformat(end) - datetime.fromisoformat(begin)).total_seconds(), 3)
+    except (TypeError, ValueError):
+        return None

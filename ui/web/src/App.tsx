@@ -47,6 +47,7 @@ import * as L from './live';
 import { DefinedConditions } from './components/TestProperties';
 import type { MeasureStream } from './components/MeasurementView';
 import { BenchControl, BenchMessages, BenchSessionStatus } from './components/BenchControl';
+import { RunInfo, RunReport, RunReportData } from './components/RunReport';
 import * as F from './lib/files';
 
 const NAV_TABS: { id: WorkspaceTab; label: string }[] = [
@@ -83,6 +84,10 @@ export default function App() {
   const [liveSignals, setLiveSignals] = useState<SignalDefinition[]>([]);
   // Canlı etkileşimli Bench (asl_testing.ui.bench_worker)
   const [benchSession, setBenchSession] = useState<BenchSessionStatus | null>(null);
+  // Rapor sekmesi (canlı): koşu listesi ve seçili koşunun raporu
+  const [reportRuns, setReportRuns] = useState<RunInfo[]>([]);
+  const [reportRun, setReportRun] = useState('');
+  const [runReport, setRunReport] = useState<RunReportData | null>(null);
   const [benchOwnsHw, setBenchOwnsHw] = useState(false);
   const benchOwnsHwRef = useRef(false);
   benchOwnsHwRef.current = benchOwnsHw;
@@ -534,6 +539,26 @@ export default function App() {
     }
     loadBench();
   };
+
+  const loadReport = async (run?: string) => {
+    try {
+      const list = (await L.api<{ runs: RunInfo[] }>('runs')).runs;
+      setReportRuns(list);
+      const id = run || reportRun || list[0]?.id || '';
+      setReportRun(id);
+      setRunReport(id ? await L.api<RunReportData>(`runs/${encodeURIComponent(id)}/report`) : null);
+    } catch (e) {
+      notify(tt('Rapor okunamadı: {e}', { e: (e as Error).message }));
+    }
+  };
+  useEffect(() => {
+    if (!live || activeTab !== 'report') return;
+    loadReport();
+    if (runOwner === 'idle' && !benchOwnsHw) return;
+    const id = window.setInterval(() => loadReport(), 3000);
+    return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, activeTab, runOwner, benchOwnsHw, reportRun]);
 
   const liveBench = live && benchSession?.open ? benchSession.bench : undefined;
   const devState = liveBench?.dut?.state ?? dev.state;
@@ -1720,7 +1745,20 @@ export default function App() {
         )}
 
         {activeTab === 'report' && (
-          <ReportView
+          live ? (
+            <RunReport
+              runs={reportRuns}
+              run={reportRun}
+              report={runReport}
+              onSelectRun={(id) => {
+                if (id === reportRun) return;
+                setRunReport(null);
+                setReportRun(id);
+                loadReport(id);
+              }}
+              fileUrl={(name) => L.fileUrl(reportRun, name)}
+            />
+          ) : <ReportView
             tests={tests}
             violations={violations}
             stationId={station.id}

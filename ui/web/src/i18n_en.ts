@@ -485,4 +485,13 @@ export const EN: Record<string, string> = {
   "boş: olay": "empty: event",
   "Gönderim (etkileşimli Bench)": "Sending (interactive bench)",
   "etkileşimli Bench": "interactive bench",
+  "Rapor okunamadı: {e}": "Could not read the report: {e}",
+  "sürüyor": "running",
+  "Koşu yükleniyor…": "Loading the run…",
+  "Henüz koşu yok: logs klasöründe traffic.csv olan bir koşu klasörü bulunamadı.": "No runs yet: no run folder with traffic.csv in the logs folder.",
+  "Gereksinim İzlenebilirlik Matrisi": "Requirement traceability matrix",
+  "Tür": "Type",
+  "{n} satır": "{n} lines",
+  "Test ayrıntısı": "Test details",
+  "Matriste bir satır seçin.": "Pick a row in the matrix.",
 };
