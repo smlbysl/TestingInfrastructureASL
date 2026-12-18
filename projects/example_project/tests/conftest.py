@@ -28,7 +28,8 @@ def bench():
     """Opened bench (adapters + Comm); closed when the run ends."""
     for project in PROJECTS:
         project.clear_registry()
-    with Bench(STATION, MyChannels, PROJECTS) as b:       # rules=[...]: for every test, beside integrity
+    # log_dir: one folder per run, logs/runs/<date_time>_<station>/traffic.csv + errors.log
+    with Bench(STATION, MyChannels, PROJECTS, log_dir=ROOT / "logs" / "runs") as b:   # rules=[...]: every test
         yield b
 
 

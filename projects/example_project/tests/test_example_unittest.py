@@ -22,6 +22,7 @@ SRC, DEST = 0x0001, 0x0002
 class ProjectTestCase(BenchTestCase):
     """The base of the project's unittest classes: the desk and the project."""
     station, channels, projects = STATION, MyChannels, PROJECTS
+    log_dir = STATION.parents[1] / "logs" / "runs"      # one folder per run: traffic.csv + errors.log
 
 
 class ExampleTests(ProjectTestCase):

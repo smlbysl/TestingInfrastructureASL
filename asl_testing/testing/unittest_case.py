@@ -21,8 +21,8 @@ from pathlib import Path
 _benches: dict = {}
 
 
-def shared_bench(station, channels, projects):
-    """The open bench of a station (opened once; closed at exit)."""
+def shared_bench(station, channels, projects, log_dir=None):
+    """The open bench of a station (opened once; closed at exit). log_dir: the run files (Bench)."""
     from asl_testing.bench.bench import Bench
 
     key = str(Path(station).resolve()) if isinstance(station, (str, Path)) else id(station)
@@ -30,7 +30,7 @@ def shared_bench(station, channels, projects):
     if bench is None:
         for project in projects:
             project.clear_registry()
-        bench = Bench(station, channels, projects)
+        bench = Bench(station, channels, projects, log_dir=log_dir)
         bench.open()
         atexit.register(bench.close)
         _benches[key] = bench
@@ -49,6 +49,7 @@ class BenchTestCase(unittest.TestCase):
     station = None
     channels = None
     projects: list = []
+    log_dir = None                      # e.g. "logs/runs": one folder per run, traffic.csv + errors.log
     bench = None
 
     @classmethod
@@ -56,7 +57,7 @@ class BenchTestCase(unittest.TestCase):
         super().setUpClass()
         if cls.station is None:
             raise TypeError(f"{cls.__name__}: give station, channels and projects (class attributes)")
-        cls.bench = shared_bench(cls.station, cls.channels, cls.projects)
+        cls.bench = shared_bench(cls.station, cls.channels, cls.projects, cls.log_dir)
         cls.bench.begin_suite(cls)
 
     @classmethod

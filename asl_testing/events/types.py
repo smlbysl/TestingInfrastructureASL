@@ -129,3 +129,12 @@ class DutStateTooLong:
     seconds: float
     limit: float
     host_time: float
+
+
+@dataclass(frozen=True)
+class BenchMarker:
+    """Bench published it at a boundary of the run: kind RUN_BEGIN/RUN_END, SUITE_BEGIN/SUITE_END,
+    TEST_BEGIN/TEST_END, EVENT_BEGIN/EVENT_END; name: the test, class or event. CommLogger writes it as a line."""
+    kind: str
+    name: str
+    host_time: float

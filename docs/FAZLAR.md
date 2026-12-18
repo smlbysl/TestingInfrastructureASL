@@ -163,3 +163,17 @@ klasörü, durumlu splitter, INI yazma.
 
 - Tasarım: `docs/TASARIM_FAZ6.md`. Comm değişmedi.
 - Sonraya: `@spec` (rapor tarafıyla), test başına trace dosyası, durumlu splitter, INI yazma.
+
+## Faz 7: koşu dosyaları (CommLogger + ErrorLog Bench'e bağlı)
+
+| Dosya | Değişiklik |
+|---|---|
+| `asl_testing/bench/bench.py` | `Bench(log_dir=...)`: koşu başına `<tarih_saat>_<istasyon>/` klasörü (çakışırsa `_2`), `traffic.csv` + `errors.log`; `bench.marker()`, `bench.run_dir` |
+| `asl_testing/events/types.py` | `BenchMarker` (RUN/SUITE/TEST/EVENT _BEGIN/_END) |
+| `asl_testing/services/comm_logger.py` | Sınır satırlarını yazar |
+| `asl_testing/testing/conditions.py` | Olay `EVENT_BEGIN/END` |
+| `asl_testing/testing/unittest_case.py` | `BenchTestCase.log_dir` |
+| `projects/example_project/tests/` | Örnekler `logs/runs` kullanır |
+| `tests/test_run_files.py` | Yeni testler |
+
+- Kullanıcı kararı: koşu başına tek dosya (test başına değil). Test sonucu CSV'de yok.

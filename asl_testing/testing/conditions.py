@@ -215,6 +215,7 @@ def run_event(bench, ev: EventDef) -> EventRecord:
         start = bench.mark()
         dut_index = len(bench.dut.history) if bench.dut is not None else 0
         t0 = time.time()
+        bench.marker("EVENT_BEGIN", ev.name)
         ev.trigger(bench)
         if isinstance(ev.until, str):
             if bench.dut is None:
@@ -234,6 +235,7 @@ def run_event(bench, ev: EventDef) -> EventRecord:
         bench.rules.sync()                                  # the events of the window are handled
         end = bench.mark()
         t_window = time.time()
+        bench.marker("EVENT_END", ev.name)
     finally:
         bench.comm.bus.unsubscribe(sub)
     sub.join(timeout=1.0)

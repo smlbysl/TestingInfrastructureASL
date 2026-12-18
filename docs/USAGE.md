@@ -833,6 +833,21 @@ def tearDownModule(): close_benches()
   listesine yazılır, `bench.dut.last_boot.to_first_beat` / `to_ready` (saniye); raporda `DUT boot: ...` satırı.
 - Node: `def on_reset(self):` her test ve suite sonunda çağrılır (özellik olmayan iç durumlar için).
 
+### Koşu dosyaları (`log_dir`): trafik ve hata kaydı
+
+```python
+with Bench(STATION, MyChannels, PROJECTS, log_dir="logs/runs") as bench: ...   # pytest conftest
+class ProjectTestCase(BenchTestCase): log_dir = "logs/runs"                     # unittest
+```
+
+- Her koşu kendi klasörüne yazar: `logs/runs/<YYYY-MM-DD_HH-MM-SS>_<istasyon>/`. Aynı saniyede ikinci koşu `_2`
+  ekiyle açılır; dosyalar karışmaz. Klasör `bench.run_dir`.
+- `traffic.csv`: bütün RX/TX paketleri (CommLogger) ve sınır satırları `RUN_BEGIN`, `SUITE_BEGIN/END`,
+  `TEST_BEGIN/END`, `EVENT_BEGIN/END`, `RUN_END` (`message` sütununda test / sınıf / olay adı). Paketlerle aynı
+  sırada yazılır; bir testin paketleri onun `TEST_BEGIN` ile `TEST_END` satırları arasındadır.
+- `errors.log`: hat hataları, tampon taşması, RX zaman aşımı (ErrorLog).
+- `log_dir` verilmezse dosya yazılmaz. Test sonucu (PASSED/FAILED) CSV'de yok, rapordadır.
+
 ### Protokol: UTS'e ne gider
 
 Protokolün UTS'te nasıl yazıldığı `UtsAdapter`'daki tanımdadır: hattaki baytları UTS isteğine çevirir, UTS'ten geleni

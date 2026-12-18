@@ -38,6 +38,7 @@ Without a bench: Comm(Station.load(path).adapters(MyChannels), projects).
 __author__ = "İsmail Baysal"
 
 import time
+from datetime import datetime
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Optional, Sequence, Union
@@ -49,8 +50,11 @@ from asl_testing.bench.manual import ManualPower
 from asl_testing.bench.power import PsuPower
 from asl_testing.bench.station import Station
 from asl_testing.comm import Comm
+from asl_testing.events.types import BenchMarker
 from asl_testing.message.base import BaseMessageStructure
 from asl_testing.message.history import current_seq
+from asl_testing.services.comm_logger import CommLogger
+from asl_testing.services.errors import ErrorLog
 from asl_testing.testing import log, verify
 from asl_testing.testing.conditions import (ConditionFailed, EventRecord, event_of, find_event, find_precondition,
                                             precondition_of, run_event)
@@ -63,7 +67,22 @@ def default_rules() -> list:
     return [Crc(), ExtraBytes(), UnknownPacket(), LinkOk(), RxTimeoutWarning()]
 
 
+def _name_of(item) -> str:
+    """A readable name of a test (unittest TestCase, pytest item) or a test class; "" for None."""
+    if item is None:
+        return ""
+    if isinstance(item, type):
+        return f"{item.__module__}.{item.__qualname__}"
+    for attr in ("nodeid",):
+        if hasattr(item, attr):
+            return getattr(item, attr)
+    if hasattr(item, "id"):
+        return item.id()
+    return str(item)
+
+
 class _Scope:
+    name = ""
     """What runs when a suite / test starts; revert() takes back what was added since."""
 
     def __init__(self, bench: "Bench", kind: str):
@@ -103,7 +122,7 @@ def _run(steps) -> list:
 
 class Bench:
     def __init__(self, station: Union[str, Path, Station], channels, projects: Sequence[type[BaseMessageStructure]],
-                 rules: Sequence = (), logger=None):
+                 rules: Sequence = (), logger=None, log_dir: Union[str, Path, None] = None):
         self.station: Station = station if isinstance(station, Station) else Station.load(station)
         self.adapters: AdapterSet = self.station.adapters(channels)
         self.comm = Comm(self.adapters, projects, logger=logger)
@@ -119,6 +138,9 @@ class Bench:
         self._gates: dict[str, Exception] = {}              # preconditions failed in this suite
         self._records: dict[str, EventRecord] = {}          # event records of the open suite
         self.test_mark = 0                                  # bench.mark() at the start of the test
+        self.log_dir = Path(log_dir) if log_dir is not None else None
+        self.run_dir: Optional[Path] = None                 # <log_dir>/<date_time>_<station>/ while open
+        self._loggers: list = []
 
     def open(self) -> None:
         """Opens Comm (the adapters start reading, the TX and watchdog threads start), the rules, the power values,
@@ -126,6 +148,7 @@ class Bench:
         self.comm.open()
         self.rules.attach(self.comm)
         try:
+            self._open_logs()
             self.power.open()
             for unit in self._units():
                 unit.attach()
@@ -133,6 +156,7 @@ class Bench:
             self._close_nodes()
             self.rules.detach(self.comm)
             self.comm.close()
+            self._close_logs()
             self.power.close()
             raise
 
@@ -140,10 +164,44 @@ class Bench:
         """Closes the nodes, Comm and the adapters, and the connection to the power supply (its outputs stay)."""
         try:
             self._close_nodes()
+            self.marker("RUN_END", self._station_name())
             self.rules.detach(self.comm)
             self.comm.close()
         finally:
+            self._close_logs()
             self.power.close()
+
+    # ---------------------------------------------------------------- run files
+
+    def _open_logs(self) -> None:
+        """With log_dir: one folder per run, <log_dir>/<YYYY-MM-DD_HH-MM-SS>_<station>/ (_2, _3 ... if it exists),
+        traffic.csv (CommLogger, with the boundary lines) and errors.log (ErrorLog)."""
+        if self.log_dir is None:
+            return
+        stem = f"{datetime.now():%Y-%m-%d_%H-%M-%S}_{self._station_name()}"
+        run_dir, n = self.log_dir / stem, 1
+        while run_dir.exists():
+            n += 1
+            run_dir = self.log_dir / f"{stem}_{n}"
+        run_dir.mkdir(parents=True)
+        self.run_dir = run_dir
+        self._loggers = [CommLogger(self.comm, str(run_dir / "traffic.csv")),
+                         ErrorLog(self.comm, str(run_dir / "errors.log"))]
+        log.info(f"RUN files: {run_dir}")
+        self.marker("RUN_BEGIN", self._station_name())
+
+    def _station_name(self) -> str:
+        return self.station.path.stem if self.station.path is not None else "station"
+
+    def _close_logs(self) -> None:
+        for logger in self._loggers:                        # after comm.close(): the queued lines are written
+            logger.close()
+        self._loggers = []
+
+    def marker(self, kind: str, name: str) -> None:
+        """A boundary line in traffic.csv (and to every other subscriber of BenchMarker), in publish order with the
+        packets."""
+        self.comm.bus.publish(BenchMarker(kind, name, time.time()))
 
     def node(self, name: str) -> Node:
         """The node of [nodes] by name; LookupError if the station has no such node."""
@@ -203,6 +261,8 @@ class Bench:
         self._gates.clear()
         scope = _Scope(self, "suite")
         self._scopes.append(scope)
+        scope.name = _name_of(test_class)
+        self.marker("SUITE_BEGIN", scope.name)
         name = event_of(test_class)
         if name is None:
             return
@@ -223,6 +283,7 @@ class Bench:
         if not self._scopes or self._scopes[-1].kind != "suite":
             raise RuntimeError("end_suite() without begin_suite() (or inside a test)")
         scope = self._scopes.pop()
+        self.marker("SUITE_END", scope.name)
         for name in scope.events:
             self._records.pop(name, None)
         self._gates.clear()
@@ -255,13 +316,17 @@ class Bench:
             self.rules.sync()
             verify.take_soft_failures()
         self.test_mark = self.mark()
-        self._scopes.append(_Scope(self, "test"))
+        scope = _Scope(self, "test")
+        scope.name = _name_of(test)
+        self._scopes.append(scope)
+        self.marker("TEST_BEGIN", scope.name)
         self.rules.begin_test(rules_of(test))
 
     def end_test(self) -> None:
         """The test ends: see the module doc. Without begin_test() it does nothing."""
         if not self._scopes or self._scopes[-1].kind != "test":
             return
+        self.marker("TEST_END", self._scopes[-1].name)
         errors = _run([self.rules.finish])
         rule_errors = self.rules.take_errors()
         errors += self._scopes.pop().revert(self)

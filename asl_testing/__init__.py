@@ -42,7 +42,7 @@ from asl_testing.adapter.uts.protocols import EthernetProtocol, Mil1553Protocol,
 from asl_testing.events.bus import EventBus, Subscriber
 from asl_testing.events.types import (InvalidReceived, LinkError, MessageEvent, MessageReceived, MessageSent,
                                       RxOverflow, RxRestored, RxTimeout, UnknownReceived, WireReceived, WireSent,
-                                      DutStateChanged, DutStateTooLong)
+                                      DutStateChanged, DutStateTooLong, BenchMarker)
 
 # adapters
 from asl_testing.adapter.base import Adapter, AdapterError, Polled, Received
@@ -81,6 +81,7 @@ from asl_testing.services.comm_logger import CommLogger
 from asl_testing.services.monitor import MonitorService
 
 __all__ = [
+    "BenchMarker",
     "Rule", "MessageRule", "RuleEngine", "RuleError", "rule", "rules", "Crc", "ExtraBytes", "UnknownPacket",
     "LinkOk", "Periodic", "NotReceived", "ReceivedWithin", "RxTimeoutWarning", "Counter", "Range", "InList",
     "log", "verify", "Check", "Sink", "DefaultSink", "ExpansionSink",

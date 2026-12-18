@@ -358,6 +358,11 @@ Local AI için işler:
 - Projenin gerçek ön koşulları ve olayları (ör. powerup, ibit, fault): tetik komutları ve `until` durumları ICD'den.
 - Mevcut manual step penceresini `manual.use` ile bağlamak.
 
+## 7g. Koşu dosyaları
+
+- `Bench(..., log_dir="logs/runs")` ya da `BenchTestCase.log_dir`: koşu başına `logs/runs/<tarih_saat>_<istasyon>/`
+  içinde `traffic.csv` (paketler + TEST_BEGIN/TEST_END gibi sınır satırları) ve `errors.log`. Ayrıntı USAGE.md.
+
 ## 8. Güç kaynağı (`[power]`, `bench.power`)
 
 İstasyon dosyası güç kaynağını da tutar; Bench onu kurar. Modeller `asl_testing/psu/`: `cpx400dp`, `genesys`,

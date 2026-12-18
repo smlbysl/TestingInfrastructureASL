@@ -4,6 +4,7 @@ One subscription to all events, so the lines keep publish order. Raw bytes are w
 field can be decoded later with the message class.
 
 Columns: host_time, uts_time, direction, channel, message, signature, length, data
+Bench boundaries (BenchMarker) are lines too: direction = TEST_BEGIN, TEST_END, ..., message = the name.
 """
 
 __author__ = "İsmail Baysal"
@@ -12,7 +13,7 @@ from datetime import datetime
 from typing import Optional
 
 from asl_testing.comm import Comm
-from asl_testing.events.types import InvalidReceived, MessageReceived, MessageSent, UnknownReceived
+from asl_testing.events.types import BenchMarker, InvalidReceived, MessageReceived, MessageSent, UnknownReceived
 
 HEADER = ["host_time", "uts_time", "direction", "channel", "message", "signature", "length", "data"]
 DIRECTIONS = {
@@ -32,6 +33,10 @@ class CommLogger:
         self._sub = comm.subscribe(object, self._on_event)
 
     def _on_event(self, event) -> None:
+        if isinstance(event, BenchMarker):
+            self._writer.writerow([_host_time(event.host_time), "", event.kind, "", event.name, "", "", ""])
+            self._file.flush()
+            return
         direction = DIRECTIONS.get(type(event))
         if direction is None:
             return
