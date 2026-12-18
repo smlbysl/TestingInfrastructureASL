@@ -1,6 +1,6 @@
 """Settings of the local UTS for the real UTS tests: the only file to fill in.
 
-Everything that depends on the local station is here: how the ApiWrapper is created, which UTS interfaces
+Everything that depends on the local station is here: which UTS interfaces
 the tests use, which of them are looped back, and the limits of the load test. The tests do not change.
 """
 
@@ -9,30 +9,19 @@ __author__ = "İsmail Baysal"
 from asl_testing import Channel, ChannelSet
 
 
-# ---------------------------------------------------------------- wrapper and adapter
+# ---------------------------------------------------------------- adapter
 
-def make_wrapper():
-    """ApiWrapper instance connected to the local UTS (address from an environment variable, not in code)."""
-    raise NotImplementedError("real_uts/settings.py: make_wrapper() is not filled in")
-
-
-def make_unreachable_wrapper():
-    """ApiWrapper instance pointing to an address or port where no UTS answers (connection error test)."""
-    raise NotImplementedError("real_uts/settings.py: make_unreachable_wrapper() is not filled in")
+# Settings for RealUtsAdapter(client=...) that point to an address or port where no UTS answers (connection error
+# test); the keys are the ones make_wrapper() reads. None: the test is skipped.
+UNREACHABLE_CLIENT = None
 
 
-def make_adapter(channels, wrapper=None, **reading):
-    """RealUtsAdapter on the lines of the given channels (LINES); reading: manual, poll_interval, timeout ..."""
+def make_adapter(channels, **settings):
+    """RealUtsAdapter on the lines of the given channels (LINES); settings: manual, poll_interval, timeout, client ..."""
     from asl_testing.adapter.uts.real import RealUtsAdapter
     channels = list(channels.all()) if isinstance(channels, type) else list(channels)
     lines = {channel: LINES[channel] for channel in channels + [MISSING]}
-    return RealUtsAdapter(wrapper if wrapper is not None else make_wrapper(), lines, **reading)
-
-
-def make_uts(lines, **settings):
-    """What a station file names for via "httpcom" ([httpcom] class = "real_uts.settings:make_uts")."""
-    from asl_testing.adapter.uts.real import RealUtsAdapter
-    return RealUtsAdapter(make_wrapper(), lines, **settings)
+    return RealUtsAdapter(lines, **settings)
 
 
 # ---------------------------------------------------------------- interfaces of the local UTS

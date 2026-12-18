@@ -190,3 +190,19 @@ klasörü, durumlu splitter, INI yazma.
 
 - Kullanıcı kararı: marker'ları (`requirement`, `description`) gibi log'a çıksın, rapor değişmesin. Satır biçimini
   kullanıcının marker satırlarıyla eşleştirmek local AI'ın işi (`use_format`).
+
+## Faz 9: UTS her şeyiyle adaptörde, pyproject
+
+| Dosya | Değişiklik |
+|---|---|
+| `asl_testing/adapter/uts/real.py` | Yeni iskelet: `RealUtsAdapter(lines, exe, ini, start, start_timeout, stop_at_close, client, ...)`; açılışta wrapper → UTS başlat → INI → config (idempotent). TODO (local AI): make_wrapper, is_ready, ini_text, post/get/config/filter |
+| `asl_testing/adapter/uts/service/` | UTS exe, INI ve script object'in varsayılan yeri (package data); `EXE_NAME`, `INI_NAME` |
+| `asl_testing/bench/station.py` | `httpcom` hazır via (RealUtsAdapter); adaptörün `path_settings` yolları istasyon klasörüne göre |
+| `pyproject.toml` | Yeni: `pip install -e .`; bağımlılıklar pyserial, tomli (3.10); service/ package data |
+| `real_uts/settings.py` | `make_uts`, `make_wrapper` kalktı; `UNREACHABLE_CLIENT` |
+| `stations/lab1.toml` | `[httpcom] class` satırı kalktı |
+| `tests/test_real_uts_adapter.py` | Yeni testler (sahte istemci) |
+
+- Kullanıcı kararı: UTS dosyaları paketin içinde, istasyon yalnızca ezer. Varsayım (kullanıcıya bildirildi): UTS exe
+  olarak çalışır, INI yalnızca açılışta okunur (değişirse yeniden başlatılır), kapanışta açık kalır.
+- Faz 1'deki `1be8278 → 76ec9a4` geri almasının yerini alır.

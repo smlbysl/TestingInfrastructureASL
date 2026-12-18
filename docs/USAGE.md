@@ -524,16 +524,16 @@ uts = MyUts(UTS_LINES)
 ### İstasyon dosyası ve Bench
 
 İstasyon dosyası (`stations/<ad>.toml`) hangi kanalın hangi adaptörle, hangi ayarla taşındığını tutar. Yalnızca
-adaptörleri kurar; servis başlatmaz, INI yazmaz.
+adaptörleri kurar. Gerçek UTS adaptörü (`httpcom`) açılırken UTS'yi başlatma, INI ve config işlerini kendisi yapar.
 
 ```toml
 [interfaces]                                   # kanal adı = { via, satır ayarları }
 "rs422.p0"    = { via = "httpcom", protocol = "rs422", interface = 0 }
 "ethernet.p1" = { via = "udp", ip = "192.168.1.50", port = 5000, local_port = 5001 }
 
-[httpcom]                                      # via başına isteğe bağlı bölüm
-class = "real_uts.settings:make_uts"           # adaptörü kuran sınıf / fonksiyon: (lines, **ayarlar)
-poll_interval = 0.005                          # diğer anahtarlar kurucuya gider
+[httpcom]                                      # via başına isteğe bağlı bölüm: adaptörün ayarları
+poll_interval = 0.005
+# exe / ini = "..."                            # yalnızca paketteki UTS dosyalarını ezmek için
 ```
 
 ```python
@@ -542,12 +542,16 @@ comm = Comm(adapters, [ProjectBase])
 bench = Bench("stations/lab1.toml", MyChannels, [ProjectBase])          # aynısı + open / close
 ```
 
-- Hazır via'lar: `sim` (FakeUtsAdapter), `udp`, `serial`. Gerçek UTS (`httpcom`) kullanıcının wrapper'ına bağlı
-  olduğu için bölümünde `class` verilir. Yeni bir adaptör türü: kendi via adı + bölümünde `class`.
+- Hazır via'lar: `sim` (FakeUtsAdapter), `udp`, `serial`, `httpcom` (RealUtsAdapter). Yeni bir adaptör türü: kendi
+  via adı + bölümünde `class = "modül:Sınıf"`.
+- `httpcom` açılırken: wrapper'ı kurar, UTS cevap vermiyorsa `asl_testing/adapter/uts/service/` içindeki exe'yi
+  başlatır, INI satırlardan farklıysa yazıp yeniden başlatır, config'te yalnızca farklı anahtarları yazar. Masa
+  zaten doğruysa hiçbir şeye dokunmaz. Ayarlar: `exe`, `ini` (göreli yol istasyon klasörüne göre), `start`,
+  `start_timeout`, `stop_at_close`, `[httpcom.client]`.
 - `[interfaces]` içindeki ad `ChannelSet`'te yoksa, via bilinmiyorsa ya da ayar yanlışsa `ValueError`
   (Bench kurulurken, hiçbir şey açılmadan).
 - Örnekler: `stations/sim.toml` (cihazsız), `stations/lab1.toml`, `python -m examples.bench_example`.
-- Python 3.10'da `pip install tomli` gerekir (3.11+ `tomllib`).
+- Kurulum: `pip install -e .` (pyproject.toml; Python 3.10'da tomli kendiliğinden gelir).
 
 ### Güç kaynağı (`[power]`, `bench.power`)
 

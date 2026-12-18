@@ -5,8 +5,7 @@
     "rs422.p0"    = { via = "httpcom", protocol = "rs422", interface = 0 }
     "ethernet.p1" = { via = "udp", ip = "192.168.1.50", port = 5000, local_port = 5001 }
 
-    [httpcom]                                       # settings of the adapter of the via "httpcom"
-    class = "myproj.uts:make_uts"                   # what builds it: a class or a function (lines, **settings)
+    [httpcom]                                       # settings of the adapter of the via "httpcom" (RealUtsAdapter)
     poll_interval = 0.005
 
     adapters = Station.load("stations/lab1.toml").adapters(MyChannels)    # -> AdapterSet
@@ -19,9 +18,10 @@ of that channel (Adapter(lines)). A name that is not a channel of the ChannelSet
 default); the other keys go to it as keyword arguments (manual, poll_interval, timeout, ...). It is called once
 per via with the lines of its channels: build(lines, **settings) -> Adapter.
 
-Built-in vias (VIAS): "sim" FakeUtsAdapter, "udp" UdpAdapter, "serial" SerialAdapter. "httpcom" (the real UTS)
-has no default: its adapter needs the user's wrapper, so the section names the class or function that makes it.
-A new kind of adapter needs no change here: a section with its own via name and class.
+Built-in vias (VIAS): "sim" FakeUtsAdapter, "udp" UdpAdapter, "serial" SerialAdapter, "httpcom" RealUtsAdapter (the
+real UTS; it makes its wrapper, starts UTS and writes its INI and configs itself: asl_testing/adapter/uts/real.py).
+A new kind of adapter needs no change here: a section with its own via name and class. The settings an adapter
+lists in path_settings (RealUtsAdapter: exe, ini) are paths; a relative one is taken from the station's folder.
 
 [power]: optional, the power supply of the desk (asl_testing/bench/power.py, asl_testing/psu/): station.power()
 gives its PsuPower, None without a [power] section.
@@ -35,7 +35,8 @@ A real desk has no [nodes] (the real units answer); bench.node("motor") is then 
     [dut]
     class = "projects.example_project.dut:MyDut"
 
-The station only builds; it starts nothing and writes no file (no INI, no service start).
+The station only builds; what an adapter does when it opens (RealUtsAdapter: start UTS, INI, configs) is the
+adapter's.
 """
 
 __author__ = "İsmail Baysal"
@@ -57,11 +58,13 @@ from asl_testing.adapter.base import Adapter
 from asl_testing.adapter.link import SerialAdapter, UdpAdapter
 from asl_testing.adapter.set import AdapterSet
 from asl_testing.adapter.uts.fake import FakeUtsAdapter
+from asl_testing.adapter.uts.real import RealUtsAdapter
 
 VIAS: dict[str, Callable[..., Adapter]] = {
     "sim": FakeUtsAdapter,
     "udp": UdpAdapter,
     "serial": SerialAdapter,
+    "httpcom": RealUtsAdapter,
 }
 
 
@@ -133,6 +136,9 @@ class Station:
         for via, lines in groups.items():
             section = dict(self.sections.get(via, {}))
             build = self.builder(via, section.pop("class", None))
+            for key in getattr(build, "path_settings", ()):
+                if isinstance(section.get(key), str) and self.path is not None:
+                    section[key] = (self.path.parent / section[key]).resolve()   # absolute stays absolute
             try:
                 built.append(build(lines, **section))
             except TypeError as error:

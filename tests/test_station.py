@@ -35,7 +35,7 @@ class StationTests(unittest.TestCase):
     def test_lab_station_file_reads(self):
         station = Station.load(ROOT / "stations" / "lab1.toml")
         self.assertEqual({line["via"] for line in station.interfaces.values()}, {"httpcom", "serial"})
-        self.assertEqual(station.sections["httpcom"]["class"], "real_uts.settings:make_uts")
+        self.assertNotIn("class", station.sections["httpcom"])          # httpcom is built in: RealUtsAdapter
 
     def test_two_vias_two_adapters(self):
         station = Station.from_dict({
@@ -66,7 +66,7 @@ class StationTests(unittest.TestCase):
             "unknown channel": {"interfaces": {"rs422.p9": line}},
             "no via": {"interfaces": {"rs422.p0": {"protocol": "rs422", "interface": 0}}},
             "no interfaces": {"sim": {}},
-            "unknown via": {"interfaces": {"rs422.p0": dict(line, via="httpcom")}},
+            "unknown via": {"interfaces": {"rs422.p0": dict(line, via="can")}},
             "bad class": {"interfaces": {"rs422.p0": line}, "sim": {"class": "nowhere:Nothing"}},
             "class without module": {"interfaces": {"rs422.p0": line}, "sim": {"class": "FakeUtsAdapter"}},
             "unknown adapter setting": {"interfaces": {"rs422.p0": line}, "sim": {"speed": 1}},

@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "asl_testing"
+version = "2.3.0"
+description = "Test infrastructure: messages, channels, adapters, bench, rules"
+requires-python = ">=3.10"
+dependencies = [
+    "pyserial",                         # SerialAdapter, PSU over serial
+    "tomli; python_version < '3.11'",   # station files on Python 3.10
+]
+
+[project.optional-dependencies]
+visa = ["pyvisa"]                       # PSU over VISA
+test = ["pytest"]
+
+[tool.setuptools.packages.find]
+include = ["asl_testing*"]
+
+[tool.setuptools.package-data]
+# every file of the UTS service folder (exe, ini, the script object) and the monitor page
+"asl_testing.adapter.uts.service" = ["*", "**/*"]
+"asl_testing.services.monitor" = ["*.html"]
+
+[tool.setuptools.exclude-package-data]
+"*" = ["*.pyc", "__pycache__/*"]
