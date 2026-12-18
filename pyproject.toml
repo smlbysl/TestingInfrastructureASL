@@ -14,7 +14,11 @@ dependencies = [
 
 [project.optional-dependencies]
 visa = ["pyvisa"]                       # PSU over VISA
-test = ["pytest"]
+test = ["pytest", "tomlkit"]
+ui = ["tomlkit"]                        # asl-ui: editing station files (comments stay)
+
+[project.scripts]
+asl-ui = "asl_testing.ui.server:main"   # web interface: asl-ui [--root PROJECT] [--open]; asl-ui init
 
 [tool.setuptools.packages.find]
 include = ["asl_testing*"]
@@ -23,6 +27,15 @@ include = ["asl_testing*"]
 # every file of the UTS service folder (exe, ini, the script object) and the monitor page
 "asl_testing.adapter.uts.service" = ["*", "**/*"]
 "asl_testing.services.monitor" = ["*.html"]
+"asl_testing.ui" = ["static/*", "static/assets/*"]     # the asl-ui page (built from ui/web)
 
 [tool.setuptools.exclude-package-data]
 "*" = ["*.pyc", "__pycache__/*"]
+
+# asl-ui (the web interface) reads this; the tests make their Bench in their conftest as before.
+[tool.asl]
+channels = "projects.example_project.channels:MyChannels"
+projects = ["projects.example_project.header:ProjectBase"]
+stations = "stations"
+logs = "logs/runs"
+station = "sim"

@@ -1,0 +1,354 @@
+"""asl-ui on a v2.3 project: the server API (stations, tests, runs from traffic.csv, station editing), one interface
+per project, asl-ui init. The project is a copy of projects/example_project with its station files."""
+
+__author__ = "İsmail Baysal"
+
+import importlib.util
+import json
+import os
+import shutil
+import tempfile
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from asl_testing.ui import instance, launcher
+from asl_testing.ui.server import main as server_main, serve
+
+REPO = Path(__file__).resolve().parents[1]
+
+PYPROJECT = '''[tool.asl]
+channels = "projects.example_project.channels:MyChannels"
+projects = ["projects.example_project.header:ProjectBase"]
+station = "sim"
+'''
+
+PYTEST_INI = '''[pytest]
+testpaths = projects/example_project/tests
+addopts = -p asl_testing.testing.pytest_plugin
+'''
+
+SPEC_TEST = '''from asl_testing.testing.spec import spec
+from asl_testing.testing.verify import verify_equal
+
+
+@spec(id="TC-900", requirements=["SRS-900"], description="Spec on a test")
+def test_with_spec(bench):
+    verify_equal(1, 1, "one")
+
+
+def test_fails(bench):
+    verify_equal(1, 2, "two")
+'''
+
+
+def make_project(root: Path) -> None:
+    """A small project: the example project, its stations, [tool.asl] and pytest.ini."""
+    ignore = shutil.ignore_patterns("__pycache__", "logs")
+    shutil.copytree(REPO / "projects", root / "projects", ignore=ignore)
+    shutil.copytree(REPO / "stations", root / "stations", ignore=ignore)
+    (root / "pyproject.toml").write_text(PYPROJECT, encoding="utf-8")
+    (root / "pytest.ini").write_text(PYTEST_INI, encoding="utf-8")
+    (root / "projects" / "example_project" / "tests" / "test_ui_spec.py").write_text(SPEC_TEST, encoding="utf-8")
+
+
+class Api:
+    def get(self, path):
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.port}{path}", timeout=120) as res:
+            body = res.read()
+            return json.loads(body) if res.headers.get_content_type() == "application/json" else body
+
+    def post(self, path, data=None, header=True):
+        req = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", data=json.dumps(data or {}).encode(),
+                                     headers={"Content-Type": "application/json", **({"X-ASL": "1"} if header else {})},
+                                     method="POST")
+        with urllib.request.urlopen(req, timeout=120) as res:
+            return json.loads(res.read())
+
+    def error(self, path, data=None):
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.post(path, data)
+        return caught.exception.code
+
+    def start_server(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.root = self.tmp / "project"
+        make_project(self.root)
+        self._saved = {k: os.environ.pop(k, None) for k in ("ASL_STATION", "ASL_STATIONS", "ASL_LOG_DIR")}
+        self.server = serve(str(self.root), port=0)
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def stop_server(self):
+        self.server.shutdown()
+        self.server.server_close()
+        for k, v in self._saved.items():
+            if v is not None:
+                os.environ[k] = v
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+
+class UiTests(Api, unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.start_server(cls)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.stop_server(cls)
+
+    def wait_idle(self, timeout=90):
+        end = time.time() + timeout
+        while time.time() < end:
+            status = self.get("/api/status")
+            if not status["busy"]:
+                return status
+            time.sleep(0.2)
+        self.fail("run did not end")
+
+    def test_project_and_stations(self):
+        info = self.get("/api/project")
+        self.assertTrue(info["configured"])
+        self.assertEqual(info["default_station"], "sim")
+        self.assertTrue(info["results"].endswith(os.path.join("logs", "runs")))
+        stations = {s["name"]: s for s in self.get("/api/stations")["stations"]}
+        self.assertEqual(sorted(stations), ["lab1", "sim"])
+        self.assertEqual(stations["sim"]["lines"]["rs422.p0"]["via"], "sim")
+        self.assertEqual(stations["sim"]["nodes"], {"device": "projects.example_project.nodes:DeviceNode"})
+        self.assertEqual(stations["sim"]["dut"], "projects.example_project.dut:MyDut")
+        self.assertEqual(stations["sim"]["power_outputs"]["1"]["voltage"], 28.0)
+
+    def test_tests_with_their_properties(self):
+        before = sorted(p.name for p in self.root.iterdir())
+        found = self.get("/api/tests?refresh=1")
+        after = sorted(p.name for p in self.root.iterdir())
+        self.assertEqual(before, after, "collecting must not create files in the project")
+        tests = {t["name"]: t for t in found["tests"]}
+        spec = tests["test_with_spec"]
+        self.assertEqual((spec["tc_id"], spec["spec"]["requirements"]), ("TC-900", ["SRS-900"]))
+        self.assertEqual(spec["spec_own"]["id"], "TC-900")
+        self.assertEqual(tests["test_ibit_and_back"]["precondition"], "operational")
+        unit = next(t for t in found["tests"] if t["file"].endswith("test_example_unittest.py"))
+        self.assertEqual(unit["dotted"].rsplit(".", 1)[-1], unit["name"])          # module.Class.method
+        self.assertIn("operational", found["conditions"]["preconditions"])
+        self.assertIn("powerup", [e["name"] for e in found["conditions"]["events"]])
+
+    def test_source_stays_in_the_project(self):
+        self.assertIn("TC-900", self.get("/api/source?path=projects/example_project/tests/test_ui_spec.py")["text"])
+        with self.assertRaises(urllib.error.HTTPError) as cm:
+            self.get("/api/source?path=../../etc/passwd")
+        self.assertEqual(cm.exception.code, 404)
+
+    def test_post_needs_the_header(self):
+        with self.assertRaises(urllib.error.HTTPError) as cm:
+            self.post("/api/run", {}, header=False)
+        self.assertEqual(cm.exception.code, 403)
+
+    def test_station_check(self):
+        self.assertEqual(self.post("/api/stations/sim/check")["code"], 0)
+        self.assertEqual(self.error("/api/stations/sim/apply"), 400)                # v2.3: the adapters do it
+
+    def test_page(self):
+        self.assertIn(b"<html", self.get("/").lower())
+
+    def test_run_from_traffic_csv(self):
+        self.get("/api/tests")                                                    # node ids for the events
+        started = self.post("/api/run", {"station": "sim",
+                                         "tests": ["projects/example_project/tests/test_ui_spec.py"]})
+        self.assertIn("projects/example_project/tests/test_ui_spec.py", started["argv"])
+        self.assertEqual(self.error("/api/run", {"station": "sim"}), 409)        # one owner of the hardware
+        status = self.wait_idle()
+        self.assertEqual(status["returncode"], 1, status["output"])              # test_fails
+        run = self.get("/api/runs")["runs"][0]
+        self.assertEqual(run["station"], "sim")
+        self.assertEqual(status["run"], run["id"])
+        self.assertFalse(run["running"])
+        self.assertEqual(run["summary"], {"PASSED": 1, "FAILED": 1})
+        live = self.get(f"/api/runs/{run['id']}/live?offset=0")
+        kinds = [e["type"] for e in live["lines"]]
+        self.assertEqual((kinds[0], kinds[-1]), ("run_start", "run_end"))
+        self.assertEqual(live["lines"][0]["total"], 2)
+        ends = {e["tc_id"]: e["outcome"] for e in live["lines"] if e["type"] == "test_end"}
+        self.assertEqual(ends, {"TC-900": "passed", "test_fails": "failed"})
+        self.assertEqual(self.get(f"/api/runs/{run['id']}/live?offset={live['offset']}")["lines"], [])
+        traffic = self.get(f"/api/runs/{run['id']}/traffic?offset=0")["lines"]
+        self.assertTrue(all(row[2] in ("RX", "TX") for row in traffic))
+        report = self.get(f"/api/runs/{run['id']}/report")
+        self.assertEqual({t["result"] for t in report["tests"]}, {"PASSED", "FAILED"})
+        self.assertIn(b"RUN_BEGIN", self.get(f"/api/runs/{run['id']}/file/traffic.csv"))
+        with self.assertRaises(urllib.error.HTTPError):
+            self.get(f"/api/runs/{run['id']}/file/..%2F..%2Fpyproject.toml")
+
+
+@unittest.skipUnless(importlib.util.find_spec("tomlkit"), "tomlkit is not installed")
+class StationEditTests(Api, unittest.TestCase):
+    """Station files edited through the API: checked first, comments stay, locked while a run goes."""
+
+    def setUp(self):
+        self.start_server()
+        self.stations = self.root / "stations"
+
+    def tearDown(self):
+        self.stop_server()
+
+    def test_schema_and_file(self):
+        schema = self.get("/api/schema")
+        self.assertTrue({"sim", "udp", "serial", "httpcom"} <= set(schema["vias"]))
+        self.assertIn("protocol", schema["vias"]["sim"]["line_keys"])
+        self.assertIn("exe", [s["name"] for s in schema["vias"]["httpcom"]["section"]])
+        self.assertIn("poll_interval", [s["name"] for s in schema["vias"]["udp"]["section"]])
+        self.assertTrue({"sim", "cpx400dp", "genesys", "n5700"} <= set(schema["power_types"]))
+        file = self.get("/api/stations/sim/file")
+        self.assertEqual(file["data"]["nodes"], {"device": "projects.example_project.nodes:DeviceNode"})
+        check = self.post("/api/stations/sim/validate")
+        self.assertEqual(check["problems"], [])
+        self.assertEqual([c["name"] for c in check["channels"]], ["rs422.p0", "ethernet.p1", "rs422.p2"])
+
+    def test_save_keeps_comments(self):
+        data = self.get("/api/stations/sim/file")["data"]
+        data["sim"]["poll_interval"] = 0.01
+        data["interfaces"]["rs422.p2"]["interface"] = 5
+        before = (self.stations / "sim.toml").read_text(encoding="utf-8")
+        dry = self.post("/api/stations/sim/save", {"data": data, "dry_run": True})
+        self.assertFalse(dry["saved"])
+        self.assertEqual((self.stations / "sim.toml").read_text(encoding="utf-8"), before)    # nothing written
+        done = self.post("/api/stations/sim/save", {"data": data})
+        self.assertTrue(done["saved"], done["problems"])
+        text = (self.stations / "sim.toml").read_text(encoding="utf-8")
+        self.assertIn("# simulated power supply", text)
+        self.assertIn("poll_interval = 0.01", text)
+        self.assertIn('"rs422.p2"    = { via = "sim", protocol = "rs422", interface = 5 }', text)
+        self.assertTrue(Path(done["backup"]).is_file())
+        self.assertEqual(sorted(p.stem for p in self.stations.glob("*.toml")), ["lab1", "sim"])  # no check copy left
+
+    def test_problems_block_the_save(self):
+        data = self.get("/api/stations/sim/file")["data"]
+        data["interfaces"]["rs422.p9"] = {"via": "sim", "protocol": "rs422", "interface": 9}     # not a channel
+        data["nodes"]["ghost"] = "projects.example_project.nodes:NoSuchNode"
+        before = (self.stations / "sim.toml").read_text(encoding="utf-8")
+        result = self.post("/api/stations/sim/save", {"data": data})
+        self.assertFalse(result["saved"])
+        self.assertTrue(any("rs422.p9" in p for p in result["problems"]), result["problems"])
+        self.assertTrue(any("ghost" in p or "NoSuchNode" in p for p in result["problems"]), result["problems"])
+        self.assertEqual((self.stations / "sim.toml").read_text(encoding="utf-8"), before)
+        self.assertTrue(self.post("/api/stations/sim/save", {"data": data, "force": True})["saved"])
+
+    def test_create_copy_default(self):
+        self.post("/api/stations", {"name": "lab9", "copy_from": "sim"})
+        self.assertEqual((self.stations / "lab9.toml").read_text(encoding="utf-8"),
+                         (self.stations / "sim.toml").read_text(encoding="utf-8"))
+        self.post("/api/stations", {"name": "empty"})
+        self.assertIn("[interfaces]", (self.stations / "empty.toml").read_text(encoding="utf-8"))
+        self.assertEqual(self.error("/api/stations", {"name": "lab9"}), 400)                  # exists
+        self.assertEqual(self.error("/api/stations", {"name": "../x"}), 400)
+        self.post("/api/default-station", {"name": "lab9"})
+        self.assertIn('station = "lab9"', (self.root / "pyproject.toml").read_text(encoding="utf-8"))
+        self.assertEqual(self.get("/api/stations")["default"], "lab9")
+
+    def test_locked_while_a_run_goes(self):
+        app = self.server.RequestHandlerClass.app
+        app.runner.status = lambda: {"busy": True}
+        data = self.get("/api/stations/sim/file")["data"]
+        self.assertEqual(self.error("/api/stations/sim/save", {"data": data}), 409)
+        self.assertEqual(self.error("/api/stations", {"name": "new"}), 409)
+        self.assertFalse(self.post("/api/stations/sim/save", {"data": data, "dry_run": True})["saved"])
+
+
+class InstanceTests(unittest.TestCase):
+    """One interface per project: a second start finds the running one."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.root = self.tmp / "p"
+        make_project(self.root)
+
+    def tearDown(self):
+        instance.note_path(self.root).unlink(missing_ok=True)
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_running_and_stale(self):
+        self.assertIsNone(instance.running(self.root))
+        server = serve(str(self.root), port=0)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            port = server.server_address[1]
+            instance.write(self.root, port, "127.0.0.1", f"http://127.0.0.1:{port}/", "")
+            self.assertEqual(instance.running(self.root)["port"], port)
+            self.assertEqual(server_main(["--root", str(self.root)]), 0)          # finds it, starts nothing
+            other = self.tmp / "other"
+            make_project(other)
+            note = json.loads(instance.note_path(self.root).read_text(encoding="utf-8"))
+            instance.note_path(other).write_text(json.dumps(note), encoding="utf-8")
+            self.assertIsNone(instance.running(other))                            # answers for another root
+            self.assertFalse(instance.note_path(other).exists())
+        finally:
+            server.shutdown()
+            server.server_close()
+        self.assertIsNone(instance.running(self.root))                            # no answer: stale note
+        self.assertFalse(instance.note_path(self.root).exists())
+        instance.write(self.root, 1, "127.0.0.1", "x", "")
+        instance.remove(self.root)                                                # own note: removed
+        self.assertFalse(instance.note_path(self.root).exists())
+
+    def test_busy_port_is_refused(self):
+        server = serve(str(self.root), port=0)
+        try:
+            self.assertFalse(instance.port_free("127.0.0.1", server.server_address[1]))
+            with self.assertRaises(OSError):
+                serve(str(self.root), port=server.server_address[1])
+        finally:
+            server.server_close()
+
+
+class InitTests(unittest.TestCase):
+    """asl-ui init writes the start files once and keeps the user's files."""
+
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        (self.root / "pyproject.toml").write_text("[tool.asl]\n", encoding="utf-8")
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def test_files(self):
+        lines = launcher.init(self.root)
+        self.assertEqual([line.split()[0] for line in lines], ["wrote"] * 3)
+        bat = (self.root / "asl-ui.bat").read_bytes()
+        self.assertIn(b"\r\n", bat)
+        self.assertIn(b"-m asl_testing.ui --root", bat)
+        self.assertIn(b'".venv"', bat)
+        tasks = json.loads((self.root / ".vscode" / "tasks.json").read_text(encoding="utf-8"))
+        task = tasks["tasks"][0]
+        self.assertEqual(task["command"], "${command:python.interpreterPath}")
+        self.assertEqual(task["args"][:4], ["-m", "asl_testing.ui", "--root", "${workspaceFolder}"])
+        again = launcher.init(self.root)
+        self.assertEqual([line.split()[0] for line in again], ["kept"] * 3)
+        self.assertEqual(len(json.loads((self.root / ".vscode" / "tasks.json").read_text("utf-8"))["tasks"]), 1)
+
+    def test_existing_tasks(self):
+        vscode = self.root / ".vscode"
+        vscode.mkdir()
+        (vscode / "tasks.json").write_text(json.dumps({"version": "2.0.0", "tasks": [{"label": "mine"}]}),
+                                           encoding="utf-8")
+        launcher.init(self.root)
+        labels = [t["label"] for t in json.loads((vscode / "tasks.json").read_text("utf-8"))["tasks"]]
+        self.assertEqual(labels, ["mine", launcher.TASK_LABEL])
+        jsonc = "// comment\n{}"
+        (vscode / "tasks.json").write_text(jsonc, encoding="utf-8")
+        lines = launcher.init(self.root)
+        self.assertEqual((vscode / "tasks.json").read_text("utf-8"), jsonc)        # untouched
+        self.assertIn("by hand", lines[-1])
+
+    def test_project_in_subfolder(self):
+        sub = self.root / "proj"
+        sub.mkdir()
+        launcher.init(sub, self.root / ".vscode")
+        task = json.loads((self.root / ".vscode" / "tasks.json").read_text("utf-8"))["tasks"][0]
+        self.assertEqual(task["args"][3], "${workspaceFolder}/proj")
+
+
+if __name__ == "__main__":
+    unittest.main()

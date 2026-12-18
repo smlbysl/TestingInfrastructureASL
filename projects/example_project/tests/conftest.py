@@ -9,6 +9,7 @@ Soft failures make a test FAILED through the plugin in pytest.ini (-p asl_testin
 
 __author__ = "İsmail Baysal"
 
+import os
 from pathlib import Path
 
 import pytest
@@ -19,7 +20,9 @@ from projects.example_project.channels import MyChannels
 from projects.example_project.header import ProjectBase
 
 ROOT = Path(__file__).resolve().parents[3]
-STATION = ROOT / "stations" / "sim.toml"
+# ASL_STATION / ASL_LOG_DIR: given by asl-ui when it starts the run (the station selected there); else these.
+STATION = Path(os.environ.get("ASL_STATION") or ROOT / "stations" / "sim.toml")
+LOG_DIR = Path(os.environ.get("ASL_LOG_DIR") or ROOT / "logs" / "runs")
 PROJECTS = [ProjectBase]
 
 
@@ -29,7 +32,7 @@ def bench():
     for project in PROJECTS:
         project.clear_registry()
     # log_dir: one folder per run, logs/runs/<date_time>_<station>/traffic.csv + errors.log
-    with Bench(STATION, MyChannels, PROJECTS, log_dir=ROOT / "logs" / "runs") as b:   # rules=[...]: every test
+    with Bench(STATION, MyChannels, PROJECTS, log_dir=LOG_DIR) as b:   # rules=[...]: every test
         yield b
 
 

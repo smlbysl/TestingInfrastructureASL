@@ -1,0 +1,197 @@
+"""What asl-ui reads from a test project: settings, station files, tests, source files.
+
+No fixed folder layout is needed. The project root is the folder of the nearest pyproject.toml or pytest.ini
+(as for pytest). The interface finds the rest in [tool.asl] of pyproject.toml (read only by the interface; the
+tests make their Bench in their conftest as before):
+
+    [tool.asl]
+    channels = "projects.example_project.channels:MyChannels"     # the ChannelSet of the project
+    projects = ["projects.example_project.header:ProjectBase"]    # message families (Bench(..., projects))
+    stations = "stations"                                         # folder of the station files (default)
+    logs     = "logs/runs"                                        # Bench(log_dir=...): one folder per run (default)
+    station  = "sim"                                              # station selected first (optional)
+
+Station files are only read here (TOML); project code is never imported into the server. Everything that
+imports project code (collecting tests, checking a station) runs in a separate Python process, so a change in
+the project is seen at the next call and a broken module cannot stop the server.
+"""
+
+__author__ = "İsmail Baysal"
+
+import configparser
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from typing import Optional
+
+SECRET_WORDS = ("password", "passwd", "token", "secret", "apikey", "api_key")
+
+
+class StationError(ValueError):
+    """A station file that cannot be read."""
+
+
+def find_root(start: Optional[Path] = None) -> Path:
+    """Folder of the nearest pyproject.toml or pytest.ini, upwards from start (default: current folder)."""
+    here = Path(start or Path.cwd()).resolve()
+    for folder in (here, *here.parents):
+        if (folder / "pyproject.toml").is_file() or (folder / "pytest.ini").is_file():
+            return folder
+    return here
+
+
+def read_toml(path: Path) -> dict:
+    try:
+        import tomllib
+    except ImportError:                                     # Python 3.10
+        import tomli as tomllib
+    try:
+        with open(path, "rb") as f:
+            return tomllib.load(f)
+    except tomllib.TOMLDecodeError as error:
+        raise StationError(f"{path}: {error}") from None
+
+
+def tool_settings(root: Path) -> dict:
+    """[tool.asl] of the project's pyproject.toml ({} without one)."""
+    path = root / "pyproject.toml"
+    return read_toml(path).get("tool", {}).get("asl", {}) if path.is_file() else {}
+
+
+def public(settings: dict) -> dict:
+    """Settings with secret values (password, token ...) as ***."""
+    return {k: ("***" if any(w in str(k).lower() for w in SECRET_WORDS) else v) for k, v in settings.items()}
+
+
+class Project:
+    def __init__(self, root: Optional[Path] = None, results: Optional[str] = None, python: str = sys.executable):
+        self.root = find_root(root)
+        self.python = python
+        self._results = results
+
+    # ---------------------------------------------------------------- settings
+
+    @property
+    def settings(self) -> dict:
+        return tool_settings(self.root)
+
+    def pytest_ini(self) -> dict:
+        """[pytest] of pytest.ini, or [tool.pytest.ini_options] of pyproject.toml."""
+        ini = self.root / "pytest.ini"
+        if ini.is_file():
+            parser = configparser.ConfigParser(interpolation=None)
+            parser.read(ini, encoding="utf-8")
+            return dict(parser["pytest"]) if parser.has_section("pytest") else {}
+        py = self.root / "pyproject.toml"
+        if py.is_file():
+            return read_toml(py).get("tool", {}).get("pytest", {}).get("ini_options", {})
+        return {}
+
+    def _path(self, value, default: str) -> Path:
+        path = Path(str(value or default).strip())
+        return path if path.is_absolute() else self.root / path
+
+    @property
+    def results(self) -> Path:
+        """The run folders: --results of asl-ui, else [tool.asl] logs, else logs/runs (Bench(log_dir=...))."""
+        return self._path(self._results or self.settings.get("logs"), "logs/runs")
+
+    @property
+    def stations_dir(self) -> Path:
+        if os.environ.get("ASL_STATIONS"):
+            return Path(os.environ["ASL_STATIONS"])
+        return self._path(self.settings.get("stations"), "stations")
+
+    def info(self) -> dict:
+        s = self.settings
+        return {
+            "root": str(self.root),
+            "name": self.root.name,
+            "tool_asl": s,
+            "default_station": s.get("station") or "",
+            "stations_dir": str(self.stations_dir),
+            "results": str(self.results),
+            "configured": bool(s.get("channels")),
+            "pytest_ini": {k: v for k, v in self.pytest_ini().items() if k in ("addopts", "testpaths")},
+            "python": self.python,
+        }
+
+    # ---------------------------------------------------------------- stations
+
+    def station_names(self) -> list[str]:
+        folder = self.stations_dir
+        if not folder.is_dir():
+            return []
+        return sorted(p.stem for p in folder.glob("*.toml") if p.stem != "local")
+
+    def station(self, name: str) -> dict:
+        """A station file as the interface shows it: lines, sections of the vias, power, nodes, dut; secrets as ***."""
+        if name not in self.station_names():
+            raise StationError(f"no station {name!r} (stations: {', '.join(self.station_names()) or 'none'})")
+        path = self.stations_dir / f"{name}.toml"
+        out = {"name": name, "file": str(path), "lines": {}, "sections": {}, "power": {}, "nodes": {}, "dut": ""}
+        try:
+            data = read_toml(path)
+        except StationError as error:
+            return {**out, "error": str(error)}
+        lines = data.get("interfaces") or {}
+        out["lines"] = {str(k): public(_flat(v)) for k, v in lines.items() if isinstance(v, dict)}
+        out["sections"] = {k: public(_flat(v)) for k, v in data.items()
+                           if isinstance(v, dict) and k not in ("interfaces", "power", "nodes", "dut")}
+        power = dict(data.get("power") or {})
+        outputs = power.pop("output", {}) or {}
+        out["power"] = public(_flat(power))
+        out["power_outputs"] = {str(k): v for k, v in outputs.items()} if isinstance(outputs, dict) else {}
+        out["nodes"] = {k: v for k, v in (data.get("nodes") or {}).items() if isinstance(v, str)}
+        dut = data.get("dut")
+        out["dut"] = dut.get("class", "") if isinstance(dut, dict) else ""
+        return out
+
+    def stations(self) -> list[dict]:
+        return [self.station(n) for n in self.station_names()]
+
+    # ---------------------------------------------------------------- tests
+
+    def tests(self, timeout: float = 120) -> dict:
+        """pytest --collect-only in a separate process (nothing runs, no bench is opened)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "tests.json"
+            done = self._python(["-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider",
+                                 "-p", "asl_testing.ui.collect"], timeout, ASL_UI_COLLECT=str(out))
+            data = json.loads(out.read_text(encoding="utf-8")) if out.is_file() else {}
+        tests = data.get("tests", []) if isinstance(data, dict) else data
+        return {"tests": tests, "conditions": data.get("conditions", {}) if isinstance(data, dict) else {},
+                "code": done.returncode,
+                "error": "" if tests or done.returncode == 0 else (done.stdout + done.stderr)[-4000:]}
+
+    def source(self, rel: str) -> str:
+        """A text file of the project (a test file for the code view); only under the root."""
+        path = (self.root / rel).resolve()
+        if not path.is_relative_to(self.root) or not path.is_file():
+            raise FileNotFoundError(rel)
+        if path.stat().st_size > 2_000_000:
+            raise ValueError(f"{rel}: too large")
+        return path.read_text(encoding="utf-8", errors="replace")
+
+    # ---------------------------------------------------------------- helpers
+
+    def env(self, **extra) -> dict:
+        environ = {**os.environ, **extra, "PYTHONIOENCODING": "utf-8"}
+        paths = [str(Path(__file__).resolve().parents[2]), str(self.root), environ.get("PYTHONPATH", "")]
+        environ["PYTHONPATH"] = os.pathsep.join(dict.fromkeys(p for p in paths if p))
+        return environ
+
+    def _python(self, args: list[str], timeout: float, **env) -> subprocess.CompletedProcess:
+        return subprocess.run([self.python, *args], cwd=self.root, env=self.env(**env), capture_output=True,
+                              text=True, encoding="utf-8", errors="replace", timeout=timeout)
+
+
+def _flat(settings: dict) -> dict:
+    """Nested tables of a setting as text (config = {...}), so the table of the interface stays flat."""
+    return {k: (json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v) for k, v in settings.items()}
+
+
+__all__ = ["Project", "StationError", "find_root", "read_toml", "tool_settings"]
