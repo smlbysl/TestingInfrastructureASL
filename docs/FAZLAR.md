@@ -212,3 +212,16 @@ klasörü, durumlu splitter, INI yazma.
 - `asl_testing/message/fields.py`: `FieldType` `< <= > >=`, `+ -` (iki yönlü), `repr` = değer (log'da `actual 4`).
 - `asl_testing/message/base.py`: `msg.messageCounter = 7` özel alanın `.val`'ine yazar.
 - `tests/test_field_ops.py`.
+
+## Faz 11: kayıttan oynatma (ReplayAdapter)
+
+| Dosya | Değişiklik |
+|---|---|
+| `asl_testing/adapter/replay.py` | Yeni: `ReplayAdapter(lines, file, speed)`; traffic.csv test başına okunur, test başında o testin RX paketleri kayıttaki aralıklarla |
+| `asl_testing/adapter/base.py`, `set.py` | `begin_test(name)` / `end_test(name)` kancası (varsayılan boş) |
+| `asl_testing/bench/bench.py` | begin_test / end_test adaptörlere testin adını bildirir |
+| `asl_testing/bench/station.py` | `replay` hazır via; `file` istasyon klasörüne göre |
+| `tests/test_replay.py` | Yeni testler (sim'de kayıt, replay'de oynatma) |
+
+- Kullanıcı kararı: kayıt istasyondan seçilir (`[replay] file`), oynatma her test başında o testin aralığı; test
+  başına `@replay` etiketi yok.

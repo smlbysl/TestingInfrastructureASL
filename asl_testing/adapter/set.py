@@ -128,6 +128,14 @@ class AdapterSet(Adapter):
         for adapter in self.adapters:
             adapter.flush()
 
+    def begin_test(self, name: str) -> None:
+        for adapter in self.adapters:
+            adapter.begin_test(name)
+
+    def end_test(self, name: str) -> None:
+        for adapter in self.adapters:
+            adapter.end_test(name)
+
     # ---------------------------------------------------------------- config and filters: the channel's adapter
 
     def get_config(self, target):
