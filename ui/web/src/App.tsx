@@ -1155,6 +1155,20 @@ export default function App() {
   };
   const pytestCmd = live ? `ASL_STATION=stations/${station.id}.toml pytest` : `pytest --station=${station.id}${phaseFilter !== 'hepsi' ? ` --phase=${phaseFilter}` : ''}`;
   const tag = `${station.id}_variant_${station.variant}`;
+  // Test case'ler: canlıda koddan toplanan her şey (@spec sınıf/test ayrı, precondition, after_event, rules, marker'lar
+  // ve projede tanımlı precondition / event'ler); demoda arayüzdeki liste.
+  const exportTestCases = async () => {
+    try {
+      const data = live
+        ? await L.api<any>('tests')
+        : { tests: tests.map((x) => ({ id: x.id, tc_id: x.tcId, file: x.file, class: x.className ?? '', name: x.name, line: x.line ?? null, spec: { description: x.description, requirements: x.requirements, type: x.level, priority: x.technique }, preconditions: x.preconditions })) };
+      const out = { project: project?.root ?? '', exported: new Date().toISOString(), count: data.tests.length, conditions: data.conditions ?? {}, tests: data.tests };
+      F.download(`testcases_${tag}.json`, JSON.stringify(out, null, 2), 'application/json');
+      notify(tt("{n} test case dışa aktarıldı.", { n: out.count }));
+    } catch (e) {
+      notify(tt("Test case'ler alınamadı: {e}", { e: (e as Error).message }));
+    }
+  };
   const phases = Array.from(new Set(tests.map((x) => (live ? x.level : x.phase)).filter(Boolean))) as string[];
   const vscodeRoot = project?.root ? `vscode://file/${project.root.replace(/\\/g, '/')}` : '';
   const openVsCode = () => {
@@ -1219,6 +1233,9 @@ export default function App() {
               { separator: true },
             ] as MenuItem[])
           : []),
+        { heading: 'Testler' },
+        { label: "Test case'ler (JSON)", hint: 'testcases.json', onClick: () => void exportTestCases() },
+        { separator: true },
         { heading: 'Rapor' },
         { label: 'Rapor (JSON)', hint: 'report.json', onClick: () => F.download(`report_${tag}.json`, F.reportJson(station, tests, rules, violations), 'application/json') },
         { label: 'Rapor (HTML)', hint: 'report.html', onClick: () => F.download(`report_${tag}.html`, F.reportHtml(station, tests, violations), 'text/html') },

@@ -510,4 +510,8 @@ export const EN: Record<string, string> = {
   "Suite'i düzenle": "Edit the suite",
   "Özellikler test dosyasından okunur. \"Testi düzenle\" / \"Suite'i düzenle\" yalnızca bu dekoratör satırlarını değiştirir; önce fark gösterilir, eski dosya yedeklenir.": "Properties are read from the test file. \"Edit the test\" / \"Edit the suite\" change only these decorator lines; the diff is shown first and the old file is backed up.",
   "Dekoratörler yazıldı; testler yeniden toplanıyor…": "Decorators written; collecting the tests again…",
+  "Testler": "Tests",
+  "Test case'ler (JSON)": "Test cases (JSON)",
+  "{n} test case dışa aktarıldı.": "{n} test cases exported.",
+  "Test case'ler alınamadı: {e}": "Could not get the test cases: {e}",
 };
