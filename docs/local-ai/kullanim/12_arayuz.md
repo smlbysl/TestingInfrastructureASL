@@ -1,0 +1,88 @@
+# Arayüz (asl-ui)
+
+Kullanıcı kılavuzu `docs/UI.md`. Burada yerel AI'ın bilmesi gerekenler: başlatma, projeyi nasıl bulduğu, testlerin
+arayüzle uyumlu olması için ne gerektiği, kodun nerede olduğu.
+
+## Başlatma
+
+| Komut | Ne yapar |
+|---|---|
+| `asl-ui init` | Proje köküne `asl-ui.bat`, `asl-ui.sh`, `.vscode/tasks.json` yazar (varsa dokunmaz) |
+| `asl-ui --root <proje> --open` | Sunucuyu başlatır (127.0.0.1:8765, doluysa sıradaki port), tarayıcıyı açar |
+| `asl-ui new <klasör> [--name N] [--channel ATTR=ad:protokol:no ...] [--no-example] [--git]` | Yeni proje ([13_proje_yapisi.md](13_proje_yapisi.md)) |
+| `python -m asl_testing.ui ...` | Aynısı |
+
+Seçenekler: `--root`, `--results` (koşu klasörleri), `--host`, `--port`, `--token` (erişim anahtarı), `--open`,
+`--new` (açık olsa da yenisi). Başka makineden: `--host 0.0.0.0 --token <gizli>`; POST'lar `X-ASL: 1` ister.
+Kurulum: `pip install -e .[ui]` (tomlkit ile).
+
+VS Code: *Tasks: Run Task* → *ASL: Arayüzü aç*; sayfa *Simple Browser: Show* ile VS Code içinde de açılır. Testler
+VS Code Test panelinden koşulursa arayüz koşu klasöründen izler.
+
+## `[tool.asl]` (yalnızca arayüz okur)
+
+```toml
+[tool.asl]
+channels = "lib.project.channels:Channels"
+projects = ["lib.project.header:ProjectBase"]       # ilki header düzenleyicinin dosyası
+messages = ["lib.icd.messages", "lib.icd.instances"]
+rules = "lib.project.rules:project_rules"          # arayüzün açtığı Bench'in ortak kuralları
+stations = "stations"
+logs = "logs"
+station = "sim"                                    # varsayılan istasyon
+```
+
+Arayüzün başlattığı koşu `ASL_STATION` ve `ASL_LOG_DIR` verir; fixtures.py / conftest bunları okumalı.
+
+## Testler arayüzle uyumlu olsun diye
+
+1. `bench` fixture'ı önce `current_bench()`'e bakar ([04_pytest_unittest.md](04_pytest_unittest.md)).
+2. İstasyon ve log klasörü `ASL_STATION` / `ASL_LOG_DIR`'den.
+3. Ortak kurallar `project_rules()` fonksiyonunda ve `[tool.asl] rules`'ta.
+4. Bench `log_dir` ile açılır (arayüz traffic.csv / errors.log / spec.csv'yi izler).
+5. Dekoratörler sabit değerli yazılır (`@spec(id="TC-1", ...)`): arayüz yalnızca sabitleri düzenler.
+
+## Özellikler (sekmeler)
+
+| Yer | Ne yapar |
+|---|---|
+| Bench → İstasyon dosyası | `stations/*.toml` düzenleme (`[interfaces]`, via bölümleri, `[power]`, `[nodes]`, `[dut]`); kaydetmeden önce ayrı süreçte kurulum denetimi; yedek `stations/.backup/` |
+| Bench → Etkileşimli | Seçili istasyonla Bench'i ayrı süreçte açar: güç, DUT `request`, node özellikleri, mesaj gönderme / periyodik |
+| Bench → Header | Header düzenleyici ([13_proje_yapisi.md](13_proje_yapisi.md#header-düzenleyici)) |
+| Tests & Steps | Test ağacı (`pytest --collect-only`), Run / Stop, testi / suite'i düzenle (`@spec`, `@precondition`, `@after_event`, `@rules`) |
+| Rules | Etkin kurallar ve ihlaller |
+| Trace & Messages | traffic.csv satırları, tıklayınca alanlar çözülür |
+| Measurement | Seçilen alanın zaman serisi |
+| Report | Koşu sonuçları, spec.csv, gereksinim matrisi, errors.log |
+| Dosya | Yeni proje, Aç (Bağla), Farklı kaydet |
+
+Tek sahip kuralı: aynı anda tek koşu; Bench açıkken istasyon ve test dosyaları yazılamaz; ayrı pytest koşusu
+sürerken Bench açılmaz. Kod arayüzde düzenlenmez (dekoratör satırları ve header dışında); dosya:satır VS Code'da açılır.
+
+## Bench açıkken koşu
+
+Etkileşimli Bench açıkken Run testleri o Bench'in içinde koşar (`asl_testing.ui.inbench.run`: Bench sürecinde
+`pytest.main`). Bağlantı, node'lar ve arayüzden başlatılan periyodikler sürer; her test yine `bench.test()` içinde.
+Test ve conftest dosyaları her koşuda yeniden okunur, `lib` modülleri okunmaz (değiştiyse Bench'i kapat-aç).
+
+`current_bench()` → koşu arayüzün Bench'i içindeyse o Bench, değilse `None`.
+`forget_test_modules(root)`, `stop()`, `run(bench, root, args, out)` → arayüzün kullandıkları.
+
+## Kod haritası (`asl_testing/ui/`)
+
+| Dosya | Görev |
+|---|---|
+| `server.py`, `__main__.py` | HTTP sunucusu, komut satırı |
+| `launcher.py` | `asl-ui init` dosyaları |
+| `instance.py` | Proje başına tek arayüz (not dosyası, boş port) |
+| `project.py` | Kök bulma, `[tool.asl]` okuma (`Project`, `tool_settings`) |
+| `collect.py` | Toplama eklentisi (`@spec`, koşul, kural, marker) |
+| `runner.py`, `runs.py` | Koşu alt süreci, koşu klasörlerini okuma |
+| `station_edit.py`, `validate.py` | İstasyon düzenleme ve denetim |
+| `bench_worker.py`, `bench_session.py` | Etkileşimli Bench süreci |
+| `inbench.py` | Açık Bench içinde koşu |
+| `decode.py`, `measure.py` | Trace çözme, Measurement serileri |
+| `decorators.py` | Dekoratör düzenleme (ast, fark, sha, yedek `<logs>/.source-backup/`) |
+| `scaffold.py` | Proje sihirbazı |
+| `header_edit.py`, `header_probe.py` | Header düzenleyici ve etki analizi |
+| `static/` | Derlenmiş ön yüz (kaynak `ui/web`, React + Vite) |
