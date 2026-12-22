@@ -11,8 +11,8 @@ import time
 import pytest
 
 from asl_testing import Direction, NotReceived, log, precondition, precondition_def, rules, spec
-from asl_testing.testing.verify import (soft_verify_between, soft_verify_equal, verify_equal, verify_in, verify_less,
-                                        verify_true)
+from asl_testing.testing.verify import (soft_verify_between, soft_verify_equal, soft_verify_wait, verify_equal,
+                                        verify_in, verify_less, verify_true, verify_wait)
 from projects.example_project.dut import STATUS
 from projects.example_project.messages import comut
 from projects.example_project.tests.test_example_pytest import device_sends
@@ -67,6 +67,16 @@ class TestModes:
             soft_verify_between(answer.comut[1], 0, 50, "Serial number range")
         with soft_step("Check the mode"):
             verify_in(STATUS.comut[0], (2, 3), "Mode in the status")
+
+    @spec(id="TC-DEV-008", requirements=["SRS-110"], description="The device reports IBIT within 0.2 s of the command")
+    def test_ibit_time(self, bench, step, soft_step):
+        with step("Send the IBIT command"):
+            mark = bench.mark()
+            verify_true(bench.comm.send(comut(SRC, DEST, 0x51, direction=Direction.TX, comut=(1, 0))), "Command sent")
+        with step("Wait for IBIT in the status"):
+            verify_wait(STATUS, lambda s: s.comut[0] == 3, timeout=0.2, after=mark, name="Mode IBIT")
+        with soft_step("Wait for the end of IBIT"):
+            soft_verify_wait(STATUS, comut=[2, 0], timeout=0.12, name="Mode OPERATIONAL")      # too short on purpose
 
     @spec(id="TC-DEV-004", requirements=["SRS-106"], type="robustness",
           description="The device rejects an unknown request and stays OPERATIONAL")

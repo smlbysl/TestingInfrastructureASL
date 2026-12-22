@@ -35,7 +35,8 @@ class TestA:
             assert actual(r[1]) in ("A", "B"), "Name"
             bench.dut.request("IBIT", timeout=1.0)
         with step("End"):
-            pass
+            verify_wait(signals.status, mode=4, timeout=0.5, after=m)
+            soft_verify_wait(STATUS, lambda s: s.temp > 50, name="Hot")
 
 @pytest.mark.requirement("R-3")
 @pytest.mark.description("marks")
@@ -65,7 +66,8 @@ class ProcedureTests(Case):
         self.assertEqual([(s.id, s.title) for s in one.steps],
                          [("1", "Send"), ("1.1", "Round {i} of 3"), ("2", "Read"), ("3", "End")])
         self.assertEqual([s.expected for s in one.steps],
-                         [["X == 1"], ["0 <= V <= 5"], ["Name in ('A', 'B')", "DUT state == IBIT (1.0 s)"], []])
+                         [["X == 1"], ["0 <= V <= 5"], ["Name in ('A', 'B')", "DUT state == IBIT (1.0 s)"],
+                          ["signals.status: mode == 4 within 0.5 s", "Hot: s.temp > 50 within 1.0 s"]])
         self.assertEqual((two.requirements, two.description, two.always), (["R-3"], "marks", ["NotReceived(ALARM)"]))
         self.assertEqual([(s.id, s.title, s.expected) for s in two.steps], [("1", "marks", ["A: True"])])
 
@@ -174,6 +176,8 @@ class RunTests(Case):
             rows = {r["Key"]: r for r in csv.DictReader(f)}
         self.assertEqual([rows[f"TC-DEV-00{i}"]["Test Result"] for i in range(1, 8)],
                          ["PASS", "PASS", "FAIL", "FAIL", "FAIL", "NOT RUN", "NOT RUN"])
+        self.assertEqual([rows[f"TC-DEV-008.S{i}"]["Test Result"] for i in (1, 2, 3)], ["PASS", "PASS", "FAIL"])
+        self.assertRegex(rows["TC-DEV-008.S3"]["Actual Result"], r"did not come, \d packet.*last comut=\[3, 0\]")
         self.assertEqual([rows[f"TC-DEV-004.S{i}"]["Test Result"] for i in (1, 2, 3)], ["PASS", "FAIL", "NOT RUN"])
         self.assertEqual(rows["TC-DEV-005.R"]["Test Result"], "FAIL")
         self.assertIn("MAINTENANCE", rows["TC-DEV-006"]["Test Comment"])

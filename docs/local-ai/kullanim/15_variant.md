@@ -91,6 +91,7 @@ Test kodu (her variant'ta aynı):
 | `signals.status.snapshot()` | Bütün son değerler birlikte |
 | `signals.status.wait(mode=4, timeout=1.0, after=mark)` | `GroupRecord` ya da `None`; `after` yoksa şu andan sonrası |
 | `signals.status.wait(lambda s: s.temp > 50)` | Koşul fonksiyonla |
+| `verify_wait(signals.status, mode=4, timeout=1.0, after=mark)` | Aynı bekleme, doğrulama olarak: gelmezse FAIL ([05](05_dogrulama_log.md)) |
 | `signals.status.history.first(mode=1, after=bench.test_mark)` | mode ilk ne zaman 1 oldu |
 | `signals.status.history.where(mode=2)` | Hepsi, eskiden yeniye |
 | `signals.status.history.changes("mode")` | `[0, 1, 2]` |

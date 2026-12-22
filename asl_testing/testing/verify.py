@@ -13,6 +13,7 @@
     verify_between(actual, low, high, name)     low <= actual <= high
     verify_less / verify_greater                actual < / > expected
     verify_true / verify_false(actual, name)    bool(actual)
+    verify_wait(source, mode=4, timeout=1.0)    it arrives in time (a message object or signals.status); see below
     (each with a soft_verify_* twin)
 
 Every call, passed or failed, is written by asl_testing.testing.log (format: the sinks there). Steps are not here: the
@@ -28,7 +29,8 @@ of a test (a periodic message that stopped, an expected violation that did not c
 __author__ = "İsmail Baysal"
 
 import threading
-from typing import Any, Iterable, Optional
+import time
+from typing import Any, Callable, Iterable, Optional
 
 from asl_testing.testing import log
 from asl_testing.testing.log import Check
@@ -217,3 +219,76 @@ def soft_verify_true(actual, name: str = "") -> Check:
 
 def soft_verify_false(actual, name: str = "") -> Check:
     return _false(actual, name, soft=True)
+
+
+# ---------------------------------------------------------------- waiting as a check
+
+def _wait(source, condition, timeout, after, name, values, soft):
+    from asl_testing.bench.group import RxGroup, _plain, _read_field       # they import the rules, which import this
+    from asl_testing.message.history import current_seq
+
+    kind = type(source).__name__
+    if condition is None and not values:
+        raise TypeError("give a condition: mode=4 or lambda s: s.mode == 4")
+    begun, now = time.time(), current_seq()
+    start = now if after is None else after
+    if isinstance(source, RxGroup):
+        read = getattr
+
+        def wait():
+            return source.wait(condition, timeout=timeout, after=start, **values)
+    else:
+        history = getattr(source, "rx_history", None)
+        if history is None:
+            raise ValueError(f"{kind} is not received (no RX direction), nothing to wait for")
+        for n in values:
+            if not hasattr(type(source), n):
+                raise AttributeError(f"{kind} has no field {n!r}")
+        wanted = {n: list(v) if isinstance(v, tuple) else v for n, v in values.items()}
+
+        def read(s, n):
+            return _plain(_read_field(s, n))
+
+        def wait():
+            return history.wait_for(lambda s: all(read(s, n) == v for n, v in wanted.items())
+                                    and (condition is None or bool(condition(s))), start, timeout)
+
+    def shown(s) -> str:
+        return ", ".join(f"{n}={read(s, n)!r}" for n in values) or "condition met"
+
+    record_ = wait()
+    expected = ", ".join([f"{n} == {v!r}" for n, v in values.items()] + (["condition"] if condition else []))
+    if record_ is not None:
+        took = record_.host_time - begun
+        actual = shown(record_.snapshot()) + (f" after {took:.3f} s" if took >= 0 else ", there before the wait")
+    else:
+        messages = source.messages if isinstance(source, RxGroup) else (source,)
+        count = sum(len(m.rx_history.since(start)) for m in messages)
+        actual = f"did not come, {count} packet(s) received"
+        if count and values:
+            try:
+                actual += f", last {shown(source.snapshot())}"
+            except LookupError:                             # a message of the group has never arrived
+                pass
+    record(name or kind, f"{expected} within {timeout:g} s", actual, record_ is not None, "", soft)
+    return record_
+
+
+def verify_wait(source, condition: Optional[Callable] = None, *, timeout: float = 1.0, after: Optional[int] = None,
+                name: str = "", **values):
+    """Waits until source has these values (mode=4) and / or condition(values) holds, and checks that it came in time;
+    returns its record. source: a received message object or an RxGroup (bench.signals.status).
+
+        mark = bench.mark()                                 # before the command: a quick answer is not missed
+        bench.comm.send(cmd)
+        rec = verify_wait(status, mode=4, timeout=1.0, after=mark, name="Mode after the command")
+
+    after: a mark; default: from now on. The time counts from this call. comm.wait_for() and signals.status.wait()
+    only wait: for a preparation, where "did not come" is not the result of the test."""
+    return _wait(source, condition, timeout, after, name, values, soft=False)
+
+
+def soft_verify_wait(source, condition: Optional[Callable] = None, *, timeout: float = 1.0,
+                     after: Optional[int] = None, name: str = "", **values):
+    """verify_wait() that lets the test go on; None if it did not come."""
+    return _wait(source, condition, timeout, after, name, values, soft=True)
