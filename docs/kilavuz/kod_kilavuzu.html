@@ -85,7 +85,7 @@ dialog{border:0;padding:0;background:none;max-width:96vw;max-height:96vh}dialog:
   <button class="btn" id="all">Örnekleri aç</button>
   <button class="btn" id="theme">Koyu tema</button>
  </div>
- <div class="tabs" role="tablist" aria-label="Konular"><button role="tab" id="tab-baslangic" aria-controls="baslangic" data-tab="baslangic" aria-selected="true">Başlangıç</button><button role="tab" id="tab-proje" aria-controls="proje" data-tab="proje" aria-selected="false">Mesaj tanımlama</button><button role="tab" id="tab-istasyon" aria-controls="istasyon" data-tab="istasyon" aria-selected="false">İstasyon ve Bench</button><button role="tab" id="tab-mesaj" aria-controls="mesaj" data-tab="mesaj" aria-selected="false">Gönderme ve alma</button><button role="tab" id="tab-dogrulama" aria-controls="dogrulama" data-tab="dogrulama" aria-selected="false">Doğrulama ve @spec</button><button role="tab" id="tab-kural" aria-controls="kural" data-tab="kural" aria-selected="false">Kurallar</button><button role="tab" id="tab-dut" aria-controls="dut" data-tab="dut" aria-selected="false">DUT, node, güç</button><button role="tab" id="tab-kosul" aria-controls="kosul" data-tab="kosul" aria-selected="false">Ön koşul ve olay</button><button role="tab" id="tab-kayit" aria-controls="kayit" data-tab="kayit" aria-selected="false">Kayıt ve izleme</button><button role="tab" id="tab-sorun" aria-controls="sorun" data-tab="sorun" aria-selected="false">Sorun giderme</button></div>
+ <div class="tabs" role="tablist" aria-label="Konular"><button role="tab" id="tab-baslangic" aria-controls="baslangic" data-tab="baslangic" aria-selected="true">Başlangıç</button><button role="tab" id="tab-proje" aria-controls="proje" data-tab="proje" aria-selected="false">Mesaj tanımlama</button><button role="tab" id="tab-istasyon" aria-controls="istasyon" data-tab="istasyon" aria-selected="false">İstasyon ve Bench</button><button role="tab" id="tab-mesaj" aria-controls="mesaj" data-tab="mesaj" aria-selected="false">Gönderme ve alma</button><button role="tab" id="tab-dogrulama" aria-controls="dogrulama" data-tab="dogrulama" aria-selected="false">Doğrulama ve @spec</button><button role="tab" id="tab-kural" aria-controls="kural" data-tab="kural" aria-selected="false">Kurallar</button><button role="tab" id="tab-dut" aria-controls="dut" data-tab="dut" aria-selected="false">DUT, node, güç</button><button role="tab" id="tab-variant" aria-controls="variant" data-tab="variant" aria-selected="false">Variant</button><button role="tab" id="tab-kosul" aria-controls="kosul" data-tab="kosul" aria-selected="false">Ön koşul ve olay</button><button role="tab" id="tab-kayit" aria-controls="kayit" data-tab="kayit" aria-selected="false">Kayıt ve izleme</button><button role="tab" id="tab-sorun" aria-controls="sorun" data-tab="sorun" aria-selected="false">Sorun giderme</button></div>
 </div>
 <main>
 <div class="pane on" role="tabpanel" id="baslangic" aria-labelledby="tab-baslangic"><nav class="side" aria-label="Bölümler"><a href="#baslangic/kurulum">Kurulum</a><a href="#baslangic/parcalar">Parçalar</a><a href="#baslangic/ilk-test">İlk test</a><a href="#baslangic/orneklerde-kullanilan-adlar">Örneklerde kullanılan adlar</a></nav><div class="text"><header class="lead"><h1>Başlangıç</h1><p>Kurulum, parçaların birbirine bağlanışı ve ilk test.</p></header><section id="baslangic/kurulum"><h2>Kurulum</h2>
@@ -749,6 +749,73 @@ manual.use(<i class="k">lambda</i> soru: input(soru + <i class="s">" (e/h) "</i>
 <i class="k">if</i> <i class="k">not</i> manual.ask(<i class="s">"Soğutma fanı dönüyor mu?"</i>):           <i class="c"># testte de sorabilirsiniz</i>
     <i class="k">raise</i> AssertionError(<i class="s">"Fan dönmüyor"</i>)</code></pre></div></div></details></section>
 <div class="turn"></div></div></div>
+<div class="pane" role="tabpanel" id="variant" aria-labelledby="tab-variant"><nav class="side" aria-label="Bölümler"><a href="#variant/variant-tablosu">Variant tablosu</a><a href="#variant/ortak-sinyal-adlari">Ortak sinyal adları</a><a href="#variant/variant-tan-bagimsiz-test">Variant'tan bağımsız test</a></nav><div class="text"><header class="lead"><h1>Variant</h1><p>Cihazın farklı sürümlerini aynı testlerle koşun.</p></header><section id="variant/variant-tablosu"><h2>Variant tablosu</h2>
+<p>Variant'lar arasındaki bütün farklar tek tabloda durur. Hangi variant'ın bağlı olduğunu istasyon söyler.</p>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">from</i> asl_testing <i class="k">import</i> Variant
+
+VARIANTS = {
+    <i class="s">"A"</i>: Variant(signals=<i class="s">"lib.icd.variant_a:SignalsA"</i>, values={<i class="s">"boot_time"</i>: <i class="n">3.0</i>, <i class="s">"temp_max"</i>: <i class="n">85</i>}),
+    <i class="s">"B"</i>: Variant(signals=<i class="s">"lib.icd.variant_b:SignalsB"</i>, values={<i class="s">"boot_time"</i>: <i class="n">5.0</i>, <i class="s">"temp_max"</i>: <i class="n">70</i>},
+                 dut=<i class="s">"lib.project.dut:DutB"</i>, rules=<i class="s">"lib.project.rules:rules_b"</i>),
+    <i class="s">"C"</i>: Variant(base=<i class="s">"A"</i>, values={<i class="s">"temp_max"</i>: <i class="n">95</i>}),     <i class="c"># A gibi, yalnızca bir sınır farklı</i>
+}</code></pre></div>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="c"># stations/lab_b.toml, ilk [bölüm]den önce</i>
+variant = <i class="s">"B"</i></code></pre></div>
+<dl><div class="api"><dt><code>signals</code></dt><dd>Variant'ın mesajları, ortak adlarla.</dd></div><div class="api"><dt><code>values</code></dt><dd>Sınırlar, süreler. Testte <code>bench.values.temp_max</code>. Her variant'ta aynı adlar bulunmalıdır.</dd></div><div class="api"><dt><code>dut, rules</code></dt><dd>Yalnızca bu variant'ın DUT sınıfı ve kuralları.</dd></div><div class="api"><dt><code>base</code></dt><dd>Başka bir variant'tan başlar; yalnızca yazılan değişir.</dd></div></dl>
+<p>Bench'e <code>Bench(STATION, Channels, PROJECTS, variants=VARIANTS)</code> ile, unittest'te <code>BenchTestCase.variants</code> ile, arayüze <code>[tool.asl] variants = "lib.project.variants:VARIANTS"</code> ile verilir. <code>asl-ui new ... --variant A --variant B</code> bunların hepsini kurar.</p></section>
+<section id="variant/ortak-sinyal-adlari"><h2>Ortak sinyal adları</h2>
+<p>Testler mesaj yerine ortak ad kullanır. Her variant kendi mesajlarını bu adlara bağlar.</p>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">from</i> asl_testing <i class="k">import</i> Convert, RxGroup, Signals, TxGroup
+
+<i class="k">class</i> Status(RxGroup):                                   <i class="c"># lib/icd/signals.py: testlerin gördüğü adlar</i>
+    mode: int
+    temp: float
+    serial: int
+
+<i class="k">class</i> Command(TxGroup):
+    mode_req: int
+
+<i class="k">class</i> DeviceSignals(Signals):
+    status: Status
+    command: Command
+
+<i class="k">class</i> SignalsA(DeviceSignals):                           <i class="c"># lib/icd/variant_a: alan adları aynı</i>
+    <i class="k">def</i> build(self):
+        self.status = Status(status_a(DEV, TEST, <i class="n">0x50</i>))
+        self.command = Command(command_a(TEST, DEV, <i class="n">0x51</i>))
+
+<i class="k">class</i> SignalsB(DeviceSignals):                           <i class="c"># lib/icd/variant_b: iki mesaj, başka ad ve ölçek</i>
+    <i class="k">def</i> build(self):
+        self.status = Status(status_b(DEV, TEST, <i class="n">0x60</i>), health_b(DEV, TEST, <i class="n">0x61</i>),
+                             names={<i class="s">"mode"</i>: <i class="s">"op_state"</i>,
+                                    <i class="s">"temp"</i>: Convert(<i class="s">"temp_raw"</i>, read=<i class="k">lambda</i> v: v / <i class="n">10</i>,
+                                                    write=<i class="k">lambda</i> v: round(v * <i class="n">10</i>))},
+                             missing=[<i class="s">"serial"</i>])         <i class="c"># bu variant'ta yok</i>
+        self.command = Command(command_b(TEST, DEV, <i class="n">0x62</i>))</code></pre></div>
+<p>Mesaj nesnelerini <code>build()</code> içinde oluşturun, dosyanın en üstünde değil. Yanlış ya da eksik adlar Bench açılırken tek hatada yazılır.</p></section>
+<section id="variant/variant-tan-bagimsiz-test"><h2>Variant'tan bağımsız test</h2>
+<dl><div class="api"><dt><code>signals.status.mode</code></dt><dd>Son gelen değer.</dd></div><div class="api"><dt><code>signals.status.wait(mode=<i class="n">4</i>, timeout=<i class="n">1.0</i>, after=mark)</code></dt><dd>Koşul sağlanınca kayıt, süre dolarsa <code>None</code>.</dd></div><div class="api"><dt><code>signals.status.history.first(mode=<i class="n">1</i>, after=mark)</code></dt><dd>Mode ilk ne zaman 1 oldu.</dd></div><div class="api"><dt><code>signals.status.history.changes(<i class="s">"mode"</i>, after=mark)</code></dt><dd>Mode'un aldığı değerler, sırayla.</dd></div><div class="api"><dt><code>signals.command.send(mode_req=<i class="n">4</i>)</code></dt><dd>Komutun bütün mesajlarını gönderir. Değerler test sonunda geri döner.</dd></div><div class="api"><dt><code>signals.command.start(mode_req=<i class="n">1</i>) / stop()</code></dt><dd>Periyodik gönderim.</dd></div></dl>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">def</i> test_mode_degisimi(bench, signals):                  <i class="c"># her variant'ta aynı</i>
+    mark = bench.mark()
+    signals.command.send(mode_req=<i class="n">4</i>)
+    kayit = signals.status.wait(mode=<i class="n">4</i>, timeout=<i class="n">1.0</i>, after=mark)
+    verify_true(kayit <i class="k">is</i> <i class="k">not</i> <i class="k">None</i>, <i class="s">"Mode 4"</i>)
+    verify_less(kayit.snapshot().temp, bench.values.temp_max, <i class="s">"Sıcaklık"</i>)</code></pre></div>
+<p>DUT, node ve kurallar da ortak adı alır: <code>heartbeat = "status"</code>, <code>@on("status.mode")</code>, <code>Range("status", "mode", 0, 7)</code>.</p>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Yalnızca bazı variant'larda koşan test</span></summary><div class="in"><div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">from</i> asl_testing <i class="k">import</i> variant
+
+<i class="d">@variant</i>(has=<i class="s">"status.serial"</i>)                            <i class="c"># bu sinyali olan variant'larda</i>
+<i class="k">def</i> test_seri_no(signals):
+    verify_equal(signals.status.serial, <i class="n">123</i>, <i class="s">"Seri no"</i>)
+
+<i class="d">@variant</i>(<i class="s">"A"</i>, <i class="s">"C"</i>)                                       <i class="c"># adıyla</i>
+<i class="k">def</i> test_eski_arayuz(bench): ...</code></pre></div>
+<p>Diğer variant'larda test SKIPPED olur, ön koşulu ve olayı da çalışmaz.</p></div></details>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Bütün variant'ları koşmak</span></summary><div class="in"><p>Her istasyon ayrı bir koşudur:</p>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code>ASL_STATION=stations/sim_a.toml pytest
+ASL_STATION=stations/sim_b.toml pytest</code></pre></div>
+<p>Tam örnek depodaki <code>projects/variant_example</code> klasöründedir. Variant yapısı simülasyonda denendi, gerçek cihazda henüz denenmedi.</p></div></details></section>
+<div class="turn"></div></div></div>
 <div class="pane" role="tabpanel" id="kosul" aria-labelledby="tab-kosul"><nav class="side" aria-label="Bölümler"><a href="#kosul/hangisini-kullanmali">Hangisini kullanmalı</a><a href="#kosul/on-kosul">Ön koşul</a><a href="#kosul/olay">Olay</a><a href="#kosul/power-cycle-operational-sonra-kayittan-testler">Power cycle, OPERATIONAL, sonra kayıttan testler</a></nav><div class="text"><header class="lead"><h1>Ön koşul ve olay</h1><p>Cihazı hazırlayın; power cycle gibi bir olayı bir kez yapıp testleri kayıttan koşun.</p></header><section id="kosul/hangisini-kullanmali"><h2>Hangisini kullanmalı</h2>
 <div class="wide"><table><thead><tr><th></th><th><code>@precondition</code></th><th><code>@after_event</code></th></tr></thead><tbody><tr><td>Ne zaman çalışır</td><td>Her testten önce</td><td>Sınıfın başında bir kez</td></tr><tr><td>Test neye bakar</td><td>Canlı cihaza</td><td>Olayın kaydına</td></tr><tr><td>Örnek</td><td>Her test OPERATIONAL başlasın</td><td>Bir açılışı on testle incele</td></tr><tr><td>Sağlanamazsa</td><td>Testler ERROR, yeniden denenmez</td><td>Sınıfın testleri ERROR</td></tr></tbody></table></div></section>
 <section id="kosul/on-kosul"><h2>Ön koşul</h2>
@@ -773,9 +840,9 @@ manual.use(<i class="k">lambda</i> soru: input(soru + <i class="s">" (e/h) "</i>
         verify_equal(bench.dut.state, <i class="s">"OPERATIONAL"</i>, <i class="s">"Başlangıç durumu"</i>)</code></pre></div></section>
 <section id="kosul/olay"><h2>Olay</h2>
 <dl><div class="api"><dt><code><i class="d">@event_def</i>(<i class="s">"ad"</i>, requires, until, timeout=<i class="n">5.0</i>, extra=<i class="n">0.0</i>, messages=<i class="k">None</i>)</code></dt><dd>Olayı tanımlar. Gövde yalnızca tetiği yazar.</dd></div><div class="api"><dt><code><i class="d">@after_event</i>(<i class="s">"ad"</i>)</code></dt><dd>Sınıfa bağlar. Olay sınıf başında bir kez olur.</dd></div><div class="api"><dt><code>bench.event_record(<i class="s">"ad"</i>)</code></dt><dd>Olayın kaydı.</dd></div></dl>
-<div class="wide"><table><thead><tr><th>Ayar</th><th>Anlamı</th></tr></thead><tbody><tr><td><code>requires</code></td><td>Önce sağlanacak ön koşul</td></tr><tr><td><code>until</code></td><td>Bitiş: DUT durumunun adı ya da <code>lambda bench: ...</code></td></tr><tr><td><code>timeout</code></td><td>Bitişin en geç geleceği süre. Geçerse sınıfın testleri ERROR olur.</td></tr><tr><td><code>extra</code></td><td>Bitişten sonra kayda eklenecek süre</td></tr><tr><td><code>messages</code></td><td>Saklanacak mesajlar. Yazılmazsa hepsi.</td></tr></tbody></table></div>
+<div class="wide"><table><thead><tr><th>Ayar</th><th>Anlamı</th></tr></thead><tbody><tr><td><code>requires</code></td><td>Önce sağlanacak ön koşul</td></tr><tr><td><code>until</code></td><td>Bitiş: DUT durumunun adı ya da <code>lambda bench: ...</code></td></tr><tr><td><code>timeout</code></td><td>Bitişin en geç geleceği süre. Geçerse sınıfın testleri ERROR olur.</td></tr><tr><td><code>extra</code></td><td>Bitişten sonra kayda eklenecek süre</td></tr><tr><td><code>messages</code></td><td>Saklanacak mesajlar ya da sinyal adları (<code>["status"]</code>). Yazılmazsa hepsi.</td></tr></tbody></table></div>
 <p>Kaydın içindekiler:</p>
-<dl><div class="api"><dt><code>rec.duration</code></dt><dd>Tetikten bitişe kadar geçen saniye.</dd></div><div class="api"><dt><code>rec.states</code></dt><dd><code>(zaman, önceki, yeni)</code> durum geçişleri.</dd></div><div class="api"><dt><code>rec.history(msg)</code></dt><dd>Olay sırasında gelen paketler: <code>first</code>, <code>last</code>, <code>all</code>, <code>since</code>.</dd></div><div class="api"><dt><code>rec.sent(msg)</code></dt><dd>Olay sırasında gönderilenler.</dd></div><div class="api"><dt><code>rec.start_time, rec.end_time</code></dt><dd>Tetik ve bitiş zamanı.</dd></div></dl>
+<dl><div class="api"><dt><code>rec.duration</code></dt><dd>Tetikten bitişe kadar geçen saniye.</dd></div><div class="api"><dt><code>rec.states</code></dt><dd><code>(zaman, önceki, yeni)</code> durum geçişleri.</dd></div><div class="api"><dt><code>rec.history(msg)</code></dt><dd>Olay sırasında gelen paketler: <code>first</code>, <code>last</code>, <code>all</code>, <code>since</code>.</dd></div><div class="api"><dt><code>rec.history(signals.status)</code></dt><dd>Variant'lı projede ortak adla: <code>first(mode=1)</code>, <code>where(mode=1)</code>, <code>changes("mode")</code>. Her variant'ta aynı satır.</dd></div><div class="api"><dt><code>rec.sent(msg)</code></dt><dd>Olay sırasında gönderilenler.</dd></div><div class="api"><dt><code>rec.start_time, rec.end_time</code></dt><dd>Tetik ve bitiş zamanı.</dd></div></dl>
 <p>Kayıt olay bitince kopyalanır, sonraki trafikten etkilenmez.</p></section>
 <section id="kosul/power-cycle-operational-sonra-kayittan-testler"><h2>Power cycle, OPERATIONAL, sonra kayıttan testler</h2>
 <p>Cihaz bir kez kapatılıp açılır, OPERATIONAL olması beklenir. Sonra istediğiniz kadar test aynı açılışın kaydına bakar.</p>

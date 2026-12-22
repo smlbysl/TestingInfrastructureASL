@@ -28,7 +28,7 @@ yeniden denemeden aynı nedenle ERROR olur (kapı). Elle: `bench.run_preconditio
 - `requires`: önce bu ön koşul.
 - `until`: DUT'un ulaşacağı durum adı ya da `fn(bench) -> bool`; `timeout` içinde olmazsa ERROR.
 - `extra`: sondan sonra bu kadar daha kayıt.
-- `messages`: kaydedilecek mesajlar (verilmezse hepsi).
+- `messages`: kaydedilecek mesajlar ya da sinyal adları (`["status"]`; variant'ta olmayan ad atlanır). Verilmezse hepsi.
 
 `@after_event(name)` → sınıf: olay sınıf için **bir kez** olur (begin_suite), testler donmuş kaydı okur.
 
@@ -47,7 +47,17 @@ class TestPowerUp:
 ```
 
 `EventRecord` → `duration`, `states` (`[(zaman, önce, sonra)]`), `history(msg)` (pencere içi RX), `sent(msg)`
-(pencere içi TX), `start` / `end` (sıra), `start_time` / `end_time` / `window_end_time`.
+(pencere içi TX; yalnızca mesaj nesnesi), `start` / `end` (sıra), `start_time` / `end_time` / `window_end_time`.
+
+Variant'lı projede `history` ortak adı da alır; metotlar `signals.status.history` ile aynıdır (`first`, `where`, `changes`),
+cevap her variant'ta aynıdır:
+
+```python
+rec.history(signals.status).first(mode=1)            # pencerede mode ilk ne zaman 1 oldu (None: olmadı)
+rec.history(signals.status).changes("mode")          # [0, 1, 2]
+```
+
+Grubun bir mesajı `messages` dışında kaldıysa `LookupError`.
 
 Alt düzey: `EventDef`, `run_event(bench, ev)`, `find_precondition(name)`, `find_event(name)`, `precondition_of(test)`,
 `event_of(test)`, `group_of(test)` (pytest sıralaması).

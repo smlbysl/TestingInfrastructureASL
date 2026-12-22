@@ -11,7 +11,6 @@ import {
   TestStepRecord,
   TraceMark,
   TrafficRecord,
-  VariantId,
 } from './types/bench';
 
 const token = (() => {
@@ -100,6 +99,14 @@ export interface ServerStation {
   power_outputs?: Record<string, Record<string, number>>;
   nodes?: Record<string, string>;
   dut?: string;
+  variant?: string;
+}
+
+/** Projenin variant'ları (asl_testing.ui.variantinfo); [tool.asl] variants yoksa variants boş. */
+export interface ServerVariants {
+  spec: string;
+  error: string;
+  variants: { name: string; channels: string[]; error: string }[];
 }
 
 /** Bir testin koddaki özellikleri (asl_testing.ui.collect). */
@@ -117,6 +124,8 @@ export interface ServerTest {
   precondition?: string;
   event?: string;
   rules?: string[];
+  variant?: { names: string[]; has: string }[];
+  runs_on?: string[];
   rule_info?: ServerRule[];
   markers: string[];
 }
@@ -129,11 +138,15 @@ export interface ServerRule {
   severity: string;
   kind: string;
   condition: string;
+  /** Kuralın andığı ortak sinyal adı ("status.mode"); mesaj kuralında boş. */
+  signal?: string;
 }
 
 export interface ServerRules {
   defaults: ServerRule[];
   common: ServerRule[];
+  /** Variant başına kendi kuralları ve o variant'ta olmayan sinyaller. */
+  variants?: Record<string, { rules: ServerRule[]; absent: string[]; error: string }>;
   spec: string;
   error: string;
 }
@@ -169,7 +182,7 @@ export function toStation(s: ServerStation): StationConfig {
     label: s.name,
     description: s.error ? `⚠ ${s.error}` : s.file,
     httpComUrl: undefined,
-    variant: '—' as VariantId,                 // variant yapısı tasarımda: canlı projede seçim yok
+    variant: s.variant || '—',
     channels: lines.map(([key, line], i) => ({
       id: `ch-${i}`,
       name: key,
@@ -243,6 +256,8 @@ export function toTest(t: ServerTest): TestCaseSpec {
     technique: sp.priority || '',
     phase: '' as TestCaseSpec['phase'],
     preconditions: [t.precondition, t.event ? `@after_event ${t.event}` : ''].filter(Boolean) as string[],
+    runsOn: t.runs_on,
+    variantText: (t.variant || []).map((v) => [...v.names, ...(v.has ? [`has=${v.has}`] : [])].join(', ')).join(' + ') || undefined,
     status: 'pending',
     pythonCode: '',
     steps: [],
@@ -308,8 +323,9 @@ export function rulesFromReport(report: any): { rules: RuleDefinition[]; violati
   return { rules: [], violations };
 }
 
-/** Rules sekmesi: Bench'in varsayılan kuralları, projenin ortak kuralları ([tool.asl] rules) ve testlerin @rules'ları. */
-export function liveRules(info: ServerRules | null, tests: TestCaseSpec[], violations: RuleViolation[]): RuleDefinition[] {
+/** Rules sekmesi: Bench'in varsayılan kuralları, projenin ortak kuralları ([tool.asl] rules), seçili variant'ınkiler ve testlerin @rules'ları. */
+export function liveRules(info: ServerRules | null, tests: TestCaseSpec[], violations: RuleViolation[], variant: string): RuleDefinition[] {
+  const own = info?.variants?.[variant];
   const count = (key: string) => violations.filter((v) => v.ruleName === key).length;
   const row = (r: ServerRule, source: RuleDefinition['source'], extra = ''): RuleDefinition => ({
     id: `${source}:${r.key}:${r.condition}`,
@@ -318,14 +334,16 @@ export function liveRules(info: ServerRules | null, tests: TestCaseSpec[], viola
     conditionText: r.condition + extra,
     severity: severityOf(r.severity),
     source,
-    state: 'active',
+    state: r.signal && own?.absent.includes(r.signal) ? 'absent' : 'active',
     violationCount: count(r.key),
   });
   const out: RuleDefinition[] = [];
   (info?.defaults || []).forEach((r) => out.push(row(r, 'default')));
   (info?.common || []).forEach((r) => out.push(row(r, 'project')));
+  (own?.rules || []).forEach((r) => out.push(row(r, 'variant')));
   const used = new Map<string, { r: ServerRule; tests: string[] }>();
   for (const t of tests) {
+    if (t.runsOn && !t.runsOn.includes(variant)) continue; // bu variant'ta atlanan testin kuralı da yok
     for (const r of ((t as any).asl?.rule_info || []) as ServerRule[]) {
       const k = `${r.key}|${r.condition}`;
       const u = used.get(k) || { r, tests: [] };

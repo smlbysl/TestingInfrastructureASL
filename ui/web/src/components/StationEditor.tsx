@@ -59,6 +59,8 @@ interface Props {
   onSelectStation: (name: string) => void;
   onStationsChanged: () => Promise<void> | void;
   onApply: () => Promise<unknown> | void;
+  variant?: string; // the variant line of the file, as the Variant field shows it
+  variantChannels?: string[]; // channels its messages are on
 }
 
 // ---------------------------------------------------------------- values
@@ -160,6 +162,8 @@ export const StationEditor: React.FC<Props> = ({
   onSelectStation,
   onStationsChanged,
   onApply,
+  variant,
+  variantChannels,
 }) => {
   const t = useT();
   const [schema, setSchema] = useState<Schema | null>(null);
@@ -210,6 +214,14 @@ export const StationEditor: React.FC<Props> = ({
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live, stationName, target]);
+
+  // the Variant field wrote its line into the file: taken over here, or saving would put the old one back
+  useEffect(() => {
+    if (!variant || variant === '—' || !path) return;
+    setData((d) => ({ ...d, variant }));
+    setOrig((o) => JSON.stringify({ ...JSON.parse(o), variant }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [variant]);
 
   const lines: Data = data.interfaces ?? {};
   const setLines = (next: Data) => setData((d) => ({ ...d, interfaces: next }));
@@ -419,12 +431,13 @@ export const StationEditor: React.FC<Props> = ({
               {rows.length === 0 && <p className="text-[11px] text-slate-400">{t('Projede kanal bulunamadı (pyproject.toml [tool.asl] channels ayarına bakın).')}</p>}
               {rows.map(({ key, channel, line }) => {
                 if (!line) {
+                  const unused = !!variantChannels && !variantChannels.includes(key);
                   return (
-                    <div key={key} className="flex items-center justify-between gap-2 px-2 py-1.5 rounded border border-dashed border-amber-500/50 text-xs">
+                    <div key={key} className={`flex items-center justify-between gap-2 px-2 py-1.5 rounded border border-dashed text-xs ${unused ? 'border-slate-300 dark:border-slate-700' : 'border-amber-500/50'}`}>
                       <span className="font-mono">
                         {key} <span className="text-slate-400">{channel?.attr}</span>
                       </span>
-                      <span className="text-amber-500 text-[11px]">{t('istasyonda satırı yok')}</span>
+                      <span className={`text-[11px] ${unused ? 'text-slate-400' : 'text-amber-500'}`}>{unused ? t('bu variant kullanmıyor') : t('istasyonda satırı yok')}</span>
                       <button type="button" className={btnCls} disabled={readOnly} onClick={() => setLine(key, { via: 'sim', protocol: key.split('.')[0] })}>
                         <Plus className="w-3 h-3" />
                         {t('Ekle')}

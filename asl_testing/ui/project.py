@@ -133,7 +133,8 @@ class Project:
         if name not in self.station_names():
             raise StationError(f"no station {name!r} (stations: {', '.join(self.station_names()) or 'none'})")
         path = self.stations_dir / f"{name}.toml"
-        out = {"name": name, "file": str(path), "lines": {}, "sections": {}, "power": {}, "nodes": {}, "dut": ""}
+        out = {"name": name, "file": str(path), "lines": {}, "sections": {}, "power": {}, "nodes": {}, "dut": "",
+               "variant": ""}
         try:
             data = read_toml(path)
         except StationError as error:
@@ -148,6 +149,7 @@ class Project:
         out["power_outputs"] = {str(k): v for k, v in outputs.items()} if isinstance(outputs, dict) else {}
         out["nodes"] = {k: v for k, v in (data.get("nodes") or {}).items() if isinstance(v, str)}
         dut = data.get("dut")
+        out["variant"] = data["variant"] if isinstance(data.get("variant"), str) else ""
         out["dut"] = dut.get("class", "") if isinstance(dut, dict) else ""
         return out
 
@@ -168,13 +170,28 @@ class Project:
                 "code": done.returncode,
                 "error": "" if tests or done.returncode == 0 else (done.stdout + done.stderr)[-4000:]}
 
-    def rules(self, timeout: float = 60) -> dict:
-        """The default rules and the project's common rules ([tool.asl] rules) in a separate process."""
-        done = self._python(["-m", "asl_testing.ui.ruleinfo", str(self.root)], timeout)
+    def variants(self, tests: list) -> dict:
+        """The variants of the project (asl_testing.ui.variantinfo); every test with @variant gets "runs_on", the names
+        of the variants it runs on."""
+        paths = sorted({m["has"] for t in tests for m in t.get("variant") or [] if m["has"]})
+        found = self._json_tool("asl_testing.ui.variantinfo", [], {"has": paths})
+        for t in tests:
+            if t.get("variant") and found["variants"]:
+                t["runs_on"] = [v["name"] for v in found["variants"]
+                                if all((not m["names"] or v["name"] in m["names"])
+                                       and (not m["has"] or v["has"].get(m["has"]) is not False) for m in t["variant"])]
+        return found
+
+    def rules(self, tests: list = (), timeout: float = 60) -> dict:
+        """The default rules, the project's common rules ([tool.asl] rules) and those of the variants in a separate
+        process; tests: the collected ones, the signals their @rules name are looked for in every variant."""
+        signals = sorted({r["signal"] for t in tests for r in t.get("rule_info") or [] if r.get("signal")})
+        done = self._python(["-m", "asl_testing.ui.ruleinfo", str(self.root)], timeout,
+                            stdin=json.dumps({"signals": signals}))
         try:
             return json.loads(done.stdout.strip().splitlines()[-1])
         except (ValueError, IndexError):
-            return {"defaults": [], "common": [], "spec": "", "error": (done.stderr or done.stdout)[-2000:]}
+            return {"defaults": [], "common": [], "variants": {}, "spec": "", "error": (done.stderr or done.stdout)[-2000:]}
 
     def source(self, rel: str) -> str:
         """A text file of the project (a test file for the code view); only under the root."""
@@ -210,9 +227,9 @@ class Project:
         environ["PYTHONPATH"] = os.pathsep.join(dict.fromkeys(p for p in paths if p))
         return environ
 
-    def _python(self, args: list[str], timeout: float, **env) -> subprocess.CompletedProcess:
-        return subprocess.run([self.python, *args], cwd=self.root, env=self.env(**env), capture_output=True,
-                              text=True, encoding="utf-8", errors="replace", timeout=timeout)
+    def _python(self, args: list[str], timeout: float, stdin: str = "", **env) -> subprocess.CompletedProcess:
+        return subprocess.run([self.python, *args], cwd=self.root, env=self.env(**env), input=stdin,
+                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
 
 
 def _flat(settings: dict) -> dict:

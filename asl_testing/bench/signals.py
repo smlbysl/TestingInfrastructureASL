@@ -57,6 +57,11 @@ class Signals:
     # ---------------------------------------------------------------- called by the bench
 
     def attach(self) -> None:
+        self.make()
+        join(self.bench, self.groups())
+
+    def make(self) -> None:
+        """build() and the check of what it set (asl-ui does only this: nothing is opened)."""
         before = {id(msg) for msg in self._registered()}
         try:
             self.build()
@@ -76,7 +81,11 @@ class Signals:
         if problems:
             raise ValueError(f"{type(self).__name__} (variant {self.variant}):\n  " + "\n  ".join(problems))
 
-        join(self.bench, self.groups())
+    def channels(self) -> list[str]:
+        """Names of the channels the messages are on: the lines a station of this variant needs."""
+        messages = [m for v in vars(self).values() for m in (v.messages if isinstance(v, Group) else [v])]
+        return sorted({m.channel.name for m in messages
+                       if isinstance(m, BaseMessageStructure) and m.channel is not None})
 
     def groups(self) -> list[Group]:
         """The groups (a scope of the bench keeps and puts back what a test writes to them)."""

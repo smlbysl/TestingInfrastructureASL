@@ -12,7 +12,14 @@ A new project has this layout (no fixed layout is needed; [tool.asl] of pyprojec
       test_cases/conftest.py  pytest_plugins = ["lib.project.fixtures"]  (only here: pytest refuses it deeper)
       logs/
 
-    asl-ui new <folder> [--name N] [--channel ATTR=name:protocol:interface ...] [--no-example]
+With variants (names, e.g. A and B) instead of instances.py and sim.toml:
+
+      lib/project/variants.py the table: everything a variant does differently
+      lib/icd/signals.py      the names the tests use, the same in every variant
+      lib/icd/variant_a/      messages.py (classes), __init__.py (SignalsA: the messages under the common names)
+      stations/sim_a.toml     one station per variant
+
+    asl-ui new <folder> [--name N] [--channel ATTR=name:protocol:interface ...] [--variant A ...] [--no-example]
 
 The same files are written by the page and by the command. A folder that has files is refused.
 """
@@ -70,6 +77,19 @@ def _check(name: str, channels: list) -> list:
         out.append({"attr": attr, "name": cname, "protocol": protocol, "interface": iface})
     if not out:
         raise ScaffoldError("at least one channel")
+    return out
+
+
+def _check_variants(variants: list) -> list:
+    """[(name, suffix of its folder, station and class)]"""
+    out: list = []
+    for raw in variants or []:
+        name = str(raw).strip()
+        if not re.fullmatch(r"[A-Za-z0-9_]+", name):
+            raise ScaffoldError(f"variant {name!r}: letters, digits and _")
+        if name.lower() in [suffix for _, suffix in out]:
+            raise ScaffoldError(f"variant {name}: twice")
+        out.append((name, name.lower()))
     return out
 
 
@@ -255,13 +275,14 @@ class Channels(ChannelSet):
 '''
 
 
-def _station(channels: list) -> str:
+def _station(channels: list, variant: str = "") -> str:
     width = max(len(c["name"]) for c in channels) + 2
     rows = "\n".join(f'{json.dumps(c["name"]):<{width}} = {{ via = "sim", protocol = "{c["protocol"]}", '
                      f'interface = {c["interface"]} }}' for c in channels)
+    chosen = f'\n# The variant of the device on this desk (lib/project/variants.py).\nvariant = "{variant}"\n' if variant else ""
     return f'''# Simulated desk: every channel on the simulated UTS (no device needed).
 # Another desk: a copy of this file with via = "httpcom" / "serial" / "udp" (asl-ui: Bench → İstasyon dosyası).
-
+{chosen}
 [interfaces]
 {rows}
 
@@ -328,15 +349,104 @@ def test_status_arrives(bench):
     return {"lib/icd/messages.py": messages, "lib/icd/instances.py": instances, "test_cases/test_example.py": test}
 
 
+def _variant_files(variants: list, channels: list, header: dict, example: bool) -> dict:
+    """The table, the common names, and per variant its messages, its Signals and its station."""
+    fams = [f["name"] for f in header.get("families") or []]
+    base = fams[0] if fams else "ProjectBase"
+    init = [f["name"] for f in header.get("fields") or [] if f.get("init")]
+    args = ", ".join(f"0x{i + 1:04X}" for i in range(len(init)))
+    rows = "\n".join(f'    "{name}": Variant(signals="lib.icd.variant_{low}:Signals{name}",\n'
+                     f'                 values={{"answer_time": 1.0}}),' for name, low in variants)
+    files = {"lib/project/variants.py": f'''"""The variants of the device: every difference between them is here. A station picks one: variant = "{variants[0][0]}".
+
+values: what differs in numbers (limits, times); a test reads bench.values.answer_time. The same names in every variant.
+dut= / rules= : a DUT class or rules of one variant only. base="{variants[0][0]}": like that variant, only what is written differs.
+"""
+
+from asl_testing import Variant
+
+VARIANTS = {{
+{rows}
+}}
+'''}
+    groups = '''
+
+class Status(RxGroup):
+    """Example: a status the device sends."""
+    value: int
+
+
+class DeviceSignals(Signals):
+    status: Status
+''' if example else '''
+
+class DeviceSignals(Signals):
+    pass
+'''
+    files["lib/icd/signals.py"] = ('"""The names the tests use, the same in every variant: bench.signals.status.value."""\n\n'
+                                   f"from asl_testing import {'RxGroup, Signals' if example else 'Signals'}\n{groups}")
+    for name, low in variants:
+        if example:
+            files[f"lib/icd/variant_{low}/messages.py"] = f'''"""Message definitions (ICD) of variant {name}."""
+
+from ctypes import c_uint16
+
+from lib.project.header import {base}
+from lib.project.types import CRC16
+
+
+class status_{low}({base}):
+    """Example: a status the device sends."""
+    _fields_ = [
+        ("value",       c_uint16),
+        ("checksum",    CRC16),
+    ]
+'''
+            imports = (f"from lib.icd.signals import DeviceSignals, Status\n"
+                       f"from lib.icd.variant_{low}.messages import status_{low}\n")
+            build = (f"self.status = Status(status_{low}({args}))"
+                     f"        # {', '.join(init) or 'no constructor values'}\n"
+                     f"        # a field with another name here: Status(..., names={{\"value\": \"its_name\"}})")
+        else:
+            files[f"lib/icd/variant_{low}/messages.py"] = f'"""Message definitions (ICD) of variant {name}."""\n'
+            imports = "from lib.icd.signals import DeviceSignals\n"
+            build = "pass"
+        files[f"lib/icd/variant_{low}/__init__.py"] = f'''"""Variant {name}: its messages under the common names of lib/icd/signals.py."""
+
+{imports}
+
+class Signals{name}(DeviceSignals):
+    def build(self):
+        {build}
+'''
+        files[f"stations/sim_{low}.toml"] = _station(channels, name)
+    if example:
+        files["test_cases/test_example.py"] = '''"""Example test, the same on every variant: the simulated device sends its status (play), the test waits for it."""
+
+from asl_testing.testing.verify import verify_equal, verify_true
+
+
+def test_status_arrives(bench, signals):
+    mark = bench.mark()
+    signals.status.play(value=7)                            # simulation only: as if the device had sent it
+    rec = signals.status.wait(value=7, timeout=bench.values.answer_time, after=mark)
+    verify_true(rec is not None, "Status arrived")
+    verify_equal(signals.status.value, 7, "Status value")
+'''
+    return files
+
+
 EMPTY_ICD = {
     "lib/icd/messages.py": '"""Message definitions (ICD): a class per message, derived from a family of lib/project/header.py."""\n',
     "lib/icd/instances.py": '"""Message objects the tests and nodes use."""\n',
 }
 
 
-def render(name: str, channels: list, header: dict | None = None, example: bool = True) -> dict:
+def render(name: str, channels: list, header: dict | None = None, example: bool = True,
+           variants: list | None = None) -> dict:
     """{relative path: text} of a new project."""
     channels = _check(name, channels)
+    chosen = _check_variants(variants or [])
     header = json.loads(json.dumps(header or header_edit.template(f"Channels.{channels[0]['attr']}")))
     if not header.get("channel"):
         header["channel"] = f"Channels.{channels[0]['attr']}"
@@ -359,7 +469,33 @@ def render(name: str, channels: list, header: dict | None = None, example: bool 
         "test_cases/conftest.py": CONFTEST,
         "logs/.gitkeep": "",
     }
-    files.update(_example(header) if example else EMPTY_ICD)
+    if not chosen:
+        files.update(_example(header) if example else EMPTY_ICD)
+        return files
+    del files["stations/sim.toml"]
+    files.update(_variant_files(chosen, channels, header, example))
+    modules = ", ".join(f'"lib.icd.variant_{low}.messages"' for _, low in chosen)
+    first = f"sim_{chosen[0][1]}"
+    for path, old, new in (
+            ("pyproject.toml", '["lib.icd.messages", "lib.icd.instances"]',
+             f'[{modules}]\nvariants = "lib.project.variants:VARIANTS"'),
+            ("pyproject.toml", 'station = "sim"', f'station = "{first}"'),
+            ("lib/project/fixtures.py", '"sim.toml"', f'"{first}.toml"'),
+            ("lib/project/fixtures.py", "import project_rules\n",
+             "import project_rules\nfrom lib.project.variants import VARIANTS\n"),
+            ("lib/project/fixtures.py", "    with Bench(STATION, Channels, PROJECTS, rules=project_rules(), log_dir=LOG_DIR) as b:",
+             "    with Bench(STATION, Channels, PROJECTS, rules=project_rules(), variants=VARIANTS, log_dir=LOG_DIR) as b:"),
+            ("lib/project/fixtures.py", """The message objects of lib/icd/instances.py stay
+    registered (no clear_registry here). Run""", "The station picks the variant.\n    Run"),
+            ("lib/project/fixtures.py", '@pytest.fixture(scope="class", autouse=True)', '''@pytest.fixture
+def signals(bench):
+    """The messages of the station's variant under the common names (lib/icd/signals.py)."""
+    return bench.signals
+
+
+@pytest.fixture(scope="class", autouse=True)''')):
+        assert old in files[path], (path, old)
+        files[path] = files[path].replace(old, new)
     return files
 
 
@@ -368,11 +504,11 @@ def _empty(folder: Path) -> bool:
 
 
 def create(folder: Path, name: str, channels: list, header: dict | None = None, example: bool = True,
-           git: bool = False) -> dict:
+           git: bool = False, variants: list | None = None) -> dict:
     folder = Path(folder).expanduser().resolve()
     if not _empty(folder):
         raise ScaffoldError(f"{folder}: the folder has files (open it with Dosya → Aç)")
-    files = render(name, channels, header, example)
+    files = render(name, channels, header, example, variants)
     for rel, text in files.items():
         path = folder / rel
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -442,7 +578,7 @@ def inspect(folder: Path) -> dict:
 def candidates(folder: Path, limit: int = 400) -> dict:
     """Classes and folders a link can point at, found with ast (nothing is imported)."""
     import ast                                            # noqa: PLC0415
-    out = {"channels": [], "projects": [], "messages": [], "rules": [], "folders": []}
+    out = {"channels": [], "projects": [], "messages": [], "rules": [], "variants": [], "folders": []}
     seen = 0
     for path in sorted(folder.rglob("*.py")):
         rel = path.relative_to(folder)
@@ -461,6 +597,10 @@ def candidates(folder: Path, limit: int = 400) -> dict:
             if (isinstance(n, ast.FunctionDef) and "rules" in n.name.lower()
                     and not rel.name.startswith(("test_", "conftest"))):
                 out["rules"].append(f"{module}:{n.name}")       # a function that returns the project's rules
+            if isinstance(n, ast.Assign) and isinstance(n.value, ast.Dict) and n.value.values and all(
+                    isinstance(v, ast.Call) and getattr(v.func, "id", getattr(v.func, "attr", "")) == "Variant"
+                    for v in n.value.values):
+                out["variants"].append(f"{module}:{getattr(n.targets[0], 'id', '')}")     # {"A": Variant(...), ...}
             if not isinstance(n, ast.ClassDef):
                 continue
             bases = {b.id if isinstance(b, ast.Name) else getattr(b, "attr", "") for b in n.bases}
@@ -485,7 +625,7 @@ def candidates(folder: Path, limit: int = 400) -> dict:
 def link(folder: Path, settings: dict) -> dict:
     """Writes [tool.asl] into pyproject.toml (made if there is none); the rest of the file stays as it is."""
     folder = Path(folder).expanduser().resolve()
-    keys = ("channels", "projects", "messages", "rules", "stations", "logs", "station")
+    keys = ("channels", "projects", "messages", "rules", "variants", "stations", "logs", "station")
     clean = {}
     for k in keys:
         v = settings.get(k)

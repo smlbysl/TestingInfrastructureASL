@@ -88,6 +88,8 @@ interface StationBenchViewProps {
     description: string,
     baseId: string
   ) => void;
+  variants: VariantId[];
+  variantLocked: boolean;
   onSelectVariant: (variant: VariantId) => void;
   onUpdateStation: (updated: StationConfig) => void;
   onUpdateDev: (patch: Partial<DevUnitState>) => void;
@@ -106,6 +108,8 @@ interface StationBenchViewProps {
   /** İstasyon dosyası düzenleyici (canlı modda sunucuya yazar). */
   editor?: {
     live: boolean;
+    variant?: string;
+    variantChannels?: string[];
     defaultStation: string;
     defaults: Record<string, any>;
     onStationsChanged: () => Promise<void> | void;
@@ -130,6 +134,8 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
   onSendMessageOnce,
   onSelectStation,
   onCreateStation,
+  variants,
+  variantLocked,
   onSelectVariant,
   onUpdateStation,
   onUpdateDev,
@@ -818,10 +824,11 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
                             onClick={(e) => e.stopPropagation()}
                             className="flex items-center gap-0.5 p-0.5 bg-slate-200/80 dark:bg-[#0B0F17] rounded border border-slate-300 dark:border-slate-700"
                           >
-                            {(['A', 'B'] as const).map((v) => (
+                            {(variants.length ? variants : ['—']).map((v) => (
                               <button
                                 key={v}
                                 type="button"
+                                disabled={variantLocked || !variants.length}
                                 onClick={() => onSelectVariant(v)}
                                 className={`px-2 py-0.5 text-[10px] font-mono rounded transition-colors ${
                                   station.variant === v
@@ -1595,6 +1602,8 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
             defaultStation={editor?.defaultStation ?? ''}
             defaults={editor?.defaults ?? {}}
             locked={runOwner !== 'idle'}
+            variant={editor?.variant}
+            variantChannels={editor?.variantChannels}
             onSelectStation={onSelectStation}
             onStationsChanged={editor?.onStationsChanged ?? (() => {})}
             onApply={editor?.onApply ?? onApplyStation}
@@ -1914,12 +1923,13 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
                 <label className="block text-slate-500 dark:text-slate-400 mb-1">
                   {t("Bench Varyantı")}
                 </label>
-                <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 dark:bg-[#0B0F17] rounded-md">
-                  {(['A', 'B'] as const).map((v) => (
+                <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 dark:bg-[#0B0F17] rounded-md max-h-40 overflow-auto">
+                  {(variants.length ? variants : ['—']).map((v) => (
                     <button
                       key={v}
                       type="button"
-                      onClick={() => onSelectVariant(v)}
+                      disabled={variantLocked || !variants.length}
+                                onClick={() => onSelectVariant(v)}
                       className={`py-1.5 font-mono rounded transition-colors ${
                         station.variant === v
                           ? 'bg-white dark:bg-[#192233] text-sky-600 dark:text-sky-400 font-semibold shadow-xs'
@@ -1954,7 +1964,7 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
               <div className="p-3 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0F17] space-y-1.5">
                 <div className="text-[11px] font-mono text-slate-400">{t("Aktif Çalıştırma Komutu")}</div>
                 <div className="text-xs font-mono text-sky-600 dark:text-sky-400 break-all">
-                  pytest --station={station.id} --variant={station.variant}
+                  ASL_STATION=stations/{station.id}.toml pytest
                 </div>
               </div>
 

@@ -4,7 +4,7 @@ __author__ = "İsmail Baysal"
 
 import time
 
-from asl_testing import variant, verify_equal, verify_less, verify_true, verify_wait
+from asl_testing import after_event, variant, verify_equal, verify_less, verify_true, verify_wait
 
 
 def test_boot_time(bench):
@@ -44,3 +44,17 @@ class TestHealth:
         bench.dut.ensure()
         rec = signals.health.wait(lambda s: s.voltage > 0, timeout=1.0)
         verify_equal(rec.snapshot().voltage, 28, "Voltage")
+
+
+@after_event("powerup")
+class TestPowerUp:
+    """One power cycle for the class; its tests read the record by the common names."""
+
+    def test_modes(self, bench, signals):
+        history = bench.event_record("powerup").history(signals.status)
+        verify_equal(history.changes("mode"), [0, 2], "Modes")
+
+    def test_time_of_mode_2(self, bench, signals):
+        rec = bench.event_record("powerup")
+        first = rec.history(signals.status).first(mode=2)
+        verify_less(first.host_time - rec.start_time, bench.values.boot_time, "Time to mode 2")

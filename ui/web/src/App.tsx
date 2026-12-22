@@ -91,6 +91,7 @@ export default function App() {
   const [reportRuns, setReportRuns] = useState<RunInfo[]>([]);
   const [reportRun, setReportRun] = useState('');
   const [runReport, setRunReport] = useState<RunReportData | null>(null);
+  const [variantInfo, setVariantInfo] = useState<L.ServerVariants | null>(null);   // canlı: projenin variant tablosu
   const [benchOwnsHw, setBenchOwnsHw] = useState(false);
   const [wizard, setWizard] = useState<WizardMode | null>(null);
   const benchOwnsHwRef = useRef(false);
@@ -198,8 +199,19 @@ export default function App() {
       }
     }
     setTests(mapped);
+    if (refresh) loadVariants();
     loadRules();                              // [tool.asl] rules (the project's common rules) may have changed too
     return mapped.length;
+  };
+
+  const loadVariants = async () => {
+    try {
+      const v = await L.api<L.ServerVariants>('variants');
+      setVariantInfo(v);
+      if (v.error) notify(v.error);
+    } catch (e) {
+      notify((e as Error).message);
+    }
   };
 
   const loadStations = async () => {
@@ -235,6 +247,7 @@ export default function App() {
       try {
         setProject(await L.api<L.ServerProject>('project'));
         await loadStations();
+        await loadVariants();
         await loadTests();
       } catch (e) {
         notify(String((e as Error).message));
@@ -817,6 +830,24 @@ export default function App() {
     isSignalsPaused,
   ]);
 
+  const variantNames = live ? (variantInfo?.variants ?? []).map((v) => v.name) : ['A', 'B'];
+  const variantLocked = runOwner !== 'idle' || (live && (benchOwnsHw || !!benchSession?.open));
+  const selectVariant = async (variant: VariantId) => {
+    if (variant === station.variant) return;
+    if (!live) return updateActiveStation({ ...station, variant });
+    try {
+      const r = await L.api<{ problems: string[] }>(`stations/${encodeURIComponent(station.id)}/variant`, { variant });
+      await loadStations();
+      notify(
+        r.problems.length
+          ? tt('{s}: variant = "{v}" yazıldı, ama istasyon kontrolü sorun buldu: {p}', { s: station.id, v: variant, p: r.problems.join(' · ') })
+          : tt('{s}: variant = "{v}" yazıldı.', { s: station.id, v: variant })
+      );
+    } catch (e) {
+      notify((e as Error).message);
+    }
+  };
+
   const updateActiveStation = (updated: StationConfig) => {
     setStations((prev) => ({ ...prev, [updated.id]: updated }));
     setLocalOverridesCount((c) => c + 1);
@@ -1377,11 +1408,12 @@ export default function App() {
         })),
         { separator: true },
         { heading: 'Seçenekler' },
+        ...(variantNames.length
+          ? variantNames.map((v) => ({ label: `Variant ${v}`, checked: station.variant === v, disabled: variantLocked, hint: live ? `${station.id}.toml` : '@variant', onClick: () => void selectVariant(v) }))
+          : [{ label: "Variant (projede tanımlı değil)", hint: '[tool.asl] variants', disabled: true, onClick: () => undefined }]),
         ...(live
-          ? [{ label: 'Variant (tasarımda)', hint: '@variant', disabled: true, onClick: () => undefined }]
+          ? []
           : [
-              { label: 'Variant A', checked: station.variant === 'A', disabled: busy, hint: '@variant', onClick: () => updateActiveStation({ ...station, variant: 'A' }) },
-              { label: 'Variant B', checked: station.variant === 'B', disabled: busy, onClick: () => updateActiveStation({ ...station, variant: 'B' }) },
               { label: 'Strict (test standardı kuralları)', checked: strictMode, hint: '--asl-strict', disabled: busy, onClick: () => setStrictMode((s) => !s) },
             ]),
       ],
@@ -1539,8 +1571,26 @@ export default function App() {
             station=<strong className="text-slate-900 dark:text-white">{station.id}</strong>
           </span>
           <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
-          <span className="text-slate-500 dark:text-slate-400 shrink-0" title={live ? t('Variant yapısı tasarım aşamasında: canlı projede henüz seçilemez.') : undefined}>
-            variant=<strong className={live ? 'text-slate-400' : 'text-sky-600 dark:text-sky-400'}>{station.variant}</strong>
+          <span className="text-slate-500 dark:text-slate-400 shrink-0" title={!variantNames.length ? t('Bu projede variant yok ([tool.asl] variants).') : variantLocked ? t('Koşu ya da Bench sürerken variant değişmez.') : t('İstasyon dosyasındaki variant satırı')}>
+            variant=
+            {live && variantNames.length > 0 ? (
+              <select
+                aria-label="variant"
+                value={station.variant}
+                disabled={variantLocked}
+                onChange={(e) => void selectVariant(e.target.value)}
+                className="ml-0.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#131A27] font-semibold text-sky-600 dark:text-sky-400 disabled:opacity-60"
+              >
+                {!variantNames.includes(station.variant) && <option value={station.variant}>{station.variant}</option>}
+                {variantNames.map((v) => (
+                  <option key={v} value={v}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <strong className={live ? 'text-slate-400' : 'text-sky-600 dark:text-sky-400'}>{station.variant}</strong>
+            )}
           </span>
           <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
           <span
@@ -1635,10 +1685,9 @@ export default function App() {
               setActiveStationId(newId);
               setLocalOverridesCount((c) => c + 1);
             }}
-            onSelectVariant={(variant: VariantId) => {
-              if (live) return notify(t('Variant yapısı tasarım aşamasında: canlı projede henüz seçilemez.'));
-              updateActiveStation({ ...station, variant });
-            }}
+            variants={variantNames}
+            variantLocked={variantLocked}
+            onSelectVariant={(variant: VariantId) => void selectVariant(variant)}
             onUpdateStation={updateActiveStation}
             onUpdateDev={(patch) => setDev((prev) => ({ ...prev, ...patch }))}
             onToggleChannelConnection={(chId) => {
@@ -1716,6 +1765,8 @@ export default function App() {
             }
             editor={{
               live,
+              variant: station.variant,
+              variantChannels: variantInfo?.variants.find((v) => v.name === station.variant && !v.error)?.channels,
               defaultStation,
               defaults: (project?.tool_asl as Record<string, any>) ?? {},
               onStationsChanged: async () => {
@@ -1763,7 +1814,9 @@ export default function App() {
 
         {activeTab === 'rules' && (
           <RulesView
-            rules={live ? L.liveRules(ruleInfo, tests, violations) : rules}
+            variant={live && variantNames.length ? station.variant : undefined}
+            variantError={live ? ruleInfo?.variants?.[station.variant]?.error : undefined}
+            rules={live ? L.liveRules(ruleInfo, tests, violations, station.variant) : rules}
             violations={violations}
             onShowInTrace={(t) => {
               setTraceFocus(t);

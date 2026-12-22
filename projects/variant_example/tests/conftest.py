@@ -9,6 +9,7 @@ import pytest
 
 from asl_testing import Bench
 from asl_testing.ui.inbench import current_bench
+from projects.variant_example import conditions  # noqa: F401  (defines "off" and "powerup")
 from projects.variant_example.channels import Channels
 from projects.variant_example.header import ProjectBase
 from projects.variant_example.rules import project_rules
@@ -24,7 +25,8 @@ def bench():
     if shared is not None:
         yield shared
         return
-    with Bench(STATION, Channels, PROJECTS, rules=project_rules(), variants=VARIANTS) as b:
+    with Bench(STATION, Channels, PROJECTS, rules=project_rules(), variants=VARIANTS,
+               log_dir=os.environ.get("ASL_LOG_DIR")) as b:
         yield b
 
 

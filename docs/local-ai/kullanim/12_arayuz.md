@@ -9,7 +9,7 @@ arayüzle uyumlu olması için ne gerektiği, kodun nerede olduğu.
 |---|---|
 | `asl-ui init` | Proje köküne `asl-ui.bat`, `asl-ui.sh`, `.vscode/tasks.json` yazar (varsa dokunmaz) |
 | `asl-ui --root <proje> --open` | Sunucuyu başlatır (127.0.0.1:8765, doluysa sıradaki port), tarayıcıyı açar |
-| `asl-ui new <klasör> [--name N] [--channel ATTR=ad:protokol:no ...] [--no-example] [--git]` | Yeni proje ([13_proje_yapisi.md](13_proje_yapisi.md)) |
+| `asl-ui new <klasör> [--name N] [--channel ATTR=ad:protokol:no ...] [--variant AD ...] [--no-example] [--git]` | Yeni proje ([13_proje_yapisi.md](13_proje_yapisi.md)) |
 | `python -m asl_testing.ui ...` | Aynısı |
 
 Seçenekler: `--root`, `--results` (koşu klasörleri), `--host`, `--port`, `--token` (erişim anahtarı), `--open`,
@@ -28,6 +28,7 @@ projects = ["lib.project.header:ProjectBase"]       # ilki header düzenleyicini
 messages = ["lib.icd.messages", "lib.icd.instances"]
 rules = "lib.project.rules:project_rules"          # arayüzün açtığı Bench'in ortak kuralları
 stations = "stations"
+variants = "lib.project.variants:VARIANTS"        # cihazın variant'ları varsa
 logs = "logs"
 station = "sim"                                    # varsayılan istasyon
 ```
@@ -59,7 +60,21 @@ Arayüzün başlattığı koşu `ASL_STATION` ve `ASL_LOG_DIR` verir; fixtures.p
 | Trace → Adımlar / Log | Aynı kayıtlar paketlerle aynı zaman çizgisinde (test bitince gelir) |
 | Koşu → Test türü | `@spec` `type`'a göre ağacı ve "Tümünü koş"u süzer |
 
-Variant: arayüzden seçilmez (pasif, `variant=—`); istasyon dosyasındaki `variant` satırı kullanılır ([15_variant.md](15_variant.md)). Strict (`--asl-strict`) v2.3'te
+## Variant alanı
+
+Üst şeritteki `variant=` listesi ve Koşu menüsü. Adlar `[tool.asl] variants` tablosundan; tablo yoksa pasif (`—`).
+
+- Seçim istasyon dosyasının `variant` satırına yazılır (`POST /api/stations/<ad>/variant`, `station_edit.set_variant`);
+  koşu ya da Bench açıkken 409. Kontrol sorun bulsa da yazar, sorunu bildirir.
+- `GET /api/variants` (`asl_testing.ui.variantinfo`, ayrı süreç): variant başına kanallar ve hata. Mesajlar
+  `Signals.make()` ile kurulur, Bench açılmaz (`made_signals`).
+- Testte `runs_on` (`Project.variants`): `@variant`'ın uyduğu adlar; seçili variant yoksa listede, test ağaçta soluk.
+- İstasyon kontrolü: variant'ın mesajları kurulabiliyor mu, kanallarının (`Signals.channels()`) `[interfaces]` satırı var mı.
+- Koşunun variant'ı `RUN_BEGIN` satırındadır: `sim_b (variant B)` (`runs.split_station`); raporda görünür.
+- Rules sekmesi: ortak kuralların yanında seçili variant'ın `rules=`'u (`GET /api/rules` → `variants`). Kuralın sinyali
+  (`signal`) o variant'ın `absent` listesindeyse satır soluk, denetlenmez. Atlanan testlerin `@rules`'ı listelenmez.
+
+Strict (`--asl-strict`) v2.3'te
 yok, canlı projede gösterilmez. Header'ın ofset ve toplam boyu dosyadaki sınıftan (`header_probe`, ctypes) okunur;
 tablo değişince ya da sınıf yüklenemezse boş kalır.
 
@@ -92,5 +107,6 @@ Test ve conftest dosyaları her koşuda yeniden okunur, `lib` modülleri okunmaz
 | `decorators.py` | Dekoratör düzenleme (ast, fark, sha, yedek `<logs>/.source-backup/`) |
 | `scaffold.py` | Proje sihirbazı |
 | `header_edit.py`, `header_probe.py` | Header düzenleyici ve etki analizi; `layout()` dosyadaki sınıfın gerçek boyu ve ofsetleri |
+| `variantinfo.py` | Variant adları, kanalları, `has_signal` (`GET /api/variants`) |
 | `ruleinfo.py` | Kuralların okunur özeti (Rules sekmesi, `GET /api/rules`, toplamadaki `rule_info`) |
 | `static/` | Derlenmiş ön yüz (kaynak `ui/web`, React + Vite) |

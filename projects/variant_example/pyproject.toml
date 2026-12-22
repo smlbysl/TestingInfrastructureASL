@@ -1,0 +1,14 @@
+# asl-ui --root projects/variant_example: the interface on this example (its Variant field lists A, B and C).
+[tool.asl]
+channels = "projects.variant_example.channels:Channels"
+projects = ["projects.variant_example.header:ProjectBase"]
+rules = "projects.variant_example.rules:project_rules"
+variants = "projects.variant_example.variants:VARIANTS"
+stations = "stations"
+logs = "../../logs/variant_example"
+station = "sim_a"
+
+[tool.pytest.ini_options]
+pythonpath = ["../.."]
+testpaths = ["tests"]
+addopts = "-p asl_testing.testing.pytest_plugin"

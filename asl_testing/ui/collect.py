@@ -2,7 +2,7 @@
 
 The file is ASL_UI_COLLECT (a path the server gives). Each test: node id, the name the bench writes on its
 TEST_BEGIN line (the node id, or module.Class.method for a unittest TestCase), file, class, name, line, the @spec
-fields (of the test and of its class), @precondition, @after_event, @rules and the markers. The preconditions and
+fields (of the test and of its class), @precondition, @after_event, @rules, @variant and the markers. The preconditions and
 events the project defines (@precondition_def / @event_def) are listed too. Nothing runs and no bench is opened.
 """
 
@@ -46,6 +46,7 @@ def pytest_collection_finish(session):
     from asl_testing.testing.rules import rules_of
     from asl_testing.ui import ruleinfo
     from asl_testing.testing.spec import spec_of
+    from asl_testing.testing.variant import variants_of
     tests = []
     for item in session.items:
         obj = getattr(item, "obj", None)
@@ -81,6 +82,7 @@ def pytest_collection_finish(session):
             "event": conditions.event_of(item) or "",
             "rules": [_rule_name(r) for r in rules_of(item)],
             "rule_info": [ruleinfo._safe(r) for r in rules_of(item)],
+            "variant": [{"names": list(m.names), "has": m.has or ""} for m in variants_of(item)],
             "markers": sorted({m.name for m in item.iter_markers()} - {"parametrize", "usefixtures"}),
         })
     defined = {

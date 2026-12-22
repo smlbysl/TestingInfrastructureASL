@@ -5,7 +5,7 @@
 
 What a Bench does when it is made, without opening anything: Station.load, adapters(channels) (every line a channel
 of the ChannelSet, every via buildable with its section), power() ([power] valid), the classes of [nodes] and [dut],
-the variant (one of [tool.asl] variants).
+the variant (one of [tool.asl] variants): its messages can be made and every channel they are on has a line.
 The ChannelSet is [tool.asl] channels of the project's pyproject.toml.
 """
 
@@ -55,7 +55,12 @@ def run(root: Path, path: Path) -> dict:
         table = _import(settings["variants"]) if settings.get("variants") else None
         chosen = select_variant(station.variant, table, path.name)
         if chosen is not None:
-            chosen.signals_class(), chosen.dut_class(), chosen.rule_list()
+            from asl_testing.ui.variantinfo import made_signals
+            chosen.dut_class(), chosen.rule_list()
+            signals = made_signals(chosen, station.variant, [_import(p) for p in settings.get("projects") or []], table)
+            missing = [c for c in signals.channels() if c not in station.interfaces] if signals is not None else []
+            if missing:
+                raise ValueError(f'variant "{station.variant}" needs a line in [interfaces] for: {", ".join(missing)}')
     steps.append(("variant", variant))
     if chset is not None:
         steps.insert(0, ("interfaces", lambda: station.adapters(chset)))

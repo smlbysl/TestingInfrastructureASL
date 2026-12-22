@@ -20,7 +20,7 @@ import {
   RuleViolation,
 } from '../types/bench';
 import { ResizableRightPanel } from './ResizableRightPanel';
-import { useT } from '../i18n';
+import { fill, useT } from '../i18n';
 
 interface RulesViewProps {
   rules: RuleDefinition[];
@@ -29,6 +29,9 @@ interface RulesViewProps {
   onAddRule: (rule: Omit<RuleDefinition, 'id' | 'violationCount'>) => void;
   onClearViolations: () => void;
   onShowInTrace?: (timeSec: number) => void;
+  /** Seçili variant (canlı projede variant varsa). */
+  variant?: string;
+  variantError?: string;
 }
 
 export const RulesView: React.FC<RulesViewProps> = ({
@@ -38,6 +41,8 @@ export const RulesView: React.FC<RulesViewProps> = ({
   onAddRule,
   onClearViolations,
   onShowInTrace,
+  variant,
+  variantError,
 }) => {
   const t = useT();
   const [name, setName] = useState('');
@@ -109,6 +114,7 @@ export const RulesView: React.FC<RulesViewProps> = ({
   const scopeLabel = (s: 'ALL' | RuleSource) => {
     if (s === 'default') return t("varsayılan (Bench)");
     if (s === 'project') return t("ortak (proje)");
+    if (s === 'variant') return variant ? `variant ${variant}` : 'variant';
     if (s === 'test') return '@rules';
     if (s === 'DUT') return 'DUT';
     return t("Tüm Kapsamlar");
@@ -191,7 +197,7 @@ export const RulesView: React.FC<RulesViewProps> = ({
 
               {openMenu === 'scope' && (
                 <div className="absolute left-0 top-full mt-1 w-48 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131A27] shadow-xl py-1.5 z-50 text-xs">
-                  {(['ALL', 'default', 'project', 'test', 'DUT'] as const).map((sc) => (
+                  {(['ALL', 'default', 'project', ...(variant ? (['variant'] as const) : []), 'test', 'DUT'] as const).map((sc) => (
                     <button
                       key={sc}
                       type="button"
@@ -225,6 +231,11 @@ export const RulesView: React.FC<RulesViewProps> = ({
 
         <div className="flex-1 overflow-auto p-5">
           <div className="min-w-[660px] space-y-4">
+            {variantError && (
+              <div className="p-2 rounded border border-rose-500/40 bg-rose-500/10 text-rose-500 text-xs font-mono">
+                variant {variant}: {variantError}
+              </div>
+            )}
             {/* Rules Table */}
             <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A27] overflow-hidden">
               <table className="w-full text-left border-collapse text-xs">
@@ -241,7 +252,7 @@ export const RulesView: React.FC<RulesViewProps> = ({
                 </thead>
                 <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800/70">
                   {filteredRules.map((r) => (
-                    <tr key={r.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/30">
+                    <tr key={r.id} className={`hover:bg-slate-50 dark:hover:bg-slate-800/30 ${r.state === 'absent' ? 'opacity-45' : ''}`}>
                       <td className="py-2.5 px-4 font-mono font-semibold text-slate-900 dark:text-white">
                         {r.name}
                       </td>
@@ -255,6 +266,11 @@ export const RulesView: React.FC<RulesViewProps> = ({
                         </span>
                       </td>
                       <td className="py-2.5 px-4 text-right">
+                        {r.state === 'absent' ? (
+                          <span className="text-[11px] font-mono text-slate-400" title={fill(t("variant {v}: bu sinyal yok, kural denetlenmez"), { v: variant ?? '' })}>
+                            {t('bu variant\'ta yok')}
+                          </span>
+                        ) : (
                         <div className="inline-flex items-center gap-1">
                           <button
                             type="button"
@@ -289,6 +305,7 @@ export const RulesView: React.FC<RulesViewProps> = ({
                             allow
                           </button>
                         </div>
+                        )}
                       </td>
                     </tr>
                   ))}

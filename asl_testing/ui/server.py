@@ -73,7 +73,7 @@ from asl_testing.ui import decorators, header_edit, instance, launcher, scaffold
 from asl_testing.ui.project import Project, StationError, find_root
 from asl_testing.ui.runner import Busy, Runner
 from asl_testing.ui.bench_session import BenchSession
-from asl_testing.ui.runs import Runs, split_result
+from asl_testing.ui.runs import Runs, split_result, split_station
 
 STATIC = Path(__file__).resolve().parent / "static"
 RUN_FILES = {"traffic.csv", "errors.log", "spec.csv", "results.jsonl"}
@@ -151,6 +151,7 @@ class App:
         self.runner = Runner(project, self.runs)
         self.bench = BenchSession(project, self.runner)
         self._tests: Optional[dict] = None
+        self._variants: Optional[dict] = None           # what asl_testing.ui.variantinfo found, with the tests
         self._tests_lock = threading.Lock()
         self._begun: dict = {}                          # run -> {test name: time of its TEST_BEGIN}
 
@@ -179,8 +180,20 @@ class App:
     def tests(self, refresh: bool = False) -> dict:
         with self._tests_lock:
             if self._tests is None or refresh:
-                self._tests = {**self.project.tests(), "collected": time.time()}
+                found = self.project.tests()
+                if self.project.settings.get("variants"):
+                    self._variants = self.project.variants(found["tests"])
+                self._tests = {**found, "collected": time.time()}
             return self._tests
+
+    def variants(self) -> dict:
+        """The variants of the project; {"variants": []} without [tool.asl] variants."""
+        if not self.project.settings.get("variants"):
+            return {"spec": "", "error": "", "variants": []}
+        with self._tests_lock:
+            if self._variants is None:
+                self._variants = self.project.variants([])
+            return self._variants
 
     def live(self, run: str, offset: int) -> dict:
         """The boundary rows of traffic.csv as the events the page follows (run_start, test_start, test_end, run_end,
@@ -193,7 +206,8 @@ class App:
         for row in tail["lines"]:
             t, kind, text = _epoch(row[0]), row[2], row[4]
             if kind == "RUN_BEGIN":
-                events.append({"type": "run_start", "t": t, "station": text, "total": self.runner.total(tests, run),
+                events.append({"type": "run_start", "t": t, "station": split_station(text)[0],
+                               "total": self.runner.total(tests, run),
                                "pid": None})
             elif kind == "RUN_END":
                 events.append({"type": "run_end", "t": t, "summary": self.runs.summary(run).get("summary", {})})
@@ -338,8 +352,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(station_edit.schema())
         if len(parts) == 3 and parts[0] == "stations" and parts[2] == "file":
             return self._json(station_edit.read(app.project.stations_dir, parts[1]))
+        if parts == ["variants"]:
+            return self._json(app.variants())
         if parts == ["rules"]:
-            return self._json(app.project.rules())
+            return self._json(app.project.rules((app._tests or {}).get("tests", [])))
         if parts == ["tests"]:
             return self._json(app.tests(refresh=q("refresh") == "1"))
         if parts == ["source"]:
@@ -419,7 +435,8 @@ class Handler(BaseHTTPRequestHandler):
             if parts[1:] == ["project", "new"]:
                 result = scaffold.create(Path(str(body.get("root") or "")), str(body.get("name") or ""),
                                          body.get("channels") or [], body.get("header") or None,
-                                         example=bool(body.get("example", True)), git=bool(body.get("git")))
+                                         example=bool(body.get("example", True)), git=bool(body.get("git")),
+                                         variants=body.get("variants") or [])
                 check = Project(Path(result["root"]), python=app.project.python).tests(timeout=120)
                 result["check"] = {"tests": len(check["tests"]), "code": check["code"], "error": check["error"]}
                 if body.get("open", True):
@@ -464,7 +481,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(app.bench.stop_tests())
                 return self._json(app.runner.stop())
             editing = parts[1:] in (["stations"], ["default-station"]) or (
-                len(parts) == 4 and parts[1] == "stations" and parts[3] == "save" and not body.get("dry_run"))
+                len(parts) == 4 and parts[1] == "stations" and (
+                    parts[3] == "variant" or parts[3] == "save" and not body.get("dry_run")))
             if editing and (app.runner.status()["busy"] or app.bench.is_open):
                 raise Busy("a run is going: station files are locked until it ends")
             if parts[1:] == ["stations"]:
@@ -477,6 +495,9 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("data: the content of the file expected")
                 return self._json(station_edit.save(app.project, parts[2], body["data"],
                                                     force=bool(body.get("force")), dry_run=bool(body.get("dry_run"))))
+            if len(parts) == 4 and parts[1] == "stations" and parts[3] == "variant":
+                names = [v["name"] for v in app.variants()["variants"]]
+                return self._json(station_edit.set_variant(app.project, parts[2], str(body.get("variant") or ""), names))
             if len(parts) == 4 and parts[1] == "stations" and parts[3] == "validate":
                 return self._json(station_edit.validate(app.project, parts[2]))
             if len(parts) == 4 and parts[1] == "stations" and parts[3] in ("status", "check"):
@@ -631,6 +652,8 @@ def _new(argv: list) -> int:
     parser.add_argument("--name", help="name of the project (default: the folder's name)")
     parser.add_argument("--channel", action="append", default=[], metavar="[ATTR=]name:protocol:interface",
                         help="a channel, e.g. CONTROL=rs422.p0:rs422:0 (again for more; default: one rs422 channel)")
+    parser.add_argument("--variant", action="append", default=[], metavar="NAME",
+                        help="a variant of the device, e.g. A (again for more; default: a project without variants)")
     parser.add_argument("--no-example", action="store_true", help="no example message and test")
     parser.add_argument("--git", action="store_true", help="git init")
     args = parser.parse_args(argv)
@@ -643,7 +666,7 @@ def _new(argv: list) -> int:
     folder = Path(args.folder)
     try:
         result = scaffold.create(folder, args.name or folder.resolve().name, channels or scaffold.default_channels(),
-                                 example=not args.no_example, git=args.git)
+                                 example=not args.no_example, git=args.git, variants=args.variant)
     except ValueError as error:
         print(f"asl-ui new: {error}", file=sys.stderr)
         return 2
