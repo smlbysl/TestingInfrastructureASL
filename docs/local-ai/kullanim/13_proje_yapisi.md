@@ -43,12 +43,22 @@ cd ../radar && python -m pytest          # örnek test sim'de geçer
 Kanal biçimi `ATTR=ad:protokol:interface` (protokol: rs422, ethernet, mil1553). Dolu klasör reddedilir.
 `--no-example` örnek mesaj ve testi yazmaz, `--git` `git init` yapar. `ATTR=` verilmezse addan üretilir.
 
+`--variant A --variant B` (sihirbazın son adımında "A, B"): `instances.py`, `messages.py` ve `sim.toml` yerine şunlar gelir
+([15_variant.md](15_variant.md)); `[tool.asl] variants`, `Bench(variants=VARIANTS)` ve `signals` fixture'ı da yazılır.
+
+| Dosya | İçine ne yazılır |
+|---|---|
+| `lib/project/variants.py` | `VARIANTS`: bütün farklar |
+| `lib/icd/signals.py` | Ortak adlar: `Status(RxGroup)`, `DeviceSignals(Signals)` |
+| `lib/icd/variant_a/` | `messages.py` (sınıflar), `__init__.py` (`SignalsA.build()`) |
+| `stations/sim_a.toml` | Variant başına bir istasyon, `variant = "A"` |
+
 - **Aç**: `[tool.asl]` varsa açar; yoksa **Bağla** kanal / header / mesaj modülü / istasyon / log yerini seçtirir ve
   yalnızca `[tool.asl]` yazar.
 - **Farklı kaydet**: boş klasöre kopya; `logs/`, `stations/local.toml`, `.venv`, `.git`, önbellek ve yedekler
   kopyalanmaz. "Yalnızca iskelet" testleri almaz.
 
-Python'dan (`asl_testing.ui.scaffold`): `render(name, channels, header=None, example=True) -> {yol: metin}`,
+Python'dan (`asl_testing.ui.scaffold`): `render(name, channels, header=None, example=True, variants=None) -> {yol: metin}`,
 `create(folder, name, channels, ...)`, `save_as(src, dst, skeleton=False, name="")`, `inspect(folder)`,
 `candidates(folder)`, `link(folder, settings)`, `default_channels()`; hata `ScaffoldError`.
 

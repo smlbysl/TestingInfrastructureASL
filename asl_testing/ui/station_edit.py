@@ -191,6 +191,15 @@ def save(project, name: str, data: dict, force: bool = False, dry_run: bool = Fa
     return out
 
 
+def set_variant(project, name: str, variant: str, names: list) -> dict:
+    """Writes variant = "..." into the station file. The choice is written also when the check of the station then
+    finds problems (a line of the new variant is missing): they are in the answer, the rest of the desk is the user's."""
+    if variant not in names:
+        raise ValueError(f"no variant {variant!r} (variants: {', '.join(names) or 'none'})")
+    data = {**read(project.stations_dir, name)["data"], "variant": variant}
+    return save(project, name, data, force=True)
+
+
 def create(project, name: str, copy_from: str = "") -> dict:
     folder = project.stations_dir
     path = path_of(folder, name)

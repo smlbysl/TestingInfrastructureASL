@@ -66,7 +66,7 @@ yoksa soft hatalar tek `AssertionError` (FAILED). `TEST_END` satırı sonucu ta�
 
 | Dosya | İçerik |
 |---|---|
-| `traffic.csv` | RX / TX / RX-INVALID / RX-UNKNOWN satırları + `RUN_BEGIN`, `SUITE_BEGIN`, `TEST_BEGIN`, `TEST_END <ad> <SONUÇ>`, `EVENT_BEGIN/END`, `SUITE_END`, `RUN_END` |
+| `traffic.csv` | RX / TX / RX-INVALID / RX-UNKNOWN satırları + `RUN_BEGIN` (`sim_b (variant B)`), `SUITE_BEGIN`, `TEST_BEGIN`, `TEST_END <ad> <SONUÇ>`, `EVENT_BEGIN/END`, `SUITE_END`, `RUN_END` |
 | `errors.log` | Bağlantı hataları, bozuk paketler, zaman aşımları |
 | `spec.csv` | Test başına `@spec` alanları ve sonuç ([10_spec.md](10_spec.md)) |
 

@@ -87,7 +87,7 @@ Dosya, Yeni proje dört adımlık bir sihirbaz açar.
 1. **Klasör:** boş ya da henüz olmayan bir klasör seçin.
 2. **Ad ve kanallar:** her kanalın adı, koddaki adı, simülasyondaki protokolü ve arayüz numarası.
 3. **Header:** hazır alanları değiştirin ya da silip kendiniz kurun. Aileler, gelen paketin hangi alanlardan tanınacağını söyler.
-4. **Seçenekler:** örnek mesaj ve test, isteğe bağlı `git init`.
+4. **Seçenekler:** cihazın variant'ları (varsa, ör. `A, B`), örnek mesaj ve test, isteğe bağlı `git init`.
 
 ![Yeni proje, 2. adım: ad ve kanallar](wiz2.webp)
 
@@ -115,6 +115,16 @@ asl-ui new D:/projeler/fan_kontrol --name fan_kontrol --channel CONTROL=rs422.p0
 ```
 
 `--channel` değeri `KodAdı=kanal.adı:protokol:arayüz` biçimindedir. `--no-example` örnek mesaj ve testi yazmaz, `--git` depoyu da başlatır.
+:::
+
+::: ornek Variant'ları olan bir cihaz için proje
+Son adımda variant adlarını yazın ya da komutta her biri için `--variant` verin:
+
+```bash
+asl-ui new D:/projeler/fan_kontrol --variant A --variant B
+```
+
+`lib/project/variants.py` (farkların tablosu), `lib/icd/signals.py` (ortak adlar), `lib/icd/variant_a` ve `variant_b` (mesajlar), `stations/sim_a.toml` ve `sim_b.toml` oluşur. Örnek test iki istasyonda da geçer.
 :::
 
 ## Var olan projeyi açma ve bağlama
@@ -212,6 +222,20 @@ Ofset ve "Toplam … bayt" dosyadaki sınıftan (ctypes) okunur. Tabloyu değiş
 İstasyon, bir masanın ayar dosyasıdır: `stations/<ad>.toml`. Aynı testler başka istasyonla başka donanımda koşar.
 
 Dosya menüsündeki İstasyon başlığından seçin. Koşu ya da Bench açıkken değiştirilemez. Seçiminiz sonraki koşulara `ASL_STATION` olarak gider.
+
+## Variant seçme
+
+Cihazın variant'ları varsa üst şeritte `variant=` yanında bir liste çıkar. Adlar projenin variant tablosundan gelir (`pyproject.toml`, `[tool.asl] variants`). Aynı seçim Koşu menüsünde de vardır.
+
+Seçim, istasyon dosyasındaki `variant` satırına yazılır; VS Code'dan koşulan testler de onu kullanır. Koşu ya da Bench açıkken değiştirilemez.
+
+![Variant B seçili: bu variant'ta atlanacak test soluk](variant.webp)
+
+- Seçilen variant'ta atlanacak testler ağaçta soluk görünür.
+- Variant'ın kullandığı bir kanalın istasyonda satırı yoksa seçim yine yazılır ve eksik kanal bildirilir. Satırı İstasyon dosyası görünümünde ekleyin ya da o variant'ın istasyonunu seçin.
+- Koşunun hangi variant'la yapıldığı raporda istasyonun yanında yazar.
+
+Listede ad yoksa projede variant tanımlı değildir ve `variant=—` görünür.
 
 ## Bench görünümleri
 
@@ -552,7 +576,6 @@ Bu alanlar ekranda görünür ama canlı projede bir şey yapmaz ya da boş kal�
 | Alan | Bunun yerine |
 |---|---|
 | Rules sekmesinde askıya alma / izin düğmeleri | Kodda: `bench.rules.suspended(...)`, `bench.rules.allow(...)` |
-| Variant A / B | Variant yapısı tasarım aşamasında; canlı projede seçilemez, `variant=—` görünür |
 | Signals | Yok |
 | HttpCom Servis URL, Yeni Bench Config Tanımla | İstasyon dosyası görünümü |
 | Bench, Uygula | Gerekmez. Adaptörler ayarlarını Bench açılırken yazar. |

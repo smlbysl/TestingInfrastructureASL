@@ -245,7 +245,8 @@ class Bench:
         self._spec_csv = (file, csv.writer(file))
         self._spec_csv[1].writerow(spec_mod.CSV_HEADER)
         log.info(f"RUN files: {run_dir}")
-        self.marker("RUN_BEGIN", self._station_name())
+        variant = f" (variant {self.variant})" if self.variant is not None else ""
+        self.marker("RUN_BEGIN", self._station_name() + variant)
 
     def _station_name(self) -> str:
         return self.station.path.stem if self.station.path is not None else "station"

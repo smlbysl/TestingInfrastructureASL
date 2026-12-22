@@ -118,7 +118,7 @@ interface Inspect {
   pyproject: boolean;
   tool_asl: Record<string, any>;
   ready: boolean;
-  candidates: { channels: string[]; projects: string[]; messages: string[]; rules?: string[]; folders: string[] };
+  candidates: { channels: string[]; projects: string[]; messages: string[]; rules?: string[]; variants?: string[]; folders: string[] };
 }
 
 /** Dosya → Yeni proje / Aç / Farklı kaydet. Başarılı olunca sayfa yeni projeyle yeniden yüklenir. */
@@ -138,6 +138,7 @@ export const ProjectWizard: React.FC<{ mode: WizardMode; current: string; locked
   const [protocols, setProtocols] = useState<string[]>(['rs422', 'ethernet', 'mil1553']);
   const [header, setHeader] = useState<HeaderSpec | null>(null);
   const [example, setExample] = useState(true);
+  const [variants, setVariants] = useState('');
   const [git, setGit] = useState(false);
   // aç
   const [recent, setRecent] = useState<{ root: string; name: string; exists: boolean }[]>([]);
@@ -182,6 +183,7 @@ export const ProjectWizard: React.FC<{ mode: WizardMode; current: string; locked
       projects: (r.tool_asl.projects || [c.projects?.[0] || ''])[0] || '',
       messages: (r.tool_asl.messages || c.messages || []).join(', '),
       rules: r.tool_asl.rules || c.rules?.[0] || '',
+      variants: r.tool_asl.variants || c.variants?.[0] || '',
       stations: r.tool_asl.stations || c.folders?.find((f: string) => f.endsWith('stations')) || 'stations',
       logs: r.tool_asl.logs || 'logs',
     });
@@ -194,6 +196,8 @@ export const ProjectWizard: React.FC<{ mode: WizardMode; current: string; locked
   const channelNames = channels.map((c) => `Channels.${c.attr || attrOf(c.name)}`);
   const setCh = (i: number, patch: Partial<Channel>) => setChannels((cs) => cs.map((c, j) => (j === i ? { ...c, ...patch } : c)));
 
+  const variantList = variants.split(/[\s,]+/).filter(Boolean);
+
   const create = async () => {
     const body = {
       root: folder,
@@ -205,6 +209,7 @@ export const ProjectWizard: React.FC<{ mode: WizardMode; current: string; locked
         families: header.families.map(({ isNew, ...f }) => f),
       },
       example,
+      variants: variantList,
       git,
       open: true,
     };
@@ -324,6 +329,10 @@ export const ProjectWizard: React.FC<{ mode: WizardMode; current: string; locked
             )}
             {step === 3 && (
               <div className="space-y-2">
+                <label className="block space-y-1">
+                  <div className="text-slate-500">{t('Cihazın variant\'ları (virgülle, ör. A, B; boş: variant yok)')}</div>
+                  <input className={input} value={variants} placeholder="A, B" onChange={(e) => setVariants(e.target.value)} />
+                </label>
                 <label className="flex items-center gap-2">
                   <input type="checkbox" checked={example} onChange={(e) => setExample(e.target.checked)} />
                   {t('Örnek mesaj ve örnek test ekle (lib/icd, test_cases/test_example.py)')}
@@ -336,10 +345,10 @@ export const ProjectWizard: React.FC<{ mode: WizardMode; current: string; locked
                   {`${folder}
   pyproject.toml   [tool.asl] + pytest (pythonpath = ["."])
   asl-ui.bat · asl-ui.sh · .vscode/tasks.json
-  lib/project/     settings, types, channels, header, conditions, rules, fixtures
-  lib/icd/         messages.py, instances.py
+  lib/project/     settings, types, channels, header, conditions, rules, fixtures${variantList.length ? ', variants' : ''}
+  lib/icd/         ${variantList.length ? `signals.py, ${variantList.map((v) => `variant_${v.toLowerCase()}/`).join(' ')}` : 'messages.py, instances.py'}
   lib/helpers/
-  stations/sim.toml
+  stations/        ${variantList.length ? variantList.map((v) => `sim_${v.toLowerCase()}.toml`).join(', ') : 'sim.toml'}
   test_cases/      conftest.py${example ? ', test_example.py' : ''}
   logs/`}
                 </div>
@@ -427,6 +436,7 @@ export const ProjectWizard: React.FC<{ mode: WizardMode; current: string; locked
                     ['projects', t('Header sınıfı (ProjectBase)'), inspect.candidates.projects],
                     ['messages', t('Mesaj modülleri (virgülle)'), inspect.candidates.messages],
                     ['rules', t('Ortak kurallar (her test, isteğe bağlı)'), inspect.candidates.rules || []],
+                    ['variants', t("Variant tablosu (isteğe bağlı)"), inspect.candidates.variants || []],
                     ['stations', t('İstasyon klasörü'), inspect.candidates.folders],
                     ['logs', t('Koşu klasörü'), []],
                   ] as [string, string, string[]][]

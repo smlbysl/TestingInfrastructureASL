@@ -1121,6 +1121,117 @@ if not manual.ask("Soğutma fanı dönüyor mu?"):           # testte de sorabil
 ```
 :::
 
+@@ variant | Variant | Cihazın farklı sürümlerini aynı testlerle koşun.
+
+## Variant tablosu
+
+Variant'lar arasındaki bütün farklar tek tabloda durur. Hangi variant'ın bağlı olduğunu istasyon söyler.
+
+```python
+from asl_testing import Variant
+
+VARIANTS = {
+    "A": Variant(signals="lib.icd.variant_a:SignalsA", values={"boot_time": 3.0, "temp_max": 85}),
+    "B": Variant(signals="lib.icd.variant_b:SignalsB", values={"boot_time": 5.0, "temp_max": 70},
+                 dut="lib.project.dut:DutB", rules="lib.project.rules:rules_b"),
+    "C": Variant(base="A", values={"temp_max": 95}),     # A gibi, yalnızca bir sınır farklı
+}
+```
+
+```toml
+# stations/lab_b.toml, ilk [bölüm]den önce
+variant = "B"
+```
+
+:: signals :: Variant'ın mesajları, ortak adlarla.
+:: values :: Sınırlar, süreler. Testte `bench.values.temp_max`. Her variant'ta aynı adlar bulunmalıdır.
+:: dut, rules :: Yalnızca bu variant'ın DUT sınıfı ve kuralları.
+:: base :: Başka bir variant'tan başlar; yalnızca yazılan değişir.
+
+Bench'e `Bench(STATION, Channels, PROJECTS, variants=VARIANTS)` ile, unittest'te `BenchTestCase.variants` ile, arayüze `[tool.asl] variants = "lib.project.variants:VARIANTS"` ile verilir. `asl-ui new ... --variant A --variant B` bunların hepsini kurar.
+
+## Ortak sinyal adları
+
+Testler mesaj yerine ortak ad kullanır. Her variant kendi mesajlarını bu adlara bağlar.
+
+```python
+from asl_testing import Convert, RxGroup, Signals, TxGroup
+
+class Status(RxGroup):                                   # lib/icd/signals.py: testlerin gördüğü adlar
+    mode: int
+    temp: float
+    serial: int
+
+class Command(TxGroup):
+    mode_req: int
+
+class DeviceSignals(Signals):
+    status: Status
+    command: Command
+
+class SignalsA(DeviceSignals):                           # lib/icd/variant_a: alan adları aynı
+    def build(self):
+        self.status = Status(status_a(DEV, TEST, 0x50))
+        self.command = Command(command_a(TEST, DEV, 0x51))
+
+class SignalsB(DeviceSignals):                           # lib/icd/variant_b: iki mesaj, başka ad ve ölçek
+    def build(self):
+        self.status = Status(status_b(DEV, TEST, 0x60), health_b(DEV, TEST, 0x61),
+                             names={"mode": "op_state",
+                                    "temp": Convert("temp_raw", read=lambda v: v / 10,
+                                                    write=lambda v: round(v * 10))},
+                             missing=["serial"])         # bu variant'ta yok
+        self.command = Command(command_b(TEST, DEV, 0x62))
+```
+
+Mesaj nesnelerini `build()` içinde oluşturun, dosyanın en üstünde değil. Yanlış ya da eksik adlar Bench açılırken tek hatada yazılır.
+
+## Variant'tan bağımsız test
+
+:: signals.status.mode :: Son gelen değer.
+:: signals.status.wait(mode=4, timeout=1.0, after=mark) :: Koşul sağlanınca kayıt, süre dolarsa `None`.
+:: signals.status.history.first(mode=1, after=mark) :: Mode ilk ne zaman 1 oldu.
+:: signals.status.history.changes("mode", after=mark) :: Mode'un aldığı değerler, sırayla.
+:: signals.command.send(mode_req=4) :: Komutun bütün mesajlarını gönderir. Değerler test sonunda geri döner.
+:: signals.command.start(mode_req=1) / stop() :: Periyodik gönderim.
+
+```python
+def test_mode_degisimi(bench, signals):                  # her variant'ta aynı
+    mark = bench.mark()
+    signals.command.send(mode_req=4)
+    kayit = signals.status.wait(mode=4, timeout=1.0, after=mark)
+    verify_true(kayit is not None, "Mode 4")
+    verify_less(kayit.snapshot().temp, bench.values.temp_max, "Sıcaklık")
+```
+
+DUT, node ve kurallar da ortak adı alır: `heartbeat = "status"`, `@on("status.mode")`, `Range("status", "mode", 0, 7)`.
+
+::: ornek Yalnızca bazı variant'larda koşan test
+```python
+from asl_testing import variant
+
+@variant(has="status.serial")                            # bu sinyali olan variant'larda
+def test_seri_no(signals):
+    verify_equal(signals.status.serial, 123, "Seri no")
+
+@variant("A", "C")                                       # adıyla
+def test_eski_arayuz(bench): ...
+```
+
+Diğer variant'larda test SKIPPED olur, ön koşulu ve olayı da çalışmaz.
+:::
+
+::: ornek Bütün variant'ları koşmak
+Her istasyon ayrı bir koşudur:
+
+```bash
+ASL_STATION=stations/sim_a.toml pytest
+ASL_STATION=stations/sim_b.toml pytest
+```
+
+Tam örnek depodaki `projects/variant_example` klasöründedir. Variant yapısı simülasyonda denendi, gerçek cihazda henüz denenmedi.
+:::
+
 @@ kosul | Ön koşul ve olay | Cihazı hazırlayın; power cycle gibi bir olayı bir kez yapıp testleri kayıttan koşun.
 
 ## Hangisini kullanmalı

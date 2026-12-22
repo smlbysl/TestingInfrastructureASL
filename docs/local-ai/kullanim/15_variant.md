@@ -176,5 +176,7 @@ Bütün variant'ları koşmak istasyon başına bir koşudur (örnek projede `AS
 `Group`'tur. `declared_names(cls, base)` yazılı adları okur. `group.history` bir `GroupHistory`,
 `variants_of` sonucu `Mark(names, has)` listesidir.
 
-**Henüz yok:** `@after_event` kaydında grup sorgusu, arayüzde
-variant seçimi. Sıradaki adımlar: `docs/FAZLAR.md` Faz 12.
+`Signals.make()` mesajları kurar ve adları denetler, `attach()` buna Bench bağlantısını ekler; `channels()` mesajların
+kanal adlarıdır. Arayüzde seçim: [12_arayuz.md](12_arayuz.md#variant-alanı); yeni proje: [13_proje_yapisi.md](13_proje_yapisi.md#sihirbaz).
+
+**Henüz yok:** `@after_event` kaydında grup sorgusu. Gerçek cihazda denenmedi.

@@ -283,4 +283,17 @@ Kullanıcı kararı: yapı belirli bir hatta özgü değil, genel.
 | `projects/variant_example/` | DUT, node ve ortak kurallar tek yazılır |
 | `tests/test_signal_names.py` | Bir ve iki mesajla aynı çağrılar, aynı kural sonuçları |
 
-Sıradaki: 6 arayüz, sihirbaz, kılavuzlar. Gerçek cihazda denenmedi.
+### Adım 6: arayüz, sihirbaz, kılavuzlar
+
+| Dosya | Değişiklik |
+|---|---|
+| `asl_testing/ui/variantinfo.py` | Yeni: projenin variant'ları, kanalları, `has=` cevapları (ayrı süreç) |
+| `asl_testing/ui/server.py`, `station_edit.py`, `project.py`, `collect.py` | `GET /api/variants`, `POST /api/stations/<ad>/variant`, testte `runs_on` |
+| `asl_testing/ui/validate.py` | Variant'ın mesajları kurulur; eksik `[interfaces]` satırı bildirilir |
+| `asl_testing/bench/signals.py`, `bench.py` | `Signals.make()`, `channels()`; `RUN_BEGIN` satırında variant |
+| `asl_testing/ui/scaffold.py` | `asl-ui new --variant A --variant B`, sihirbazda aynı alan; Bağla'da `variants` |
+| `ui/web/` | Variant listesi, soluk testler, raporda variant |
+| `tools/manual/` | Arayüz: Variant seçme; kod: Variant sekmesi |
+| `tests/test_ui_variant.py` | Yeni testler |
+
+Gerçek cihazda denenmedi. Açık: `@after_event` kaydında grup sorgusu.

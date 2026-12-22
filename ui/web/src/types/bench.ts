@@ -7,7 +7,8 @@ export type WorkspaceTab =
   | 'report';
 
 export type StationId = string;
-export type VariantId = 'A' | 'B';
+/** Projenin variants tablosundaki ad ([tool.asl] variants); '—' = istasyonda yok. */
+export type VariantId = string;
 export type LinkKind = 'rs232' | 'rs422' | 'rs485' | 'ethernet' | 'mil1553';
 export type AdapterKind = 'httpcom' | 'serial' | 'udp' | 'sim';
 export type FilterMode = 'NONE' | 'INCLUSIVE' | 'EXCLUSIVE';
@@ -194,6 +195,9 @@ export interface TestCaseSpec {
   technique: string;
   phase: 'power-up' | 'operation' | 'diagnostics' | 'bus' | 'shutdown';
   preconditions: string[];
+  /** @variant: testin koştuğu variant'lar (canlı); yoksa hepsinde koşar. */
+  runsOn?: VariantId[];
+  variantText?: string;
   variantOnly?: VariantId;
   requiresManual?: boolean;
   status: TestResultStatus;

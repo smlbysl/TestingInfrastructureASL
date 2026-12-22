@@ -34,6 +34,12 @@ def split_result(text: str) -> tuple[str, str]:
     return (name, last) if last in RESULTS else (text, "")
 
 
+def split_station(text: str) -> tuple[str, str]:
+    """ "sim_b (variant B)" -> ("sim_b", "B"); without variants the text is the station."""
+    m = re.fullmatch(r"(.*) \(variant (.*)\)", text)
+    return (m[1], m[2]) if m else (text, "")
+
+
 class Runs:
     def __init__(self, folder: Path):
         self.folder = Path(folder)
@@ -72,7 +78,7 @@ class Runs:
         return state
 
     def _read_state(self, path: Path) -> dict:
-        state = {"station": "", "started": None, "finished": None, "begun": False, "ended": False,
+        state = {"station": "", "variant": "", "started": None, "finished": None, "begun": False, "ended": False,
                  "done": 0, "summary": {}, "tests": {}, "current": "", "times": {}, "packets": {}}
         begun_at: dict = {}
         with open(path, encoding="utf-8", errors="replace", newline="") as f:
@@ -88,7 +94,8 @@ class Runs:
                     continue
                 kind, text = row[2], row[4]
                 if kind == "RUN_BEGIN":
-                    state.update(begun=True, ended=False, station=text, started=row[0])
+                    station, variant = split_station(text)
+                    state.update(begun=True, ended=False, station=station, variant=variant, started=row[0])
                 elif kind == "RUN_END":
                     state.update(ended=True, finished=row[0], current="")
                 elif kind == "TEST_BEGIN":

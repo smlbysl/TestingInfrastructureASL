@@ -10,7 +10,6 @@ import {
   TestResultStatus,
   TestStepRecord,
   TrafficRecord,
-  VariantId,
 } from './types/bench';
 
 const token = (() => {
@@ -99,6 +98,14 @@ export interface ServerStation {
   power_outputs?: Record<string, Record<string, number>>;
   nodes?: Record<string, string>;
   dut?: string;
+  variant?: string;
+}
+
+/** Projenin variant'ları (asl_testing.ui.variantinfo); [tool.asl] variants yoksa variants boş. */
+export interface ServerVariants {
+  spec: string;
+  error: string;
+  variants: { name: string; channels: string[]; error: string }[];
 }
 
 /** Bir testin koddaki özellikleri (asl_testing.ui.collect). */
@@ -116,6 +123,8 @@ export interface ServerTest {
   precondition?: string;
   event?: string;
   rules?: string[];
+  variant?: { names: string[]; has: string }[];
+  runs_on?: string[];
   rule_info?: ServerRule[];
   markers: string[];
 }
@@ -168,7 +177,7 @@ export function toStation(s: ServerStation): StationConfig {
     label: s.name,
     description: s.error ? `⚠ ${s.error}` : s.file,
     httpComUrl: undefined,
-    variant: '—' as VariantId,                 // variant yapısı tasarımda: canlı projede seçim yok
+    variant: s.variant || '—',
     channels: lines.map(([key, line], i) => ({
       id: `ch-${i}`,
       name: key,
@@ -242,6 +251,8 @@ export function toTest(t: ServerTest): TestCaseSpec {
     technique: sp.priority || '',
     phase: '' as TestCaseSpec['phase'],
     preconditions: [t.precondition, t.event ? `@after_event ${t.event}` : ''].filter(Boolean) as string[],
+    runsOn: t.runs_on,
+    variantText: (t.variant || []).map((v) => [...v.names, ...(v.has ? [`has=${v.has}`] : [])].join(', ')).join(' + ') || undefined,
     status: 'pending',
     pythonCode: '',
     steps: [],

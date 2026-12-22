@@ -7,6 +7,7 @@ import { fill, useT } from '../i18n';
 export interface RunInfo {
   id: string;
   station: string;
+  variant?: string;
   started: string | null;
   finished: string | null;
   summary: Record<string, number>;
@@ -139,7 +140,8 @@ export const RunReport: React.FC<Props> = ({ runs, run, report, onSelectRun, fil
           ) : (
             <div className="min-w-[660px] space-y-5">
               <div className="text-[11px] font-mono text-slate-500">
-                {report.run.station} · {report.run.started || '—'} → {report.run.finished || (report.run.running ? t('sürüyor') : '—')}
+                {report.run.station}
+                {report.run.variant ? ` · variant ${report.run.variant}` : ''} · {report.run.started || '—'} → {report.run.finished || (report.run.running ? t('sürüyor') : '—')}
               </div>
               <div className="grid grid-cols-6 gap-3 font-mono tabular-nums">
                 <div className={kpi}>

@@ -34,7 +34,7 @@ Kod ile doküman çelişirse kod doğrudur; farkı düzelt.
 | Bench | `bench/` (bench, station, power, manual, node, dut, signals), `psu/` | Kapsam: run / suite / test; güç aç-kapa ve DUT durumu geri alınmaz, history silinmez |
 | Test katmanı | `testing/` (verify, log, rules, conditions, spec, variant, unittest_case, pytest_plugin) | step / soft_step YOK (projenin conftest'i) |
 | Servisler | `services/` (comm_logger, errors, monitor) | Koşu dosyaları |
-| Arayüz | `ui/` (sunucu, scaffold, header_edit, inbench, ...), `ui/web/` (React), `ui/static/` | `docs/UI.md`, `kullanim/12`, `13` |
+| Arayüz | `ui/` (sunucu, scaffold, header_edit, inbench, ...), `ui/web/` (React), `ui/static/` | `docs/UI.md`, `kullanim/12`, `13`; variant seçimi `ui/variantinfo.py` |
 
 ## 1. Analiz
 

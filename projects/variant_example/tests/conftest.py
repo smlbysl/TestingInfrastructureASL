@@ -24,7 +24,8 @@ def bench():
     if shared is not None:
         yield shared
         return
-    with Bench(STATION, Channels, PROJECTS, rules=project_rules(), variants=VARIANTS) as b:
+    with Bench(STATION, Channels, PROJECTS, rules=project_rules(), variants=VARIANTS,
+               log_dir=os.environ.get("ASL_LOG_DIR")) as b:
         yield b
 
 

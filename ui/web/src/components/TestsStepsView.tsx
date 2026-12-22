@@ -21,7 +21,7 @@ import {
 import { TestCaseSpec, TestResultStatus, VariantId } from '../types/bench';
 import { ResizableRightPanel } from './ResizableRightPanel';
 import { DefinedConditions, TestProperties } from './TestProperties';
-import { useT } from '../i18n';
+import { fill, useT } from '../i18n';
 
 interface TestsStepsViewProps {
   /** Canlı modda proje kökü: "VS Code'da aç" vscode://file/<kök>/<dosya>:<satır> açar. */
@@ -205,13 +205,14 @@ export const TestsStepsView: React.FC<TestsStepsViewProps> = ({
                   <div className="ml-5 pl-2.5 border-l border-slate-200 dark:border-slate-800 mt-0.5 space-y-0.5">
                     {fileTests.map((tc) => {
                       const isSel = activeTest?.id === tc.id;
-                      const wrongVariant = tc.variantOnly && tc.variantOnly !== variant;
+                      const wrongVariant = tc.runsOn ? !tc.runsOn.includes(variant) : !!tc.variantOnly && tc.variantOnly !== variant;
                       return (
                         <button
                           key={tc.id}
                           type="button"
                           onClick={() => setSelectedTestId(tc.id)}
-                          className={`w-full text-left px-2 py-1.5 rounded-md flex items-start gap-2 transition-colors ${
+                          title={wrongVariant ? fill(t('variant {v}: bu test atlanır (@variant: {w})'), { v: variant, w: tc.variantText ?? tc.variantOnly ?? '' }) : undefined}
+                          className={`${wrongVariant ? 'opacity-45 ' : ''}w-full text-left px-2 py-1.5 rounded-md flex items-start gap-2 transition-colors ${
                             isSel
                               ? 'bg-sky-500/15 text-slate-900 dark:text-white'
                               : 'hover:bg-slate-100 dark:hover:bg-slate-800/60 text-slate-600 dark:text-slate-300'
@@ -223,9 +224,11 @@ export const TestsStepsView: React.FC<TestsStepsViewProps> = ({
                               {tc.tcId} · {tc.name}
                             </div>
                             <div className="text-[11px] font-mono text-slate-400 truncate">
-                              {tc.className ? `${tc.className} · ` : ''}
-                              {tc.requirements.join(', ')}
-                              {wrongVariant ? ` · Varyant ${tc.variantOnly} (skip)` : ''}
+                              {[
+                                tc.className,
+                                tc.requirements.join(', '),
+                                tc.variantText || tc.variantOnly ? `@variant ${tc.variantText ?? tc.variantOnly}${wrongVariant ? ' (skip)' : ''}` : '',
+                              ].filter(Boolean).join(' · ')}
                             </div>
                           </div>
                         </button>
