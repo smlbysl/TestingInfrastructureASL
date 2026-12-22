@@ -297,3 +297,15 @@ Kullanıcı kararı: yapı belirli bir hatta özgü değil, genel.
 | `tests/test_ui_variant.py` | Yeni testler |
 
 Gerçek cihazda denenmedi. Açık: `@after_event` kaydında grup sorgusu.
+
+## Rapor ve DOORS aktarımı
+
+| Dosya | Değişiklik |
+|---|---|
+| `asl_testing/report/` | Yeni: koşu kaydı (`results.jsonl`), test dosyasından prosedür, eşleme, `report.html`, DOORS CSV, Word, `asl-report` |
+| `asl_testing/testing/log.py` | `Listener`, `rule`, `step_begin` / `step_end`; satır biçimleri aynı |
+| `asl_testing/testing/pytest_plugin.py` | pytest-reporter-html adımlarını izler, hata metnini kayda yazar, `[tool.asl] report = true` |
+| `asl_testing/bench/bench.py` | Koşu klasörüne `results.jsonl` |
+| `examples/report_demo/` | Bilerek kalan testlerle örnek |
+
+Kullanım: `docs/local-ai/kullanim/16_rapor_doors.md`. Gerçek DOORS'ta ve şirket modülüyle denenmedi.

@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test raporu</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--ink:#1b2430;--soft:#5a6675;--line:#d9dee5;--head:#eceff3;--sel:#dfe9f7;--link:#1d5fa8;
+--ok:#1b7f4b;--okb:#e2f3e9;--bad:#b3261e;--badb:#fbe6e4;--warn:#8a5a00;--warnb:#fbf0d5;--none:#5a6675;--noneb:#e8ebef;
+--rx:#1d5fa8;--tx:#7a3ea8;--mono:ui-monospace,"Cascadia Mono",Consolas,"DejaVu Sans Mono",monospace}
+@media(prefers-color-scheme:dark){:root{--bg:#14181e;--card:#1b2028;--ink:#e4e8ee;--soft:#9aa6b5;--line:#323a46;--head:#232a34;
+--sel:#263a55;--link:#8bb8ee;--ok:#6fd09b;--okb:#17352a;--bad:#ff9a92;--badb:#45211f;--warn:#e9bd62;--warnb:#3b2f14;
+--none:#a9b4c2;--noneb:#2b323c;--rx:#8bb8ee;--tx:#cda2ee}}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:14px/1.45 "Segoe UI",system-ui,sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--link);outline-offset:1px}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:10px 16px 0}
+.run{display:flex;gap:6px 18px;flex-wrap:wrap;align-items:baseline}
+.run h1{font-size:17px;margin:0;font-weight:600}.run span{color:var(--soft)}
+nav{display:flex;gap:2px;margin-top:8px;flex-wrap:wrap}
+nav button{border:0;background:none;padding:7px 12px;border-bottom:3px solid transparent;color:var(--soft)}
+nav button[aria-selected=true]{color:var(--ink);border-color:var(--link);font-weight:600}
+main{flex:1;min-height:0;display:flex}
+main>section{flex:1;min-width:0;min-height:0;display:none}
+main>section.on{display:flex}
+#tests{gap:0}
+.side{width:340px;flex:none;border-right:1px solid var(--line);background:var(--card);display:flex;flex-direction:column;min-height:0}
+.side .top{padding:10px;border-bottom:1px solid var(--line);display:grid;gap:8px}
+input[type=search],select{border:1px solid var(--line);border-radius:5px;background:var(--card);padding:5px 8px;min-width:0}
+.chips{display:flex;gap:5px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);border-radius:5px;background:var(--card);padding:2px 8px;color:var(--soft);font-size:13px}
+.chip[aria-pressed=true]{background:var(--sel);color:var(--ink);border-color:var(--link)}
+.list{overflow:auto;flex:1}
+.group{padding:7px 10px 3px;color:var(--soft);font-size:12px;overflow-wrap:anywhere}
+.item{display:grid;grid-template-columns:auto 1fr;gap:1px 8px;width:100%;text-align:left;border:0;background:none;padding:6px 10px;border-bottom:1px solid var(--line)}
+.item:hover{background:var(--head)}.item[aria-current=true]{background:var(--sel)}
+.item b{font-weight:600;overflow-wrap:anywhere}.item small{grid-column:2;color:var(--soft)}
+.res{font-size:11px;font-weight:700;padding:1px 6px;border-radius:4px;white-space:nowrap;align-self:start;margin-top:2px;display:inline-block}
+.PASSED,.PASS{color:var(--ok);background:var(--okb)}.FAILED,.FAIL{color:var(--bad);background:var(--badb)}
+.ERROR{color:var(--warn);background:var(--warnb)}.SKIPPED,.NOTRUN,.UNKNOWN{color:var(--none);background:var(--noneb)}
+.detail{flex:1;min-width:0;overflow:auto;padding:16px 20px 40px}
+.detail h2{margin:0;font-size:19px;overflow-wrap:anywhere}.detail h3{font-size:15px;margin:22px 0 8px}
+.facts{display:grid;grid-template-columns:auto 1fr;gap:2px 14px;margin:10px 0 0;max-width:900px}
+.facts dt{color:var(--soft)}.facts dd{margin:0;overflow-wrap:anywhere}
+.why{background:var(--badb);border-radius:6px;padding:10px 14px;margin-top:14px;max-width:1100px}
+.why.ERROR{background:var(--warnb);color:var(--ink)}.why.SKIPPED,.why.NOTRUN{background:var(--noneb);color:var(--ink)}
+.why ul{margin:4px 0 0;padding-left:18px}.why li button{border:0;background:none;padding:0;text-align:left;color:inherit;text-decoration:underline;text-underline-offset:2px;font-family:var(--mono);font-size:13px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.45 var(--mono);margin:8px 0 0}
+.wrap{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:6px}
+table{border-collapse:collapse;width:100%}
+th{text-align:left;background:var(--head);font-weight:600;font-size:13px;color:var(--soft);white-space:nowrap}
+th,td{padding:5px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+tbody tr:last-child>td{border-bottom:0}
+td.m,.log{font-family:var(--mono);font-size:12.5px}
+tr.step>td{background:var(--head);font-weight:600}
+tr.bad>td{background:var(--badb)}tr.warned>td{background:var(--warnb)}
+.go{border:0;background:none;color:var(--link);padding:0;text-align:left}
+.go:hover{text-decoration:underline}
+.logbox{display:flex;flex-direction:column;min-height:0;flex:1;min-width:0}
+.bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line);background:var(--card)}
+.bar input{flex:1 1 220px}.bar .n{color:var(--soft);font-size:13px}
+.scroll{overflow:auto;flex:1;background:var(--card)}
+.detail .logbox{border:1px solid var(--line);border-radius:6px;overflow:hidden;max-height:78vh}
+.log th{position:sticky;top:0;z-index:1}
+.log td{padding:2px 8px;border-bottom:1px solid var(--line)}
+.log td.t{white-space:nowrap;color:var(--soft);text-align:right;font-variant-numeric:tabular-nums}
+.log td.k{white-space:nowrap;font-weight:600}.log td.x{overflow-wrap:anywhere;white-space:pre-wrap}
+.log tr[data-i]{cursor:pointer}.log tr[data-i]:hover>td{background:var(--head)}
+.log tr.at>td{box-shadow:inset 0 2px var(--link),inset 0 -2px var(--link)}
+.k-RX{color:var(--rx)}.k-TX{color:var(--tx)}.k-bad{color:var(--bad)}.k-warn{color:var(--warn)}.k-ok{color:var(--ok)}
+.packet{padding:6px 10px 10px;background:var(--bg)}
+.packet table{width:auto}.packet td{border:0;padding:1px 14px 1px 0}.packet .ch{color:var(--bad);font-weight:700}
+.more{margin:10px}.empty{padding:24px;color:var(--soft)}
+.page{overflow:auto;padding:16px 20px;flex:1}
+.page .chips button.go{margin-right:10px}
+@media(max-width:800px){body{height:auto}#tests.on{display:block}.side{width:auto;max-height:45vh;border-right:0}.detail{padding:14px 12px}main>section.on{min-height:80vh}}
+@media print{body{height:auto}.side,nav,.bar{display:none}.detail,.scroll,.logbox{overflow:visible;max-height:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="run" id="run"></div>
+  <nav role="tablist" id="tabs"></nav>
+</header>
+<main>
+  <section id="tests"><div class="side"><div class="top">
+      <input type="search" id="find" placeholder="Test, gereksinim, açıklama ara" aria-label="Test ara">
+      <div class="chips" id="results"></div></div>
+    <div class="list" id="list"></div></div>
+    <div class="detail" id="detail"></div></section>
+  <section id="log"></section>
+  <section id="reqs"><div class="page" id="reqpage"></div></section>
+  <section id="rules"><div class="page" id="rulepage"></div></section>
+</main>
+<script>
+const D = /*DATA*/null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+const cls = r => String(r || "UNKNOWN").replace(" ", "");
+const badge = r => `<span class="res ${cls(r)}">${esc(r || "UNKNOWN")}</span>`;
+const pad = (n, w = 2) => String(n).padStart(w, "0");
+const clock = t => { const d = new Date(t * 1000); return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`; };
+const secs = s => s == null ? "" : s < 1 ? `${Math.round(s * 1000)} ms` : `${s.toFixed(2)} s`;
+const tests = [...D.tests, ...D.missing];
+const label = t => t.tc ? t.tc + (t.key.match(/\[.*$/) || [""])[0] : t.key.split(".").pop();
+tests.forEach((t, i) => { t.i = i; t.events ??= []; t.why ??= []; });
+
+/* ---------------------------------------------------------------- the rows of a log */
+function rowsOf(t) {
+  const out = [];
+  for (const e of t.events) {
+    const step = e.kind === "step" ? e.id : e.step;
+    if (e.kind === "step") out.push({t: e.t, kind: "Adım", step, text: `${e.id}  ${e.title}` + (e.error ? `  → ${e.error}` : ""), bad: !!e.error, color: e.error ? "bad" : ""});
+    else if (e.kind === "check") out.push({t: e.t, kind: "Doğrulama", step, text: `${e.name}: beklenen ${e.op} ${e.expected}, gerçekleşen ${e.actual}  ${e.result}`, bad: e.result === "FAILED", color: e.result === "FAILED" ? "bad" : "ok", src: e});
+    else if (e.kind === "rule") out.push({t: e.t, kind: "Kural", step, text: `${e.key}: ${e.reason} (${e.severity})`, bad: ["fail", "error"].includes(e.severity), color: ["fail", "error"].includes(e.severity) ? "bad" : e.severity === "warn" ? "warn" : "", src: e});
+    else out.push({t: e.t, kind: "Not", step, text: (e.level === "INFO" ? "" : e.level + "  ") + e.text, bad: e.level === "ERROR" || e.level === "CRITICAL", color: e.level === "WARNING" ? "warn" : e.level === "ERROR" ? "bad" : ""});
+  }
+  out.forEach(r => r.test = t);
+  return out;
+}
+const ms = t => Math.floor(t * 1000 + 1e-3);
+const packetRows = (() => {
+  const last = {};
+  return D.packets.map(p => {
+    const id = p.dir.slice(0, 2) + p.channel + p.message, before = last[id];
+    if (p.message) last[id] = p;
+    const test = D.tests.find(t => ms(p.t) >= ms(t.begin) && p.t <= (t.end ?? t.begin));
+    const near = (test?.events || []).filter(e => e.kind === "step" && ms(e.t) <= ms(p.t) && ms(p.t) <= ms(e.end ?? p.t)).map(e => e.id);
+    const step = near.filter(id => id === near[0] || id.startsWith(near[0] + ".")).pop();
+    const values = (p.fields || []).map(([n, v]) => `${n}=${Array.isArray(v) ? v.join(",") : v}`).join(" ");
+    const odd = p.dir.includes("-");
+    return {t: p.t, kind: p.dir.slice(0, 2), step, test, packet: p, before, msg: p.message, bad: odd, color: odd ? "bad" : p.dir.slice(0, 2),
+      text: `${odd ? p.dir + "  " : ""}${p.channel}  ${p.message || "?"}  ${values || p.data}`};
+  });
+})();
+/* traffic.csv has milliseconds: in the same millisecond a packet comes after the step that opened */
+function merged(rows, packets) {
+  const out = []; let i = 0;
+  for (const p of packets) {
+    while (i < rows.length && (ms(rows[i].t) < ms(p.t) || (ms(rows[i].t) === ms(p.t) && rows[i].kind === "Adım"))) out.push(rows[i++]);
+    out.push(p);
+  }
+  return out.concat(rows.slice(i));
+}
+const allRows = merged(D.tests.flatMap(rowsOf), packetRows);
+
+/* ---------------------------------------------------------------- the log panel */
+const KINDS = ["Adım", "Doğrulama", "Kural", "Not", "RX", "TX"];
+class Log {
+  constructor(box, rows, whole) {
+    Object.assign(this, {box, rows, whole, off: new Set(), only: false, msg: "", q: "", time: whole ? "clock" : "start", count: 400, open: new Set(), at: null});
+    const names = [...new Set(rows.map(r => r.msg).filter(Boolean))].sort();
+    const n = k => rows.filter(r => r.kind === k).length;
+    box.className = "logbox";
+    box.innerHTML = `<div class="bar"><input type="search" placeholder="Log içinde ara: kelimeler, alan=değer ya da /regex/" aria-label="Log içinde ara">
+      ${KINDS.map(k => `<button class="chip" aria-pressed="true" data-k="${k}">${k} ${n(k)}</button>`).join("")}
+      <button class="chip" aria-pressed="false" data-only>Yalnız hata</button>
+      <select data-msg aria-label="Mesaj"><option value="">Tüm mesajlar</option>${names.map(m => `<option>${esc(m)}</option>`).join("")}</select>
+      <select data-time aria-label="Zaman"><option value="start">Test başından</option><option value="clock">Saat</option><option value="delta">Önceki satırdan</option></select>
+      <button class="chip" data-prev title="Önceki hata">↑ Hata</button><button class="chip" data-next title="Sonraki hata">↓ Hata</button>
+      <button class="chip" data-csv>CSV indir</button><span class="n"></span></div>
+      <div class="scroll" tabindex="0"><table class="log"><thead><tr><th>Zaman</th>${whole ? "<th>Test</th>" : ""}<th>Adım</th><th>Tür</th><th style="width:100%">İçerik</th></tr></thead><tbody></tbody></table></div>`;
+    const q = s => box.querySelector(s);
+    q("[data-time]").value = this.time;
+    q("input").oninput = e => { this.q = e.target.value; this.draw(true); };
+    box.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { this.off.has(b.dataset.k) ? this.off.delete(b.dataset.k) : this.off.add(b.dataset.k); b.setAttribute("aria-pressed", !this.off.has(b.dataset.k)); this.draw(true); });
+    q("[data-only]").onclick = e => { this.only = !this.only; e.target.setAttribute("aria-pressed", this.only); this.draw(true); };
+    q("[data-msg]").onchange = e => { this.msg = e.target.value; this.draw(true); };
+    q("[data-time]").onchange = e => { this.time = e.target.value; this.draw(); };
+    q("[data-prev]").onclick = () => this.jump(-1); q("[data-next]").onclick = () => this.jump(1);
+    q("[data-csv]").onclick = () => this.csv();
+    q("tbody").onclick = e => {
+      if (e.target.closest("[data-more]")) { this.count += 1000; return this.draw(); }
+      const tr = e.target.closest("tr[data-i]"); if (!tr || String(getSelection())) return;
+      const r = this.shown[+tr.dataset.i]; if (!r.packet) return;
+      this.open.has(r) ? this.open.delete(r) : this.open.add(r); this.draw();
+    };
+    this.draw();
+  }
+  filter() {
+    let ok = () => true; const m = this.q.match(/^\/(.+)\/$/);
+    if (m) { try { const re = new RegExp(m[1], "i"); ok = r => re.test(r.text); } catch { ok = () => false; } }
+    else { const words = this.q.toLowerCase().split(/\s+/).filter(Boolean); if (words.length) ok = r => { const s = `${r.text} ${r.packet ? r.packet.data : ""}`.toLowerCase(); return words.every(w => s.includes(w)); }; }
+    return this.rows.filter(r => !this.off.has(r.kind) && (!this.only || r.bad) && (!this.msg || r.msg === this.msg) && ok(r));
+  }
+  draw(reset) {
+    if (reset) this.count = 400;
+    this.shown = this.filter();
+    const part = this.shown.slice(0, this.count), cols = this.whole ? 5 : 4;
+    this.box.querySelector("tbody").innerHTML = part.map((r, i) => {
+      const t = this.time === "clock" ? clock(r.t) : this.time === "delta" ? (i ? "+" + Math.max(0, r.t - part[i - 1].t).toFixed(3) : "0.000") : r.test ? Math.max(0, r.t - r.test.begin).toFixed(3) : "";
+      return `<tr data-i="${i}" class="${r === this.at ? "at " : ""}${r.bad ? "bad" : r.color === "warn" ? "warned" : r.kind === "Adım" ? "step" : ""}"><td class="t">${t}</td>${this.whole ? `<td class="k">${r.test ? esc(label(r.test)) : ""}</td>` : ""}<td>${esc(r.step ?? "")}</td><td class="k k-${r.color}">${r.kind}</td><td class="x">${esc(r.text)}</td></tr>` + (this.open.has(r) ? `<tr><td colspan="${cols}" class="packet">${this.packet(r)}</td></tr>` : "");
+    }).join("") + (this.shown.length > part.length ? `<tr><td colspan="${cols}"><button class="chip more" data-more>Devamını göster (${this.shown.length - part.length})</button></td></tr>` : "") || `<tr><td colspan="${cols}" class="empty">Bu süzgeçle satır yok.</td></tr>`;
+    this.box.querySelector(".n").textContent = `${this.shown.length} / ${this.rows.length} satır`;
+  }
+  packet(r) {
+    const old = Object.fromEntries((r.before?.fields || []).map(([n, v]) => [n, JSON.stringify(v)]));
+    const f = (r.packet.fields || []).map(([n, v]) => { const ch = r.before?.fields && old[n] !== JSON.stringify(v); return `<tr class="${ch ? "ch" : ""}"><td>${esc(n)}</td><td>${esc(Array.isArray(v) ? v.join(", ") : v)}</td><td>${typeof v === "number" && Number.isInteger(v) && v >= 0 ? "0x" + v.toString(16).toUpperCase() : ""}</td><td>${ch ? "önceki: " + esc(old[n]) : ""}</td></tr>`; }).join("");
+    return `${f ? `<table>${f}</table>` : ""}<pre>${esc(r.packet.data)}</pre>`;
+  }
+  show(r) {
+    this.at = r; let i = this.shown.indexOf(r);
+    if (i < 0) { this.off.clear(); this.only = false; this.msg = this.q = ""; this.box.querySelector("input").value = ""; this.box.querySelector("[data-msg]").value = ""; this.box.querySelector("[data-only]").setAttribute("aria-pressed", false); this.box.querySelectorAll("[data-k]").forEach(b => b.setAttribute("aria-pressed", true)); this.draw(true); i = this.shown.indexOf(r); }
+    if (i >= this.count) this.count = i + 200;
+    this.draw(); this.box.querySelector(`tr[data-i="${i}"]`)?.scrollIntoView({block: "center"});
+  }
+  jump(d) {
+    const from = this.shown.indexOf(this.at); let i = from < 0 ? (d > 0 ? -1 : this.shown.length) : from;
+    for (i += d; i >= 0 && i < this.shown.length; i += d) if (this.shown[i].bad) return this.show(this.shown[i]);
+  }
+  csv() {
+    const cell = s => `"${String(s ?? "").replace(/"/g, '""')}"`;
+    const lines = this.shown.map(r => [clock(r.t), r.test ? label(r.test) : "", r.step, r.kind, r.text, r.packet?.data].map(cell).join(","));
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeffTime,Test,Step,Kind,Text,Data\n" + lines.join("\n")], {type: "text/csv"}));
+    a.download = `${D.run.folder}_log.csv`; a.click();
+  }
+}
+
+/* ---------------------------------------------------------------- pages */
+const TABS = [["tests", "Testler"], ["log", "Tüm log"], ["reqs", "Gereksinimler"], ["rules", "Kurallar"]];
+let wholeLog = null, testLog = null, current = null; const filter = new Set();
+function tab(id) {
+  TABS.forEach(([k]) => { $(k).classList.toggle("on", k === id); $("tab-" + k).setAttribute("aria-selected", k === id); });
+  if (id === "log" && !wholeLog) wholeLog = new Log($("log").appendChild(document.createElement("div")), allRows, true);
+}
+function list() {
+  const q = $("find").value.toLowerCase(); let group = null, html = "";
+  for (const t of tests) {
+    if (filter.size && !filter.has(t.result)) continue;
+    if (q && ![t.key, t.tc, t.description, ...t.requirements].join(" ").toLowerCase().includes(q)) continue;
+    const g = t.file || t.key.split(".").slice(0, -1).join(".");
+    if (g !== group) html += `<div class="group">${esc(group = g)}</div>`;
+    html += `<button class="item" data-t="${t.i}" aria-current="${t === current}">${badge(t.result)}<b>${esc(label(t))}</b><small>${esc(t.description || t.key.split(".").pop())}</small></button>`;
+  }
+  $("list").innerHTML = html || `<div class="empty">Bu süzgeçle test yok.</div>`;
+}
+function stepTable(t) {
+  const checks = (id) => t.events.filter(e => e.kind !== "step" && e.kind !== "log" && e.step === id);
+  const line = e => e.kind === "check"
+    ? `<tr class="${e.result === "FAILED" ? "bad" : ""}"><td></td><td><button class="go" data-e="${t.events.indexOf(e)}">${esc(e.name)}</button></td><td class="m">${esc(e.op)} ${esc(e.expected)}</td><td class="m">${esc(e.actual)}</td><td>${badge(e.result)}</td><td></td></tr>`
+    : `<tr class="${["fail", "error"].includes(e.severity) ? "bad" : "warned"}"><td></td><td><button class="go" data-e="${t.events.indexOf(e)}">Kural ${esc(e.key)}</button></td><td colspan="2" class="m">${esc(e.reason)}</td><td>${badge(e.severity.toUpperCase()).replace("res ", `res ${e.severity === "fail" ? "FAILED " : "ERROR "}`)}</td><td></td></tr>`;
+  let html = "";
+  for (const s of t.events.filter(e => e.kind === "step")) {
+    const inside = t.events.filter(e => e.step === s.id || String(e.step ?? "").startsWith(s.id + "."));
+    const bad = s.error || inside.some(e => e.result === "FAILED");
+    html += `<tr class="step"><td>${esc(s.id)}</td><td colspan="3" style="padding-left:${10 + 16 * (s.id.split(".").length - 1)}px">${esc(s.title)}</td><td>${badge(bad ? "FAILED" : "PASSED")}</td><td class="m">${secs(s.end && s.end - s.t)}</td></tr>` + checks(s.id).map(line).join("");
+  }
+  const rest = checks(null);
+  if (rest.length) html += (html ? `<tr class="step"><td></td><td colspan="5">Adım dışında</td></tr>` : "") + rest.map(line).join("");
+  return html ? `<h3>Adımlar ve doğrulamalar</h3><div class="wrap"><table><thead><tr><th>Adım</th><th>İşlem / doğrulama</th><th>Beklenen</th><th>Gerçekleşen</th><th>Sonuç</th><th>Süre</th></tr></thead><tbody>${html}</tbody></table></div>` : "";
+}
+function show(t, push = true) {
+  current = t; list();
+  const ran = t.begin != null && t.end > t.begin;
+  const facts = [["Test", t.key], ["Açıklama", t.description], ["Gereksinimler", t.requirements.join(", ")], ["Ön koşul", [t.precondition, t.event && `olay: ${t.event}`].filter(Boolean).join(", ")],
+    ["Tür / öncelik", [t.spec?.type, t.spec?.priority].filter(Boolean).join(" / ")], ["Süre", ran ? `${secs(t.end - t.begin)}, ${clock(t.begin)}` : ""], ["Dosya", t.file && `${t.file}:${t.line}`]];
+  const failed = t.events.filter(e => e.result === "FAILED" || (e.kind === "rule" && ["fail", "error"].includes(e.severity)));
+  const text = e => e.kind === "check" ? `${e.name}: beklenen ${e.op} ${e.expected}, gerçekleşen ${e.actual}` : `Kural ${e.key}: ${e.reason}`;
+  const title = {FAILED: "Neden kaldı", ERROR: "Neden koşulamadı", SKIPPED: "Neden atlandı"}[t.result];
+  $("detail").innerHTML = `<h2>${badge(t.result)} ${esc(label(t))}</h2><dl class="facts">${facts.filter(f => f[1]).map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join("")}</dl>` +
+    (title ? `<div class="why ${cls(t.result)}"><b>${title}</b>${failed.length ? `<ul>${failed.map(e => `<li><button data-e="${t.events.indexOf(e)}">${esc(text(e))}</button></li>`).join("")}</ul>` : `<pre>${esc(t.error)}</pre>`}${t.trace ? `<details><summary>Python izi</summary><pre>${esc(t.trace)}</pre></details>` : ""}</div>` : t.result === "NOT RUN" ? `<div class="why NOTRUN">Bu test bu koşuda yer almadı.</div>` : "") +
+    stepTable(t) + (ran ? `<h3>Log</h3><div id="testlog"></div>` : "");
+  testLog = ran ? new Log($("testlog"), merged(rowsOf(t), packetRows.filter(r => r.test === t)), false) : null;
+  $("detail").querySelectorAll("[data-e]").forEach(b => b.onclick = () => testLog?.show(testLog.rows.find(r => r.src === t.events[+b.dataset.e])));
+  $("detail").scrollTop = 0;
+  if (push) history.replaceState(null, "", "#" + encodeURIComponent(t.key));
+}
+const open = t => { tab("tests"); show(t); };
+const links = ts => ts.map(t => `<button class="go" data-t="${t.i}">${badge(t.result)} ${esc(label(t))}</button>`).join(" ");
+function pages() {
+  const reqs = {}; tests.forEach(t => t.requirements.forEach(r => (reqs[r] ??= []).push(t)));
+  const state = ts => ts.some(t => t.result === "FAILED") ? "FAIL" : ts.every(t => t.result === "PASSED") ? "PASS" : "NOT RUN";
+  const names = Object.keys(reqs).sort();
+  $("reqpage").innerHTML = names.length ? `<div class="wrap"><table><thead><tr><th>Gereksinim</th><th>Sonuç</th><th style="width:100%">Testler</th></tr></thead><tbody>${names.map(r => `<tr><td>${esc(r)}</td><td>${badge(state(reqs[r]))}</td><td><div class="chips">${links(reqs[r])}</div></td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">Testlerde gereksinim yazılı değil (@spec requirements).</div>`;
+  const found = {}; D.tests.forEach(t => t.events.forEach(e => { if (e.kind === "rule") { const k = [e.key, e.severity].join("|"); (found[k] ??= {e, n: 0, ts: new Set(), why: new Set()}).n++; found[k].ts.add(t); found[k].why.add(e.reason); } }));
+  const rows = Object.values(found).sort((a, b) => "fail error warn expected".indexOf(a.e.severity) - "fail error warn expected".indexOf(b.e.severity));
+  $("rulepage").innerHTML = rows.length ? `<div class="wrap"><table><thead><tr><th>Kural</th><th>Seviye</th><th>İhlal</th><th>Neden</th><th>Testler</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r.e.key)}</td><td class="k-${{fail: "bad", error: "bad", warn: "warn"}[r.e.severity] || ""}">${esc(r.e.severity)}</td><td>${r.n}</td><td class="m">${[...r.why].slice(0, 5).map(esc).join("<br>")}${r.why.size > 5 ? `<br>… (${r.why.size})` : ""}</td><td>${links([...r.ts])}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">Bu koşuda kural ihlali yok.</div>`;
+}
+const started = D.run.started ? new Date(D.run.started * 1000) : null;
+$("run").innerHTML = `<h1>${esc(D.run.folder)}</h1><span>İstasyon: ${esc(D.run.station)}${D.run.variant ? ", variant " + esc(D.run.variant) : ""}</span>${started ? `<span>${started.toLocaleString("tr-TR")}</span>` : ""}${D.run.finished ? `<span>Süre: ${secs(D.run.finished - D.run.started)}</span>` : "<span>Koşu tamamlanmadı</span>"}<span>${D.packets.length + D.packets_left_out} paket${D.packets_left_out ? ` (${D.packets_left_out} tanesi raporda yok, traffic.csv'de)` : ""}</span>`;
+document.title = "Test raporu " + D.run.folder;
+$("tabs").innerHTML = TABS.map(([k, n]) => `<button role="tab" id="tab-${k}">${n}</button>`).join("");
+TABS.forEach(([k]) => $("tab-" + k).onclick = () => tab(k));
+$("results").innerHTML = ["PASSED", "FAILED", "ERROR", "SKIPPED", "NOT RUN"].map(r => [r, tests.filter(t => t.result === r).length]).filter(x => x[1]).map(([r, n]) => `<button class="chip" aria-pressed="false" data-r="${r}">${r} ${n}</button>`).join("");
+$("results").onclick = e => { const b = e.target.closest("[data-r]"); if (!b) return; const r = b.dataset.r; filter.has(r) ? filter.delete(r) : filter.add(r); b.setAttribute("aria-pressed", filter.has(r)); list(); };
+$("find").oninput = list;
+document.addEventListener("click", e => { const b = e.target.closest("[data-t]"); if (b) open(tests[+b.dataset.t]); });
+pages(); tab("tests");
+let wanted = ""; try { wanted = decodeURIComponent(location.hash.slice(1)); } catch {}
+const first = tests.find(t => t.key === wanted) || tests.find(t => t.result === "FAILED") || tests[0];
+if (first) show(first, false); else { list(); $("detail").innerHTML = `<div class="empty">Bu koşuda test yok.</div>`; }
+</script>
+</body>
+</html>

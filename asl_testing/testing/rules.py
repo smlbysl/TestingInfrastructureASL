@@ -693,13 +693,8 @@ class RuleEngine:
             if counts and severity == "error":
                 self._errors.append(f"{r.key}: {reason}")
         line = f"RULE {r.key}: {reason}"
-        if severity == "expected":
-            log.info(f"{line} (expected)")
-        elif severity == "warn":
-            log.warning(f"{line} (warn)")
-        else:
-            log.error(f"{line} ({severity})")
-            if counts and severity == "fail":
-                verify.add_soft(Check(f"RULE {r.key}", "rule", "", "", False, True, reason))
+        log.rule(r.key, reason, severity)
+        if counts and severity == "fail":
+            verify.add_soft(Check(f"RULE {r.key}", "rule", "", "", False, True, reason))
         level = logging.INFO if severity == "expected" else logging.WARNING if severity == "warn" else logging.ERROR
         RUN_LOG.log(level, "%s (%s)", line, severity)       # errors.log of the run: the Rules tab reads it

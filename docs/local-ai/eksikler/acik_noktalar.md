@@ -14,13 +14,14 @@
 | L5 | `@spec` satır biçimi | `requirement` / `description` marker satırları | Projede `spec.use_format(...)` | Rapor satırları eskisiyle aynı |
 | L6 | Yeni protokol (CAN, CameraLink ...) | UTS'deki protokol tanımı ve config anahtarları | `adapter/uts/protocols.py` (Protocol + config), satırda `protocol = "can"`, `FakeUtsAdapter` | Fake ile gönder / al testi; gerçek masada bir paket |
 | L7 | PSU modelleri | Gerçek cihazda komutlar | `asl_testing/psu/` (cpx400dp, genesys, n5700, scpi emülatörle denendi) | Gerçek cihazda `on/off/set/measure` |
+| L9 | Adım ve doğrulamaların rapora düşmesi | Şirketin `soft_step`'i ve EXPECTED / ACTUAL / RESULT satırları | Gerekirse `log.step_begin` / `step_end`, `report/record.py` `_EXPANDED` | report.html'de adımlar ve doğrulamalar tablo olarak görünür ([16](../kullanim/16_rapor_doors.md)) |
 | L8 | Operatör penceresi | Şirketteki popup | `manual.use(fn)` fixtures.py'de | Güçsüz masada `ensure()` |
 
 ## A — Kod açıkları
 
 | No | Ne | Not |
 |---|---|---|
-| A1 | Adım (step) ve doğrulama satırları koşu dosyalarında yok | Yalnızca log'da; arayüz Trace'te adım göremez. Öneri: CHECK / STEP satırları traffic.csv'ye (onay yok) |
+| A1 | Adım (step) ve doğrulama satırları koşu dosyalarında yok | `results.jsonl` ve report.html'de var ([16](../kullanim/16_rapor_doors.md)); arayüzün Trace'i henüz okumuyor |
 | A2 | Durumlu splitter yok | Seri hatta parçalı gelen paket birleştirilmez (`Splitter.split` tek çağrılık) |
 | A3 | Paket sonundaki fazla bayt kabul ediliyor | `ExtraBytes` kuralı uyarır (KNOWN_ISSUES K2, karar bekliyor) |
 | A4 | `flush(kanal)` yok | `flush()` adaptörün tüm kanallarını boşaltır |
@@ -31,7 +32,6 @@
 ## B — Bilinçli yapılmayanlar
 
 - Altyapıda `step` / `soft_step` yok (projenin conftest'i).
-- Kendi rapor biçimi yok (pytest-reporter-html ana rapor; koşu dosyaları izleme için).
 - Gücün aç / kapa durumu ve DUT durumu kapsam sonunda geri alınmaz; mesaj geçmişi silinmez.
 - Geriye uyumluluk katmanı / eski yol alias'ları yok.
 - `@replay` etiketi yok (oynatma istasyonla seçilir).

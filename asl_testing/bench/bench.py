@@ -59,6 +59,7 @@ from asl_testing.comm import Comm
 from asl_testing.events.types import BenchMarker
 from asl_testing.message.base import BaseMessageStructure
 from asl_testing.message.history import current_seq
+from asl_testing.report.record import FILE as RECORD_FILE, RunRecorder
 from asl_testing.services.comm_logger import CommLogger
 from asl_testing.services.errors import ErrorLog
 from asl_testing.testing import log, spec as spec_mod, verify
@@ -184,6 +185,7 @@ class Bench:
         self.run_dir: Optional[Path] = None                 # <log_dir>/<date_time>_<station>/ while open
         self._loggers: list = []
         self._spec_csv = None                               # (file, csv writer) of spec.csv while open
+        self.recorder: Optional[RunRecorder] = None         # results.jsonl of the run while open
 
     def open(self) -> None:
         """Opens Comm (the adapters start reading, the TX and watchdog threads start), the rules, the power values,
@@ -228,8 +230,8 @@ class Bench:
 
     def _open_logs(self) -> None:
         """With log_dir: one folder per run, <log_dir>/<YYYY-MM-DD_HH-MM-SS>_<station>/ (_2, _3 ... if it exists),
-        traffic.csv (CommLogger, with the boundary lines), errors.log (ErrorLog) and spec.csv (one line per test: its
-        @spec and result)."""
+        traffic.csv (CommLogger, with the boundary lines), errors.log (ErrorLog), spec.csv (one line per test: its
+        @spec and result) and results.jsonl (one line per test: its steps, checks, rule violations and log lines)."""
         if self.log_dir is None:
             return
         stem = f"{datetime.now():%Y-%m-%d_%H-%M-%S}_{self._station_name()}"
@@ -244,6 +246,7 @@ class Bench:
         file = open(run_dir / "spec.csv", "w", newline="", encoding="utf-8")
         self._spec_csv = (file, csv.writer(file))
         self._spec_csv[1].writerow(spec_mod.CSV_HEADER)
+        self.recorder = RunRecorder(run_dir / RECORD_FILE, station=self._station_name(), variant=self.variant)
         log.info(f"RUN files: {run_dir}")
         variant = f" (variant {self.variant})" if self.variant is not None else ""
         self.marker("RUN_BEGIN", self._station_name() + variant)
@@ -255,6 +258,9 @@ class Bench:
         for logger in self._loggers:                        # after comm.close(): the queued lines are written
             logger.close()
         self._loggers = []
+        if self.recorder is not None:
+            self.recorder.close()
+            self.recorder = None
         if self._spec_csv is not None:
             self._spec_csv[0].close()
             self._spec_csv = None
@@ -386,7 +392,12 @@ class Bench:
         verify.take_soft_failures()
         pre = precondition_of(test)
         if pre is not None:
-            self.run_precondition(pre)
+            try:
+                self.run_precondition(pre)
+            except ConditionFailed as exc:
+                if self.recorder is not None:
+                    self.recorder.outcome(_name_of(test), test, "ERROR", str(exc))
+                raise
             self.rules.sync()
             verify.take_soft_failures()
         self.test_mark = self.mark()
@@ -395,6 +406,8 @@ class Bench:
         scope.test = test
         self._scopes.append(scope)
         self.marker("TEST_BEGIN", scope.name)
+        if self.recorder is not None:
+            self.recorder.begin_test(scope.name, test)
         self.adapters.begin_test(scope.name)                # ReplayAdapter: the recording of this test starts
         scope.spec = spec_mod.spec_of(test)
         if scope.spec is not None:
@@ -417,6 +430,10 @@ class Bench:
         elif errors and result != "ERROR":
             result = "FAILED"
         self.marker("TEST_END", f"{scope.name} {result}")
+        if self.recorder is not None:
+            self.recorder.end_test(result)
+            if rule_errors:
+                self.recorder.outcome(scope.name, scope.test, "ERROR", "\n".join(map(str, rule_errors)))
         if self._spec_csv is not None:
             self._spec_csv[1].writerow(spec_mod.csv_row(scope.name, scope.spec, result))
             self._spec_csv[0].flush()
