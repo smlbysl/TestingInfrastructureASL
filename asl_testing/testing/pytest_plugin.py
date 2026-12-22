@@ -90,7 +90,7 @@ def pytest_sessionfinish(session):
         return
     from asl_testing.report import html
 
-    for run_dir in runs:
+    for run_dir in filter(lambda p: p.is_dir(), runs):    # a temporary folder may be gone
         try:
             html.write(run_dir, session.config.rootpath)
         except Exception as e:                            # the results stay; asl-report makes the page again
