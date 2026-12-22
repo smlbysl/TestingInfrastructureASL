@@ -5,10 +5,10 @@ __author__ = "İsmail Baysal"
 import threading
 import time
 import unittest
-from ctypes import LittleEndianStructure, c_uint8, c_uint16, c_uint32
+from ctypes import LittleEndianStructure, c_int16, c_uint8, c_uint16, c_uint32
 
-from asl_testing import (BaseMessageStructure, Channel, ChannelSet, Comm, Convert, Direction, FakeUtsAdapter, RxGroup,
-                         Signature)
+from asl_testing import (BaseMessageStructure, Bench, Channel, ChannelSet, Comm, Convert, CounterType, Direction, FakeUtsAdapter,
+                         MessageSent, RxGroup, Signals, Signature, Station, Timing, TxGroup, Variant)
 
 
 class Ch(ChannelSet):
@@ -204,6 +204,121 @@ class NameTests(GroupCase):
         self.assertIn("whole is not received", group.problems()[0])
         with self.assertRaises(TypeError):
             Status()
+
+
+class count(CounterType, endian="little"):
+    _fields_ = [("value", c_uint16)]
+
+
+class order_all(Head):
+    _fields_ = [("n", count), ("mode_req", c_uint8), ("limit", c_int16), ("gains", c_uint8 * 4)]
+    _direction = Direction.TX
+    _timing = Timing(0.02)
+
+
+class order_1(Head):
+    _fields_ = [("n", count), ("mode", c_uint16), ("gain_a", c_uint8 * 2)]
+    _direction = Direction.TX
+    _timing = Timing(0.02)
+
+
+class order_2(Head):
+    _fields_ = [("limit_raw", c_int16), ("gain_b", c_uint8), ("gain_c", c_uint8)]
+    _direction = Direction.TX
+    _channel = Ch.TWO
+
+
+class Order(TxGroup):
+    mode_req: int
+    limit: float
+    gains: list
+
+
+class OneOrder(Signals):
+    def build(self):
+        self.order = Order(order_all(messageId=0x10))
+
+
+class TwoOrders(Signals):
+    def build(self):
+        self.order = Order(order_1(messageId=0x10), order_2(messageId=0x11),
+                           names={"mode_req": "mode", "gains": ["gain_a", "gain_b", "gain_c"],
+                                  "limit": Convert("limit_raw", read=lambda v: v / 10, write=lambda v: round(v * 10))})
+
+
+class SendTests(unittest.TestCase):
+    def open(self, signals):
+        Head.clear_registry()
+        station = Station.from_dict({"variant": "X", "interfaces": {
+            "one": {"via": "sim", "protocol": "rs422", "interface": 1},
+            "two": {"via": "sim", "protocol": "rs422", "interface": 2}}})
+        bench = Bench(station, Ch, [Head], variants={"X": Variant(signals=signals)})
+        bench.open()
+        self.addCleanup(bench.close)
+        self.sent = []
+        bench.comm.subscribe(MessageSent, lambda ev: self.sent.append((type(ev.message).__name__, ev.snapshot())))
+        return bench, bench.signals.order
+
+    def wait_sent(self, n):
+        end = time.monotonic() + 1
+        while len(self.sent) < n and time.monotonic() < end:
+            time.sleep(0.002)
+        self.assertGreaterEqual(len(self.sent), n)
+
+    def test_the_same_call_on_both(self):
+        for signals, kinds in ((OneOrder, ["order_all"]), (TwoOrders, ["order_1", "order_2"])):
+            with self.subTest(signals.__name__):
+                _, order = self.open(signals)
+                self.assertTrue(order.send(mode_req=4, limit=80.0, gains=[1, 2, 3, 4]))
+                self.wait_sent(len(kinds))
+                self.assertEqual([k for k, _ in self.sent], kinds)          # in the order they are given
+                self.assertEqual((order.mode_req, order.limit, order.gains), (4, 80, [1, 2, 3, 4]))
+        self.assertEqual((self.sent[0][1].mode, self.sent[1][1].limit_raw, self.sent[1][1].gain_c), (4, 800, 4))
+
+    def test_a_value_that_does_not_fit_writes_nothing(self):
+        for signals in (OneOrder, TwoOrders):
+            _, order = self.open(signals)
+            order.set(mode_req=1, limit=5)
+            for bad in ({"mode_req": 70000}, {"gains": [1, 2, 300, 4]}, {"gains": [1, 2]}, {"mode_req": -1},
+                        {"gains": 5}, {"mode_req": "x"}):
+                with self.subTest(signals.__name__, bad=bad), self.assertRaisesRegex(ValueError, next(iter(bad))):
+                    order.send(**{"limit": 9, **bad})
+            self.assertEqual((order.mode_req, order.limit, order.gains), (1, 5, [0, 0, 0, 0]))
+            with self.assertRaisesRegex(AttributeError, "no 'mod_req'"):
+                order.mod_req = 1
+        self.assertEqual(self.sent, [])
+
+    def test_the_test_end_puts_values_back_and_stops(self):
+        bench, order = self.open(OneOrder)
+        order.mode_req = 1
+        with bench.test():
+            order.start(mode_req=2)
+            self.wait_sent(3)
+            order.limit = 7
+        self.assertEqual((order.mode_req, order.limit), (1, 0))
+        self.assertGreaterEqual(int(order.messages[0].n), 3)                # the counter goes on
+        self.assertEqual(bench.comm.tx.running(), [])
+
+    def test_start_and_stop(self):
+        bench, order = self.open(TwoOrders)
+        with self.assertRaisesRegex(ValueError, "order_2 has no period"):
+            order.start(mode_req=3)
+        self.assertEqual((bench.comm.tx.running(), order.mode_req), ([], 0))
+        bench, order = self.open(OneOrder)
+        order.start()
+        self.assertTrue(bench.comm.tx.is_running(order.messages[0]))
+        order.stop()
+        self.assertEqual(bench.comm.tx.running(), [])
+
+    def test_wrong_groups(self):
+        Head.clear_registry()
+        group = Order(whole(messageId=1), names={"mode_req": "mode", "gains": "volts",
+                                                 "limit": Convert("temp", read=lambda v: v)})
+        text = "\n".join(group.problems())
+        self.assertIn("whole is not sent", text)
+        self.assertIn("limit: Convert needs write=", text)
+        with self.assertRaisesRegex(RuntimeError, "bench.signals"):
+            group.send()
 
 
 if __name__ == "__main__":

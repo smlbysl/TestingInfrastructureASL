@@ -19,6 +19,12 @@ class health_b(ProjectBase):
     _channel = Channels.LAN
 
 
+class limit_b(ProjectBase):
+    _fields_ = [("limit_raw", c_int16)]                                 # 0.1 degrees
+    _channel = Channels.LAN
+    _direction = Direction.TX
+
+
 class command_b(ProjectBase):
     _fields_ = [("mode_req", c_uint8)]
     _channel = Channels.LAN

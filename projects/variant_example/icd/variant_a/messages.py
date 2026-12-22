@@ -15,6 +15,6 @@ class status_a(ProjectBase):
 
 
 class command_a(ProjectBase):
-    _fields_ = [("mode_req", c_uint16)]
+    _fields_ = [("mode_req", c_uint16), ("temp_limit", c_int16)]
     _channel = Channels.CTRL
     _direction = Direction.TX

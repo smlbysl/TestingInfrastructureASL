@@ -55,7 +55,7 @@ class SelectionTests(unittest.TestCase):
             p.clear_registry()
 
     def test_only_the_messages_of_the_station_variant(self):
-        for name, letter, cls, count in (("sim_a", "A", status_a, 2), ("sim_b", "B", status_b, 3), ("sim_c", "C", status_a, 2)):
+        for name, letter, cls, count in (("sim_a", "A", status_a, 2), ("sim_b", "B", status_b, 4), ("sim_c", "C", status_a, 2)):
             with self.subTest(name), self.assertNoLogs("asl_testing", logging.ERROR):
                 with make(name) as bench:
                     self.assertEqual((bench.variant, bench.signals.variant), (letter, letter))
@@ -275,7 +275,7 @@ class MarkTests(unittest.TestCase):
                 self.bench.begin_test(fn)
 
     def test_has_with_a_wrong_signal_is_an_error(self):
-        for path, text in (("statu.serial", "no 'statu'"), ("status.seriall", "no 'seriall'"), ("command.x", "single")):
+        for path, text in (("statu.serial", "no 'statu'"), ("status.seriall", "no 'seriall'"), ("command.x", "no 'x'")):
             @variant(has=path)
             def typo(bench): ...
 

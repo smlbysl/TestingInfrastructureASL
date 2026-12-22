@@ -39,7 +39,7 @@ with Bench("stations/sim.toml", Channels, [ProjectBase], rules=project_rules(), 
 Suite = test grubu: test sınıfı, sınıfsız testlerde modül.
 
 **Kapsam sonunda geri alınanlar:** başlatılan periyodik gönderimler, eklenen aboneler, eklenen kurallar ve
-`allow()`, değişen filtreler, güç değerleri (`set()`), node öznitelikleri (`node.scenario`) ve node'ların
+`allow()`, değişen filtreler, güç değerleri (`set()`), `TxGroup` değerleri ([15_variant.md](15_variant.md)), node öznitelikleri (`node.scenario`) ve node'ların
 `on_reset()` kancası.
 
 **Geri alınmayanlar:** gücün açık / kapalı olması, DUT durumu, mesaj geçmişi (koşu boyunca kalır; testin

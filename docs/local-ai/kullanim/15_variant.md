@@ -41,8 +41,8 @@ variant = "B"                # stations/lab_b.toml: ilk [bölüm]den ÖNCE
 
 ## Sinyaller: ortak ad, variant'ın mesajı
 
-Testin gördüğü adlar bir kez yazılır. Cihazdan gelen veri `RxGroup`'tur: değerlerin bir ya da birkaç mesajdan gelmesi testi
-değiştirmez.
+Testin gördüğü adlar bir kez yazılır. Cihazdan gelen veri `RxGroup`, cihaza giden `TxGroup`'tur: değerlerin bir ya da
+birkaç mesajda olması testi değiştirmez.
 
 ```python
 # lib/icd/signals.py
@@ -51,30 +51,36 @@ class Status(RxGroup):
     temp: float
     serial: int
 
+class Command(TxGroup):
+    mode_req: int
+    temp_limit: float
+
 class DeviceSignals(Signals):
     status: Status
-    command: BaseMessageStructure           # giden mesaj (gönderme grubu henüz yok)
+    command: Command
 
 # lib/icd/variant_a/__init__.py: alan adları aynı, eşleme yok
 class SignalsA(DeviceSignals):
     def build(self):
         self.status = Status(status_a(DEV, TEST, 0x50))      # nesneler burada; modül düzeyinde DEĞİL
-        self.command = command_a(TEST, DEV, 0x51)
+        self.command = Command(command_a(TEST, DEV, 0x51))
 
 # lib/icd/variant_b/__init__.py: iki mesaj, yalnızca farklar yazılır
 class SignalsB(DeviceSignals):
     def build(self):
         self.status = Status(status_b(DEV, TEST, 0x60), health_b(DEV, TEST, 0x61),
-                             names={"mode": "op_state", "temp": Convert("temp_raw", lambda v: v / 10)},
+                             names={"mode": "op_state", "temp": Convert("temp_raw", read=lambda v: v / 10)},
                              missing=["serial"])
-        self.command = command_b(TEST, DEV, 0x62)
+        self.command = Command(limit_b(TEST, DEV, 0x63), command_b(TEST, DEV, 0x62),    # bu sırayla gönderilir
+                               names={"temp_limit": Convert("limit_raw", read=lambda v: v / 10,
+                                                            write=lambda v: round(v * 10))})
 ```
 
 | `names={ad: ...}` | Anlamı |
 |---|---|
 | `"op_state"`, `"nav.speed"` | Alan, yapı içindeki alan |
 | `["volt_lo", "volt_hi"]` | Art arda tek liste |
-| `Convert(kaynak, read)` | Okunan değere `read` uygulanır (ölçek) |
+| `Convert(kaynak, read=, write=)` | Ölçek. `RxGroup` `read`, `TxGroup` `write` ister (değeri geri okumak için `read` de) |
 | `(health, "temp")` | Alan birden fazla mesajda varsa hangi mesaj nesnesi |
 
 Test kodu (her variant'ta aynı):
@@ -90,6 +96,12 @@ Test kodu (her variant'ta aynı):
 | `signals.status.history.changes("mode")` | `[0, 1, 2]` |
 | `rec.seq`, `rec.timestamp`, `rec.host_time`, `rec.snapshot().temp` | Kayıt (`GroupRecord`, değerler `GroupValues`) |
 
+| `signals.command.send(mode_req=4)` | Değerleri yazar, grubun bütün mesajlarını verilen sırayla bir kez gönderir; `False`: gönderilemedi |
+| `signals.command.start(mode_req=1)`, `.stop()` | Periyodik; periyot mesajın kendisinden (`tx=Timing(0.1)` ya da `_timing`) |
+| `signals.command.mode_req = 2`, `.set(a=1, b=2)` | Göndermeden yazar; birlikte değişmesi gerekenleri tek `set` ile |
+
+- `TxGroup`'a yazılan değerler ve başlatılan gönderim test (suite) sonunda geri alınır; sayaç ve CRC kaldığı yerden sürer.
+- Alana sığmayan değer hatadır (300, bir baytta 44'e kesilmez) ve hiçbir şey yazılmaz. `80.0` tam sayı alana da yazılır.
 - **Kural:** koşul, okuduğu değerlerden biri yeni gelince denenir ve okuduğu bütün değerler `after`'dan sonra gelmiş
   olmalıdır. `rec.snapshot()` o andaki son değerlerdir, `after`'dan önce gelmiş olabilir; taze olması gereken değeri
   koşula yaz: `lambda s: s.mode == 4 and s.temp < 70`.
@@ -125,8 +137,9 @@ Bütün variant'ları koşmak istasyon başına bir koşudur (örnek projede `AS
 `skip_other_variant(test, bench)` Bench'in atlama kararıdır.
 
 `RxGroup.names()` / `declared()` variant'ın sahip olduğu / sınıfta yazılı adlar, `problems()` ad denetimi, `Signals.has(yol)`
-`@variant(has=)` kararıdır. `declared_names(cls, base)` yazılı adları okur. `group.history` bir `GroupHistory`,
+`@variant(has=)` kararıdır. `Signals.tx_groups()`, `TxGroup.values_now()` / `put_back()` Bench'in geri almasıdır. Ortak taban
+`Group`'tur. `declared_names(cls, base)` yazılı adları okur. `group.history` bir `GroupHistory`,
 `variants_of` sonucu `Mark(names, has)` listesidir.
 
-**Henüz yok:** gönderme grubu (`TxGroup`), DUT / node / kurallarda sinyal adı, `@after_event` kaydında grup sorgusu, arayüzde
+**Henüz yok:** DUT / node / kurallarda sinyal adı, `@after_event` kaydında grup sorgusu, arayüzde
 variant seçimi. Sıradaki adımlar: `docs/FAZLAR.md` Faz 12.

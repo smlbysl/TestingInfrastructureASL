@@ -265,5 +265,12 @@ Kullanıcı kararı: yapı belirli bir hatta özgü değil, genel.
 | `projects/variant_example/` | B'de status iki mesaj, başka ad ve ölçek; testler ortak adlarla |
 | `tests/test_group.py` | Aynı veri bir ve üç mesajla: aynı cevaplar |
 
-Sıradaki: 4 `TxGroup` (gönderme), 5 DUT / node / kurallarda sinyal adı, 6 arayüz, sihirbaz, kılavuzlar. Gerçek cihazda
-denenmedi.
+### Adım 4: ortak adla gönderme
+
+| Dosya | Değişiklik |
+|---|---|
+| `asl_testing/bench/group.py` | Yeni: `TxGroup` (`set`, `send`, `start`, `stop`), `Convert(write=)`, ortak taban `Group`; sığmayan değer hata |
+| `asl_testing/bench/signals.py`, `bench.py` | `TxGroup` değerleri test / suite sonunda geri yazılır (sayaç ve CRC sürer) |
+| `projects/variant_example/` | Komut A'da tek, B'de iki mesaj; aynı `signals.command.send(...)` |
+
+Sıradaki: 5 DUT / node / kurallarda sinyal adı, 6 arayüz, sihirbaz, kılavuzlar. Gerçek cihazda denenmedi.

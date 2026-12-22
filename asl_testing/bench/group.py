@@ -1,10 +1,13 @@
-"""RxGroup: received values under common names, whatever messages a variant sends them in.
+"""RxGroup and TxGroup: values under common names, whatever messages a variant receives and sends them in.
 
     # lib/icd/signals.py: the names the tests use, written once
     class Status(RxGroup):
         mode: int
         temp: float
         serial: int
+
+    class Command(TxGroup):
+        mode_req: int
 
     # lib/icd/variant_a/__init__.py, in build(): the fields have the same names, nothing to map
     self.status = Status(status_a(DEV, TEST, 0x50))
@@ -25,6 +28,14 @@ In a test, the same on every variant:
     signals.status.history.changes("mode")                  # [0, 1, 2]
     rec.seq, rec.timestamp, rec.host_time, rec.snapshot().temp
 
+    signals.command.send(mode_req=4)                        # writes the value, sends every message of the group
+    signals.command.start(mode_req=1)                       # periodically, at the period of each message
+    signals.command.mode_req = 2                            # the next send has it (several together: set(a=1, b=2))
+    signals.command.stop()
+
+What a test writes to a TxGroup or starts goes back at its end (asl_testing/bench/bench.py). A value that does not fit
+its field is an error, it is not cut.
+
 One rule for conditions: a condition is tried when one of the values it reads has just arrived, and every value it
 reads must have arrived after the mark `after`. So the answer does not depend on how many messages carry the values.
 rec.snapshot() has the last value of every name at that moment, also one that came before the mark: a value that must
@@ -34,7 +45,7 @@ names: name -> where it is in the messages, written only if it differs:
 
     "op_state", "nav.speed"             a field, a field in a structure
     ["volt_lo", "volt_hi"]              arrays (or single values) one after the other, as one list
-    Convert("temp_raw", read)           read(value) of any of these
+    Convert("temp_raw", read, write)    read(value) / write(value) of any of these
     (health, "temp")                    of this message object, if more than one message has the field
 
 Arrays are read as lists. Nothing is stored here: the rx_history of the messages is read in arrival order, so a query
@@ -57,11 +68,14 @@ _ARGUMENTS = ("condition", "timeout", "after")          # of wait / first / wher
 
 
 class Convert:
-    """A value read through a function: Convert("temp_raw", lambda v: v / 10)."""
+    """A value in another scale: Convert("temp_raw", read=lambda v: v / 10, write=lambda v: round(v * 10)).
+    An RxGroup needs read, a TxGroup write (and read, to look at the value again)."""
 
-    def __init__(self, source, read: Callable[[Any], Any]):
+    def __init__(self, source, read: Optional[Callable[[Any], Any]] = None,
+                 write: Optional[Callable[[Any], Any]] = None):
         self.source = source
         self.read = read
+        self.write = write
 
 
 class _NotYet(LookupError):
@@ -83,6 +97,8 @@ class GroupValues:
 
     def _read(self, source, name: str):
         if isinstance(source, Convert):
+            if source.read is None:
+                raise AttributeError(f"{type(self._group).__name__}.{name}: its Convert has no read=")
             return source.read(self._read(source.source, name))
         if isinstance(source, list):
             joined: list = []
@@ -95,10 +111,7 @@ class GroupValues:
         if index not in self._packets:
             raise _NotYet(f"{type(self._group).__name__}.{name}: {type(self._group.messages[index]).__name__} "
                           f"has not been received")
-        value = self._packets[index]
-        for part in path.split("."):
-            value = getattr(value, part)
-        return _plain(value)
+        return _plain(_read_field(self._packets[index], path))
 
     def __repr__(self) -> str:
         found = []
@@ -122,22 +135,27 @@ class GroupRecord(NamedTuple):
         return self.values
 
 
-class RxGroup:
+class Group:
+    """What RxGroup and TxGroup share: the messages and the names."""
+    _base: type                                         # RxGroup / TxGroup
+
     def __init__(self, *messages: BaseMessageStructure, names: Optional[dict] = None, missing=()):
         if not messages or not all(isinstance(m, BaseMessageStructure) for m in messages):
             raise TypeError(f"{type(self).__name__}: give its message objects first")
         if isinstance(missing, str):
             raise TypeError(f'{type(self).__name__}: missing is a list, missing=["{missing}"]')
-        put = super().__setattr__
-        put("messages", messages)
-        put("history", GroupHistory(self))
-        put("_names", dict(names or {}))
-        put("_missing", tuple(missing))
+        self._put("messages", messages)
+        self._put("_names", dict(names or {}))
+        self._put("_missing", tuple(missing))
+
+    def _put(self, name: str, value) -> None:
+        """An attribute of the group itself (a plain assignment is a value of the messages)."""
+        object.__setattr__(self, name, value)
 
     @classmethod
     def declared(cls) -> list[str]:
         """The names written in the class, also those this variant does not have."""
-        return declared_names(cls, RxGroup)
+        return declared_names(cls, Group)
 
     def names(self) -> list[str]:
         """The names this variant has."""
@@ -147,29 +165,10 @@ class RxGroup:
         """The last values together (what a message object shows now)."""
         return GroupValues(self, {i: m.snapshot() for i, m in enumerate(self.messages)})
 
-    def wait(self, condition: Optional[Callable] = None, *, timeout: float = 1.0, after: Optional[int] = None,
-             **values) -> Optional[GroupRecord]:
-        """Waits until the values are these (mode=4) and / or condition(values) holds; its record, None on timeout.
-        after: a mark (bench.mark()); default: from now on."""
-        after = current_seq() if after is None else after
-        test = self._condition(condition, values)
-        scan = _Scan(self, after)
-        end = time.monotonic() + timeout
-        while True:
-            last_look = time.monotonic() >= end
-            for record in scan.matches(test):
-                return record
-            if last_look:
-                return None
-            time.sleep(0.005)
-
     def __getattr__(self, name: str):                   # only for a name that is not there
         if name.startswith("_"):
             raise AttributeError(name)
         return getattr(self.snapshot(), name)
-
-    def __setattr__(self, name: str, value) -> None:
-        raise AttributeError(f"{type(self).__name__}.{name}: received values are read only")
 
     def __repr__(self) -> str:
         return repr(self.snapshot())
@@ -180,7 +179,7 @@ class RxGroup:
         """What is wrong with the names, all of it; [] if every name is found (the bench asks when it opens)."""
         kind, declared, found = type(self).__name__, self.declared(), []
         for name in declared:
-            if name in _ARGUMENTS or hasattr(RxGroup, name) or name in vars(self):
+            if name in _ARGUMENTS or hasattr(self._base, name) or name in vars(self):
                 found.append(f"{kind}.{name}: the name is taken, choose another")
             elif hasattr(type(self), name):
                 found.append(f"{kind}.{name}: write only the type, without a value ({name}: int)")
@@ -191,15 +190,17 @@ class RxGroup:
             if name in self._names:
                 found.append(f"{kind}.{name}: both in names and in missing")
         for msg in self.messages:
-            if msg.rx_history is None:
-                found.append(f"{kind}: {type(msg).__name__} is not received (no RX direction)")
+            why = self._wrong_direction(msg)
+            if why:
+                found.append(f"{kind}: {type(msg).__name__} {why}")
         for name in self.names():
             found += [f"{kind}.{name}: {why}" for why in self._wrong(self._names.get(name, name))]
         return found
 
     def _wrong(self, source) -> list[str]:
         if isinstance(source, Convert):
-            return self._wrong(source.source)
+            need = "read" if self._base is RxGroup else "write"
+            return ([] if getattr(source, need) else [f"Convert needs {need}="]) + self._wrong(source.source)
         if isinstance(source, list):
             return [why for one in source for why in self._wrong(one)]
         try:
@@ -207,6 +208,9 @@ class RxGroup:
         except ValueError as error:
             return [str(error)]
         return []
+
+    def _wrong_direction(self, msg) -> str:
+        raise NotImplementedError
 
     def _source(self, name: str):
         if name in self._missing:
@@ -237,6 +241,35 @@ class RxGroup:
                              f"variant does not have it)")
         raise ValueError(f"field {path!r} is in more than one message ({kinds}): write (message, {path!r})")
 
+class RxGroup(Group):
+    """Values received from the device."""
+
+    def __init__(self, *messages: BaseMessageStructure, names: Optional[dict] = None, missing=()):
+        super().__init__(*messages, names=names, missing=missing)
+        self._put("history", GroupHistory(self))
+
+    def wait(self, condition: Optional[Callable] = None, *, timeout: float = 1.0, after: Optional[int] = None,
+             **values) -> Optional[GroupRecord]:
+        """Waits until the values are these (mode=4) and / or condition(values) holds; its record, None on timeout.
+        after: a mark (bench.mark()); default: from now on."""
+        after = current_seq() if after is None else after
+        test = self._condition(condition, values)
+        scan = _Scan(self, after)
+        end = time.monotonic() + timeout
+        while True:
+            last_look = time.monotonic() >= end
+            for record in scan.matches(test):
+                return record
+            if last_look:
+                return None
+            time.sleep(0.005)
+
+    def __setattr__(self, name: str, value) -> None:
+        raise AttributeError(f"{type(self).__name__}.{name}: received values are read only")
+
+    def _wrong_direction(self, msg) -> str:
+        return "is not received (no RX direction)" if msg.rx_history is None else ""
+
     # ---------------------------------------------------------------- conditions
 
     def _condition(self, condition: Optional[Callable], values: dict) -> Callable[[GroupValues], bool]:
@@ -250,6 +283,115 @@ class RxGroup:
             return (all(getattr(now, n) == v for n, v in wanted.items())
                     and (condition is None or bool(condition(now))))
         return test
+
+
+RxGroup._base = RxGroup
+
+
+class TxGroup(Group):
+    """Values sent to the device. The messages of the group go out together, in the order they are given."""
+
+    def __init__(self, *messages: BaseMessageStructure, names: Optional[dict] = None, missing=()):
+        super().__init__(*messages, names=names, missing=missing)
+        self._put("_comm", None)                        # given by the bench (Signals.attach)
+
+    def set(self, **values) -> None:
+        """Writes values without sending. A value that does not fit writes nothing; the values of one message are
+        written together, also while it is sent periodically."""
+        writes = [w for name, value in values.items() for w in self._writes(self._source(name), value, name)]
+        trial = {i: m.snapshot() for i, m in enumerate(self.messages)}
+        for index, path, value, name in writes:         # on copies first: all of them fit, or nothing is written
+            try:
+                _write_field(trial[index], path, value)
+            except (TypeError, ValueError, AttributeError) as error:
+                raise ValueError(f"{type(self).__name__}.{name} = {values[name]!r}: {error}") from None
+        for i, msg in enumerate(self.messages):
+            mine = [(path, value) for index, path, value, _ in writes if index == i]
+            if mine:
+                with msg.locked_update():
+                    for path, value in mine:
+                        _write_field(msg, path, value)
+
+    def send(self, **values) -> bool:
+        """set(**values), then sends every message of the group once; False at the first that could not be sent."""
+        comm = self._bench_comm()
+        self.set(**values)
+        return all(comm.send(msg) for msg in self.messages)
+
+    def start(self, **values) -> None:
+        """set(**values), then sends the messages periodically, each at its own period (tx=Timing(0.1) of the message,
+        _timing of its class), until stop() or the end of the test."""
+        comm = self._bench_comm()
+        once = [type(m).__name__ for m in self.messages if not m.tx_state.timing.is_periodic]
+        if once:
+            raise ValueError(f"{type(self).__name__}.start(): {', '.join(once)} has no period (tx=Timing(0.1))")
+        self.set(**values)
+        for msg in self.messages:
+            comm.start(msg)
+
+    def stop(self) -> None:
+        """Stops the periodic sends of the group."""
+        comm = self._bench_comm()
+        for msg in self.messages:
+            comm.stop(msg)
+
+    def __setattr__(self, name: str, value) -> None:
+        self.set(**{name: value})
+
+    def _bench_comm(self):
+        if self._comm is None:
+            raise RuntimeError(f"{type(self).__name__}: only a group of bench.signals can be sent (bench open)")
+        return self._comm
+
+    def _wrong_direction(self, msg) -> str:
+        return "is not sent (no TX direction)" if msg.tx_state is None else ""
+
+    # ---------------------------------------------------------------- writing
+
+    def _writes(self, source, value, name: str) -> list[tuple]:
+        """The fields a value goes to: [(number of the message, path, value of the field, name)]."""
+        if isinstance(source, Convert):
+            return self._writes(source.source, source.write(value), name)
+        if not isinstance(source, list):
+            return [(*self._find(source), value, name)]
+        sizes = [self._size(one) for one in source]
+        total = sum(size or 1 for size in sizes)
+        if not isinstance(value, (list, tuple)) or len(value) != total:
+            raise ValueError(f"{type(self).__name__}.{name} = {value!r}: a list of {total} values expected")
+        found, at = [], 0
+        for one, size in zip(source, sizes):
+            found += self._writes(one, value[at] if size is None else list(value[at:at + size]), name)
+            at += size or 1
+        return found
+
+    def _size(self, source) -> Optional[int]:
+        """Number of values of a source in a list; None: a single value."""
+        if isinstance(source, Convert):
+            return self._size(source.source)
+        if isinstance(source, list):
+            return sum(self._size(one) or 1 for one in source)
+        index, path = self._find(source)
+        value = _plain(_read_field(self.messages[index], path))
+        return len(value) if isinstance(value, list) else None
+
+    # ---------------------------------------------------------------- the scopes of the bench
+
+    def values_now(self) -> list[bytes]:
+        """The messages as they are: a scope of the bench keeps them ..."""
+        return [bytes(m) for m in self.messages]
+
+    def put_back(self, saved: list[bytes]) -> None:
+        """... and writes them back at its end; counters and checksums go on."""
+        for msg, image in zip(self.messages, saved):
+            with msg.locked_update():
+                now = bytearray(image)
+                for _, name in msg._special:
+                    field = getattr(type(msg), name)
+                    now[field.offset:field.offset + field.size] = bytes(msg)[field.offset:field.offset + field.size]
+                memoryview(msg).cast("B")[:] = bytes(now)
+
+
+TxGroup._base = TxGroup
 
 
 class GroupHistory:
@@ -329,6 +471,36 @@ def _has_field(cls: type, path: str) -> bool:
             return False
         cls = fields[part]
     return True
+
+
+def _read_field(msg, path: str):
+    for part in path.split("."):
+        msg = getattr(msg, part)
+    return msg
+
+
+def _write_field(msg, path: str, value) -> None:
+    """Writes one field; ValueError if the value does not fit (ctypes would cut 300 to 44 in a byte). A whole float is
+    written to an integer field too (80.0 as 80), so the scale of another variant does not matter."""
+    *way, last = path.split(".")
+    owner = _read_field(msg, ".".join(way)) if way else msg
+    field = getattr(owner, last)
+    if isinstance(field, FieldType) and not isinstance(value, FieldType):
+        field.val = value
+    elif isinstance(field, ctypes.Array):
+        if not isinstance(value, (list, tuple)) or len(value) != len(field):
+            raise ValueError(f"a list of {len(field)} values expected")
+        field[:] = [_whole(v, old) for v, old in zip(value, field)]
+    else:
+        setattr(owner, last, _whole(value, field))
+    now = _plain(getattr(owner, last))
+    for wrote, reads in (zip(value, now) if isinstance(now, list) else [(value, now)]):
+        if isinstance(wrote, int) and isinstance(reads, int) and wrote != reads:
+            raise ValueError(f"{wrote} does not fit in {type(msg).__name__}.{path} (it would become {reads})")
+
+
+def _whole(value, old):
+    return int(value) if isinstance(value, float) and value.is_integer() and isinstance(old, int) else value
 
 
 def _plain(value):

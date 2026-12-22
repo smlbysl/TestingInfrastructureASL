@@ -27,8 +27,7 @@ def test_modes_of_the_start(bench, signals):
 def test_mode_change(bench, signals):
     bench.dut.ensure()
     mark = bench.mark()
-    signals.command.mode_req = 4
-    bench.comm.send(signals.command)
+    verify_true(signals.command.send(mode_req=4, temp_limit=80.0), "Command sent")
     rec = signals.status.wait(mode=4, timeout=1.0, after=mark)
     verify_true(rec is not None, "Mode 4")
     verify_less(rec.snapshot().temp, bench.values.temp_max, "Temperature")
