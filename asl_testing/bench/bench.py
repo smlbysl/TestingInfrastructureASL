@@ -26,8 +26,8 @@ Scopes: what is added in a scope is taken back at its end, so tests (and suites)
 
     taken back:  periodic sends started, subscribers added, rules added and allow(), filters changed (written back),
                  power values set (written back), attributes set on a node (node.scenario), values written
-                 to a group of bench.signals
-    not:         the power on / off, the state of the DUT, the adapters' buffers (begin_test clears the rx histories and comm.unknown)
+                 to a group of bench.signals, faults injected (msg.inject)
+    not:         the power on / off, the state of the DUT, the adapters' buffers, the rx histories (bench.test_mark: since this test)
 
 begin_test(test) also adds the @rules of the test (test = the unittest TestCase, or the pytest request.node) and
 starts the rules again. end_test() ends the rules' checks, takes back what the test added, then raises: rule
@@ -57,6 +57,7 @@ from asl_testing.bench.station import Station
 from asl_testing.bench.variants import Values, select_variant
 from asl_testing.comm import Comm
 from asl_testing.events.types import BenchMarker
+from asl_testing.message import fault as faults
 from asl_testing.message.base import BaseMessageStructure
 from asl_testing.message.history import current_seq
 from asl_testing.report.record import FILE as RECORD_FILE, RunRecorder
@@ -127,6 +128,7 @@ class _Scope:
         bench.power.mark()
         self.nodes = {name: node.values() for name, node in bench.nodes.items()}
         groups = bench.signals.groups() if bench.signals is not None else []
+        self.faults = faults.state()
         self.written = [(group, group.values_now()) for group in groups]
         self.events: list[str] = []             # event records made in this scope (a suite)
 
@@ -134,6 +136,7 @@ class _Scope:
         comm = bench.comm
         steps = [
             lambda: [comm.stop(m) for m in comm.tx.running() if not any(m is r for r in self.running)],
+            lambda: faults.restore(self.faults),
             lambda: [group.put_back(saved) for group, saved in self.written],
             lambda: [comm.bus.unsubscribe(s) for s in comm.bus.subscribers() if s not in self.subscribers],
             lambda: bench.rules.restore(self.rules),
@@ -178,6 +181,7 @@ class Bench:
         if self.dut is not None:
             self.rules.add(*self.dut.rules())
         self._scopes: list[_Scope] = []
+        self._faults = faults.state()                       # what is injected for the run goes at close()
         self._gates: dict[str, Exception] = {}              # preconditions failed in this suite
         self._records: dict[str, EventRecord] = {}          # event records of the open suite
         self.test_mark = 0                                  # bench.mark() at the start of the test
@@ -222,6 +226,7 @@ class Bench:
             self.rules.detach(self.comm)
             self.comm.close()
         finally:
+            faults.restore(self._faults)
             self._close_signals()
             self._close_logs()
             self.power.close()

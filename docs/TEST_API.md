@@ -67,6 +67,7 @@ Test, mesajın değerlerini ve durumunu bu nesne üzerinden okur ve yazar.
 |---|---|---|---|
 | `msg.has_sent()` | Başarılı gönderim sayısı, sayacı sıfırlar | Evet | Evet |
 | `msg.peek_sent()` | Aynısı, sıfırlamadan | Evet | Evet |
+| `msg.inject(Fault..., times=1)` | Sonraki gönderim(ler) bozuk gider; `None` kaldırır | Evet | Evet |
 | `msg.tx_state` | `TxState` (count, last_time, timing) | Sınırlı | Evet |
 
 ### Kancalar (callout)
@@ -141,7 +142,7 @@ Test, paket akışını olaylardan izleyebilir.
 
 | Olay | İçerik | Anlamlı mı | Tasarım |
 |---|---|---|---|
-| `MessageReceived` / `MessageSent` | Mesaj nesnesi, gönderilen/alınan görüntü; `MessageSent.timestamp` UTS'in gönderim zamanı | Evet | Evet |
+| `MessageReceived` / `MessageSent` | Mesaj nesnesi, gönderilen/alınan görüntü; `MessageSent.timestamp` UTS'in gönderim zamanı, `.fault` enjekte edilen hata | Evet | Evet |
 | `InvalidReceived` | Bozuk paket | Evet | Evet |
 | `UnknownReceived` | Eşleşmeyen çerçeve, kanal bilgisiyle | Evet | Evet |
 | `WireReceived` / `WireSent` | Tel üzerindeki bayt, UTS zamanı | Evet (framing testi) | Evet |

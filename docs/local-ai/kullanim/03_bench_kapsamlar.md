@@ -38,7 +38,7 @@ with Bench("stations/sim.toml", Channels, [ProjectBase], rules=project_rules(), 
 
 Suite = test grubu: test sınıfı, sınıfsız testlerde modül.
 
-**Kapsam sonunda geri alınanlar:** başlatılan periyodik gönderimler, eklenen aboneler, eklenen kurallar ve
+**Kapsam sonunda geri alınanlar:** başlatılan periyodik gönderimler, enjekte edilen hatalar (`msg.inject`), eklenen aboneler, eklenen kurallar ve
 `allow()`, değişen filtreler, güç değerleri (`set()`), `TxGroup` değerleri ([15_variant.md](15_variant.md)), node öznitelikleri (`node.scenario`) ve node'ların
 `on_reset()` kancası.
 
@@ -66,7 +66,7 @@ yoksa soft hatalar tek `AssertionError` (FAILED). `TEST_END` satırı sonucu ta�
 
 | Dosya | İçerik |
 |---|---|
-| `traffic.csv` | RX / TX / RX-INVALID / RX-UNKNOWN satırları + `RUN_BEGIN` (`sim_b (variant B)`), `SUITE_BEGIN`, `TEST_BEGIN`, `TEST_END <ad> <SONUÇ>`, `EVENT_BEGIN/END`, `SUITE_END`, `RUN_END` |
+| `traffic.csv` | RX / TX / TX-FAULT (enjekte edilen hata, `note` sütununda adı) / RX-INVALID / RX-UNKNOWN satırları + `RUN_BEGIN` (`sim_b (variant B)`), `SUITE_BEGIN`, `TEST_BEGIN`, `TEST_END <ad> <SONUÇ>`, `EVENT_BEGIN/END`, `SUITE_END`, `RUN_END` |
 | `errors.log` | Bağlantı hataları, bozuk paketler, zaman aşımları |
 | `spec.csv` | Test başına `@spec` alanları ve sonuç ([10_spec.md](10_spec.md)) |
 

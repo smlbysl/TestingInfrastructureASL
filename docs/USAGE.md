@@ -188,6 +188,31 @@ comm.start(motor)                   # her periyodik gönderimde önce update_spe
 - Kanca checksum'a dokunmamalıdır; `pack()` onu en son hesaplar.
 - Gelen paket için karşılığı `msg.on_receive(fn)`: geçerli paket nesneye yazıldıktan sonra RX thread'inde çalışır.
 
+### Bilerek bozuk paket göndermek (`msg.inject`)
+
+```python
+from asl_testing import Fault
+
+cmd.inject(Fault.bad_checksum())                             # sonraki gönderim bozuk, ondan sonraki doğru
+cmd.inject(Fault.bad_checksum(), times=3)                    # sonraki üç; times=None: cmd.inject(None)'a kadar
+cmd.inject(Fault.bad_length(+2) + Fault.good_checksum())     # yalnızca uzunluk yanlış, checksum doğru
+comm.send(cmd)
+```
+
+| Fault | Ne bozulur |
+|---|---|
+| `Fault.bad_checksum()` | Checksum baytları ters |
+| `Fault.bad_length(+2)`, `bad_length(value=3)` | Uzunluk alanı gerçeğinden 2 fazla / 3; paket boyu aynı |
+| `Fault.resize(10)` | Yalnızca ilk 10 bayt (uzun verilirse sıfırla doldurulur) |
+| `Fault.extra(b"\x00\x00")` | Paketin arkasına bayt |
+| `Fault.flip(13)` | Tek bit ters (bit 0: 0. baytın en düşük biti) |
+| `Fault.corrupt(4, 0xFF)` | 4. bayt 0xFF (eksi: sondan) |
+| `Fault.raw(b"\x01\x02")` | Paketin yerine bu baytlar |
+| `Fault.good_checksum()` | Değişmiş baytların doğru checksum'ı, son baytlara |
+
+- Sıra: `pack()` → hata → envelope → adaptör. Mesajın değerleri değişmez, sayaç ilerler.
+- Bench testin sonunda hatayı kaldırır. traffic.csv'de yön `TX-FAULT`, `note` sütununda hatanın adı.
+
 ---
 
 ## 3. Cevap beklemek
@@ -852,7 +877,7 @@ class ProjectTestCase(BenchTestCase): log_dir = "logs/runs"                     
 
 - Her koşu kendi klasörüne yazar: `logs/runs/<YYYY-MM-DD_HH-MM-SS>_<istasyon>/`. Aynı saniyede ikinci koşu `_2`
   ekiyle açılır; dosyalar karışmaz. Klasör `bench.run_dir`.
-- `traffic.csv`: bütün RX/TX paketleri (CommLogger) ve sınır satırları `RUN_BEGIN`, `SUITE_BEGIN/END`,
+- `traffic.csv`: bütün RX/TX paketleri (CommLogger; enjekte edilen hata `TX-FAULT`, adı `note`'ta) ve sınır satırları `RUN_BEGIN`, `SUITE_BEGIN/END`,
   `TEST_BEGIN/END`, `EVENT_BEGIN/END`, `RUN_END` (`message` sütununda test / sınıf / olay adı; `TEST_END`
   satırında adın arkasında sonuç: `PASSED`, `FAILED`, `ERROR`, `SKIPPED`). Paketlerle aynı
   sırada yazılır; bir testin paketleri onun `TEST_BEGIN` ile `TEST_END` satırları arasındadır.
@@ -1044,7 +1069,6 @@ assert len(comm.unknown) == 0
 
 ## Henüz olmayanlar
 
-- **Hata enjeksiyonu** (CRC, uzunluk, bit bozma): tasarlandı, henüz eklenmedi. Önerilen yapı: mesaja bağlı `msg.fault` ve `Fault.corrupt / resize / flip / raw`. Gönderim sırası `pack()` → fault → envelope → UTS.
 - **1553 RX etkinleştirme**: periyodik olmayan 1553 RX mesajı için UTS'e önce bir kez `[rt, subnet, wordCount]` gönderilmesi. Tasarlandı (DESIGN.md, Tasarım 4), henüz eklenmedi.
 - **`comm.unsubscribe`** kısayolu: şimdilik `comm.bus.unsubscribe(sub)`.
 - **Gerçek UTS adaptörü:** `UtsAdapter`'ın alt sınıfı olarak yazılacak (`post` / `get` eldeki `ApiWrapper` ile).

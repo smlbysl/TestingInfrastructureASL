@@ -28,6 +28,7 @@ from ctypes import Structure
 from typing import Callable, ClassVar, Optional
 
 from asl_testing.channel.channel import Channel
+from asl_testing.message import fault as faults
 from asl_testing.message.timing import Direction
 from asl_testing.message.endian import EndianMeta, byte_order
 from asl_testing.message.fields import ChecksumType, FieldType, LengthType
@@ -331,6 +332,11 @@ class BaseMessageStructure(Structure, metaclass=EndianMeta):
         image = bytes(copy)
         self._write_special_fields(image, before)
         return image[:copy.body_size()] + image[copy._trailer_offset():], image
+
+    def inject(self, fault: Optional[faults.Fault], times: Optional[int] = 1) -> None:
+        """The next send(s) go out with this Fault (asl_testing/message/fault.py); times=None: every send.
+        inject(None) removes it."""
+        faults.inject(self, fault, times)
 
     def _sent(self) -> None:
         """Called by the TX layer after a successful send: counts it, runs after_send."""

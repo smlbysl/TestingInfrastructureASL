@@ -41,6 +41,8 @@ class MessageReceived(MessageEvent):
 @dataclass(frozen=True)
 class MessageSent(MessageEvent):
     timestamp: Optional[float] = None   # adapter (UTS) time of the send in seconds, if it reports one
+    fault: Optional[str] = None         # name of the injected Fault (msg.inject)
+    rejected: bool = False              # True: the fault makes the packet one that a receiver has to refuse
     seq: int = field(default_factory=next_seq)      # the order of received and sent packets (history Record.seq)
 
 

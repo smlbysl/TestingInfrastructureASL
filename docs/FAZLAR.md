@@ -299,6 +299,21 @@ Kullanıcı kararı: yapı belirli bir hatta özgü değil, genel.
 
 Gerçek cihazda denenmedi. Açık: `@after_event` kaydında grup sorgusu.
 
+## Faz 13: hata enjeksiyonu
+
+| Dosya | Değişiklik |
+|---|---|
+| `asl_testing/message/fault.py` | Yeni: `Fault` türleri, `+` ile birleştirme; hangi mesajda hangi hata var |
+| `asl_testing/message/base.py`, `bench/group.py` | `msg.inject(fault, times=1)`, `signals.command.inject(...)` |
+| `asl_testing/runtime/tx.py` | `pack()` → hata → envelope → adaptör |
+| `asl_testing/events/types.py`, `bench/node.py` | `MessageSent.fault`, `.rejected`; node reddedilecek paketi görmez |
+| `asl_testing/bench/bench.py` | Hatalar test / suite sonunda kaldırılır |
+| `asl_testing/services/comm_logger.py`, `report/` | `TX-FAULT` satırı, yeni `note` sütunu; report.html'de sarı satır; grafikte yer almaz |
+| `tests/test_fault.py` | Bütün türler, kapsam, node, grup, kayıt |
+
+bench-dev'den farkı: `times` `inject`'in parametresi, `Fault.good_checksum()` yeni. Gerçek hatta denenmedi (local AI işi L10).
+Dışarıda: arayüzden hata enjekte etme.
+
 ## Rapor ve DOORS aktarımı
 
 | Dosya | Değişiklik |

@@ -28,11 +28,11 @@ def has(name: str) -> bool:
 
 
 INTERNAL = {"from_buffer_copy", "deliver", "fail", "see", "to_host", "polled", "encode", "sent_time", "items",
-            "simulate", "connect", "disconnect"}
+            "simulate", "connect", "disconnect", "faulty"}
 MODULES = ["comm", "bench.bench", "bench.station", "bench.node", "bench.dut", "bench.power", "bench.manual",
            "bench.signals", "bench.variants", "bench.group", "testing.variant",
            "testing.rules", "testing.conditions", "testing.verify", "testing.log", "testing.spec",
-           "testing.unittest_case", "message.base", "message.history", "message.fields", "message.timing",
+           "testing.unittest_case", "message.base", "message.history", "message.fields", "message.timing", "message.fault",
            "channel.channel", "channel.framing", "adapter.base", "adapter.set", "adapter.replay",
            "adapter.uts.adapter", "adapter.uts.fake", "adapter.link.base", "ui.inbench", "ui.scaffold",
            "ui.header_edit"]

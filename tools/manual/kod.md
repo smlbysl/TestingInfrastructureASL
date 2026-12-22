@@ -506,6 +506,7 @@ class HizTest(ProjeTest):
 | Testte eklenen kurallar ve `allow` | Mesajların geçmişi |
 | Değişen filtreler | Adaptör tamponları |
 | `power.set` ile değişen değerler | |
+| `msg.inject` ile verilen hatalar | |
 | Node özellikleri (`scenario` gibi) | |
 
 Aynı kural sınıf için de geçerlidir: sınıf başında kurduğunuz, sınıf sonunda geri alınır. DUT'u bilinen duruma getirmek için [ön koşul](#kosul/on-kosul) kullanın.
@@ -551,6 +552,63 @@ def test_artan_deger(bench):
     bench.comm.start(rampa)
     time.sleep(0.2)
     verify_greater(rampa.comut[0], 30, "Rampa")
+```
+:::
+
+## Bozuk paket gönderme
+
+:: msg.inject(hata, times=1) :: Sonraki gönderim bozuk gider. `times=3` sonraki üçü, `times=None` kaldırılana kadar hepsi.
+:: msg.inject(None) :: Hatayı kaldırır. Test sonunda kendiliğinden kalkar.
+:: signals.command.inject(hata) :: Ortak adla: grubun bütün mesajları.
+
+| Hata | Ne bozulur |
+|---|---|
+| `Fault.bad_checksum()` | Checksum baytları ters |
+| `Fault.bad_length(+2)`, `bad_length(value=3)` | Uzunluk alanı gerçeğinden 2 fazla / 3; paket boyu aynı |
+| `Fault.resize(10)` | Yalnızca ilk 10 bayt (uzun verilirse sıfırla doldurulur) |
+| `Fault.extra(b"\x00\x00")` | Paketin arkasına bayt |
+| `Fault.flip(13)` | Tek bit ters (bit 0: 0. baytın en düşük biti) |
+| `Fault.corrupt(4, 0xFF)` | 4. bayt 0xFF (eksi: sondan) |
+| `Fault.raw(b"\x01\x02")` | Paketin yerine bu baytlar |
+| `Fault.good_checksum()` | Değişmiş baytların doğru checksum'ı, son baytlara |
+
+Birden çok hata `+` ile birleşir, soldan sağa uygulanır.
+
+```python run
+from asl_testing import Direction, Fault, verify_equal
+from projects.example_project.messages import comut
+
+SRC, DEST = 0x0001, 0x0002
+
+def test_bozuk_pakete_cevap_yok(bench):
+    cevap = comut(DEST, SRC, 0x20)
+    istek = comut(SRC, DEST, 0x21, direction=Direction.TX, comut=(5, 0))
+    cevap.has_new()
+
+    istek.inject(Fault.bad_checksum())
+    bench.comm.send(istek)
+    verify_equal(bench.comm.wait_new(cevap, timeout=0.2), 0, "Bozuk pakete cevap")
+
+    bench.comm.send(istek)                               # hata bir gönderimlikti, bu paket doğru
+    verify_equal(bench.comm.wait_new(cevap, timeout=1.0), 1, "Doğru pakete cevap")
+```
+
+::: ornek Yalnızca uzunluğu yanlış göndermek
+Uzunluk değişince checksum da tutmaz ve cihaz paketi checksum yüzünden reddeder. Uzunluk denetimini sınamak için checksum'ı yeniden hesaplatın.
+
+```python run
+import time
+from asl_testing import Direction, Fault, MessageSent, verify_equal, verify_true
+from projects.example_project.messages import comut
+
+def test_yanlis_uzunluk(bench):
+    istek = comut(0x0001, 0x0002, 0x21, direction=Direction.TX)
+    gidenler = []
+    bench.comm.subscribe(MessageSent, gidenler.append, where=istek)
+    istek.inject(Fault.bad_length(+2) + Fault.good_checksum())
+    verify_true(bench.comm.send(istek), "Gönderildi")
+    time.sleep(0.05)                                     # olay abonenin thread'inde gelir
+    verify_equal(gidenler[0].fault, "bad_length(+2) + good_checksum", "Enjekte edilen hata")
 ```
 :::
 
@@ -916,7 +974,7 @@ class TestPeriyot:
 ```
 :::
 
-::: ornek Bozuk checksum enjekte etmek
+::: ornek Cihazdan bozuk checksum gelmesi
 ```python run
 import time
 from asl_testing import Direction
@@ -1427,7 +1485,7 @@ class AcilisTest(ProjeTest):                             # BenchTestCase'ten tü
 | `errors.log` | Zaman aşımları, hat hataları, tampon taşması |
 | `spec.csv` | Test kimlikleri ve sonuçları |
 
-`traffic.csv` sütunları: `host_time, uts_time, direction, channel, message, signature, length, data`. `direction` değeri `RX`, `TX`, `RX-INVALID`, `RX-UNKNOWN` ya da `TEST_BEGIN` gibi bir sınırdır.
+`traffic.csv` sütunları: `host_time, uts_time, direction, channel, message, signature, length, data, note`. `direction` değeri `RX`, `TX`, `TX-FAULT` (bilerek bozulan paket, hatanın adı `note`'ta), `RX-INVALID`, `RX-UNKNOWN` ya da `TEST_BEGIN` gibi bir sınırdır.
 
 ::: ornek Kayıttan bir testin paketlerini okumak
 ```python

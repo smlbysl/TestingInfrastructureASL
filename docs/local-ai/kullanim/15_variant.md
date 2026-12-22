@@ -100,6 +100,7 @@ Test kodu (her variant'ta aynı):
 | `signals.command.send(mode_req=4)` | Değerleri yazar, grubun bütün mesajlarını verilen sırayla bir kez gönderir; `False`: gönderilemedi |
 | `signals.command.start(mode_req=1)`, `.stop()` | Periyodik; periyot mesajın kendisinden (`tx=Timing(0.1)` ya da `_timing`) |
 | `signals.command.mode_req = 2`, `.set(a=1, b=2)` | Göndermeden yazar; birlikte değişmesi gerekenleri tek `set` ile |
+| `signals.command.inject(Fault.bad_checksum(), times=1)` | Sonraki gönderim(ler)de grubun bütün mesajları bozuk ([01](01_mesajlar.md)); `None` kaldırır |
 
 - `TxGroup`'a yazılan ve `play` ile verilen değerler ve başlatılan gönderim test (suite) sonunda geri alınır; sayaç ve CRC kaldığı yerden sürer.
 - Alana sığmayan değer hatadır (300, bir baytta 44'e kesilmez) ve hiçbir şey yazılmaz. `80.0` tam sayı alana da yazılır.

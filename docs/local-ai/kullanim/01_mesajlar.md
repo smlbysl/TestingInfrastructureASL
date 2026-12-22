@@ -126,6 +126,43 @@ verify_equal(bench.comm.wait_new(status, timeout=1.0), 1, "Answer count")
 s = status.snapshot(); verify_equal(s.comut[0], 6, "Answer value")
 ```
 
+## Hata enjeksiyonu (`msg.inject`)
+
+`msg.inject(fault, times=1)` → sonraki gönderim(ler) bilerek bozuk gider; `send`, `start` ve node'un gönderimi aynı.
+`times=3`: sonraki üç gönderim, `times=None`: kaldırılana kadar, `inject(None)`: kaldırır.
+
+| Fault | Ne bozulur |
+|---|---|
+| `Fault.bad_checksum()` | Checksum baytları ters |
+| `Fault.bad_length(+2)`, `bad_length(value=3)` | Uzunluk alanı gerçeğinden 2 fazla / 3; paket boyu aynı |
+| `Fault.resize(10)` | Yalnızca ilk 10 bayt (uzun verilirse sıfırla doldurulur) |
+| `Fault.extra(b"\x00\x00")` | Paketin arkasına bayt |
+| `Fault.flip(13)` | Tek bit ters (bit 0: 0. baytın en düşük biti) |
+| `Fault.corrupt(4, 0xFF)` | 4. bayt 0xFF (eksi: sondan) |
+| `Fault.raw(b"\x01\x02")` | Paketin yerine bu baytlar |
+| `Fault.good_checksum()` | Değişmiş baytların doğru checksum'ı, son baytlara |
+
+```python
+cmd.inject(Fault.bad_checksum())
+mark = bench.mark()
+bench.comm.send(cmd)
+verify_true(bench.comm.wait_for(answer, lambda s: True, timeout=0.3, after=mark) is None, "No answer to a bad packet")
+
+cmd.inject(Fault.bad_length(+2) + Fault.good_checksum())       # birleşik, soldan sağa: yalnızca uzunluk yanlış
+signals.command.inject(Fault.bad_checksum())                   # TxGroup: grubun bütün mesajları
+signals.command.messages[0].inject(Fault.bad_checksum())       # yalnızca biri
+```
+
+- Yalnızca checksum'ı değil başka bir denetimi sınamak için sona `+ Fault.good_checksum()` ekle; yoksa cihaz paketi
+  zaten checksum yüzünden reddeder.
+- Mesaj nesnesinin değerleri değişmez, sayaç ilerler. Kanalın eklediği başlık (envelope) doğru kalır.
+- Test (suite) sonunda kaldırılır. Başarısız gönderim (`LinkError`) hakkı harcamaz.
+- Olmayacak hata (`checksum` alanı yok, paket o kadar uzun değil, mesaj TX değil) `inject` anında `ValueError`.
+- Kayıt: traffic.csv'de yön `TX-FAULT`, `note` = `fault: bad_checksum`; report.html'de aynı satır. `MessageSent.fault`, `.rejected`.
+- Sim'de node'un `@on(cmd, MessageSent)`'i, gerçek cihazın reddedeceği paketi görmez; kabul edilecekse bozuk değeri görür.
+- Cihazdan bozuk paket **gelmesi** bu değildir: sim'de `adapter.inject(kanal, baytlar)` ve `expect_violation("crc")` ([06](06_kurallar.md)).
+- Kendi türün: `Fault("ad", lambda msg, raw: raw[::-1])` (`apply(msg, raw)`'ı altyapı çağırır).
+
 ## Geçmiş (`rx_history`)
 
 Her RX nesnesi aldığı paketleri tutar (`MessageHistory`); geçmiş koşu boyunca silinmez. Her kayıt (`Record`):

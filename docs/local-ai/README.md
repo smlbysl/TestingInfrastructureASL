@@ -10,7 +10,7 @@ Kullanım ve açık noktalar ayrıdır. Kod örnekleri sim istasyonunda denendi.
 
 | Dosya | Konu |
 |---|---|
-| [01_mesajlar.md](kullanim/01_mesajlar.md) | Header, aileler, signature, mesaj sınıfı, alan tipleri, `.val`'siz alanlar, history |
+| [01_mesajlar.md](kullanim/01_mesajlar.md) | Header, aileler, signature, mesaj sınıfı, alan tipleri, `.val`'siz alanlar, history, hata enjeksiyonu (`Fault`) |
 | [02_kanal_istasyon.md](kullanim/02_kanal_istasyon.md) | Kanal, framing, istasyon dosyası, via'lar, adaptörler, filtre ve config |
 | [03_bench_kapsamlar.md](kullanim/03_bench_kapsamlar.md) | Bench, run / suite / test kapsamı, ne geri alınır, koşu dosyaları |
 | [04_pytest_unittest.md](kullanim/04_pytest_unittest.md) | fixtures.py, conftest, BenchTestCase, pytest eklentisi, `current_bench` |

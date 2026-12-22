@@ -30,7 +30,8 @@ the test's end.
 Handlers:
 
     @on(msg)                     method(self, values): every valid packet received like msg (values: its own copy)
-    @on(msg, MessageSent)        method(self, values): every send of a message like msg (what the test sends)
+    @on(msg, MessageSent)        method(self, values): every send of a message like msg (what the test sends); not
+                                 a packet with an injected fault that a real unit would refuse (bad checksum ...)
     @on(LinkError)               method(self, event): every event of a type
     @on("status")                method(self, values): the signal of bench.signals, the same on every variant of the
                                  device: once every message of the group has come (values.mode, values.temp ...)
@@ -171,6 +172,8 @@ class Node:
             return None
 
         def deliver(ev):
+            if getattr(ev, "rejected", False):          # an injected fault: the unit refuses the packet
+                return
             values = seen(ev)
             if values is not None:
                 handler(values)

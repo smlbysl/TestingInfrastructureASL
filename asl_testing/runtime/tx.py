@@ -1,6 +1,6 @@
 """TxScheduler: one-shot sends and one TX thread per channel for its periodic messages.
 
-send(msg)      pack, envelope, UTS request and after_send under the lock of the message, so the scheduler
+send(msg)      pack, injected fault (asl_testing/message/fault.py), envelope, UTS request and after_send under the lock of the message, so the scheduler
                and the test cannot mix up its counter; then WireSent and MessageSent.
                Different messages do not wait for each other; the UTS client sends one POST at a time
                per interface. Lock order: message -> interface.
@@ -21,6 +21,7 @@ from typing import Optional
 from asl_testing.runtime.transport import Transport
 from asl_testing.events.bus import EventBus
 from asl_testing.events.types import LinkError, MessageSent, WireSent
+from asl_testing.message import fault as faults
 from asl_testing.message.base import BaseMessageStructure
 from asl_testing.channel.channel import Channel
 
@@ -60,16 +61,22 @@ class TxScheduler:
         with msg._lock:
             raw, image = msg._pack()
             try:
-                wire, sent_time = self.transport.send(msg._channel, raw)
+                out = faults.faulty(msg, raw, image)
+                wire, sent_time = self.transport.send(msg._channel, out.raw)
             except Exception as error:
                 self.log.exception("UTS send of %s failed on %s", type(msg).__name__, msg._channel)
                 self.bus.publish(LinkError(msg._channel, "send", error, time.time()))
                 return False
+            if out.injected is not None:
+                faults.sent(out.injected)
             msg._sent()
-        self.log.debug("TX %s on %s (%d bytes)", type(msg).__name__, msg._channel, len(raw))
+        fault = out.injected.fault.name if out.injected is not None else None
+        if fault is not None:
+            self.log.info("TX %s on %s with fault %s", type(msg).__name__, msg._channel, fault)
+        self.log.debug("TX %s on %s (%d bytes)", type(msg).__name__, msg._channel, len(out.raw))
         now = time.time()
         self.bus.publish(WireSent(msg._channel, msg, wire, now))
-        self.bus.publish(MessageSent(msg, raw, now, image, sent_time))
+        self.bus.publish(MessageSent(msg, out.raw, now, out.image, sent_time, fault, out.rejected))
         return True
 
     # ---------------------------------------------------------------- periodic

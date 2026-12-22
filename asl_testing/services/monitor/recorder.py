@@ -43,7 +43,10 @@ class Recorder:
     # ---------------------------------------------------------------- input
 
     def on_event(self, event) -> None:
-        """Handler for MessageReceived / MessageSent (runs in its subscriber thread)."""
+        """Handler for MessageReceived / MessageSent (runs in its subscriber thread). A send with an injected fault is not a
+        value of the test, it is left out (also in load_csv: TX-FAULT)."""
+        if getattr(event, "fault", None) is not None:
+            return
         direction = "RX" if isinstance(event, MessageReceived) else "TX"
         msg = event.message
         sig = f"0x{msg._signature_id:X}" if msg._signature_id is not None else ""

@@ -3,7 +3,8 @@
 One subscription to all events, so the lines keep publish order. Raw bytes are written, so any
 field can be decoded later with the message class.
 
-Columns: host_time, uts_time, direction, channel, message, signature, length, data
+Columns: host_time, uts_time, direction, channel, message, signature, length, data, note
+direction of a send with an injected fault (msg.inject): TX-FAULT, note = the fault, e.g. "fault: bad_checksum".
 Bench boundaries (BenchMarker) are lines too: direction = TEST_BEGIN, TEST_END, ..., message = the name.
 """
 
@@ -15,7 +16,7 @@ from typing import Optional
 from asl_testing.comm import Comm
 from asl_testing.events.types import BenchMarker, InvalidReceived, MessageReceived, MessageSent, UnknownReceived
 
-HEADER = ["host_time", "uts_time", "direction", "channel", "message", "signature", "length", "data"]
+HEADER = ["host_time", "uts_time", "direction", "channel", "message", "signature", "length", "data", "note"]
 DIRECTIONS = {
     MessageReceived: "RX",
     MessageSent: "TX",
@@ -34,12 +35,15 @@ class CommLogger:
 
     def _on_event(self, event) -> None:
         if isinstance(event, BenchMarker):
-            self._writer.writerow([_host_time(event.host_time), "", event.kind, "", event.name, "", "", ""])
+            self._writer.writerow([_host_time(event.host_time), "", event.kind, "", event.name, "", "", "", ""])
             self._file.flush()
             return
         direction = DIRECTIONS.get(type(event))
         if direction is None:
             return
+        fault = getattr(event, "fault", None)
+        if fault is not None:
+            direction = "TX-FAULT"
         msg = getattr(event, "message", None)
         self._writer.writerow([
             _host_time(event.host_time),
@@ -50,6 +54,7 @@ class CommLogger:
             f"0x{msg._signature_id:X}" if msg is not None and msg._signature_id is not None else "",
             len(event.raw),
             event.raw.hex(" "),
+            f"fault: {fault}" if fault is not None else "",
         ])
         self._file.flush()
 

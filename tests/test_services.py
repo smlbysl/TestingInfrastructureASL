@@ -44,12 +44,12 @@ class CommLoggerTests(CommTestCase):
 
         header, *rows = self.rows()
         self.assertEqual(header, ["host_time", "uts_time", "direction", "channel", "message", "signature", "length",
-                                  "data"])
+                                  "data", "note"])
         by_direction = {row[2]: row for row in rows}
         self.assertEqual(set(by_direction), {"TX", "RX", "RX-INVALID", "RX-UNKNOWN"})
         self.assertEqual(by_direction["TX"][3:5], ["rs422.p0", "request"])
         self.assertEqual(by_direction["RX"][3:5], ["rs422.p0", "comut"])
-        self.assertEqual(by_direction["RX-UNKNOWN"][6:], ["12", "99 " * 11 + "99"])
+        self.assertEqual(by_direction["RX-UNKNOWN"][6:8], ["12", "99 " * 11 + "99"])
         self.assertEqual(int(by_direction["RX"][6]), len(bytes.fromhex(by_direction["RX"][7])))
 
 

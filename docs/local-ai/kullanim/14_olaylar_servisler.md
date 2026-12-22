@@ -8,7 +8,7 @@ Comm her paket ve durum için bir olay yayınlar; kurallar, node'lar, servisler 
 |---|---|---|
 | `MessageEvent` | Mesaj olaylarının tabanı | `message`, `raw`, `host_time`, `image`, `channel`, `snapshot()` |
 | `MessageReceived` | Geçerli paket | + `timestamp`, `extra` (fazla bayt) |
-| `MessageSent` | Gönderim | + `timestamp`, `seq` |
+| `MessageSent` | Gönderim | + `timestamp`, `seq`, `fault` (enjekte edilen hatanın adı), `rejected` (alıcı reddetmeli) |
 | `InvalidReceived` | Mesaja eşlendi ama bozuk (boy, uzunluk, checksum) | + `timestamp` |
 | `UnknownReceived` | Hiçbir mesaja eşlenmedi | `channel`, `raw`, `host_time`, `timestamp` |
 | `RxTimeout` / `RxRestored` | Periyodik RX gecikti / yeniden geldi | `message`, `age` (RxTimeout), `host_time` |
@@ -33,7 +33,7 @@ Aboneler test sonunda kaldırılır. Handler'daki hata yalnızca log'a düşer.
 
 | Sınıf | Ne yapar |
 |---|---|
-| `CommLogger(comm, path)` | Her RX/TX paketini ve `BenchMarker` sınırlarını CSV'ye yazar (traffic.csv). Sütunlar: `host_time, uts_time, direction, channel, message, signature, length, data`. `close()` |
+| `CommLogger(comm, path)` | Her RX/TX paketini ve `BenchMarker` sınırlarını CSV'ye yazar (traffic.csv). Sütunlar: `host_time, uts_time, direction, channel, message, signature, length, data, note`. `close()` |
 | `ErrorLog(comm, path)` | Hata olaylarını metin dosyasına yazar (errors.log). `close()` |
 | `MonitorService(comm=None, projects=(), port=8050, host="127.0.0.1")` | Yerel sayfada değerleri zamana göre izler (canlı ya da CSV'den). `start()`, `stop()`, `listen()`, `unlisten()`, `state()`, `series(request)` |
 

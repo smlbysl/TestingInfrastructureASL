@@ -37,7 +37,8 @@ class DeviceNode(Node):
 | `attach()`, `close()`, `values()`, `put_back(saved)` | Altyapı kullanır |
 
 `@on(what, event=MessageReceived)` → `what` mesaj nesnesi / sınıfı (`method(self, values)`, values paketin kopyası)
-ya da olay tipi (`@on(LinkError)` → `method(self, event)`). `MessageSent` ile gönderimler dinlenir.
+ya da olay tipi (`@on(LinkError)` → `method(self, event)`). `MessageSent` ile gönderimler dinlenir;
+enjekte edilen hata yüzünden gerçek birimin reddedeceği paket (`msg.inject(Fault.bad_checksum())`) handler'a gelmez.
 `what` sinyal adı da olabilir: `@on("status")`, `@on("status.mode")`; `heartbeat` da öyle ([15_variant.md](15_variant.md)).
 
 Testte: `bench.node("device").scenario = "no_answer"`. İstasyonda olmayan node `LookupError`.

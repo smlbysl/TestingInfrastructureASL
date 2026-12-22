@@ -27,6 +27,7 @@ from asl_testing.comm import Comm
 # message model
 from asl_testing.message.base import BaseMessageStructure
 from asl_testing.message.fields import (AsciiType, ChecksumType, CounterType, FieldType, LengthType)
+from asl_testing.message.fault import Fault
 from asl_testing.message.history import MessageHistory, Record
 from asl_testing.message.signature import Signature
 from asl_testing.message.timing import Direction, Timing
@@ -96,7 +97,7 @@ __all__ = [
     "verify_equal", "verify_not_equal", "verify_in", "verify_approx", "verify_between", "verify_less", "verify_greater", "verify_true", "verify_false", "verify_wait",
     "soft_verify_equal", "soft_verify_not_equal", "soft_verify_in", "soft_verify_approx", "soft_verify_between", "soft_verify_less", "soft_verify_greater", "soft_verify_true", "soft_verify_false", "soft_verify_wait",
     "Comm", "BaseMessageStructure", "Signature", "Timing", "Direction",
-    "FieldType", "LengthType", "CounterType", "ChecksumType", "AsciiType", "MessageHistory", "Record",
+    "FieldType", "LengthType", "CounterType", "ChecksumType", "AsciiType", "Fault", "MessageHistory", "Record",
     "Channel", "ChannelSet",
     "Framing", "Envelope", "Splitter", "Protocol", "Received", "EthernetProtocol", "Rs422Protocol", "Mil1553Protocol",
     "EventBus", "Subscriber", "MessageEvent", "MessageReceived", "MessageSent", "InvalidReceived",

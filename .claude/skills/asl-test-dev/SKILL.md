@@ -8,7 +8,7 @@ description: asl_testing (dal v2.3-adapter-impl) ile yeni test yazar (pytest ya 
 Bu skill altyapıyı **kullanır**, değiştirmez. `asl_testing/` altında bir eksik görürsen uydurma yolla tamamlama:
 rapora yaz (altyapı işi `asl-infra-dev`'in). Eski testleri taşımak `asl-test-migration`'ın işidir.
 
-Altyapı sürümü (asl-infra-dev günceller): `v2.3-adapter-impl` Faz 12 adım 1.
+Altyapı sürümü (asl-infra-dev günceller): `v2.3-adapter-impl` Faz 13 (hata enjeksiyonu).
 
 ## 0. Önce oku
 
@@ -33,7 +33,7 @@ süre, alan anlamı) tahmin etme, sor.
 | Arka plan koşulu | Kural: `@rules(...)` (test / sınıf), test içinde `bench.rules.add(...)`; her testinki `lib/project/rules.py` `project_rules()` |
 | Variant | Bir özelliğe bağlı test: `@variant(has="status.serial")`, adıyla `@variant("A")` (sınıf ya da test); gelen veriyi ortak adla oku: `signals.status.mode`, `.wait(mode=4, after=mark)`, `.history.first(mode=1)`; komutu `signals.command.send(mode_req=4)` ile gönder; kural `Range("status", "mode", 0, 7)`, node / DUT `@on("status.mode")`; mesajlar `bench.signals`'tan, aynısından yeni nesne yaratma; variant'a göre değişen sınır / süre `bench.values.<ad>`, testte variant'a göre `if` yazma |
 | Güç | `bench.power.on/off/cycle`, PSU varsa `set` / `measure`; modeli testte değil istasyonda (`[power] type`) |
-| Normal mi sağlamlık mı | `@spec(type="normal" / "robustness")`; DUT'tan bozuk paket beklenen testte `bench.rules.expect_violation("crc", count=1)` ya da `allow("integrity")` |
+| Normal mi sağlamlık mı | `@spec(type="normal" / "robustness")`; DUT'a bozuk paket göndermek: `cmd.inject(Fault.bad_checksum())`, sonra `send` (yalnızca uzunluk yanlış olsun: `Fault.bad_length(+2) + Fault.good_checksum()`; liste `01`); ardından doğru paketle DUT'un çalıştığını da doğrula; DUT'tan bozuk paket beklenen testte `bench.rules.expect_violation("crc", count=1)` ya da `allow("integrity")` |
 | Sim'de cihaz | İstasyonda `[nodes]` varsa node cevaplar; yoksa testte `device_sends(bench, msg)` (FakeUtsAdapter `inject`) |
 
 ## 2. Yaz

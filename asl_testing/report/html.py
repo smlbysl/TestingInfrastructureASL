@@ -30,7 +30,8 @@ def read_traffic(run_dir) -> list[dict]:
         for r in csv.DictReader(f):
             if (r["direction"] or "").startswith(("RX", "TX")) and r["data"] is not None:
                 rows.append({"t": datetime.fromisoformat(r["host_time"]).timestamp(), "dir": r["direction"],
-                             "channel": r["channel"], "message": r["message"], "data": r["data"]})
+                             "channel": r["channel"], "message": r["message"], "data": r["data"],
+                             "note": r.get("note") or ""})
     return rows
 
 

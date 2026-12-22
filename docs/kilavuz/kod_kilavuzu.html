@@ -407,10 +407,10 @@ addopts = <i class="s">"-p asl_testing.testing.pytest_plugin"</i></code></pre></
     <i class="k">def</i> tearDown(self):
         super().tearDown()                                <i class="c"># testin başlattıkları burada geri alınır</i></code></pre></div></div></details></section>
 <section id="istasyon/test-sonunda-geri-alinanlar"><h2>Test sonunda geri alınanlar</h2>
-<div class="wide"><table><thead><tr><th>Geri alınır</th><th>Kalır</th></tr></thead><tbody><tr><td>Testte başlatılan periyodikler</td><td>Gücün açık / kapalı olması</td></tr><tr><td>Testte eklenen aboneler</td><td>DUT'un durumu</td></tr><tr><td>Testte eklenen kurallar ve <code>allow</code></td><td>Mesajların geçmişi</td></tr><tr><td>Değişen filtreler</td><td>Adaptör tamponları</td></tr><tr><td><code>power.set</code> ile değişen değerler</td><td></td></tr><tr><td>Node özellikleri (<code>scenario</code> gibi)</td><td></td></tr></tbody></table></div>
+<div class="wide"><table><thead><tr><th>Geri alınır</th><th>Kalır</th></tr></thead><tbody><tr><td>Testte başlatılan periyodikler</td><td>Gücün açık / kapalı olması</td></tr><tr><td>Testte eklenen aboneler</td><td>DUT'un durumu</td></tr><tr><td>Testte eklenen kurallar ve <code>allow</code></td><td>Mesajların geçmişi</td></tr><tr><td>Değişen filtreler</td><td>Adaptör tamponları</td></tr><tr><td><code>power.set</code> ile değişen değerler</td><td></td></tr><tr><td><code>msg.inject</code> ile verilen hatalar</td><td></td></tr><tr><td>Node özellikleri (<code>scenario</code> gibi)</td><td></td></tr></tbody></table></div>
 <p>Aynı kural sınıf için de geçerlidir: sınıf başında kurduğunuz, sınıf sonunda geri alınır. DUT'u bilinen duruma getirmek için <a href="#kosul/on-kosul">ön koşul</a> kullanın.</p></section>
 <div class="turn"></div></div></div>
-<div class="pane" role="tabpanel" id="mesaj" aria-labelledby="tab-mesaj"><nav class="side" aria-label="Bölümler"><a href="#mesaj/gonderme">Gönderme</a><a href="#mesaj/bekleme">Bekleme</a><a href="#mesaj/degerleri-okuma">Değerleri okuma</a><a href="#mesaj/gecmis">Geçmiş</a><a href="#mesaj/olaylara-abone-olma">Olaylara abone olma</a><a href="#mesaj/filtre-ve-kanal-ayari">Filtre ve kanal ayarı</a></nav><div class="text"><header class="lead"><h1>Gönderme ve alma</h1><p>Tek gönderim, periyodik gönderim, bekleme, geçmiş ve olaylar.</p></header><section id="mesaj/gonderme"><h2>Gönderme</h2>
+<div class="pane" role="tabpanel" id="mesaj" aria-labelledby="tab-mesaj"><nav class="side" aria-label="Bölümler"><a href="#mesaj/gonderme">Gönderme</a><a href="#mesaj/bozuk-paket-gonderme">Bozuk paket gönderme</a><a href="#mesaj/bekleme">Bekleme</a><a href="#mesaj/degerleri-okuma">Değerleri okuma</a><a href="#mesaj/gecmis">Geçmiş</a><a href="#mesaj/olaylara-abone-olma">Olaylara abone olma</a><a href="#mesaj/filtre-ve-kanal-ayari">Filtre ve kanal ayarı</a></nav><div class="text"><header class="lead"><h1>Gönderme ve alma</h1><p>Tek gönderim, periyodik gönderim, bekleme, geçmiş ve olaylar.</p></header><section id="mesaj/gonderme"><h2>Gönderme</h2>
 <dl><div class="api"><dt><code>bench.comm.send(msg)</code></dt><dd>Bir kez gönderir. Başarılıysa <code>True</code> döner.</dd></div><div class="api"><dt><code>bench.comm.start(msg) / stop(msg)</code></dt><dd><code>tx=Timing(...)</code> periyoduyla göndermeyi başlatır, durdurur.</dd></div><div class="api"><dt><code>bench.comm.start_all(kanal) / stop_all(kanal)</code></dt><dd>Periyodu olan bütün mesajlar. Kanal yazılmazsa hepsi.</dd></div><div class="api"><dt><code>bench.comm.wait_sent(msg, timeout=<i class="n">1.0</i>)</code></dt><dd>Periyodik mesajın gönderilmesini bekler. Kaç kez gittiğini döner.</dd></div><div class="api"><dt><code>msg.locked_update()</code></dt><dd>Birden çok alanı aynı pakette göndermek için kilit.</dd></div></dl>
 <div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">from</i> asl_testing <i class="k">import</i> Direction, Timing, verify_greater
 <i class="k">from</i> projects.example_project.messages <i class="k">import</i> comut
@@ -438,6 +438,39 @@ addopts = <i class="s">"-p asl_testing.testing.pytest_plugin"</i></code></pre></
     bench.comm.start(rampa)
     time.sleep(<i class="n">0.2</i>)
     verify_greater(rampa.comut[<i class="n">0</i>], <i class="n">30</i>, <i class="s">"Rampa"</i>)</code></pre></div></div></details></section>
+<section id="mesaj/bozuk-paket-gonderme"><h2>Bozuk paket gönderme</h2>
+<dl><div class="api"><dt><code>msg.inject(hata, times=<i class="n">1</i>)</code></dt><dd>Sonraki gönderim bozuk gider. <code>times=3</code> sonraki üçü, <code>times=None</code> kaldırılana kadar hepsi.</dd></div><div class="api"><dt><code>msg.inject(<i class="k">None</i>)</code></dt><dd>Hatayı kaldırır. Test sonunda kendiliğinden kalkar.</dd></div><div class="api"><dt><code>signals.command.inject(hata)</code></dt><dd>Ortak adla: grubun bütün mesajları.</dd></div></dl>
+<div class="wide"><table><thead><tr><th>Hata</th><th>Ne bozulur</th></tr></thead><tbody><tr><td><code>Fault.bad_checksum()</code></td><td>Checksum baytları ters</td></tr><tr><td><code>Fault.bad_length(+2)</code>, <code>bad_length(value=3)</code></td><td>Uzunluk alanı gerçeğinden 2 fazla / 3; paket boyu aynı</td></tr><tr><td><code>Fault.resize(10)</code></td><td>Yalnızca ilk 10 bayt (uzun verilirse sıfırla doldurulur)</td></tr><tr><td><code>Fault.extra(b"\x00\x00")</code></td><td>Paketin arkasına bayt</td></tr><tr><td><code>Fault.flip(13)</code></td><td>Tek bit ters (bit 0: 0. baytın en düşük biti)</td></tr><tr><td><code>Fault.corrupt(4, 0xFF)</code></td><td>4. bayt 0xFF (eksi: sondan)</td></tr><tr><td><code>Fault.raw(b"\x01\x02")</code></td><td>Paketin yerine bu baytlar</td></tr><tr><td><code>Fault.good_checksum()</code></td><td>Değişmiş baytların doğru checksum'ı, son baytlara</td></tr></tbody></table></div>
+<p>Birden çok hata <code>+</code> ile birleşir, soldan sağa uygulanır.</p>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">from</i> asl_testing <i class="k">import</i> Direction, Fault, verify_equal
+<i class="k">from</i> projects.example_project.messages <i class="k">import</i> comut
+
+SRC, DEST = <i class="n">0x0001</i>, <i class="n">0x0002</i>
+
+<i class="k">def</i> test_bozuk_pakete_cevap_yok(bench):
+    cevap = comut(DEST, SRC, <i class="n">0x20</i>)
+    istek = comut(SRC, DEST, <i class="n">0x21</i>, direction=Direction.TX, comut=(<i class="n">5</i>, <i class="n">0</i>))
+    cevap.has_new()
+
+    istek.inject(Fault.bad_checksum())
+    bench.comm.send(istek)
+    verify_equal(bench.comm.wait_new(cevap, timeout=<i class="n">0.2</i>), <i class="n">0</i>, <i class="s">"Bozuk pakete cevap"</i>)
+
+    bench.comm.send(istek)                               <i class="c"># hata bir gönderimlikti, bu paket doğru</i>
+    verify_equal(bench.comm.wait_new(cevap, timeout=<i class="n">1.0</i>), <i class="n">1</i>, <i class="s">"Doğru pakete cevap"</i>)</code></pre></div>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Yalnızca uzunluğu yanlış göndermek</span></summary><div class="in"><p>Uzunluk değişince checksum da tutmaz ve cihaz paketi checksum yüzünden reddeder. Uzunluk denetimini sınamak için checksum'ı yeniden hesaplatın.</p>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">import</i> time
+<i class="k">from</i> asl_testing <i class="k">import</i> Direction, Fault, MessageSent, verify_equal, verify_true
+<i class="k">from</i> projects.example_project.messages <i class="k">import</i> comut
+
+<i class="k">def</i> test_yanlis_uzunluk(bench):
+    istek = comut(<i class="n">0x0001</i>, <i class="n">0x0002</i>, <i class="n">0x21</i>, direction=Direction.TX)
+    gidenler = []
+    bench.comm.subscribe(MessageSent, gidenler.append, where=istek)
+    istek.inject(Fault.bad_length(+<i class="n">2</i>) + Fault.good_checksum())
+    verify_true(bench.comm.send(istek), <i class="s">"Gönderildi"</i>)
+    time.sleep(<i class="n">0.05</i>)                                     <i class="c"># olay abonenin thread'inde gelir</i>
+    verify_equal(gidenler[<i class="n">0</i>].fault, <i class="s">"bad_length(+2) + good_checksum"</i>, <i class="s">"Enjekte edilen hata"</i>)</code></pre></div></div></details></section>
 <section id="mesaj/bekleme"><h2>Bekleme</h2>
 <dl><div class="api"><dt><code>bench.comm.wait_new(msg, timeout=<i class="n">1.0</i>)</code></dt><dd>Son <code>has_new()</code> çağrısından sonra gelen paketi bekler. Paket sayısını, gelmezse 0 döner.</dd></div><div class="api"><dt><code>bench.comm.wait_for(msg, koşul, timeout=<i class="n">1.0</i>, after=<i class="k">None</i>)</code></dt><dd>Koşulu sağlayan ilk paketi bekler. <code>Record</code> ya da <code>None</code> döner.</dd></div><div class="api"><dt><code>msg.has_new()</code></dt><dd>Son çağrıdan beri gelen paket sayısı. Sayacı sıfırlar.</dd></div><div class="api"><dt><code>msg.peek_new()</code></dt><dd>Aynısı, sayacı sıfırlamadan.</dd></div></dl>
 <div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">from</i> asl_testing <i class="k">import</i> Direction, verify_equal, verify_true
@@ -629,7 +662,7 @@ use_format(<i class="k">lambda</i> s: [<i class="s">f"Requirement: {r}"</i> <i c
         bench.rules.add(Periodic(STATUS, <i class="n">0.05</i>, tolerance=<i class="n">0.8</i>)
                         .when(<i class="k">lambda</i>: bench.dut.state == <i class="s">"OPERATIONAL"</i>))
         time.sleep(<i class="n">0.4</i>)</code></pre></div></div></details>
-<details class="ornek"><summary><span class="tag">Örnek</span> <span>Bozuk checksum enjekte etmek</span></summary><div class="in"><div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">import</i> time
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Cihazdan bozuk checksum gelmesi</span></summary><div class="in"><div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">import</i> time
 <i class="k">from</i> asl_testing <i class="k">import</i> Direction
 <i class="k">from</i> projects.example_project.messages <i class="k">import</i> comut
 
@@ -929,7 +962,7 @@ IBIT_KOMUTU = comut(<i class="n">0x0001</i>, <i class="n">0x0002</i>, <i class="
 <div class="pane" role="tabpanel" id="kayit" aria-labelledby="tab-kayit"><nav class="side" aria-label="Bölümler"><a href="#kayit/kosu-dosyalari">Koşu dosyaları</a><a href="#kayit/kaydi-yeniden-oynatma">Kaydı yeniden oynatma</a><a href="#kayit/canli-izleme-sayfasi">Canlı izleme sayfası</a></nav><div class="text"><header class="lead"><h1>Kayıt ve izleme</h1><p>Koşu dosyaları, kayıttan oynatma ve canlı izleme sayfası.</p></header><section id="kayit/kosu-dosyalari"><h2>Koşu dosyaları</h2>
 <p><code>log_dir</code> verilince her koşu kendi klasörünü açar: <code>&lt;log_dir&gt;/&lt;tarih_saat&gt;_&lt;istasyon&gt;/</code>.</p>
 <div class="wide"><table><thead><tr><th>Dosya</th><th>İçinde</th></tr></thead><tbody><tr><td><code>traffic.csv</code></td><td>Her RX / TX paketi ve test, sınıf, olay sınırları</td></tr><tr><td><code>errors.log</code></td><td>Zaman aşımları, hat hataları, tampon taşması</td></tr><tr><td><code>spec.csv</code></td><td>Test kimlikleri ve sonuçları</td></tr></tbody></table></div>
-<p><code>traffic.csv</code> sütunları: <code>host_time, uts_time, direction, channel, message, signature, length, data</code>. <code>direction</code> değeri <code>RX</code>, <code>TX</code>, <code>RX-INVALID</code>, <code>RX-UNKNOWN</code> ya da <code>TEST_BEGIN</code> gibi bir sınırdır.</p>
+<p><code>traffic.csv</code> sütunları: <code>host_time, uts_time, direction, channel, message, signature, length, data, note</code>. <code>direction</code> değeri <code>RX</code>, <code>TX</code>, <code>TX-FAULT</code> (bilerek bozulan paket, hatanın adı <code>note</code>'ta), <code>RX-INVALID</code>, <code>RX-UNKNOWN</code> ya da <code>TEST_BEGIN</code> gibi bir sınırdır.</p>
 <details class="ornek"><summary><span class="tag">Örnek</span> <span>Kayıttan bir testin paketlerini okumak</span></summary><div class="in"><div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">import</i> csv
 
 <i class="k">def</i> testin_paketleri(yol, test_adi):

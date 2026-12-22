@@ -32,6 +32,7 @@ In a test, the same on every variant:
     signals.command.start(mode_req=1)                       # periodically, at the period of each message
     signals.command.mode_req = 2                            # the next send has it (several together: set(a=1, b=2))
     signals.command.stop()
+    signals.command.inject(Fault.bad_checksum())            # the next send of every message of the group goes out wrong
 
 On a simulated desk, in a node: signals.status.play(mode=2, temp=60): the messages of the variant arrive with these.
 
@@ -63,6 +64,7 @@ import threading
 import time
 from typing import Any, Callable, NamedTuple, Optional
 
+from asl_testing.message import fault as faults
 from asl_testing.message.base import BaseMessageStructure
 from asl_testing.message.fields import FieldType
 from asl_testing.message.history import Record, current_seq
@@ -427,6 +429,15 @@ class TxGroup(Group):
         comm = self._bench_comm()
         for msg in self.messages:
             comm.stop(msg)
+
+    def inject(self, fault: Optional[faults.Fault], times: Optional[int] = 1) -> None:
+        """The next send(s) of every message of the group go out with this Fault (msg.inject); None removes it.
+        One message of it: signals.command.messages[0].inject(...)."""
+        if fault is not None:
+            for msg in self.messages:                   # all of them can have it, or none gets it
+                faults.check(msg, fault, times)
+        for msg in self.messages:
+            msg.inject(fault, times)
 
     def __setattr__(self, name: str, value) -> None:
         self.set(**{name: value})
