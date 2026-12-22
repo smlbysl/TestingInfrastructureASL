@@ -51,8 +51,11 @@ def run(root: Path, path: Path) -> dict:
         return {"ok": False, "problems": problems + [str(error)], "channels": channels}
     steps = [("power", station.power), ("nodes", station.node_classes), ("dut", station.dut_class)]
     def variant():
-        from asl_testing.bench.signals import signals_class
-        signals_class(station.variant, _import(settings["variants"]) if settings.get("variants") else None, path.name)
+        from asl_testing.bench.variants import select_variant
+        table = _import(settings["variants"]) if settings.get("variants") else None
+        chosen = select_variant(station.variant, table, path.name)
+        if chosen is not None:
+            chosen.signals_class(), chosen.dut_class(), chosen.rule_list()
     steps.append(("variant", variant))
     if chset is not None:
         steps.insert(0, ("interfaces", lambda: station.adapters(chset)))

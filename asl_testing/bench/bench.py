@@ -7,6 +7,7 @@
     bench.rules.add(...)            # the rules (asl_testing.testing.rules); integrity rules are always there
     bench.node("motor")             # a simulated unit of [nodes] (asl_testing/bench/node.py)
     bench.dut.ensure()              # the device under test of [dut] (asl_testing/bench/dut.py), None without
+    bench.values.boot_time          # the values of the station's variant (asl_testing/bench/variants.py)
     bench.signals.status            # the messages of the station's variant (asl_testing/bench/signals.py), None without
     bench.close()
 
@@ -50,8 +51,9 @@ from asl_testing.bench.dut import Dut
 from asl_testing.bench.node import Node
 from asl_testing.bench.manual import ManualPower
 from asl_testing.bench.power import PsuPower
-from asl_testing.bench.signals import Signals, signals_class
+from asl_testing.bench.signals import Signals
 from asl_testing.bench.station import Station
+from asl_testing.bench.variants import Values, select_variant
 from asl_testing.comm import Comm
 from asl_testing.events.types import BenchMarker
 from asl_testing.message.base import BaseMessageStructure
@@ -153,18 +155,20 @@ class Bench:
     def __init__(self, station: Union[str, Path, Station], channels, projects: Sequence[type[BaseMessageStructure]],
                  rules: Sequence = (), logger=None, log_dir: Union[str, Path, None] = None,
                  variants: Optional[dict] = None):
-        """variants: name -> "module:Class" (a Signals class), for a device with variants; the station picks one."""
+        """variants: name -> Variant(...), for a device with variants; the station picks one (bench/variants.py)."""
         self.station: Station = station if isinstance(station, Station) else Station.load(station)
         self.variants = dict(variants or {})
-        signals = signals_class(self.station.variant, self.variants, self.station.path or "the station")
+        chosen = select_variant(self.station.variant, self.variants, self.station.path or "the station")
+        signals = chosen.signals_class() if chosen is not None else None
+        self.values = Values(chosen.values, f"variant {self.variant}") if chosen is not None else Values({}, "the bench")
         self.adapters: AdapterSet = self.station.adapters(channels)
         self.comm = Comm(self.adapters, projects, logger=logger)
         self.power: Union[PsuPower, ManualPower] = self.station.power() or ManualPower()   # no [power]: the operator
         self.signals: Optional[Signals] = signals(self, self.station.variant) if signals is not None else None
         self.rules = RuleEngine()
-        self.rules.add(*default_rules(), *rules)
+        self.rules.add(*default_rules(), *rules, *(chosen.rule_list() if chosen is not None else ()))
         self.nodes: dict[str, Node] = {name: cls(self, name) for name, cls in self.station.node_classes().items()}
-        dut_class = self.station.dut_class()
+        dut_class = (chosen.dut_class() if chosen is not None else None) or self.station.dut_class()
         self.dut: Optional[Dut] = dut_class(self) if dut_class is not None else None
         if self.dut is not None:
             self.rules.add(*self.dut.rules())

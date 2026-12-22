@@ -2,6 +2,7 @@
 
 __author__ = "İsmail Baysal"
 
+import json
 import logging
 import os
 import re
@@ -10,20 +11,22 @@ import sys
 import tempfile
 import time
 import unittest
+from ctypes import c_uint16
 from pathlib import Path
 
-from asl_testing import (Bench, BenchTestCase, Signals, Station, after_event, close_benches, event_def, precondition,
+from asl_testing import (BaseMessageStructure, Bench, BenchTestCase, Range, Signature, Signals, Station, Variant, after_event, close_benches, event_def, precondition,
                          precondition_def, variant)
+from asl_testing.bench.variants import select_variant
 from asl_testing.ui.station_edit import check_data
 from projects.variant_example.channels import Channels
-from projects.variant_example.header import Bus1553, ProjectBase
+from projects.variant_example.header import ProjectBase
 from projects.variant_example.icd.variant_a.messages import status_a
-from projects.variant_example.icd.variant_b.messages import status_b1
+from projects.variant_example.icd.variant_b.messages import status_b
 from projects.variant_example.variants import VARIANTS
 
 ROOT = Path(__file__).resolve().parents[1]
 STATIONS = ROOT / "projects" / "variant_example" / "stations"
-PROJECTS = [ProjectBase, Bus1553]
+PROJECTS = [ProjectBase]
 CALLS = []
 
 
@@ -51,7 +54,7 @@ class SelectionTests(unittest.TestCase):
             p.clear_registry()
 
     def test_only_the_messages_of_the_station_variant(self):
-        for name, letter, cls, count in (("sim_a", "A", status_a, 2), ("sim_b", "B", status_b1, 3)):
+        for name, letter, cls, count in (("sim_a", "A", status_a, 2), ("sim_b", "B", status_b, 3), ("sim_c", "C", status_a, 2)):
             with self.subTest(name), self.assertNoLogs("asl_testing", logging.ERROR):
                 with make(name) as bench:
                     self.assertEqual((bench.variant, bench.signals.variant), (letter, letter))
@@ -80,11 +83,13 @@ class SelectionTests(unittest.TestCase):
 
     def test_errors_name_what_is_wrong(self):
         lines = {"interfaces": {"rs422.p1": {"via": "sim", "protocol": "rs422", "interface": 1}}}
-        cases = [({**lines, "variant": "C"}, VARIANTS, "unknown variant 'C'.*A, B"),
-                 (lines, VARIANTS, "no variant.*A, B"),
+        cases = [({**lines, "variant": "X"}, VARIANTS, "unknown variant 'X'.*A, B, C"),
+                 (lines, VARIANTS, "no variant.*A, B, C"),
                  ({**lines, "variant": "A"}, None, "variants=VARIANTS"),
-                 ({**lines, "variant": "A"}, {"A": "nowhere:Nothing"}, "nowhere"),
-                 ({**lines, "variant": "A"}, {"A": ProjectBase}, "not a Signals class")]
+                 ({**lines, "variant": "A"}, {"A": Variant(signals="nowhere:Nothing")}, "nowhere"),
+                 ({**lines, "variant": "A"}, {"A": Variant(signals=ProjectBase)}, "not a Signals class"),
+                 ({**lines, "variant": "A"}, {"A": Variant(dut=ProjectBase)}, "not a Dut class"),
+                 ({**lines, "variant": "A"}, {"A": "lib.icd:SignalsA"}, r"Variant\(...\) expected")]
         for data, variants, text in cases:
             with self.subTest(text), self.assertRaisesRegex(ValueError, text):
                 Bench(Station.from_dict(data), Channels, PROJECTS, variants=variants)
@@ -97,20 +102,99 @@ class SelectionTests(unittest.TestCase):
                 self.status = status_a(2, 1, 0x50)
                 raise RuntimeError("no")
 
-        bench = make(variants={"A": Broken})
+        bench = make(variants={"A": Variant(signals=Broken)})
         with self.assertRaisesRegex(RuntimeError, "no"):
             bench.open()
         self.assertEqual(registered(), [])
 
     def test_the_project_of_the_variant_is_missing(self):
-        bench = Bench(STATIONS / "sim_b.toml", Channels, [ProjectBase], variants=VARIANTS)
-        with self.assertRaisesRegex(ValueError, "status_b1.*projects of the bench"):
+        class Other(BaseMessageStructure, endian="little"):
+            _fields_ = [("id", c_uint16)]
+            _signature = Signature("id")
+
+        bench = Bench(STATIONS / "sim_b.toml", Channels, [Other], variants=VARIANTS)
+        with self.assertRaisesRegex(ValueError, "status_b.*projects of the bench"):
             bench.open()
 
     def test_station_editor_keeps_the_line(self):
-        data = {"variant": "B", "interfaces": {"mil1553.p1": {"via": "sim"}}}
+        data = {"variant": "B", "interfaces": {"ethernet.p1": {"via": "sim"}}}
         self.assertEqual(check_data(data), [])
         self.assertNotEqual(check_data({**data, "variant": 3}), [])
+
+
+class TableTests(unittest.TestCase):
+    """Variant(signals, values, dut, rules, base)."""
+
+    def test_the_bench_takes_values_dut_and_rules(self):
+        kinds = {}
+        for name in ("sim_a", "sim_b", "sim_c"):
+            bench = make(name)
+            kinds[name] = (bench.values.boot_time, bench.values.temp_max, type(bench.dut).__name__,
+                           [r.msg.__name__ for r in bench.rules.all if isinstance(r, Range)])
+        self.assertEqual(kinds, {"sim_a": (0.5, 85, "MyDut", []), "sim_b": (1.0, 70, "DutB", ["health_b"]),
+                                 "sim_c": (0.5, 95, "MyDut", [])})
+
+    def test_the_rule_of_the_variant_fails_a_test(self):
+        with make("sim_b") as bench:
+            bench.begin_test()
+            mark = bench.mark()
+            bench.node("device").device_sends(bench.signals.health, voltage=99)
+            self.assertIsNotNone(bench.comm.wait_for(bench.signals.health, lambda s: s.voltage == 99, 1.0, mark))
+            time.sleep(0.05)
+            with self.assertRaisesRegex(AssertionError, "99"):
+                bench.end_test()
+
+    def test_station_check_of_the_ui(self):
+        """[tool.asl] variants: a wrong dut of the chosen variant is a problem of the station check."""
+        for dut, ok in (("projects.variant_example.dut:DutB", True), ("projects.variant_example.dut:Nothing", False)):
+            with self.subTest(dut), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                (root / "pyproject.toml").write_text('[tool.asl]\nchannels = "projects.variant_example.channels:Channels"\n'
+                                                     'variants = "own_table:VARIANTS"\n')
+                (root / "own_table.py").write_text("from asl_testing import Variant\n"
+                                                   f"VARIANTS = {{'B': Variant(dut={dut!r})}}\n")
+                run = subprocess.run([sys.executable, "-m", "asl_testing.ui.validate", "--root", tmp,
+                                      str(STATIONS / "sim_b.toml")], cwd=ROOT, capture_output=True, text=True,
+                                     env={**os.environ, "PYTHONPATH": str(ROOT)}, timeout=60)
+                self.assertEqual(json.loads(run.stdout)["ok"], ok, run.stdout + run.stderr)
+
+    def test_base(self):
+        table = {"A": Variant(signals="m:A", values={"x": 1, "y": 2}, rules=["a"]),
+                 "B": Variant(base="A", values={"y": 3}, rules=[]),
+                 "C": Variant(base="B", signals="m:C")}
+        c = select_variant("C", table)
+        self.assertEqual((c.signals, c.values, c.rules), ("m:C", {"x": 1, "y": 3}, []))
+        self.assertEqual(table["A"].values, {"x": 1, "y": 2})
+
+    def test_only_a_limit_differs_no_signals(self):
+        table = {"A": Variant(values={"x": 1}), "B": Variant(values={"x": 2})}
+        with make("sim_b", variants=table) as bench:
+            self.assertIsNone(bench.signals)
+            self.assertEqual(bench.values.x, 2)
+
+    def test_mistakes_in_the_table(self):
+        cases = [({"A": Variant(values={"x": 1}), "B": Variant(values={"y": 1})}, "missing in A: y; B: x"),
+                 ({"A": Variant(base="Z")}, "base 'Z' is not in the table"),
+                 ({"A": Variant(base="B"), "B": Variant(base="A")}, "circle.*A -> B -> A")]
+        for table, text in cases:
+            with self.subTest(text), self.assertRaisesRegex(ValueError, text):
+                select_variant("A", table)
+        for name in ("two words", "class", "_x", 1):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, "bench.values"):
+                Variant(values={name: 1})
+
+    def test_values_are_read_only_and_name_what_is_there(self):
+        values = make("sim_b").values
+        with self.assertRaisesRegex(AttributeError, "variant B has no value 'boot'.*boot_time, temp_max"):
+            values.boot
+        with self.assertRaisesRegex(AttributeError, "read only"):
+            values.temp_max = 1
+
+    def test_only_the_chosen_one_is_imported(self):
+        table = {"A": Variant(), "B": Variant(signals="nowhere:S", dut="nowhere:D", rules="nowhere:r")}
+        self.assertEqual(make("sim_a", variants=table).variant, "A")
+        with self.assertRaisesRegex(ValueError, "nowhere"):
+            make("sim_b", variants=table)
 
 
 class MarkTests(unittest.TestCase):
@@ -195,10 +279,10 @@ class UnittestCaseTests(unittest.TestCase):
 
 
 class ExampleTests(unittest.TestCase):
-    def test_the_example_on_both_desks(self):
-        """projects/variant_example with pytest: the same tests, those of the other variant SKIPPED."""
+    def test_the_example_on_every_desk(self):
+        """projects/variant_example with pytest: the same tests, those of other variants SKIPPED."""
         runs = {}
-        for name in ("sim_a", "sim_b"):
+        for name in ("sim_a", "sim_b", "sim_c"):
             env = {**os.environ, "ASL_STATION": str(STATIONS / f"{name}.toml")}
             with tempfile.TemporaryDirectory() as tmp:
                 runs[name] = subprocess.run(
@@ -209,7 +293,7 @@ class ExampleTests(unittest.TestCase):
                 self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
                 self.assertTrue(re.search(r"3 passed, 1 skipped", run.stdout), run.stdout)
         self.assertIn("variant A: the test is for B", runs["sim_a"].stdout)
-        self.assertIn("variant B: the test is for A", runs["sim_b"].stdout)
+        self.assertIn("variant B: the test is for A, C", runs["sim_b"].stdout)
 
 
 if __name__ == "__main__":

@@ -6,5 +6,5 @@ from asl_testing import BaseMessageStructure, Signals
 
 
 class DeviceSignals(Signals):
-    status: BaseMessageStructure            # mode, submode
+    status: BaseMessageStructure            # mode, temp
     command: BaseMessageStructure           # mode_req

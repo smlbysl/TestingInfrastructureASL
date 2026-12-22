@@ -151,7 +151,7 @@ class Worker:
         self._answers: "queue.Queue[bool]" = queue.Queue()
         self.question = ""
         manual.use(self._ask)
-        from asl_testing.testing.unittest_case import rule_list
+        from asl_testing.testing.rules import rule_list
         # [tool.asl] rules: the project's rules of every test (what its conftest gives Bench(rules=...))
         rules = rule_list(_load(settings["rules"])) if settings.get("rules") else []
         # [tool.asl] variants: the variants of the device (what its conftest gives Bench(variants=...))

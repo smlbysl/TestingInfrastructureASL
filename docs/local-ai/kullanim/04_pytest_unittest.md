@@ -68,7 +68,7 @@ class TestStatus(ProjectTestCase):
 |---|---|
 | `shared_bench(station, channels, projects, log_dir=None, rules=None, variants=None)` | İstasyon başına bir açık Bench (koşu boyunca; asl-ui içindeyse onun Bench'i) |
 | `close_benches()` | Hepsini kapatır (`tearDownModule`'da) |
-| `rule_list(rules)` | Liste ya da fonksiyonu listeye çevirir |
+| `rule_list(rules)` (`testing/rules.py`) | Liste ya da fonksiyonu listeye çevirir |
 
 Koşu: kökten `python -m unittest discover -s test_cases` (test_cases'te `__init__.py` yok, `-t .` verme) ya da
 pytest (unittest sınıflarını da koşar).

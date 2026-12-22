@@ -27,7 +27,7 @@ lists in path_settings (RealUtsAdapter: exe, ini) are paths; a relative one is t
 [power]: optional, the power supply of the desk (asl_testing/bench/power.py, asl_testing/psu/): station.power()
 gives its PsuPower, None without a [power] section.
 
-variant: optional, which variant of the device the desk has (asl_testing/bench/signals.py); a plain line before the
+variant: optional, which variant of the device the desk has (asl_testing/bench/variants.py); a plain line before the
 first section:
     variant = "B"
 

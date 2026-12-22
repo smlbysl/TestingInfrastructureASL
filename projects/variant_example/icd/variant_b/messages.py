@@ -1,24 +1,25 @@
-"""Variant B, MIL-STD-1553: the status in two messages (no serial number)."""
+"""Messages of variant B: another line and layout, no serial number, a health message of its own."""
 
 __author__ = "İsmail Baysal"
 
-from ctypes import c_uint16
+from ctypes import c_int32, c_uint8, c_uint16
 
 from asl_testing import Direction
-from projects.variant_example.header import Bus1553
+from projects.variant_example.channels import Channels
+from projects.variant_example.header import ProjectBase
 
 
-class status_b1(Bus1553):
-    _fields_ = [("mode", c_uint16), ("submode", c_uint16)]
-    _defaults = {"wordCount": 2}
+class status_b(ProjectBase):
+    _fields_ = [("temp", c_int32), ("mode", c_uint8)]
+    _channel = Channels.LAN
 
 
-class status_b2(Bus1553):
-    _fields_ = [("temps", c_uint16 * 4)]
-    _defaults = {"wordCount": 4}
+class health_b(ProjectBase):
+    _fields_ = [("voltage", c_uint16)]
+    _channel = Channels.LAN
 
 
-class command_b1(Bus1553):
-    _fields_ = [("mode_req", c_uint16)]
-    _defaults = {"wordCount": 1}
+class command_b(ProjectBase):
+    _fields_ = [("mode_req", c_uint8)]
+    _channel = Channels.LAN
     _direction = Direction.TX

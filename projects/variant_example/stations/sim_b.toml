@@ -1,8 +1,21 @@
-# Simulated desk with a device of variant B (MIL-STD-1553).
+# Simulated desk with a device of variant B.
 variant = "B"
 
 [interfaces]
-"mil1553.p1" = { via = "sim", protocol = "mil1553", interface = 1 }
+"ethernet.p1" = { via = "sim", protocol = "ethernet", interface = 1 }
 
 [sim]
 poll_interval = 0.005
+
+[power]                                 # simulated power supply
+type = "sim"
+off_time = 0.2
+switch = [1]
+[power.output.1]
+voltage = 28.0
+current = 3.0
+
+[nodes]
+device = "projects.variant_example.nodes:DeviceNode"
+
+# no [dut]: variant B brings its own (variants.py)

@@ -20,6 +20,8 @@ import atexit
 import unittest
 from pathlib import Path
 
+from asl_testing.testing.rules import rule_list
+
 _benches: dict = {}
 
 
@@ -43,15 +45,6 @@ def shared_bench(station, channels, projects, log_dir=None, rules=None, variants
     return bench
 
 
-def rule_list(rules) -> list:
-    """rules as a list: None, a list, or a function that returns one (called once per bench)."""
-    if rules is None:
-        return []
-    if callable(rules) and not hasattr(rules, "on_event"):     # a function, not a single rule
-        rules = rules()
-    return list(rules)
-
-
 def close_benches() -> None:
     """Closes the shared benches (the next BenchTestCase opens a new one)."""
     while _benches:
@@ -66,7 +59,7 @@ class BenchTestCase(unittest.TestCase):
     projects: list = []
     log_dir = None                      # e.g. "logs/runs": one folder per run, traffic.csv + errors.log
     rules = None                        # the rules of every test: a list, or a function that returns one
-    variants = None                     # name -> "module:Class" for a device with variants (Bench(variants=...))
+    variants = None                     # name -> Variant(...) for a device with variants (Bench(variants=...))
     bench = None
 
     @classmethod

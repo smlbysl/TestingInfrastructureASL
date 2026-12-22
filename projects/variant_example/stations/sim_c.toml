@@ -1,0 +1,22 @@
+# Simulated desk with a device of variant C.
+variant = "C"
+
+[interfaces]
+"rs422.p1" = { via = "sim", protocol = "rs422", interface = 1 }
+
+[sim]
+poll_interval = 0.005
+
+[power]                                 # simulated power supply
+type = "sim"
+off_time = 0.2
+switch = [1]
+[power.output.1]
+voltage = 28.0
+current = 3.0
+
+[nodes]
+device = "projects.variant_example.nodes:DeviceNode"
+
+[dut]
+class = "projects.variant_example.dut:MyDut"

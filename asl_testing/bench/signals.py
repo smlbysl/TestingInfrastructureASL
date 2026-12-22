@@ -1,20 +1,14 @@
-"""Variants of the device: the station says which one the desk has, the bench makes only the messages of that one.
+"""Signals: the messages of one variant of the device, under the names the tests use.
 
-    # stations/lab_b.toml (before the first [section])
-    variant = "B"
-
-    # lib/project/variants.py
-    VARIANTS = {"A": "lib.icd.variant_a.signals:SignalsA",
-                "B": "lib.icd.variant_b.signals:SignalsB"}
-
-    # lib/icd/variant_b/signals.py
+    # lib/icd/variant_b/__init__.py
     class SignalsB(Signals):
         def build(self):                            # the message objects of the variant
-            self.status = status_b1(RT, 1)
-            self.command = command_b1(RT, 11)
+            self.status = status_b(DEV, TEST, 0x60)
+            self.command = command_b(TEST, DEV, 0x62)
 
-    bench = Bench(STATION, Channels, [ProjectBase, Bus1553], variants=VARIANTS)
-    bench.variant                                   # "B"
+    # lib/project/variants.py: the table (asl_testing/bench/variants.py); the station picks the variant
+    VARIANTS = {"A": Variant(signals="lib.icd.variant_a:SignalsA"), "B": Variant(signals="lib.icd.variant_b:SignalsB")}
+
     bench.signals.status                            # the same name in every variant
 
 Make the objects in build(), not at module level: an object registers itself when it is made, and the messages of the
@@ -28,9 +22,6 @@ A test for some variants only: @variant("A") (asl_testing/testing/variant.py).
 
 __author__ = "İsmail Baysal"
 
-from typing import Optional
-
-from asl_testing.bench.station import load
 from asl_testing.message.base import BaseMessageStructure
 
 
@@ -71,20 +62,3 @@ class Signals:
 
     def _registered(self) -> list:
         return [msg for project in self.bench.comm.projects for reg in project.families() for msg in reg.all]
-
-
-def signals_class(name: Optional[str], variants: Optional[dict], where="the station") -> Optional[type]:
-    """The Signals class of the station's variant; None without variants. Only that class is imported."""
-    if not variants:
-        if name is not None:
-            raise ValueError(f'{where}: variant = "{name}", but the bench has no variants (Bench(..., variants=VARIANTS))')
-        return None
-    if name not in variants:
-        what = "no variant" if name is None else f"unknown variant {name!r}"
-        raise ValueError(f'{where}: {what}; write variant = "..." with one of: {", ".join(variants)}')
-    found = variants[name]
-    if isinstance(found, str):
-        found = load(f"variant {name!r}", found)
-    if not (isinstance(found, type) and issubclass(found, Signals)):
-        raise ValueError(f"variant {name!r}: {found!r} is not a Signals class")
-    return found

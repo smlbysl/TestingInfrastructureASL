@@ -1,10 +1,13 @@
-"""Example: one device with two variants, the same tests for both (asl_testing/bench/signals.py).
+"""Example: one device with three variants, the same tests for all (asl_testing/bench/variants.py).
 
-    variant A    RS-422, one big status message                    stations/sim_a.toml
-    variant B    MIL-STD-1553, the same values in two messages     stations/sim_b.toml
+    A    status_a                                            stations/sim_a.toml
+    B    other line, other messages, one message more,       stations/sim_b.toml
+         slower start, its own DUT class and rule
+    C    like A, only one limit differs                      stations/sim_c.toml
 
     ASL_STATION=projects/variant_example/stations/sim_b.toml python -m pytest projects/variant_example/tests
 
-channels.py, header.py, variants.py: common.  icd/signals.py: the common names.  icd/variant_*/: the messages of one
-variant. In a project of its own these are lib/project/ and lib/icd/. The messages have no checksum, to stay short.
+variants.py: every difference.  icd/signals.py: the common names.  icd/variant_*/: the messages of one variant.
+The rest is common. In a project of its own these are lib/project/ and lib/icd/. The messages have no checksum, to
+stay short.
 """

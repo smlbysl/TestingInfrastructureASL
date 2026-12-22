@@ -57,7 +57,7 @@ Arayüzün başlattığı koşu `ASL_STATION` ve `ASL_LOG_DIR` verir; fixtures.p
 | Dosya | Yeni proje, Aç (Bağla), Farklı kaydet |
 | Koşu → Test türü | `@spec` `type`'a göre ağacı ve "Tümünü koş"u süzer |
 
-Variant: yapısı tasarım aşamasında; canlı projede pasif (`variant=—`, seçim yok). Strict (`--asl-strict`) v2.3'te
+Variant: arayüzden seçilmez (pasif, `variant=—`); istasyon dosyasındaki `variant` satırı kullanılır ([15_variant.md](15_variant.md)). Strict (`--asl-strict`) v2.3'te
 yok, canlı projede gösterilmez. Header'ın ofset ve toplam boyu dosyadaki sınıftan (`header_probe`, ctypes) okunur;
 tablo değişince ya da sınıf yüklenemezse boş kalır.
 

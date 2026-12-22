@@ -141,6 +141,15 @@ def ensure_received(msg) -> None:
         registry.add(msg)
 
 
+def rule_list(rules) -> list:
+    """rules as a list: None, a list, or a function that returns one (called once per bench)."""
+    if rules is None:
+        return []
+    if callable(rules) and not hasattr(rules, "on_event"):     # a function, not a single rule
+        rules = rules()
+    return list(rules)
+
+
 class MessageRule(Rule):
     """A rule about one message object (matched by class, channel, signature) or a message class."""
 

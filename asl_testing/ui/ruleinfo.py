@@ -54,7 +54,7 @@ def _safe(rule) -> dict:
 def project_rules(root: str) -> dict:
     from pathlib import Path
     from asl_testing.bench.bench import default_rules
-    from asl_testing.testing.unittest_case import rule_list
+    from asl_testing.testing.rules import rule_list
     from asl_testing.ui.project import Project
 
     project = Project(Path(root))
