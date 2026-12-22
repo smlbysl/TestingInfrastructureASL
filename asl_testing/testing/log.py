@@ -109,15 +109,80 @@ def sinks() -> list[Sink]:
         return list(_sinks)
 
 
+class Listener:
+    """Gets what is logged as data, not as text (the run record: asl_testing/report/record.py). Override what is
+    needed. Sinks decide how a line looks; a listener never writes a line."""
+
+    def on_check(self, check: Check) -> None: ...
+    def on_note(self, level: int, text: str) -> None: ...
+    def on_rule(self, key: str, reason: str, severity: str) -> None: ...
+    def on_step_begin(self, title: str) -> None: ...
+    def on_step_end(self, error: str) -> None: ...
+
+
+_listeners: list[Listener] = []
+_writing = threading.local()
+
+
+def add_listener(listener: Listener) -> None:
+    with _lock:
+        _listeners.append(listener)
+
+
+def remove_listener(listener: Listener) -> None:
+    with _lock:
+        if listener in _listeners:
+            _listeners.remove(listener)
+
+
+def _tell(method: str, *args) -> None:
+    with _lock:
+        listeners = list(_listeners)
+    for listener in listeners:
+        getattr(listener, method)(*args)
+
+
+def writing() -> bool:
+    """A sink is writing in this thread: the logging record is one of ours (the listeners have it as data)."""
+    return getattr(_writing, "on", False)
+
+
+def _write(method: str, *args) -> None:
+    _writing.on = True
+    try:
+        for sink in sinks():
+            getattr(sink, method)(*args)
+    finally:
+        _writing.on = False
+
+
 def check(result: Check) -> None:
-    for sink in sinks():
-        sink.write_check(result)
+    _tell("on_check", result)
+    _write("write_check", result)
 
 
 def note(level: int, text: str, *values: Any) -> None:
     line = " ".join([text, *map(str, values)])
-    for sink in sinks():
-        sink.write_note(level, line)
+    _tell("on_note", level, line)
+    _write("write_note", level, line)
+
+
+def rule(key: str, reason: str, severity: str) -> None:
+    """A rule violation (severity: fail, error, warn, expected)."""
+    _tell("on_rule", key, reason, severity)
+    level = {"expected": logging.INFO, "warn": logging.WARNING}.get(severity, logging.ERROR)
+    _write("write_note", level, f"RULE {key}: {reason} ({severity})")
+
+
+def step_begin(title: str) -> None:
+    """The step of the project opened. The step of pytest-reporter-html is followed by the pytest plugin; another
+    step / soft_step calls step_begin() and step_end() itself."""
+    _tell("on_step_begin", title)
+
+
+def step_end(error: str = "") -> None:
+    """The open step closed; error: the text of the exception that ended it."""
+    _tell("on_step_end", error)
 
 
 def info(text: str, *values: Any) -> None:

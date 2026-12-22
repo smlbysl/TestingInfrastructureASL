@@ -274,3 +274,15 @@ Kullanıcı kararı: yapı belirli bir hatta özgü değil, genel.
 | `projects/variant_example/` | Komut A'da tek, B'de iki mesaj; aynı `signals.command.send(...)` |
 
 Sıradaki: 5 DUT / node / kurallarda sinyal adı, 6 arayüz, sihirbaz, kılavuzlar. Gerçek cihazda denenmedi.
+
+## Rapor ve DOORS aktarımı (prototip, dal `claude/project-thread-mpm37v`)
+
+| Dosya | Değişiklik |
+|---|---|
+| `asl_testing/report/` | Yeni: koşu kaydı (`results.jsonl`), test dosyasından prosedür, eşleme, `report.html`, DOORS CSV, Word, `asl-report` |
+| `asl_testing/testing/log.py` | `Listener`, `rule`, `step_begin` / `step_end`; satır biçimleri aynı |
+| `asl_testing/testing/pytest_plugin.py` | pytest-reporter-html adımlarını izler, hata metnini kayda yazar, `[tool.asl] report = true` |
+| `asl_testing/bench/bench.py` | Koşu klasörüne `results.jsonl` |
+| `examples/report_demo/` | Bilerek kalan testlerle örnek |
+
+Kullanım: `docs/local-ai/kullanim/16_rapor_doors.md`. Gerçek DOORS'ta ve şirket modülüyle denenmedi.

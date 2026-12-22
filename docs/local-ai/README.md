@@ -25,6 +25,7 @@ Kullanım ve açık noktalar ayrıdır. Kod örnekleri sim istasyonunda denendi.
 | [13_proje_yapisi.md](kullanim/13_proje_yapisi.md) | Proje sihirbazı, klasör yapısı (lib/project, lib/icd, test_cases), header düzenleyici |
 | [14_olaylar_servisler.md](kullanim/14_olaylar_servisler.md) | Olaylar, EventBus, CommLogger / ErrorLog / MonitorService, UTS protokolleri |
 | [15_variant.md](kullanim/15_variant.md) | Cihaz variant'ları: istasyonda `variant`, `Variant(...)` tablosu, `bench.values`, `Signals`, `RxGroup`, `TxGroup`, `@variant` |
+| [16_rapor_doors.md](kullanim/16_rapor_doors.md) | `asl-report`: report.html, DOORS CSV'leri, test prosedürü; adımların kaydı |
 
 ## Diğerleri
 
