@@ -373,6 +373,106 @@ class StationEditTests(Api, unittest.TestCase):
         self.assertFalse(self.post("/api/stations/sim/save", {"data": data, "dry_run": True})["saved"])
 
 
+class ProjectWizardTests(Api, unittest.TestCase):
+    """Dosya → Yeni proje / Aç / Farklı kaydet, and the header editor: a new project made, its test passes, the header
+    changed with its impact, the interface switched to another project."""
+
+    def setUp(self):
+        from asl_testing.ui import server as server_module
+        self.server_module = server_module
+        self._recent = server_module.RECENT
+        self.start_server()
+        server_module.RECENT = self.tmp / "recent.json"
+
+    def tearDown(self):
+        self.server_module.RECENT = self._recent
+        self.stop_server()
+
+    def run_pytest(self, root: Path):
+        import subprocess
+        import sys
+        env = {**os.environ, "PYTHONPATH": str(REPO)}
+        return subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"], cwd=root, env=env,
+                              capture_output=True, text=True, timeout=300)
+
+    def test_new_project_header_save_as(self):
+        new = self.tmp / "motor"
+        template = self.get("/api/project/template")
+        channels = template["channels"] + [{"name": "ethernet.p1", "protocol": "ethernet", "interface": 1}]
+        made = self.post("/api/project/new", {"root": str(new), "name": "Motor", "channels": channels})
+        self.assertEqual(made["check"]["tests"], 1)                       # test_cases/test_example.py collected
+        self.assertEqual(made["project"]["root"], str(new.resolve()))     # the interface switched to it
+        for rel in ("pyproject.toml", "lib/project/header.py", "lib/project/fixtures.py", "lib/icd/instances.py",
+                    "stations/sim.toml", "test_cases/conftest.py", "asl-ui.bat", ".vscode/tasks.json"):
+            self.assertTrue((new / rel).is_file(), rel)
+        self.assertIn("ETHERNET_P1", (new / "lib/project/channels.py").read_text(encoding="utf-8"))
+        self.assertEqual(self.run_pytest(new).returncode, 0)
+        self.assertEqual(self.error("/api/project/new", {"root": str(new), "name": "x", "channels": channels}), 400)
+
+        header = self.get("/api/header")
+        self.assertEqual([f["name"] for f in header["fields"]][:3], ["sourceId", "destinationId", "messageId"])
+        self.assertIn("Channels.ETHERNET_P1", header["channels"])
+        spec = {k: header[k] for k in ("endian", "channel", "direction", "timing", "families")}
+        spec["fields"] = [dict(f, orig=f["name"]) for f in header["fields"]]
+        spec["fields"][2]["name"] = "msgId"
+        spec["fields"].append({"name": "flags", "type": "c_uint8", "count": 0, "init": False})
+        spec["families"][0]["signature"] = ["destinationId", "msgId"]
+        plan = self.post("/api/header", {"spec": spec})
+        self.assertIn('+        ("msgId",', plan["diff"])
+        self.assertIn("+        self.msgId = msgid", plan["diff"])
+        impact = plan["impact"]
+        self.assertEqual(impact["renamed"], {"messageId": "msgId"})
+        self.assertEqual((impact["header_size_old"], impact["header_size_new"]), (15, 16))
+        self.assertEqual(impact["sizes"][0]["message"], "example_status")
+        self.assertEqual(impact["blocking"], [])
+        removed = json.loads(json.dumps(spec))
+        removed["families"] = []                                           # example_status derives from Family1
+        self.assertTrue(self.post("/api/header", {"spec": removed})["impact"]["blocking"])
+        written = self.post("/api/header", {"spec": spec, "sha": header["sha"], "dry_run": False})
+        self.assertTrue(written["written"])
+        self.assertIn('Signature("destinationId", "msgId")', (new / "lib/project/header.py").read_text(encoding="utf-8"))
+        self.assertEqual(self.run_pytest(new).returncode, 0)               # positional calls kept their places
+
+        copy = self.tmp / "motor_copy"
+        (new / "stations" / "local.toml").write_text("[sim]\n", encoding="utf-8")
+        saved = self.post("/api/project/save_as", {"root": str(copy), "skeleton": True})
+        self.assertIn("test_cases/conftest.py", saved["files"])
+        self.assertNotIn("test_cases/test_example.py", saved["files"])
+        self.assertFalse((copy / "stations" / "local.toml").exists())
+        self.assertFalse((copy / "logs").exists())
+
+        recent = self.get("/api/project/recent")
+        self.assertEqual(recent["current"], str(new.resolve()))
+        opened = self.post("/api/project/open", {"root": str(self.root)})
+        self.assertEqual(opened["root"], str(self.root.resolve()))
+
+    def test_link_a_project_without_tool_asl(self):
+        folder = self.tmp / "old"
+        shutil.copytree(REPO / "projects", folder / "projects", ignore=shutil.ignore_patterns("__pycache__", "logs"))
+        found = self.get(f"/api/project/inspect?path={folder}")
+        self.assertFalse(found["ready"])
+        self.assertIn("projects.example_project.channels:MyChannels", found["candidates"]["channels"])
+        self.assertIn("projects.example_project.header:ProjectBase", found["candidates"]["projects"])
+        self.assertIn("projects.example_project.messages", found["candidates"]["messages"])
+        linked = self.post("/api/project/link", {"root": str(folder), "settings": {
+            "channels": found["candidates"]["channels"][0], "projects": [found["candidates"]["projects"][0]]}})
+        self.assertEqual(linked["project"]["root"], str(folder.resolve()))
+        self.assertEqual(self.get("/api/header")["fields"][0]["name"], "sourceId")
+        self.assertEqual(self.error("/api/project/open", {"root": str(self.tmp / "nothing")}), 404)
+
+    def test_folder_list(self):
+        listed = self.get(f"/api/fs/list?path={self.tmp}")
+        self.assertIn("project", [d["name"] for d in listed["dirs"]])
+        self.assertTrue(next(d for d in listed["dirs"] if d["name"] == "project")["project"])
+
+    def test_asl_ui_new_command(self):
+        folder = self.tmp / "cli"
+        self.assertEqual(server_main(["new", str(folder), "--channel", "CTRL=rs422.p0:rs422:0", "--no-example"]), 0)
+        self.assertIn('CTRL = Channel("rs422.p0")', (folder / "lib/project/channels.py").read_text(encoding="utf-8"))
+        self.assertFalse((folder / "test_cases" / "test_example.py").exists())
+        self.assertEqual(server_main(["new", str(folder)]), 2)                 # not empty
+
+
 class InstanceTests(unittest.TestCase):
     """One interface per project: a second start finds the running one."""
 

@@ -42,6 +42,8 @@ import { TrafficMessagesView } from './components/TrafficMessagesView';
 import { MeasurementView } from './components/MeasurementView';
 import { ReportView } from './components/ReportView';
 import { MenuBar, MenuDef, MenuItem } from './components/MenuBar';
+import { HeaderPanel } from './components/HeaderEditor';
+import { ProjectWizard, WizardMode } from './components/ProjectWizard';
 import { fill, useLang, useT } from './i18n';
 import * as L from './live';
 import { DefinedConditions } from './components/TestProperties';
@@ -89,6 +91,7 @@ export default function App() {
   const [reportRun, setReportRun] = useState('');
   const [runReport, setRunReport] = useState<RunReportData | null>(null);
   const [benchOwnsHw, setBenchOwnsHw] = useState(false);
+  const [wizard, setWizard] = useState<WizardMode | null>(null);
   const benchOwnsHwRef = useRef(false);
   benchOwnsHwRef.current = benchOwnsHw;
   const [measureStreams, setMeasureStreams] = useState<MeasureStream[]>([]);
@@ -1183,6 +1186,10 @@ export default function App() {
       label: 'Dosya',
       items: [
         { heading: 'Proje' },
+        { label: 'Yeni proje…', hint: 'asl-ui new <klasör>', disabled: !live, onClick: () => setWizard('new') },
+        { label: 'Aç…', hint: '[tool.asl]', disabled: !live, onClick: () => setWizard('open') },
+        { label: 'Farklı kaydet…', hint: 'kopya (logs/, local.toml hariç)', disabled: !live, onClick: () => setWizard('saveas') },
+        { separator: true },
         {
           label: 'Projeyi yeniden tara',
           hint: 'pyproject [tool.asl]',
@@ -1361,6 +1368,9 @@ export default function App() {
 
   return (
     <div className="h-screen w-screen flex flex-col overflow-hidden bg-slate-50 dark:bg-[#0B0F17] text-slate-900 dark:text-slate-100">
+      {wizard && live && (
+        <ProjectWizard mode={wizard} current={project?.root ?? ''} locked={runOwner !== 'idle' || benchOwnsHw} onClose={() => setWizard(null)} />
+      )}
       <MenuBar
         menus={menus}
         right={
@@ -1624,6 +1634,17 @@ export default function App() {
                 ),
               });
             }}
+            header={
+              live ? (
+                <HeaderPanel
+                  locked={runOwner !== 'idle' || benchOwnsHw}
+                  onSaved={() => {
+                    notify(t('Header yazıldı; testler yeniden toplanıyor…'));
+                    loadTests(true);
+                  }}
+                />
+              ) : undefined
+            }
             interactive={
               live ? (
                 <BenchControl

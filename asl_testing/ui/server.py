@@ -37,6 +37,16 @@ API (JSON):
     GET  /api/source/decorators?path=&cls=&func=   @spec / @precondition / @after_event / @rules of a test or class
     POST /api/source/decorators         {path, cls, func, changes, sha, dry_run}: the diff, or written (backup first)
     POST /api/decode                    {rows: [{message, data}]}: the fields of traffic rows by the message classes
+    GET  /api/fs/list?path=             folders of a folder (the folder picker of the project wizard)
+    GET  /api/project/inspect?path=     what a folder holds: pyproject, [tool.asl], what a link can point at
+    GET  /api/project/recent            projects opened before (~/.asl-ui/recent.json)
+    GET  /api/project/template          a new project's channels and header (asl_testing.ui.scaffold)
+    POST /api/project/new               {root, name, channels, header, example, git}: writes it, then opens it
+    POST /api/project/open              {root}: the interface goes on with another project
+    POST /api/project/link              {root, settings}: [tool.asl] into its pyproject.toml, then opens it
+    POST /api/project/save_as           {root, skeleton, name, open}: a copy without logs / local.toml / .venv
+    GET  /api/header                    the header of the project (asl_testing.ui.header_edit)
+    POST /api/header                    {spec, sha, dry_run}: the diff and what it does to the messages, or written
 
 A POST must carry the header X-ASL: 1 (a page of another site cannot send it without asking first).
 """
@@ -57,8 +67,8 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import parse_qs, unquote, urlparse
 
-from asl_testing.ui import decorators, instance, launcher, station_edit
-from asl_testing.ui.project import Project, StationError
+from asl_testing.ui import decorators, header_edit, instance, launcher, scaffold, station_edit
+from asl_testing.ui.project import Project, StationError, find_root
 from asl_testing.ui.runner import Busy, Runner
 from asl_testing.ui.bench_session import BenchSession
 from asl_testing.ui.runs import Runs, split_result
@@ -78,16 +88,91 @@ def _epoch(text: str) -> float:
         return time.time()
 
 
+RECENT = Path.home() / ".asl-ui" / "recent.json"
+RECENT_MAX = 12
+
+
+def recent(add: Optional[Path] = None) -> list:
+    """Projects opened before, newest first; add puts one at the top."""
+    try:
+        items = json.loads(RECENT.read_text(encoding="utf-8"))
+        items = [i for i in items if isinstance(i, dict) and i.get("root")]
+    except (OSError, ValueError):
+        items = []
+    if add is not None:
+        items = [{"root": str(add), "name": add.name, "t": time.time()}] + [i for i in items if i["root"] != str(add)]
+        items = items[:RECENT_MAX]
+        try:
+            RECENT.parent.mkdir(parents=True, exist_ok=True)
+            RECENT.write_text(json.dumps(items, ensure_ascii=False, indent=1), encoding="utf-8")
+        except OSError:
+            pass
+    return [{**i, "exists": Path(i["root"]).is_dir()} for i in items]
+
+
+def list_dirs(path: str) -> dict:
+    """Folders of a folder for the folder picker (hidden ones and caches left out)."""
+    folder = Path(path).expanduser() if path else Path.home()
+    folder = folder.resolve()
+    if not folder.is_dir():
+        raise FileNotFoundError(str(folder))
+    dirs = []
+    try:
+        entries = sorted(folder.iterdir(), key=lambda p: p.name.lower())
+    except PermissionError:
+        entries = []
+    for p in entries:
+        try:
+            if p.is_dir() and not p.name.startswith(".") and p.name not in scaffold.COPY_SKIP:
+                dirs.append({"name": p.name, "path": str(p), "project": (p / "pyproject.toml").is_file()})
+        except OSError:
+            continue
+    roots = []
+    if sys.platform == "win32":
+        import string                                   # noqa: PLC0415
+        roots = [f"{d}:\\" for d in string.ascii_uppercase if Path(f"{d}:\\").exists()]
+    return {"path": str(folder), "parent": str(folder.parent) if folder.parent != folder else "", "dirs": dirs[:500],
+            "home": str(Path.home()), "roots": roots, "empty": not any(folder.iterdir()),
+            "project": (folder / "pyproject.toml").is_file()}
+
+
 class App:
     def __init__(self, project: Project, token: str = ""):
+        self.token = token
+        self.note: Optional[dict] = None                # port, local, url of this server (instance note)
+        self._switch_lock = threading.Lock()
+        self._use(project)
+
+    def _use(self, project: Project) -> None:
         self.project = project
         self.runs = Runs(project.results)
         self.runner = Runner(project, self.runs)
         self.bench = BenchSession(project, self.runner)
-        self.token = token
         self._tests: Optional[dict] = None
         self._tests_lock = threading.Lock()
         self._begun: dict = {}                          # run -> {test name: time of its TEST_BEGIN}
+
+    def busy(self) -> bool:
+        return bool(self.runner.status()["busy"] or self.bench.is_open)
+
+    def switch(self, root: str) -> dict:
+        """The interface goes on with the project in root (no run, no open bench)."""
+        folder = Path(root).expanduser().resolve()
+        if not folder.is_dir():
+            raise FileNotFoundError(str(folder))
+        if find_root(folder) != folder:
+            raise ValueError(f"{folder}: no pyproject.toml (or pytest.ini) in this folder: link it first")
+        with self._switch_lock:
+            if self.busy():
+                raise Busy("a run or the bench is going: close it before opening another project")
+            old = self.project.root
+            project = Project(folder, python=self.project.python)
+            self._use(project)
+            if self.note and old != project.root:
+                instance.remove(old)
+                instance.write(project.root, self.note["port"], self.note["local"], self.note["url"], self.token)
+        recent(project.root)
+        return project.info()
 
     def tests(self, refresh: bool = False) -> dict:
         with self._tests_lock:
@@ -216,6 +301,18 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({**found, "defined": (app._tests or {}).get("conditions", {})})
         if parts == ["project"]:
             return self._json(app.project.info())
+        if parts == ["fs", "list"]:
+            return self._json(list_dirs(q("path")))
+        if parts == ["project", "inspect"]:
+            return self._json(scaffold.inspect(Path(q("path"))))
+        if parts == ["project", "recent"]:
+            return self._json({"recent": recent(), "current": str(app.project.root)})
+        if parts == ["project", "template"]:
+            channels = scaffold.default_channels()
+            return self._json({"channels": channels, "protocols": list(scaffold.PROTOCOLS),
+                               "header": header_edit.template(f"Channels.{channels[0]['attr']}")})
+        if parts == ["header"]:
+            return self._json(header_edit.read(app.project))
         if parts == ["stations"]:
             return self._json({"stations": app.project.stations(),
                                "default": app.project.settings.get("station", "")})
@@ -298,6 +395,43 @@ class Handler(BaseHTTPRequestHandler):
                                           backup_dir=app.project.results / ".source-backup")
                 app._tests = None                       # collected again with the new decorators
                 return self._json(result)
+            if parts[1:] == ["project", "new"]:
+                result = scaffold.create(Path(str(body.get("root") or "")), str(body.get("name") or ""),
+                                         body.get("channels") or [], body.get("header") or None,
+                                         example=bool(body.get("example", True)), git=bool(body.get("git")))
+                check = Project(Path(result["root"]), python=app.project.python).tests(timeout=120)
+                result["check"] = {"tests": len(check["tests"]), "code": check["code"], "error": check["error"]}
+                if body.get("open", True):
+                    result["project"] = app.switch(result["root"])
+                return self._json(result)
+            if parts[1:] == ["project", "open"]:
+                return self._json(app.switch(str(body.get("root") or "")))
+            if parts[1:] == ["project", "link"]:
+                if not isinstance(body.get("settings"), dict):
+                    raise ValueError("settings: the [tool.asl] values expected")
+                result = scaffold.link(Path(str(body.get("root") or "")), body["settings"])
+                if body.get("open", True):
+                    result["project"] = app.switch(result["root"])
+                return self._json(result)
+            if parts[1:] == ["project", "save_as"]:
+                result = scaffold.save_as(app.project.root, Path(str(body.get("root") or "")),
+                                          skeleton=bool(body.get("skeleton")), name=str(body.get("name") or ""))
+                if body.get("open"):
+                    result["project"] = app.switch(result["root"])
+                return self._json(result)
+            if parts[1:] == ["header"]:
+                spec = body.get("spec")
+                if not isinstance(spec, dict):
+                    raise ValueError("spec: the header expected")
+                if body.get("dry_run", True):
+                    result = header_edit.plan(app.project, spec)
+                    return self._json({k: v for k, v in result.items() if k != "text"})
+                if app.busy():
+                    raise Busy("a run or the bench is going: the header is locked until it ends")
+                result = header_edit.apply(app.project, spec, sha=str(body.get("sha") or ""),
+                                           backup_dir=app.project.results / ".source-backup")
+                app._tests = None
+                return self._json(result)
             if parts[1:] == ["measure"]:
                 signals = body.get("signals") or []
                 if not isinstance(signals, list) or len(signals) > 32:
@@ -332,8 +466,10 @@ class Handler(BaseHTTPRequestHandler):
             self._error(409, str(error))
         except FileNotFoundError as error:
             self._error(404, str(error))
-        except (ValueError, StationError) as error:
+        except (ValueError, StationError) as error:          # HeaderError, ScaffoldError too
             self._error(400, str(error))
+        except PermissionError as error:
+            self._error(403, str(error))
         except Exception as error:                      # noqa: BLE001
             self._error(500, f"{type(error).__name__}: {error}")
 
@@ -385,8 +521,11 @@ def main(argv: Optional[list] = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ["init"]:
         return _init(argv[1:])
+    if argv[:1] == ["new"]:
+        return _new(argv[1:])
     parser = argparse.ArgumentParser(prog="asl-ui", description="Web interface of a test project. "
-                                     "'asl-ui init' writes asl-ui.bat / asl-ui.sh and a VS Code task.")
+                                     "'asl-ui init' writes asl-ui.bat / asl-ui.sh and a VS Code task; "
+                                     "'asl-ui new <folder>' makes a new project.")
     parser.add_argument("--root", help="project folder (default: nearest pyproject.toml / pytest.ini upwards)")
     parser.add_argument("--host", default="127.0.0.1", help="address to listen on (0.0.0.0: other computers too)")
     parser.add_argument("--port", type=int, default=0, help=f"port (default: first free from {DEFAULT_PORT})")
@@ -417,6 +556,8 @@ def main(argv: Optional[list] = None) -> int:
     if args.token:
         url += f"?token={args.token}"
     instance.write(root, port, local, url, args.token)
+    app.note = {"port": port, "local": local, "url": url}
+    recent(root)
     print(f"asl-ui: project {app.project.root}")
     print(f"asl-ui: {url}  (Ctrl+C stops)")
     if args.open:
@@ -427,7 +568,7 @@ def main(argv: Optional[list] = None) -> int:
     except KeyboardInterrupt:
         pass
     finally:
-        instance.remove(root)
+        instance.remove(app.project.root)
         app.runner.stop(wait=5)
         app.bench.close(wait=10)
         server.server_close()
@@ -457,6 +598,37 @@ def _init(argv: list) -> int:
     root = Project(Path(args.root) if args.root else None).root
     for line in launcher.init(root, Path(args.vscode) if args.vscode else None):
         print(line)
+    return 0
+
+
+def _new(argv: list) -> int:
+    parser = argparse.ArgumentParser(prog="asl-ui new", description="Makes a new project in an empty folder: "
+                                     "pyproject.toml, lib/project, lib/icd, stations/sim.toml, test_cases.")
+    parser.add_argument("folder")
+    parser.add_argument("--name", help="name of the project (default: the folder's name)")
+    parser.add_argument("--channel", action="append", default=[], metavar="[ATTR=]name:protocol:interface",
+                        help="a channel, e.g. CONTROL=rs422.p0:rs422:0 (again for more; default: one rs422 channel)")
+    parser.add_argument("--no-example", action="store_true", help="no example message and test")
+    parser.add_argument("--git", action="store_true", help="git init")
+    args = parser.parse_args(argv)
+    channels = []
+    for text in args.channel:
+        attr, _, rest = text.rpartition("=")
+        name, _, more = rest.partition(":")
+        protocol, _, iface = more.partition(":")
+        channels.append({"attr": attr, "name": name, "protocol": protocol or "rs422", "interface": int(iface or 0)})
+    folder = Path(args.folder)
+    try:
+        result = scaffold.create(folder, args.name or folder.resolve().name, channels or scaffold.default_channels(),
+                                 example=not args.no_example, git=args.git)
+    except ValueError as error:
+        print(f"asl-ui new: {error}", file=sys.stderr)
+        return 2
+    for rel in result["files"]:
+        print(f"wrote  {Path(result['root']) / rel}")
+    for line in result["launcher"]:
+        print(line)
+    print(f"asl-ui new: open it with  asl-ui --root {result['root']} --open  (or double click asl-ui.bat)")
     return 0
 
 

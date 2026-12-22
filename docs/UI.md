@@ -153,7 +153,58 @@ eksik import (`from asl_testing import ...`) eklenir. Önce fark gösterilir; "D
 değişmediyse yazar, eski dosya `<logs>/.source-backup/` içine kopyalanır. Kodla yazılmış (sabit olmayan) değerler
 düzenlenmez; precondition / event / kural tanımları ve test gövdesi kodda kalır.
 
+## Proje sihirbazı: Yeni proje, Aç, Farklı kaydet
+
+Dosya menüsü (yalnızca sunucu varken):
+
+- **Yeni proje…**: boş ya da olmayan bir klasör, ad, kanallar (ad, koddaki adı, sim için protokol ve arayüz no),
+  header (hazır şablon değiştirilebilir ya da sıfırdan), örnek mesaj ve test (varsayılan açık), isteğe bağlı
+  `git init`. Dosyalar yazılır, testler toplanır, arayüz yeni projeye geçer. `.venv` kurulmaz. Arayüzsüz yol:
+  `asl-ui new <klasör> [--name AD] [--channel CTRL=rs422.p0:rs422:0 ...] [--no-example]`.
+- **Aç…**: son projeler (`~/.asl-ui/recent.json`) ya da klasör gezgini. `[tool.asl]` varsa proje doğrudan açılır.
+  Yoksa **Bağla**: kanal sınıfı, header sınıfı, mesaj modülleri, istasyon ve koşu klasörü (ast ile bulunan adaylar
+  önerilir) seçilir; yalnızca `[tool.asl]` bölümü yazılır (pyproject yoksa oluşturulur), klasör yapısı değişmez.
+- **Farklı kaydet…**: projenin kopyası boş bir klasöre; `logs/`, `stations/local.toml`, `.venv`, önbellekler,
+  yedekler ve `.git` kopyalanmaz. "Yalnızca iskelet" testleri almaz, `test_cases/conftest.py` kalır.
+
+Koşu ya da Bench sürerken başka projeye geçilmez. Yeni projenin yapısı:
+
+```
+<component>/
+  pyproject.toml          [tool.asl] + [tool.pytest.ini_options] (pythonpath = ["."]: lib pip ile kurulmaz)
+  asl-ui.bat, asl-ui.sh, .vscode/tasks.json
+  lib/project/            settings.py, types.py, channels.py, header.py, conditions.py, fixtures.py
+  lib/icd/                messages.py (sınıflar), instances.py (nesneler)
+  lib/helpers/
+  stations/sim.toml
+  test_cases/             conftest.py (yalnızca pytest_plugins = ["lib.project.fixtures"]), test_*.py
+  logs/
+```
+
+`pytest_plugins` yalnızca `test_cases/conftest.py`'de çalışır; daha alt bir klasörün conftest'inde pytest reddeder
+(orada `from lib.project.fixtures import *`).
+
+## Header düzenleyici
+
+Bench → **Header**. Tek kaynak `[tool.asl] projects`'in ilk sınıfının dosyası (yeni projede
+`lib/project/header.py`). Düzenlenenler: alanlar (ad, tip, dizi boyu, kurucuda mı, sıra), `endian=`, varsayılan
+kanal / yön / zamanlama, aileler (signature alanları ya da "signature yok", kendi kanalı; yeni aile, silme).
+Arayüzün yazdığı biçimdeki `__init__` alan listesine göre yeniden yazılır; elle yazılmış kurucuya dokunulmaz.
+Dosyanın geri kalanı ve yorumlar kalır (`asl_testing/ui/header_edit.py`, ast ile).
+
+"Farkı ve etkiyi göster" kaydetmeden önce şunları listeler (boylar ayrı süreçte, eski ve yeni header ile
+hesaplanır: `asl_testing/ui/header_probe.py`):
+
+- mesaj başına eski → yeni boy, header boyu değişince eski koşuların yanlış çözüleceği uyarısı;
+- kurucu değişince değerleri sırayla veren çağrılar (`comut(SRC, DEST, 0x51)`), dosya:satır; arayüz düzeltmez;
+- silinen ya da adı değişen alanın adla kullanıldığı yerler;
+- yeni header ile yüklenemeyen mesaj modülleri;
+- aynı kanalda aynı signature'lı aileler.
+
+Kaydı engelleyenler: yeni header'ın yüklenmemesi, mesajları olan bir ailenin silinmesi. Kaydetme sha ile yapılır,
+eski dosya `<logs>/.source-backup/` içine kopyalanır; koşu ya da Bench sürerken kilitli.
+
 ## Plan durumu
 
 U1-U8 yapıldı: taşıma, istasyon düzenleyici, koşu ve özellik paneli, Trace, Measurement, etkileşimli Bench, rapor,
-dekoratör düzenleme.
+dekoratör düzenleme. Sonra: proje sihirbazı (Yeni proje / Aç / Farklı kaydet) ve header düzenleyici.

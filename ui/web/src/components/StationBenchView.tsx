@@ -64,7 +64,7 @@ type InspectorSelection =
   | { kind: 'services_all' }
   | { kind: 'service'; id: 'CommLogger' | 'ErrorLog' | 'MonitorService' };
 
-type MainSubTab = 'modular' | 'canoe' | 'bench' | 'services' | 'file' | 'live';
+type MainSubTab = 'modular' | 'canoe' | 'bench' | 'services' | 'file' | 'header' | 'live';
 
 interface StationBenchViewProps {
   station: StationConfig;
@@ -101,6 +101,8 @@ interface StationBenchViewProps {
   onApplyStation: () => void;
   /** Canlı mod: etkileşimli Bench paneli (Bench sekmesi → Etkileşimli). */
   interactive?: React.ReactNode;
+  /** Canlı mod: projenin header düzenleyicisi (Bench sekmesi → Header). */
+  header?: React.ReactNode;
   /** İstasyon dosyası düzenleyici (canlı modda sunucuya yazar). */
   editor?: {
     live: boolean;
@@ -141,6 +143,7 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
   onApplyStation,
   editor,
   interactive,
+  header,
 }) => {
   const t = useT();
   const [selection, setSelectionState] = useState<InspectorSelection>({ kind: 'station' });
@@ -594,6 +597,20 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
               <FileCode className="w-3.5 h-3.5" />
               {t("İstasyon dosyası")}
             </button>
+            {header && (
+              <button
+                type="button"
+                onClick={() => setMainSubTab('header')}
+                className={`px-2.5 py-1.5 rounded flex items-center gap-1.5 font-medium transition-colors ${
+                  mainSubTab === 'header'
+                    ? 'bg-sky-500/10 text-sky-600 dark:text-sky-400'
+                    : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                }`}
+              >
+                <FileCode className="w-3.5 h-3.5" />
+                {t("Header")}
+              </button>
+            )}
             {interactive && (
               <button
                 type="button"
@@ -1567,6 +1584,7 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
         )}
 
         {mainSubTab === 'live' && interactive}
+        {mainSubTab === 'header' && header && <div className="flex-1 overflow-auto">{header}</div>}
 
         {/* SUB-TAB 2: SERVICE SETUP (Strictly Services & EventBus Loggers — NO RuleEngine) */}
         {mainSubTab === 'file' && (
