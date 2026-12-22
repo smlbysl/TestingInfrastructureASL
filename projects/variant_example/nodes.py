@@ -1,4 +1,4 @@
-"""Simulation: plays the device of any variant, through bench.signals (a real desk has no [nodes])."""
+"""Simulation: plays the device (a real desk has no [nodes]). DeviceNode: variants A and C, DeviceNodeB: variant B."""
 
 __author__ = "İsmail Baysal"
 
@@ -23,7 +23,11 @@ class DeviceNode(Node):
         if self._on_since is None:
             self._on_since = time.time()
         booting = time.time() - self._on_since < self.boot
-        self.device_sends(self.bench.signals.status, mode=0 if booting else self.mode, temp=60)
+        self.send_status(0 if booting else self.mode)
+
+    def send_status(self, mode) -> None:
+        status, = self.bench.signals.status.messages
+        self.device_sends(status, mode=mode, temp=60, serial=123)
 
     def device_sends(self, msg, **values) -> None:
         """A packet like msg arrives with these values, as if the device had sent it."""
@@ -36,3 +40,10 @@ class DeviceNode(Node):
     def command(self, values):
         if hasattr(values, "mode_req"):
             self.mode = int(values.mode_req)
+
+
+class DeviceNodeB(DeviceNode):
+    def send_status(self, mode) -> None:
+        status, health = self.bench.signals.status.messages
+        self.device_sends(status, op_state=mode)
+        self.device_sends(health, temp_raw=600, voltage=28)

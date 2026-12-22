@@ -255,5 +255,15 @@ Kullanıcı kararı: yapı belirli bir hatta özgü değil, genel.
 | `asl_testing/ui/validate.py` | İstasyon kontrolü variant'ın sinyal, DUT ve kurallarını da yükler |
 | `projects/variant_example/` | A, B (başka hat, mesaj, DUT, kural), C (`base="A"`, tek sınır farklı) |
 
-Sıradaki: 3 `RxGroup` (ortak ad, geçmiş, `@variant(has=)`), 4 `TxGroup` (gönderme), 5 DUT / node / kurallarda sinyal adı,
-6 arayüz, sihirbaz, kılavuzlar.
+### Adım 3: ortak sinyal adları (okuma)
+
+| Dosya | Değişiklik |
+|---|---|
+| `asl_testing/bench/group.py` | Yeni: `RxGroup` (`names`, `missing`, `wait`, `history.first / where / changes`), `Convert`, `GroupRecord`, `GroupValues` |
+| `asl_testing/bench/signals.py` | Açılışta ad denetimi (hepsi tek hatada), yazılı her ad `build()`'de verilir, `has()` |
+| `asl_testing/testing/variant.py` | `@variant(has="status.serial")`; iki `@variant` üst üste hata |
+| `projects/variant_example/` | B'de status iki mesaj, başka ad ve ölçek; testler ortak adlarla |
+| `tests/test_group.py` | Aynı veri bir ve üç mesajla: aynı cevaplar |
+
+Sıradaki: 4 `TxGroup` (gönderme), 5 DUT / node / kurallarda sinyal adı, 6 arayüz, sihirbaz, kılavuzlar. Gerçek cihazda
+denenmedi.

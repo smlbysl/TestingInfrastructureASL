@@ -16,6 +16,6 @@ voltage = 28.0
 current = 3.0
 
 [nodes]
-device = "projects.variant_example.nodes:DeviceNode"
+device = "projects.variant_example.nodes:DeviceNodeB"
 
 # no [dut]: variant B brings its own (variants.py)

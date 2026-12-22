@@ -1,8 +1,8 @@
-"""Messages of variant B: another line and layout, no serial number, a health message of its own."""
+"""Messages of variant B: another line, the status in two messages with other names and scale, no serial number."""
 
 __author__ = "İsmail Baysal"
 
-from ctypes import c_int32, c_uint8, c_uint16
+from ctypes import c_int16, c_uint8, c_uint16
 
 from asl_testing import Direction
 from projects.variant_example.channels import Channels
@@ -10,12 +10,12 @@ from projects.variant_example.header import ProjectBase
 
 
 class status_b(ProjectBase):
-    _fields_ = [("temp", c_int32), ("mode", c_uint8)]
+    _fields_ = [("op_state", c_uint8)]
     _channel = Channels.LAN
 
 
 class health_b(ProjectBase):
-    _fields_ = [("voltage", c_uint16)]
+    _fields_ = [("temp_raw", c_int16), ("voltage", c_uint16)]           # temperature in 0.1 degrees
     _channel = Channels.LAN
 
 

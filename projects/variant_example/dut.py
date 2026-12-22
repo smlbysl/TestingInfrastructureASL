@@ -29,4 +29,4 @@ class DutB(MyDut):                          # only what differs
 
     @on(status_b)
     def read_status(self, values):
-        self.state = STATES.get(values.mode, "UNKNOWN")
+        self.state = STATES.get(values.op_state, "UNKNOWN")

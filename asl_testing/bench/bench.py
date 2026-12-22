@@ -323,7 +323,7 @@ class Bench:
         @variant is skipped (unittest.SkipTest) before that."""
         if self._scopes:
             raise RuntimeError(f"begin_suite() inside a {self._scopes[-1].kind}")
-        skip_other_variant(test_class, self.variant, self.variants)
+        skip_other_variant(test_class, self)
         self._gates.clear()
         scope = _Scope(self, "suite")
         self._scopes.append(scope)
@@ -375,7 +375,7 @@ class Bench:
         before all of that."""
         if self._scopes and self._scopes[-1].kind == "test":
             raise RuntimeError("begin_test() inside a test (end_test() missing)")
-        skip_other_variant(test, self.variant, self.variants)
+        skip_other_variant(test, self)
         self.rules.sync()                                   # violations of before are not this test's
         verify.take_soft_failures()
         pre = precondition_of(test)

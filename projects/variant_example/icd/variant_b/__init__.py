@@ -1,12 +1,17 @@
 __author__ = "İsmail Baysal"
 
+from asl_testing import Convert
 from projects.variant_example.header import DEV, TEST
-from projects.variant_example.icd.signals import DeviceSignals
+from projects.variant_example.icd.signals import DeviceSignals, Health, Status
 from projects.variant_example.icd.variant_b.messages import command_b, health_b, status_b
 
 
 class SignalsB(DeviceSignals):
     def build(self):
-        self.status = status_b(DEV, TEST, 0x60)
-        self.health = health_b(DEV, TEST, 0x61)         # only this variant has it
+        health = health_b(DEV, TEST, 0x61)
+        self.status = Status(status_b(DEV, TEST, 0x60), health,
+                             names={"mode": "op_state",                                 # another name
+                                    "temp": Convert("temp_raw", lambda v: v / 10)},     # another scale
+                             missing=["serial"])                                        # not in this variant
+        self.health = Health(health)
         self.command = command_b(TEST, DEV, 0x62)

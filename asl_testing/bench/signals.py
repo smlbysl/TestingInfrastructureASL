@@ -17,11 +17,22 @@ other variant would then wait on a channel this desk does not have. The message 
 build() runs when the bench opens (before the nodes and the DUT); the objects it made leave the registry when the
 bench closes, so a bench of another variant can follow in the same process.
 
-A test for some variants only: @variant("A") (asl_testing/testing/variant.py).
+The common names are written once, as annotations of a parent class; an attribute is a message or an RxGroup (values of
+one or more messages under common names, asl_testing/bench/group.py):
+
+    class DeviceSignals(Signals):
+        status: Status                              # an RxGroup
+        health: Health                              # variant A has none: self.health = None in its build()
+
+Every name must be set in build(), and every name of a group must be found in its messages: when the bench opens, all
+mistakes are written in one error.
+
+A test for some variants only: @variant("A"), @variant(has="status.serial") (asl_testing/testing/variant.py).
 """
 
 __author__ = "İsmail Baysal"
 
+from asl_testing.bench.group import RxGroup, declared_names
 from asl_testing.message.base import BaseMessageStructure
 
 
@@ -48,11 +59,34 @@ class Signals:
             self.build()
         finally:
             self._made = [msg for msg in self._registered() if id(msg) not in before]
+        problems = [f"{name} is not set in build() (None if this variant does not have it)"
+                    for name in declared_names(type(self), Signals) if not hasattr(self, name)]
         families = [id(reg) for project in self.bench.comm.projects for reg in project.families()]
         for name, value in vars(self).items():
-            if isinstance(value, BaseMessageStructure) and id(value._registry) not in families:
-                raise ValueError(f"{type(self).__name__}.{name}: the project class of {type(value).__name__} is not in "
-                                 f"the projects of the bench, its packets would be unknown")
+            messages = value.messages if isinstance(value, RxGroup) else [value]
+            for msg in messages:
+                if isinstance(msg, BaseMessageStructure) and id(msg._registry) not in families:
+                    problems.append(f"{name}: the project class of {type(msg).__name__} is not in the projects of the "
+                                    f"bench, its packets would be unknown")
+            if isinstance(value, RxGroup):
+                problems += [f"{name}: {why}" for why in value.problems()]
+        if problems:
+            raise ValueError(f"{type(self).__name__} (variant {self.variant}):\n  " + "\n  ".join(problems))
+
+    def has(self, path: str) -> bool:
+        """This variant has the signal: "status" or "status.serial"; ValueError for a name no variant can have."""
+        name, _, field = path.partition(".")
+        if name not in declared_names(type(self), Signals) and not hasattr(self, name):
+            raise ValueError(f"{path!r}: {type(self).__name__} has no {name!r} (write it as an annotation of the common "
+                             f"class, and self.{name} = None in a variant without it)")
+        value = getattr(self, name, None)
+        if value is None or not field:
+            return value is not None
+        if not isinstance(value, RxGroup):
+            raise ValueError(f"{path!r}: {name} is a single message here; has= asks for a name of an RxGroup")
+        if field not in value.declared():
+            raise ValueError(f"{path!r}: {type(value).__name__} has no {field!r} ({', '.join(value.declared())})")
+        return field in value.names()
 
     def close(self) -> None:
         for msg in self._made:

@@ -20,6 +20,7 @@ from asl_testing.bench.variants import select_variant
 from asl_testing.ui.station_edit import check_data
 from projects.variant_example.channels import Channels
 from projects.variant_example.header import ProjectBase
+from projects.variant_example.icd.signals import DeviceSignals
 from projects.variant_example.icd.variant_a.messages import status_a
 from projects.variant_example.icd.variant_b.messages import status_b
 from projects.variant_example.variants import VARIANTS
@@ -58,7 +59,7 @@ class SelectionTests(unittest.TestCase):
             with self.subTest(name), self.assertNoLogs("asl_testing", logging.ERROR):
                 with make(name) as bench:
                     self.assertEqual((bench.variant, bench.signals.variant), (letter, letter))
-                    self.assertIsInstance(bench.signals.status, cls)
+                    self.assertIsInstance(bench.signals.status.messages[0], cls)
                     self.assertEqual(len(registered()), count)
                     time.sleep(0.05)                    # the watchdog: no channel without a line
                 self.assertEqual(registered(), [])      # the next bench may be of the other variant
@@ -72,7 +73,7 @@ class SelectionTests(unittest.TestCase):
     def test_a_later_object_like_it_stays(self):
         with make() as bench:
             mine = status_a(2, 1, 0x50)                 # replaces bench.signals.status in the registry
-            self.assertIsNot(mine, bench.signals.status)
+            self.assertIsNot(mine, bench.signals.status.messages[0])
         self.assertEqual([m is mine for m in registered()], [True])
 
     def test_without_variants_nothing_changes(self):
@@ -107,6 +108,16 @@ class SelectionTests(unittest.TestCase):
             bench.open()
         self.assertEqual(registered(), [])
 
+    def test_every_declared_name_is_set(self):
+        class Forgot(DeviceSignals):
+            def build(self):
+                self.status = status_a(2, 1, 0x50)
+
+        bench = make(variants={"A": Variant(signals=Forgot)})
+        with self.assertRaisesRegex(ValueError, "(?s)health is not set.*command is not set"):
+            bench.open()
+        self.assertEqual(registered(), [])
+
     def test_the_project_of_the_variant_is_missing(self):
         class Other(BaseMessageStructure, endian="little"):
             _fields_ = [("id", c_uint16)]
@@ -138,8 +149,8 @@ class TableTests(unittest.TestCase):
         with make("sim_b") as bench:
             bench.begin_test()
             mark = bench.mark()
-            bench.node("device").device_sends(bench.signals.health, voltage=99)
-            self.assertIsNotNone(bench.comm.wait_for(bench.signals.health, lambda s: s.voltage == 99, 1.0, mark))
+            bench.node("device").device_sends(bench.signals.health.messages[0], voltage=99)
+            self.assertIsNotNone(bench.signals.health.wait(voltage=99, after=mark))
             time.sleep(0.05)
             with self.assertRaisesRegex(AssertionError, "99"):
                 bench.end_test()
@@ -243,6 +254,40 @@ class MarkTests(unittest.TestCase):
         with self.assertRaises(unittest.SkipTest):
             self.bench.begin_test(T("test_a"))
 
+    def test_has(self):
+        @variant(has="status.temp")
+        def everywhere(bench): ...
+
+        @variant(has="status.serial")
+        def not_in_b(bench): ...
+
+        @variant("B", has="health")
+        def b_with_health(bench): ...
+
+        @variant("A", has="health")
+        def a_with_health(bench): ...
+
+        for fn in (everywhere, b_with_health):
+            with self.bench.test(fn):
+                pass
+        for fn in (not_in_b, a_with_health):
+            with self.subTest(fn.__name__), self.assertRaises(unittest.SkipTest):
+                self.bench.begin_test(fn)
+
+    def test_has_with_a_wrong_signal_is_an_error(self):
+        for path, text in (("statu.serial", "no 'statu'"), ("status.seriall", "no 'seriall'"), ("command.x", "single")):
+            @variant(has=path)
+            def typo(bench): ...
+
+            with self.subTest(path), self.assertRaisesRegex(ValueError, text):
+                self.bench.begin_test(typo)
+
+    def test_one_mark_only(self):
+        with self.assertRaisesRegex(TypeError, "one @variant"):
+            @variant("A")
+            @variant(has="health")
+            def twice(bench): ...
+
     def test_wrong_name_is_an_error(self):
         @variant("X")
         def typo(bench): ...
@@ -291,9 +336,9 @@ class ExampleTests(unittest.TestCase):
         for name, run in runs.items():
             with self.subTest(name):
                 self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-                self.assertTrue(re.search(r"3 passed, 1 skipped", run.stdout), run.stdout)
-        self.assertIn("variant A: the test is for B", runs["sim_a"].stdout)
-        self.assertIn("variant B: the test is for A, C", runs["sim_b"].stdout)
+                self.assertTrue(re.search(r"4 passed, 1 skipped", run.stdout), run.stdout)
+        self.assertIn("variant A: the test is for variants with health", runs["sim_a"].stdout)
+        self.assertIn("variant B: the test is for variants with status.serial", runs["sim_b"].stdout)
 
 
 if __name__ == "__main__":

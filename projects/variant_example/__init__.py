@@ -1,8 +1,8 @@
 """Example: one device with three variants, the same tests for all (asl_testing/bench/variants.py).
 
     A    status_a                                            stations/sim_a.toml
-    B    other line, other messages, one message more,       stations/sim_b.toml
-         slower start, its own DUT class and rule
+    B    other line, the status in two messages with other   stations/sim_b.toml
+         names and scale, slower start, its own DUT class and rule
     C    like A, only one limit differs                      stations/sim_c.toml
 
     ASL_STATION=projects/variant_example/stations/sim_b.toml python -m pytest projects/variant_example/tests

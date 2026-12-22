@@ -39,26 +39,77 @@ variant = "B"                # stations/lab_b.toml: ilk [bölüm]den ÖNCE
 
 `"modül:ad"` yaz: yalnızca seçilen variant'ınki import edilir. Hat, node ve güç farkı tabloya değil istasyon dosyasına yazılır.
 
-## Mesajlar
+## Sinyaller: ortak ad, variant'ın mesajı
+
+Testin gördüğü adlar bir kez yazılır. Cihazdan gelen veri `RxGroup`'tur: değerlerin bir ya da birkaç mesajdan gelmesi testi
+değiştirmez.
 
 ```python
-# lib/icd/variant_b/__init__.py
-class SignalsB(DeviceSignals):              # DeviceSignals(Signals): ortak adlar, lib/icd/signals.py
+# lib/icd/signals.py
+class Status(RxGroup):
+    mode: int
+    temp: float
+    serial: int
+
+class DeviceSignals(Signals):
+    status: Status
+    command: BaseMessageStructure           # giden mesaj (gönderme grubu henüz yok)
+
+# lib/icd/variant_a/__init__.py: alan adları aynı, eşleme yok
+class SignalsA(DeviceSignals):
     def build(self):
-        self.status = status_b(DEV, TEST, 0x60)      # nesneler burada; modül düzeyinde DEĞİL
+        self.status = Status(status_a(DEV, TEST, 0x50))      # nesneler burada; modül düzeyinde DEĞİL
+        self.command = command_a(TEST, DEV, 0x51)
+
+# lib/icd/variant_b/__init__.py: iki mesaj, yalnızca farklar yazılır
+class SignalsB(DeviceSignals):
+    def build(self):
+        self.status = Status(status_b(DEV, TEST, 0x60), health_b(DEV, TEST, 0x61),
+                             names={"mode": "op_state", "temp": Convert("temp_raw", lambda v: v / 10)},
+                             missing=["serial"])
         self.command = command_b(TEST, DEV, 0x62)
 ```
 
+| `names={ad: ...}` | Anlamı |
+|---|---|
+| `"op_state"`, `"nav.speed"` | Alan, yapı içindeki alan |
+| `["volt_lo", "volt_hi"]` | Art arda tek liste |
+| `Convert(kaynak, read)` | Okunan değere `read` uygulanır (ölçek) |
+| `(health, "temp")` | Alan birden fazla mesajda varsa hangi mesaj nesnesi |
+
+Test kodu (her variant'ta aynı):
+
+| Kod | Sonuç |
+|---|---|
+| `signals.status.mode` | Son değer (salt okunur) |
+| `signals.status.snapshot()` | Bütün son değerler birlikte |
+| `signals.status.wait(mode=4, timeout=1.0, after=mark)` | `GroupRecord` ya da `None`; `after` yoksa şu andan sonrası |
+| `signals.status.wait(lambda s: s.temp > 50)` | Koşul fonksiyonla |
+| `signals.status.history.first(mode=1, after=bench.test_mark)` | mode ilk ne zaman 1 oldu |
+| `signals.status.history.where(mode=2)` | Hepsi, eskiden yeniye |
+| `signals.status.history.changes("mode")` | `[0, 1, 2]` |
+| `rec.seq`, `rec.timestamp`, `rec.host_time`, `rec.snapshot().temp` | Kayıt (`GroupRecord`, değerler `GroupValues`) |
+
+- **Kural:** koşul, okuduğu değerlerden biri yeni gelince denenir ve okuduğu bütün değerler `after`'dan sonra gelmiş
+  olmalıdır. `rec.snapshot()` o andaki son değerlerdir, `after`'dan önce gelmiş olabilir; taze olması gereken değeri
+  koşula yaz: `lambda s: s.mode == 4 and s.temp < 70`.
+- Geçmiş mesajların `rx_history`'sidir (mesaj başına son 64 paket). Uzun testte mesaj sınıfında `_history = 1000`.
+- Bench açılırken bütün adlar denetlenir, hataların hepsi tek seferde yazılır. `DeviceSignals`'taki her ad `build()`'de
+  verilmelidir; variant'ta yoksa `self.health = None`.
 - Modül düzeyinde kurulan nesne diğer variant'ta "okunmayan kanal" hatası verir. DUT, node ve kurallarda bu yüzden nesne
   değil mesaj **sınıfı** yaz: `heartbeat = status_b`, `@on(status_b)`, `Range(health_b, "voltage", 20, 32)`.
-- Testte aynı mesajdan yeni nesne yaratma: kayıtta `bench.signals`'takinin yerini alır, o artık paket almaz.
+- Testte aynı mesajdan yeni nesne yaratma: kayıtta gruptakinin yerini alır, o artık paket almaz. Mesajın kendisi gerekirse
+  `signals.status.messages`.
 - Header'ı farklı variant'lar için bütün header sınıfları `projects` listesine verilir.
 
 ## Yalnızca bazı variant'ların testi
 
-`@variant("A")`, `@variant("A", "C")`: test ya da sınıf diğerlerinde SKIP. `@after_event` ve `@precondition`'dan önce
+`@variant(has="status.serial")`: bu sinyali olan her variant'ta koşar, yeni variant eklenince teste dokunulmaz (tercih et).
+`has="health"` bütün grup içindir. `@variant("A", "C")`: adıyla. İkisi birlikte `@variant("A", has=...)`; tek `@variant` yazılır.
+
+Uymayan variant'ta test ya da sınıf SKIP olur. `@after_event` ve `@precondition`'dan önce
 atlanır, traffic.csv ve spec.csv'ye yazılmaz. Sınıfta ve testte ayrı `@variant` varsa ikisi de uymalı. Tabloda olmayan ad
-hatadır. `base` burada sayılmaz: `@variant("A")` testi C'de koşmaz.
+ya da hiçbir variant'ta olmayan sinyal hatadır. `base` burada sayılmaz: `@variant("A")` testi C'de koşmaz.
 
 | Öğe | Amaç |
 |---|---|
@@ -71,8 +122,11 @@ Bütün variant'ları koşmak istasyon başına bir koşudur (örnek projede `AS
 
 İç işleyiş: `select_variant(name, variants)` tabloyu denetler, `base`'i doldurur; `signals_class()`, `dut_class()`,
 `rule_list()` seçilenin yazdıklarını yükler; `Values` `bench.values`'tır. `variants_of(test)` ve
-`skip_other_variant(test, current, known)` Bench'in atlama kararıdır.
+`skip_other_variant(test, bench)` Bench'in atlama kararıdır.
 
-**Henüz yok:** alan adı ya da ölçeği farklı, birkaç mesaja bölünmüş verileri tek ad altında okuma / gönderme (şimdilik
-mesajlarda alan adlarını aynı tut), `@variant(has=...)`, DUT / node / kurallarda sinyal adı, arayüzde variant seçimi.
-Sıradaki adımlar: `docs/FAZLAR.md` Faz 12.
+`RxGroup.names()` / `declared()` variant'ın sahip olduğu / sınıfta yazılı adlar, `problems()` ad denetimi, `Signals.has(yol)`
+`@variant(has=)` kararıdır. `declared_names(cls, base)` yazılı adları okur. `group.history` bir `GroupHistory`,
+`variants_of` sonucu `Mark(names, has)` listesidir.
+
+**Henüz yok:** gönderme grubu (`TxGroup`), DUT / node / kurallarda sinyal adı, `@after_event` kaydında grup sorgusu, arayüzde
+variant seçimi. Sıradaki adımlar: `docs/FAZLAR.md` Faz 12.

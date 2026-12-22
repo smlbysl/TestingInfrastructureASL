@@ -1,6 +1,8 @@
-"""The same tests on every variant; @variant marks the ones for some variants only."""
+"""The same tests on every variant, with the common names; @variant marks the ones for some variants only."""
 
 __author__ = "İsmail Baysal"
+
+import time
 
 from asl_testing import variant, verify_equal, verify_less, verify_true
 
@@ -11,28 +13,36 @@ def test_boot_time(bench):
     verify_less(bench.dut.last_boot.to_ready, bench.values.boot_time, "Boot time")
 
 
+def test_modes_of_the_start(bench, signals):
+    bench.dut.power_off()
+    time.sleep(bench.power.off_time)
+    mark = bench.mark()
+    bench.dut.power_on()
+    bench.dut.ensure()
+    first = signals.status.history.first(mode=2, after=mark)            # when was mode 2 for the first time
+    verify_true(first is not None, "Mode 2 seen")
+    verify_equal(signals.status.history.changes("mode", after=mark), [0, 2], "Modes")
+
+
 def test_mode_change(bench, signals):
     bench.dut.ensure()
     mark = bench.mark()
     signals.command.mode_req = 4
     bench.comm.send(signals.command)
-    rec = bench.comm.wait_for(signals.status, lambda s: s.mode == 4, timeout=1.0, after=mark)
+    rec = signals.status.wait(mode=4, timeout=1.0, after=mark)
     verify_true(rec is not None, "Mode 4")
     verify_less(rec.snapshot().temp, bench.values.temp_max, "Temperature")
 
 
-@variant("A", "C")
+@variant(has="status.serial")
 def test_serial_number(bench, signals):
-    mark = bench.mark()
-    bench.node("device").device_sends(signals.status, mode=2, serial=123)
-    rec = bench.comm.wait_for(signals.status, lambda s: s.serial == 123, timeout=1.0, after=mark)
-    verify_true(rec is not None, "Serial number")
+    bench.dut.ensure()
+    verify_equal(signals.status.serial, 123, "Serial number")
 
 
-@variant("B")
+@variant(has="health")
 class TestHealth:
     def test_voltage(self, bench, signals):
-        mark = bench.mark()
-        bench.node("device").device_sends(signals.health, voltage=28)
-        rec = bench.comm.wait_for(signals.health, lambda s: s.voltage > 0, timeout=1.0, after=mark)
+        bench.dut.ensure()
+        rec = signals.health.wait(lambda s: s.voltage > 0, timeout=1.0)
         verify_equal(rec.snapshot().voltage, 28, "Voltage")
