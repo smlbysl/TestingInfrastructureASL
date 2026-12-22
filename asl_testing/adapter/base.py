@@ -119,6 +119,12 @@ class Adapter(ABC):
         """True if the channel is read only when the test asks."""
         return self.manual
 
+    def begin_test(self, name: str) -> None:
+        """Bench tells that a test starts (its name). Default: nothing (ReplayAdapter plays the test's recording)."""
+
+    def end_test(self, name: str) -> None:
+        """Bench tells that a test ended. Default: nothing."""
+
     def connect(self) -> None:
         """Called by open() before reading starts (open ports, write settings). Default: nothing."""
 

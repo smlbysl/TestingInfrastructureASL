@@ -257,8 +257,9 @@ class MotorTests(CommTestCase):
 
 Hata mesajı örneği: `comut: no packet met the condition (waited 1.0 s); last 2: [7, 8]`.
 
-Özel alan tipleri (`CounterType`, `LengthType`, …) sayıyla doğrudan karşılaştırılabilir: `s.messageCounter == 4`,
-`int(s.messageCounter)`. `.val` de aynen çalışır. Tek değeri olmayan tipler (yalnız bit alanları, ör. `CmdByte`) sayıyla eşit sayılmaz;
+Özel alan tipleri (`CounterType`, `LengthType`, …) `.val` olmadan sayı gibi kullanılır: `s.messageCounter == 4`,
+`< > <= >=`, `s.messageCounter + 1`, `int(...)`, atama `msg.messageCounter = 7`; log ve `verify_*` değeri yazar
+(`actual 4`). `.val` de aynen çalışır. Tek değeri olmayan tipler (yalnız bit alanları, ör. `CmdByte`) sayıyla eşit sayılmaz;
 bit alanına adıyla bakılır: `s.cmd.mode == 2`.
 
 ### Bütün paketleri görmek: mesaj geçmişi
@@ -542,7 +543,7 @@ comm = Comm(adapters, [ProjectBase])
 bench = Bench("stations/lab1.toml", MyChannels, [ProjectBase])          # aynısı + open / close
 ```
 
-- Hazır via'lar: `sim` (FakeUtsAdapter), `udp`, `serial`, `httpcom` (RealUtsAdapter). Yeni bir adaptör türü: kendi
+- Hazır via'lar: `sim` (FakeUtsAdapter), `udp`, `serial`, `replay` (kayıt), `httpcom` (RealUtsAdapter). Yeni bir adaptör türü: kendi
   via adı + bölümünde `class = "modül:Sınıf"`.
 - `httpcom` açılırken: wrapper'ı kurar, UTS cevap vermiyorsa `asl_testing/adapter/uts/service/` içindeki exe'yi
   başlatır, INI satırlardan farklıysa yazıp yeniden başlatır, config'te yalnızca farklı anahtarları yazar. Masa
@@ -873,6 +874,27 @@ class DeviceTests(ProjectTestCase): ...
 - Koşu klasöründe `spec.csv`: test, id, requirements, description, type, priority, result (her test bir satır).
 - Satırların görünüşü tek yerde: `asl_testing/testing/spec.py` `format_lines()`. Değiştirmek için conftest'te
   `from asl_testing.testing import spec as spec_mod; spec_mod.use_format(lambda s: [...])`.
+
+### Kayıttan oynatma (`via = "replay"`)
+
+Bir koşunun `traffic.csv`'si (`Bench(log_dir=...)`) masada yeniden oynatılır; test hattan geliyormuş gibi okur.
+
+```toml
+# stations/replay_ariza.toml
+[interfaces]
+"rs422.p0"    = { via = "replay" }
+"ethernet.p1" = { via = "replay", recorded = "ethernet.p9" }   # kayıtta kanalın adı farklıysa
+[replay]
+file  = "kayitlar/2026-12-18_08-00-18_lab1/traffic.csv"        # göreli: istasyon klasörüne göre
+speed = 1.0                                                     # 2.0 iki kat hızlı, 0 beklemeden
+```
+
+- Her test başladığında kayıttaki **aynı testin** `TEST_BEGIN` ile `TEST_END` arasındaki RX paketleri, kayıttaki
+  zaman aralıklarıyla (/ speed) oynatılır. Test sırası önemli değil, tek test de koşturulabilir.
+- Test tam adıyla bulunur; bulunamazsa son parçasıyla (fonksiyon adı, kayıtta tekse). Kaydı olmayan test hiçbir şey
+  almaz (log'da uyarı). Test bitince oynanmayan paketler atılır; testler arasında bir şey oynatılmaz.
+- Testin gönderdikleri bir yere gitmez, yalnızca log satırı (`REPLAY TX ...`).
+- Bazı kanallar replay, bazıları gerçek hat olabilir. Başka bir kayıt: `file` satırını değiştir ya da yeni istasyon.
 
 ### Protokol: UTS'e ne gider
 

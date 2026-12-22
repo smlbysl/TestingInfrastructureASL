@@ -206,3 +206,22 @@ klasörü, durumlu splitter, INI yazma.
 - Kullanıcı kararı: UTS dosyaları paketin içinde, istasyon yalnızca ezer. Varsayım (kullanıcıya bildirildi): UTS exe
   olarak çalışır, INI yalnızca açılışta okunur (değişirse yeniden başlatılır), kapanışta açık kalır.
 - Faz 1'deki `1be8278 → 76ec9a4` geri almasının yerini alır.
+
+## Faz 10: alanlar `.val` olmadan
+
+- `asl_testing/message/fields.py`: `FieldType` `< <= > >=`, `+ -` (iki yönlü), `repr` = değer (log'da `actual 4`).
+- `asl_testing/message/base.py`: `msg.messageCounter = 7` özel alanın `.val`'ine yazar.
+- `tests/test_field_ops.py`.
+
+## Faz 11: kayıttan oynatma (ReplayAdapter)
+
+| Dosya | Değişiklik |
+|---|---|
+| `asl_testing/adapter/replay.py` | Yeni: `ReplayAdapter(lines, file, speed)`; traffic.csv test başına okunur, test başında o testin RX paketleri kayıttaki aralıklarla |
+| `asl_testing/adapter/base.py`, `set.py` | `begin_test(name)` / `end_test(name)` kancası (varsayılan boş) |
+| `asl_testing/bench/bench.py` | begin_test / end_test adaptörlere testin adını bildirir |
+| `asl_testing/bench/station.py` | `replay` hazır via; `file` istasyon klasörüne göre |
+| `tests/test_replay.py` | Yeni testler (sim'de kayıt, replay'de oynatma) |
+
+- Kullanıcı kararı: kayıt istasyondan seçilir (`[replay] file`), oynatma her test başında o testin aralığı; test
+  başına `@replay` etiketi yok.

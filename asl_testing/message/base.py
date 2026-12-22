@@ -53,6 +53,7 @@ class BaseMessageStructure(Structure, metaclass=EndianMeta):
     _layout_ = "ms"                                    # same layout on Windows and Linux (ctypes 3.14)
 
     _special: ClassVar[list[tuple[int, str]]] = []      # (order, name) of the FieldType fields
+    _special_names: ClassVar[frozenset] = frozenset()
     _defaults: ClassVar[dict[str, object]] = {}         # defaults declared by this class
     _all_defaults: ClassVar[dict[str, object]] = {}     # merged with the base classes
 
@@ -76,6 +77,7 @@ class BaseMessageStructure(Structure, metaclass=EndianMeta):
                 raise TypeError(f"{cls.__name__}.{name}: {ftype.__name__} is {byte_order(ftype)}-endian, "
                                 f"the message is {byte_order(cls)}-endian (give both endian=ENDIAN)")
         cls._special = sorted(cls._special + [(ftype._order, name) for name, ftype in fields])
+        cls._special_names = frozenset(name for _, name in cls._special)
 
         merged: dict[str, object] = {}
         for klass in reversed(cls.__mro__):             # subclass wins
@@ -354,6 +356,14 @@ class BaseMessageStructure(Structure, metaclass=EndianMeta):
         image[:body] = raw[:body]
         image[offset:offset + size] = raw[body:body + size]
         return bytes(image)
+
+    def __setattr__(self, name, value):
+        """msg.messageCounter = 7 writes the value of a special field (its .val); a field given as a FieldType is
+        copied as it is."""
+        if name in self._special_names and not isinstance(value, FieldType):
+            getattr(self, name).val = value
+        else:
+            super().__setattr__(name, value)
 
     def _special_fields(self) -> list[FieldType]:
         """Special fields of this object in _order (views on the same buffer)."""

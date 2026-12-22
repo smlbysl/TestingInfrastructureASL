@@ -18,7 +18,8 @@ of that channel (Adapter(lines)). A name that is not a channel of the ChannelSet
 default); the other keys go to it as keyword arguments (manual, poll_interval, timeout, ...). It is called once
 per via with the lines of its channels: build(lines, **settings) -> Adapter.
 
-Built-in vias (VIAS): "sim" FakeUtsAdapter, "udp" UdpAdapter, "serial" SerialAdapter, "httpcom" RealUtsAdapter (the
+Built-in vias (VIAS): "sim" FakeUtsAdapter, "udp" UdpAdapter, "serial" SerialAdapter, "replay" ReplayAdapter (a
+recorded traffic.csv, per test), "httpcom" RealUtsAdapter (the
 real UTS; it makes its wrapper, starts UTS and writes its INI and configs itself: asl_testing/adapter/uts/real.py).
 A new kind of adapter needs no change here: a section with its own via name and class. The settings an adapter
 lists in path_settings (RealUtsAdapter: exe, ini) are paths; a relative one is taken from the station's folder.
@@ -56,6 +57,7 @@ except ImportError:                                 # Python 3.10
 
 from asl_testing.adapter.base import Adapter
 from asl_testing.adapter.link import SerialAdapter, UdpAdapter
+from asl_testing.adapter.replay import ReplayAdapter
 from asl_testing.adapter.set import AdapterSet
 from asl_testing.adapter.uts.fake import FakeUtsAdapter
 from asl_testing.adapter.uts.real import RealUtsAdapter
@@ -65,6 +67,7 @@ VIAS: dict[str, Callable[..., Adapter]] = {
     "udp": UdpAdapter,
     "serial": SerialAdapter,
     "httpcom": RealUtsAdapter,
+    "replay": ReplayAdapter,
 }
 
 

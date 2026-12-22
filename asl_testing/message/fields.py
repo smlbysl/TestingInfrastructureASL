@@ -47,6 +47,41 @@ class FieldType(Structure, metaclass=EndianMeta):
                 return NotImplemented
         return mine == other
 
+    def _value_of(self, other):
+        return other.val if isinstance(other, FieldType) else other
+
+    def __lt__(self, other):
+        return self.val < self._value_of(other)
+
+    def __le__(self, other):
+        return self.val <= self._value_of(other)
+
+    def __gt__(self, other):
+        return self.val > self._value_of(other)
+
+    def __ge__(self, other):
+        return self.val >= self._value_of(other)
+
+    def __add__(self, other):
+        return self.val + self._value_of(other)
+
+    def __radd__(self, other):
+        return other + self.val
+
+    def __sub__(self, other):
+        return self.val - self._value_of(other)
+
+    def __rsub__(self, other):
+        return other - self.val
+
+    def __repr__(self):
+        try:
+            return repr(self.val)               # logs and verify_* show the value: actual 4
+        except AttributeError:
+            return super().__repr__()
+
+    __hash__ = None                             # a view on a buffer: not a dict key
+
     def __int__(self):
         return int(self.val)
 

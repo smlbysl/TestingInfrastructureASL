@@ -355,6 +355,7 @@ class Bench:
         scope.test = test
         self._scopes.append(scope)
         self.marker("TEST_BEGIN", scope.name)
+        self.adapters.begin_test(scope.name)                # ReplayAdapter: the recording of this test starts
         scope.spec = spec_mod.spec_of(test)
         if scope.spec is not None:
             for line in spec_mod.format_lines(scope.spec):
@@ -365,9 +366,9 @@ class Bench:
         """The test ends: see the module doc. Without begin_test() it does nothing."""
         if not self._scopes or self._scopes[-1].kind != "test":
             return
-        errors = _run([self.rules.finish])
-        rule_errors = self.rules.take_errors()
         scope = self._scopes.pop()
+        errors = _run([lambda: self.adapters.end_test(scope.name), self.rules.finish])
+        rule_errors = self.rules.take_errors()
         errors += scope.revert(self)
         errors += _run([verify.raise_soft])
         result = _result_of(scope.test)
