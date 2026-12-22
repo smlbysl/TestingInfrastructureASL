@@ -531,6 +531,14 @@ def probe(project, source: Optional[str] = None) -> dict:
         return {"error": (proc.stderr or proc.stdout)[-800:] or "the probe gave no answer"}
 
 
+def layout(project) -> Optional[dict]:
+    """The header as the class in the file really is (size and field offsets by ctypes), None if it does not load."""
+    found = probe(project)
+    if found.get("error") or found.get("header_size") is None:
+        return None
+    return {"size": found["header_size"], "fields": found.get("header_fields") or []}
+
+
 def impact(project, old: dict, new: dict, old_probe: dict, new_probe: dict) -> dict:
     blocking, warnings = [], []
     if new_probe.get("error"):

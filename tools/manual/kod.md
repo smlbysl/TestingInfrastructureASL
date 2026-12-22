@@ -830,7 +830,7 @@ Her testte açık olanlar:
 Hepsi `severity=` ve `name=` alır.
 
 ::: dikkat
-Alan adı düz bir alan olmalıdır; `"comut[0]"` gibi dizi elemanı yazılamaz. Yanlış yazılan alan adı testi düşürmez: loga `rule ... failed` hatası yazılır ve kural hiçbir şey denetlemez. Yeni bir kural ekleyince logda bu satırın olmadığına bir kez bakın.
+Alan adı düz bir alan olmalıdır; `"comut[0]"` gibi dizi elemanı yazılamaz. Yanlış yazılan alan adı kural oluşurken `ValueError` verir (`motor_cmd has no field 'sped'`), test başlamaz. Bir kural koşu sırasında hata verirse (kendi `@rule` fonksiyonunuz dahil) test ERROR olur.
 :::
 
 ::: ornek Dizi elemanını denetlemek

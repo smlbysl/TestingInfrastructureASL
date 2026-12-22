@@ -21,7 +21,8 @@ API (JSON):
     GET  /api/tests[?refresh=1]         collected tests with their @spec (pytest --collect-only, cached)
     GET  /api/source?path=tests/x.py    a text file of the project (read only)
     GET  /api/runs                      run folders of the log folder (Bench(log_dir)), newest first
-    GET  /api/runs/<run>                summary; /report: results (TEST_END), spec.csv, errors.log
+    GET  /api/rules                     default rules + the project's common rules ([tool.asl] rules)
+    GET  /api/runs/<run>                summary; /report: results (TEST_END), spec.csv, errors.log, violations
     GET  /api/runs/<run>/live?offset=N  new boundary rows of traffic.csv as events (run/test start and end)
     GET  /api/runs/<run>/traffic?offset=N   new RX / TX rows of traffic.csv
     GET  /api/runs/<run>/file/<name>    traffic.csv, errors.log, spec.csv
@@ -326,7 +327,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"channels": channels, "protocols": list(scaffold.PROTOCOLS),
                                "header": header_edit.template(f"Channels.{channels[0]['attr']}")})
         if parts == ["header"]:
-            return self._json(header_edit.read(app.project))
+            return self._json({**header_edit.read(app.project), "layout": header_edit.layout(app.project)})
         if parts == ["stations"]:
             return self._json({"stations": app.project.stations(),
                                "default": app.project.settings.get("station", "")})
@@ -336,6 +337,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(station_edit.schema())
         if len(parts) == 3 and parts[0] == "stations" and parts[2] == "file":
             return self._json(station_edit.read(app.project.stations_dir, parts[1]))
+        if parts == ["rules"]:
+            return self._json(app.project.rules())
         if parts == ["tests"]:
             return self._json(app.tests(refresh=q("refresh") == "1"))
         if parts == ["source"]:

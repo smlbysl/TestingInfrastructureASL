@@ -581,7 +581,7 @@ kanal içi sıra korunur.
 | `events/*`, `services/*`, `channel/*` | Değişmez. | — | — |
 | `examples/` | Değişmez (`comm.tx.is_running` kalır). | — | — |
 | Testler | Yeni: takılan kanal diğerinin RX'ini ve zaman aşımını bekletmez; takılan POST diğer kanalın periyodik TX'ini durdurmaz; `open`'dan sonra tanımlanan kanal dinlenir; `close` bütün thread'leri durdurur; aynı interface'e iki POST üst üste gitmez, farklı interface'ler beklemez; timeout. Mevcut testler değişmez. | 1–4 | ~200 satır |
-| Belgeler | `DESIGN.md` (Thread modeli), `USAGE.md`, `TEST_API.md`, `manual.html` (`open` açıklaması), `KNOWN_ISSUES.md` (RX sırası notu), mimari sayfa (thread kutuları, TX/RX akış notları). | 3, 4 | kısa |
+| Belgeler | `DESIGN.md` (Thread modeli), `USAGE.md`, `TEST_API.md`, `kilavuz/kod_kilavuzu.html` (`open` açıklaması; eski `manual.html` kaldırıldı), `KNOWN_ISSUES.md` (RX sırası notu), mimari sayfa (thread kutuları, TX/RX akış notları). | 3, 4 | kısa |
 
 **Sıra (her biri ayrı onay ve commit).**
 1. Client'ta istek timeout'u. **Uygulandı.**

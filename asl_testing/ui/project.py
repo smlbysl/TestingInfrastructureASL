@@ -167,6 +167,14 @@ class Project:
                 "code": done.returncode,
                 "error": "" if tests or done.returncode == 0 else (done.stdout + done.stderr)[-4000:]}
 
+    def rules(self, timeout: float = 60) -> dict:
+        """The default rules and the project's common rules ([tool.asl] rules) in a separate process."""
+        done = self._python(["-m", "asl_testing.ui.ruleinfo", str(self.root)], timeout)
+        try:
+            return json.loads(done.stdout.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            return {"defaults": [], "common": [], "spec": "", "error": (done.stderr or done.stdout)[-2000:]}
+
     def source(self, rel: str) -> str:
         """A text file of the project (a test file for the code view); only under the root."""
         path = (self.root / rel).resolve()

@@ -73,8 +73,8 @@ Koşu: kökten `python -m unittest discover -s test_cases` (test_cases'te `__ini
 pytest (unittest sınıflarını da koşar).
 BenchTestCase, aynı Bench'te pytest fixture'ları suite / testi başlatmışsa ikinci kez başlatmaz.
 
-Dikkat: `BenchTestCase` istasyonun ilk Bench'ini açarken `clear_registry()` çağırır; `lib/icd/instances.py`'deki
-RX nesneleri kayıttan düşer. unittest testinde RX nesnesini test içinde yap:
+`BenchTestCase` Bench'i açarken kayıtları silmez: `lib/icd/instances.py`'deki nesneler unittest'te de paket alır
+(pytest fixture'ı ile aynı). Nesneyi testte yapmak da olur:
 
 ```python
 def test_status(self):

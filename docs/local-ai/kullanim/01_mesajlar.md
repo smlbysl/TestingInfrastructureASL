@@ -64,10 +64,9 @@ cmd = comut(SRC, DEST, 0x21, direction=Direction.TX, comut=(5, 0))  # TX, alan d
 beat = comut(DEST, SRC, 0x50, rx=Timing(0.05, tolerance=3))          # periyodik RX: 0.15 s gelmezse RxTimeout
 ```
 
-Kayıt defteri: sihirbazın `fixtures.py`'si `clear_registry()` çağırmaz, `lib/icd/instances.py`'deki nesneler
-koşu boyunca kayıtlı kalır. Örnek projenin conftest'i ve `BenchTestCase` (ilk Bench'i açarken) çağırır: orada
-import sırasında yapılan RX nesnesi kayıttan düşer, nesneyi test içinde yap (kurallar ve DUT kendi nesnelerini
-yeniden kaydeder). Açık nokta A8.
+Kayıt defteri: Bench açılırken kayıtlar silinmez (fixture'lar, örnek conftest ve `BenchTestCase` aynı);
+`lib/icd/instances.py`'deki nesneler pytest'te de unittest'te de koşu boyunca kayıtlı kalır ve paket alır.
+Testte yapılan nesne de koşu boyunca kayıtlı kalabilir; temiz kayıt isteyen `clear_registry()`'yi kendisi çağırır.
 
 `Timing(period=None, tolerance=2.0)` → period None: olay mesajı; değilse periyodik (`is_periodic`).
 `Direction.RX` / `TX` / `BOTH` → yön.

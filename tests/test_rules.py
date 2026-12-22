@@ -183,12 +183,14 @@ class MessageRuleTests(RuleTestCase):
         def broken(event):
             return event.snapshot().no_such_field
 
-        with self.assertRaises(RuleError) as caught:
+        with self.assertRaises(RuleError) as caught, self.assertLogs("asl_testing.errors") as run_log:
             with self.bench.test():
                 self.bench.rules.add(broken)
                 self.motor(1)
                 self.settle()
         self.assertIn("content/broken failed on MessageReceived: AttributeError", str(caught.exception))
+        self.assertTrue(any(line.startswith("ERROR:asl_testing.errors:RULE content/broken: failed on")
+                            and line.endswith("(error)") for line in run_log.output))     # errors.log of the run
 
     def test_rule_made_before_the_registry_was_cleared_still_sees_packets(self):
         early = NotReceived(motor_cmd(DEST, SRC, 0x30))

@@ -36,6 +36,8 @@ interface TestsStepsViewProps {
   strictMode: boolean;
   liveStreamLines: string[];
   onToggleStrictMode: () => void;
+  /** Canlı projede --asl-strict yok (v2.3). */
+  hideStrict?: boolean;
   onRunTest: (testId: string) => void;
   onRunFile: (fileName: string) => void;
   onRunAll: () => void;
@@ -56,6 +58,7 @@ export const TestsStepsView: React.FC<TestsStepsViewProps> = ({
   onTestsChanged,
   onShowInTrace,
   onToggleStrictMode,
+  hideStrict,
   onRunTest,
   onRunFile,
   onRunAll,
@@ -327,9 +330,9 @@ export const TestsStepsView: React.FC<TestsStepsViewProps> = ({
                         <span className="font-mono text-[10px] text-slate-400">traffic.csv</span>
                       </button>
 
-                      <div className="my-1 border-t border-slate-200 dark:border-slate-800" />
+                      {!hideStrict && <div className="my-1 border-t border-slate-200 dark:border-slate-800" />}
 
-                      <button
+                      {!hideStrict && <button
                         type="button"
                         onClick={() => {
                           onToggleStrictMode();
@@ -339,7 +342,7 @@ export const TestsStepsView: React.FC<TestsStepsViewProps> = ({
                       >
                         <span className="font-mono">{t("--asl-strict Modu")}</span>
                         {strictMode && <Check className="w-3.5 h-3.5 text-sky-500" />}
-                      </button>
+                      </button>}
                     </div>
                   )}
                 </div>

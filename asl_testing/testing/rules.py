@@ -61,6 +61,9 @@ GROUPS = ("integrity", "timing", "content", "dut")
 RULES_ATTR = "__asl_rules__"
 
 
+RUN_LOG = logging.getLogger("asl_testing.errors")          # errors.log of the run (services.errors.ErrorLog)
+
+
 class RuleError(Exception):
     """Rule violations of severity "error": the test is an ERROR (not an AssertionError on purpose)."""
 
@@ -587,6 +590,7 @@ class RuleEngine:
     def _broken(self, r: Rule, what: str, e: Exception) -> None:
         """The rule itself raised (a wrong field, a bug in an @rule): the test is ERROR, not a silent PASS."""
         self.log.error("rule %s %s", r.key, what, exc_info=(type(e), e, e.__traceback__))
+        RUN_LOG.error("RULE %s: %s: %s: %s (error)", r.key, what, type(e).__name__, e)
         with self._lock:
             if self._in_test and not self._finished:
                 self._errors.append(f"{r.key} {what}: {type(e).__name__}: {e}")
@@ -617,3 +621,5 @@ class RuleEngine:
             log.error(f"{line} ({severity})")
             if counts and severity == "fail":
                 verify.add_soft(Check(f"RULE {r.key}", "rule", "", "", False, True, reason))
+        level = logging.INFO if severity == "expected" else logging.WARNING if severity == "warn" else logging.ERROR
+        RUN_LOG.log(level, "%s (%s)", line, severity)       # errors.log of the run: the Rules tab reads it

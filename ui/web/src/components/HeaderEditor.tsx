@@ -37,18 +37,11 @@ const input =
   'w-full px-2 py-1 font-mono text-[11px] rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131A27] text-slate-800 dark:text-slate-200 disabled:opacity-50';
 const small = 'px-1.5 py-1 rounded border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-sky-500 disabled:opacity-30';
 
-const CTYPE_SIZE: Record<string, number> = {
-  c_uint8: 1, c_int8: 1, c_char: 1, c_bool: 1, c_ubyte: 1, c_byte: 1,
-  c_uint16: 2, c_int16: 2, c_ushort: 2, c_short: 2,
-  c_uint32: 4, c_int32: 4, c_float: 4, c_uint: 4, c_int: 4,
-  c_uint64: 8, c_int64: 8, c_double: 8,
-};
-/** Alanın bayt boyu: ctypes adlarından ya da tipin adındaki sayıdan (Length16 → 2); bilinmiyorsa null. */
-const sizeOf = (f: HeaderField): number | null => {
-  const n = CTYPE_SIZE[f.type] ?? (/(8|16|32|64)$/.exec(f.type) ? Number(/(8|16|32|64)$/.exec(f.type)![1]) / 8 : null);
-  if (n === null) return null;
-  return n * (f.count > 1 ? f.count : 1);
-};
+/** Header sınıfının dosyadaki gerçek yerleşimi (ctypes): boy ve alan ofsetleri. */
+export interface HeaderLayout {
+  size: number;
+  fields: { name: string; offset: number; size: number }[];
+}
 
 /** Header tablosu: alanlar (ad, tip, dizi, kurucu), varsayılanlar, aileler. Sihirbazda ve proje düzenleyicide aynı. */
 export const HeaderTable: React.FC<{
@@ -58,7 +51,11 @@ export const HeaderTable: React.FC<{
   channels: string[];
   disabled?: boolean;
   customInit?: boolean;
-}> = ({ value, onChange, types, channels, disabled, customInit }) => {
+  /** Dosyadaki sınıfın gerçek yerleşimi; yoksa (yeni proje, sınıf yüklenmedi) ofset ve toplam boş kalır. */
+  layout?: HeaderLayout | null;
+  /** Tablo dosyadakinden farklı: gerçek ofsetler artık bu tabloyu anlatmaz. */
+  edited?: boolean;
+}> = ({ value, onChange, types, channels, disabled, customInit, layout, edited }) => {
   const t = useT();
   const tt = (s: string, v: Record<string, string | number>) => fill(t(s), v);
   const set = (patch: Partial<HeaderSpec>) => onChange({ ...value, ...patch });
@@ -92,14 +89,8 @@ export const HeaderTable: React.FC<{
   const setFam = (i: number, patch: Partial<HeaderFamily>) =>
     set({ families: value.families.map((f, j) => (j === i ? { ...f, ...patch } : f)) });
 
-  let offset = 0;
-  const offsets = value.fields.map((f) => {
-    const at = offset;
-    const s = sizeOf(f);
-    offset = s === null || offset < 0 ? -1 : offset + s;
-    return at;
-  });
-  const total = offset;
+  const real = layout && !edited ? layout : null;
+  const offsets = value.fields.map((f) => real?.fields.find((x) => x.name === f.name)?.offset);
   const typeList = useMemo(() => Array.from(new Set([...types, ...value.fields.map((f) => f.type)])).filter(Boolean), [types, value.fields]);
   const chOptions = useMemo(() => Array.from(new Set(['', ...channels, value.channel, ...value.families.map((f) => f.channel)])), [channels, value]);
 
@@ -114,7 +105,11 @@ export const HeaderTable: React.FC<{
         <div className="flex items-center justify-between mb-1.5">
           <div className="font-semibold text-slate-800 dark:text-slate-200">{t('Header alanları')}</div>
           <div className="text-slate-500">
-            {total >= 0 ? tt('Toplam {n} bayt', { n: total }) : t('Toplam: proje tipleri kaydetmeden önce hesaplanır')}
+            {real
+              ? tt('Toplam {n} bayt (sınıftan)', { n: real.size })
+              : layout
+                ? tt('Kayıtlı sınıf {n} bayt; yeni boy "Farkı ve etkiyi göster" ile', { n: layout.size })
+                : ''}
           </div>
         </div>
         <table className="w-full">
@@ -131,7 +126,7 @@ export const HeaderTable: React.FC<{
           <tbody>
             {value.fields.map((f, i) => (
               <tr key={i} className="border-t border-slate-100 dark:border-slate-800">
-                <td className="py-1 pr-2 font-mono text-slate-400">{offsets[i] >= 0 ? offsets[i] : '?'}</td>
+                <td className="py-1 pr-2 font-mono text-slate-400">{offsets[i] ?? ''}</td>
                 <td className="py-1 pr-2">
                   <input className={input} disabled={disabled} value={f.name} onChange={(e) => renameField(i, e.target.value)} />
                   {f.orig && f.orig !== f.name && <div className="text-[10px] text-amber-500">{tt('eski adı: {n}', { n: f.orig })}</div>}
@@ -297,6 +292,7 @@ interface ServerHeader extends HeaderSpec {
   error: string;
   types: string[];
   channels: string[];
+  layout: HeaderLayout | null;
 }
 
 interface Impact {
@@ -384,7 +380,15 @@ export const HeaderPanel: React.FC<{ locked: boolean; onSaved: () => void }> = (
       {error && <div className="p-2 rounded border border-rose-500/40 bg-rose-500/10 text-rose-500 whitespace-pre-wrap">{error}</div>}
       {saved && <div className="p-2 rounded border border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300">{saved}</div>}
       {locked && <div className="p-2 rounded border border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-300">{t('Koşu ya da Bench sürerken header yazılamaz; fark ve etki yine görülebilir.')}</div>}
-      <HeaderTable value={spec} onChange={setSpec} types={found?.types ?? []} channels={found?.channels ?? []} customInit={found?.init === 'custom'} />
+      <HeaderTable
+        value={spec}
+        onChange={setSpec}
+        types={found?.types ?? []}
+        channels={found?.channels ?? []}
+        customInit={found?.init === 'custom'}
+        layout={found?.layout ?? null}
+        edited={!!found && JSON.stringify(spec.fields.map(({ orig, ...f }) => f)) !== JSON.stringify(found.fields)}
+      />
       <div className="flex items-center gap-2">
         <button type="button" disabled={busy} onClick={() => send(true)} className="px-3 py-1.5 rounded border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 disabled:opacity-40">
           {busy ? t('Hesaplanıyor…') : t('Farkı ve etkiyi göster')}

@@ -44,6 +44,7 @@ def pytest_collection_finish(session):
         return
     from asl_testing.testing import conditions
     from asl_testing.testing.rules import rules_of
+    from asl_testing.ui import ruleinfo
     from asl_testing.testing.spec import spec_of
     tests = []
     for item in session.items:
@@ -79,6 +80,7 @@ def pytest_collection_finish(session):
             "precondition": conditions.precondition_of(item) or "",
             "event": conditions.event_of(item) or "",
             "rules": [_rule_name(r) for r in rules_of(item)],
+            "rule_info": [ruleinfo._safe(r) for r in rules_of(item)],
             "markers": sorted({m.name for m in item.iter_markers()} - {"parametrize", "usefixtures"}),
         })
     defined = {

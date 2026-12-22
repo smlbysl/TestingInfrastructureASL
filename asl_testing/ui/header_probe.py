@@ -6,7 +6,7 @@ Run by the asl-ui server in a separate process (the project code never runs insi
 
 With a source, the header module is made from that text before anything of the project is imported, so the message
 classes derive from the new header. The answer is one JSON line:
-{"header_size", "families": {name: signature fields | null}, "classes": {name: {size, family, module}}} or {"error"}.
+{"header_size", "header_fields": [{name, offset, size}], "families": {name: signature fields | null}, "classes": {name: {size, family, module}}} or {"error"}.
 """
 
 __author__ = "İsmail Baysal"
@@ -73,7 +73,12 @@ def run(project: Project, source) -> dict:
         except TypeError:
             size = None
         classes[name] = {"size": size, "family": family, "module": cls.__module__}
-    return {"header_size": ctypes.sizeof(base), "families": families, "classes": classes,
+    layout = []                                         # the header's own fields as ctypes lays them out
+    for field in getattr(base, "_fields_", None) or []:
+        descriptor = getattr(base, field[0], None)
+        if hasattr(descriptor, "offset"):
+            layout.append({"name": field[0], "offset": descriptor.offset, "size": descriptor.size})
+    return {"header_size": ctypes.sizeof(base), "header_fields": layout, "families": families, "classes": classes,
             "module_errors": module_errors}
 
 

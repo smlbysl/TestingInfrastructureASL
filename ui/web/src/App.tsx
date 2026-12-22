@@ -131,6 +131,14 @@ export default function App() {
   const tt = (s: string, vars: Record<string, string | number> = {}) => fill(t(s), vars);
   const [mode, setMode] = useState<'detecting' | 'demo' | 'live'>('detecting');
   const live = mode === 'live';
+  const [ruleInfo, setRuleInfo] = useState<L.ServerRules | null>(null);
+  const loadRules = () =>
+    L.api<L.ServerRules>('rules')
+      .then((r) => {
+        setRuleInfo(r);
+        if (r.error) notify(tt('Ortak kurallar okunamadı: {e}', { e: r.error.split('\n').slice(-1)[0] }));
+      })
+      .catch(() => setRuleInfo(null));
   const [project, setProject] = useState<L.ServerProject | null>(null);
   const [defaultStation, setDefaultStation] = useState('');
   const stationsLoaded = useRef(false);
@@ -180,6 +188,7 @@ export default function App() {
       }
     }
     setTests(mapped);
+    loadRules();                              // [tool.asl] rules (the project's common rules) may have changed too
     return mapped.length;
   };
 
@@ -1056,11 +1065,18 @@ export default function App() {
   const handleRunFile = async (fileName: string) =>
     live ? liveRunTests([fileName]) : runSequence(tests.filter((x) => x.file === fileName).map((x) => x.id), 'ui');
 
+  // Test türü (@spec type) seçiliyse ağaç ve "Tümünü koş" yalnızca o türün testleri
+  const typeTests = live && phaseFilter !== 'hepsi' ? tests.filter((x) => x.level === phaseFilter) : tests;
+
   const handleRunAll = async (owner: 'ui' | 'vscode' = 'ui') =>
     live
       ? owner === 'vscode'
         ? notify(t('VS Code\'dan (ya da terminalden) pytest koşun; arayüz koşuyu kendiliğinden izler.'))
-        : liveRunTests([])
+        : phaseFilter === 'hepsi'
+          ? liveRunTests([])
+          : typeTests.length
+            ? liveRunTests(typeTests.map((x) => x.id))
+            : notify(tt('{p} türünde test yok', { p: phaseFilter }))
       : runSequence(tests.filter((x) => phaseFilter === 'hepsi' || (live ? x.level : x.phase) === phaseFilter).map((x) => x.id), owner);
 
   const handleSendMessageOnce = (msgId: string) => {
@@ -1336,9 +1352,13 @@ export default function App() {
         })),
         { separator: true },
         { heading: 'Seçenekler' },
-        { label: 'Variant A', checked: station.variant === 'A', disabled: busy || live, hint: '@variant', onClick: () => updateActiveStation({ ...station, variant: 'A' }) },
-        { label: 'Variant B', checked: station.variant === 'B', disabled: busy || live, onClick: () => updateActiveStation({ ...station, variant: 'B' }) },
-        { label: 'Strict (test standardı kuralları)', checked: strictMode, hint: '--asl-strict', disabled: busy, onClick: () => setStrictMode((s) => !s) },
+        ...(live
+          ? [{ label: 'Variant (tasarımda)', hint: '@variant', disabled: true, onClick: () => undefined }]
+          : [
+              { label: 'Variant A', checked: station.variant === 'A', disabled: busy, hint: '@variant', onClick: () => updateActiveStation({ ...station, variant: 'A' }) },
+              { label: 'Variant B', checked: station.variant === 'B', disabled: busy, onClick: () => updateActiveStation({ ...station, variant: 'B' }) },
+              { label: 'Strict (test standardı kuralları)', checked: strictMode, hint: '--asl-strict', disabled: busy, onClick: () => setStrictMode((s) => !s) },
+            ]),
       ],
     },
     {
@@ -1387,7 +1407,7 @@ export default function App() {
         right={
           <span className="flex items-center gap-3">
             <span className="font-mono text-[10px] text-slate-400 hidden md:inline">
-              {phaseFilter !== 'hepsi' ? `${live ? 'type' : '--phase'}=${phaseFilter} · ` : ''}{strictMode ? 'strict · ' : ''}{requirementIds.length ? tt('{n} gereksinim yüklü', { n: requirementIds.length }) + ' · ' : ''}stations/{station.id}.toml
+              {phaseFilter !== 'hepsi' ? `${live ? 'type' : '--phase'}=${phaseFilter} · ` : ''}{strictMode && !live ? 'strict · ' : ''}{requirementIds.length ? tt('{n} gereksinim yüklü', { n: requirementIds.length }) + ' · ' : ''}stations/{station.id}.toml
             </span>
             <span
               title={live ? project?.root : t('Sunucu yok: demo veri. Gerçek proje için asl-ui çalıştırın.')}
@@ -1494,8 +1514,8 @@ export default function App() {
             station=<strong className="text-slate-900 dark:text-white">{station.id}</strong>
           </span>
           <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
-          <span className="text-slate-500 dark:text-slate-400 shrink-0">
-            variant=<strong className="text-sky-600 dark:text-sky-400">{station.variant}</strong>
+          <span className="text-slate-500 dark:text-slate-400 shrink-0" title={live ? t('Variant yapısı tasarım aşamasında: canlı projede henüz seçilemez.') : undefined}>
+            variant=<strong className={live ? 'text-slate-400' : 'text-sky-600 dark:text-sky-400'}>{station.variant}</strong>
           </span>
           <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
           <span
@@ -1591,6 +1611,7 @@ export default function App() {
               setLocalOverridesCount((c) => c + 1);
             }}
             onSelectVariant={(variant: VariantId) => {
+              if (live) return notify(t('Variant yapısı tasarım aşamasında: canlı projede henüz seçilemez.'));
               updateActiveStation({ ...station, variant });
             }}
             onUpdateStation={updateActiveStation}
@@ -1688,7 +1709,7 @@ export default function App() {
 
         {activeTab === 'tests' && (
           <TestsStepsView
-            tests={tests}
+            tests={typeTests}
             projectRoot={project?.root}
             conditions={conditions}
             onTestsChanged={live ? () => { notify(t('Dekoratörler yazıldı; testler yeniden toplanıyor…')); loadTests(true); } : undefined}
@@ -1701,6 +1722,7 @@ export default function App() {
             strictMode={strictMode}
             liveStreamLines={liveStreamLines}
             onToggleStrictMode={() => setStrictMode((s) => !s)}
+            hideStrict={live}
             onRunTest={handleRunTest}
             onRunFile={handleRunFile}
             onRunAll={() => handleRunAll('ui')}
@@ -1716,7 +1738,7 @@ export default function App() {
 
         {activeTab === 'rules' && (
           <RulesView
-            rules={rules}
+            rules={live ? L.liveRules(ruleInfo, tests, violations) : rules}
             violations={violations}
             onShowInTrace={(t) => {
               setTraceFocus(t);

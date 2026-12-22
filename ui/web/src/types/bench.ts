@@ -26,7 +26,7 @@ export type DevState =
 export type TestResultStatus = 'pending' | 'running' | 'passed' | 'FAILED' | 'ERROR' | 'skipped';
 export type RuleSeverity = 'fail' | 'error' | 'warn';
 export type RuleState = 'active' | 'suspended' | 'allowed';
-export type RuleSource = 'default' | 'test' | 'DUT';
+export type RuleSource = 'default' | 'project' | 'test' | 'DUT';
 
 export interface ChannelFilterGroup {
   id: string;

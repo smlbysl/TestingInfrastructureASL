@@ -50,11 +50,16 @@ Arayüzün başlattığı koşu `ASL_STATION` ve `ASL_LOG_DIR` verir; fixtures.p
 | Bench → Etkileşimli | Seçili istasyonla Bench'i ayrı süreçte açar: güç, DUT `request`, node özellikleri, mesaj gönderme / periyodik |
 | Bench → Header | Header düzenleyici ([13_proje_yapisi.md](13_proje_yapisi.md#header-düzenleyici)) |
 | Tests & Steps | Test ağacı (`pytest --collect-only`), Run / Stop, testi / suite'i düzenle (`@spec`, `@precondition`, `@after_event`, `@rules`) |
-| Rules | Etkin kurallar ve ihlaller |
+| Rules | Kurallar: varsayılan (Bench), ortak (`[tool.asl] rules`, `GET /api/rules`), testlerin `@rules`'ı; son koşunun ihlalleri (`errors.log` RULE satırları). Kural kodda yazılır; "Kural kodu oluştur" yalnızca panoya kod kopyalar |
 | Trace & Messages | traffic.csv satırları, tıklayınca alanlar çözülür |
 | Measurement | Seçilen alanın zaman serisi |
 | Report | Koşu sonuçları, spec.csv, gereksinim matrisi, errors.log |
 | Dosya | Yeni proje, Aç (Bağla), Farklı kaydet |
+| Koşu → Test türü | `@spec` `type`'a göre ağacı ve "Tümünü koş"u süzer |
+
+Variant: yapısı tasarım aşamasında; canlı projede pasif (`variant=—`, seçim yok). Strict (`--asl-strict`) v2.3'te
+yok, canlı projede gösterilmez. Header'ın ofset ve toplam boyu dosyadaki sınıftan (`header_probe`, ctypes) okunur;
+tablo değişince ya da sınıf yüklenemezse boş kalır.
 
 Tek sahip kuralı: aynı anda tek koşu; Bench açıkken istasyon ve test dosyaları yazılamaz; ayrı pytest koşusu
 sürerken Bench açılmaz. Kod arayüzde düzenlenmez (dekoratör satırları ve header dışında); dosya:satır VS Code'da açılır.
@@ -84,5 +89,6 @@ Test ve conftest dosyaları her koşuda yeniden okunur, `lib` modülleri okunmaz
 | `decode.py`, `measure.py` | Trace çözme, Measurement serileri |
 | `decorators.py` | Dekoratör düzenleme (ast, fark, sha, yedek `<logs>/.source-backup/`) |
 | `scaffold.py` | Proje sihirbazı |
-| `header_edit.py`, `header_probe.py` | Header düzenleyici ve etki analizi |
+| `header_edit.py`, `header_probe.py` | Header düzenleyici ve etki analizi; `layout()` dosyadaki sınıfın gerçek boyu ve ofsetleri |
+| `ruleinfo.py` | Kuralların okunur özeti (Rules sekmesi, `GET /api/rules`, toplamadaki `rule_info`) |
 | `static/` | Derlenmiş ön yüz (kaynak `ui/web`, React + Vite) |

@@ -445,7 +445,7 @@ def page() -> str:
 projects/example_project/   channels, header (proje, aileler), messages, types, framing
 tests/               base (CommTestCase, HardwareTestCase), test_*.py, conftest.py
 examples/            example, example_send_receive, monitor_demo
-docs/                USAGE, manual.html, TEST_API, DESIGN, KNOWN_ISSUES, architecture.html
+docs/                USAGE, kilavuz/ (arayüz + kod), TEST_API, DESIGN, KNOWN_ISSUES, architecture.html
 tools/               build_architecture.py (bu sayfa)"""
 
     nav = "".join(f'<a href="#{i}">{t}</a>' for i, t in NAV)
@@ -458,7 +458,7 @@ tools/               build_architecture.py (bu sayfa)"""
 <main>
 <h1>asl_testing mimarisi</h1>
 <p class="lead">Modüller, aralarındaki ilişkiler ve her birinin sorumluluğu. Kod dalı <code>v2.1-base</code>. Kullanım için
-<code>docs/USAGE.md</code> ve <code>docs/manual.html</code>, bilinen sorunlar için <code>docs/KNOWN_ISSUES.md</code>.</p>
+<code>docs/USAGE.md</code> ve <code>docs/kilavuz/</code> (kod_kilavuzu.html, arayuz_kilavuzu.html), bilinen sorunlar için <code>docs/KNOWN_ISSUES.md</code>.</p>
 
 <h2 id="genel">Genel bakış</h2>
 <p>asl_testing, donanımda çalışan yazılımı test etmek için mesaj gönderip alan bir Python altyapısıdır. Donanıma doğrudan değil,

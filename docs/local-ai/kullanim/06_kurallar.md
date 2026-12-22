@@ -1,7 +1,12 @@
 # Kurallar
 
 Kural test sürerken arka planda denetlenir (CANoe constraint gibi). Testi durdurmaz; ihlal bir log satırıdır
-(`RULE grup/ad: neden`), sonuç test sonunda seviyeye göre verilir.
+(`RULE grup/ad: neden`), sonuç test sonunda seviyeye göre verilir. Satır koşunun `errors.log` dosyasına da
+yazılır (`... RULE grup/ad: neden (seviye)`); arayüzün Rules sekmesi ihlalleri oradan okur.
+
+`Counter` / `Range` / `InList` alan adını kural oluşurken denetler: alan yoksa `ValueError`
+(`motor_cmd has no field 'sped'`). Bir kuralın `on_event` / `finish`'i hata verirse (kendi `@rule` dahil)
+test ERROR olur (`RuleError`), yalnızca log'a düşüp geçmez.
 
 | Seviye | Sonuç |
 |---|---|
@@ -78,7 +83,7 @@ Fonksiyon olmasının nedeni: her Bench kendi kural nesnelerini alır.
 
 Sınıfla: `Rule(name=None, severity=None)` alt sınıfı; `on_event(event) -> neden | None`, isteğe bağlı `start()`
 (test başı), `idle()`, `finish() -> list[str]` (test sonu nedenleri), `active()`, `key`.
-Mesaja bağlı kural: `MessageRule(msg, ...)` → `matches(event)`, `msg_name`.
+Mesaja bağlı kural: `MessageRule(msg, ...)` → `matches(event)`, `msg_name`, `need_field(field)` (alan yoksa ValueError; kurucuda çağır).
 Yardımcılar: `same_message(m, target)`, `ensure_received(msg)`, `value_of(event, field)`, `rules_of(test)`.
 `FunctionRule` `@rule`'un ürettiği sınıftır.
 

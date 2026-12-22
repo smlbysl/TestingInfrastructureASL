@@ -83,7 +83,7 @@ class TestStatusUnittest(BenchTestCase):
     from lib.project.rules import project_rules as rules
 
     def test_status_value(self):
-        status = example_status(*STATUS_ARGS)               # BenchTestCase clear_registry() yapar: nesne testte
+        status = example_status(*STATUS_ARGS)               # ya da instances.STATUS (kayıtlar silinmez)
         status.has_new()
         device_sends(self.bench, example_status(*STATUS_ARGS, direction=Direction.TX, value=9))
         verify_equal(self.bench.comm.wait_new(status, timeout=1.0), 1, "Status count")

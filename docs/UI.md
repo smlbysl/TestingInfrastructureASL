@@ -136,6 +136,13 @@ Yeni metin eklerken Türkçe metni `t("...")` içine yaz, İngilizcesini `src/i1
   `services/monitor` Recorder ile çözülür (`asl_testing/ui/measure.py`), koşu sürerken 2 s'de bir yenilenir.
 - **Rapor:** koşu seçilir; test başına sonuç, süre, RX/TX sayısı, spec.csv alanları, gereksinim izlenebilirlik
   matrisi (CSV'ye aktarılır), errors.log ve dosya bağlantıları.
+- **Rules:** kurallar koddan okunur, arayüzde yazılmaz. Tablo: varsayılan kurallar (her Bench), ortak kurallar
+  (`[tool.asl] rules`, ayrı süreçte `asl_testing/ui/ruleinfo.py`, `GET /api/rules`) ve testlerin `@rules`'ı
+  (toplamadaki `rule_info`). İhlaller paneli son koşunun `errors.log` dosyasındaki `RULE` satırlarıdır (kural,
+  neden, seviye, zaman, o an koşan test). "Kural kodu oluştur" yalnızca yapıştırılacak kodu panoya kopyalar.
+- **Koşu → Test türü:** `@spec` `type`'a göre test ağacını ve "Tümünü koş"u süzer.
+- **Variant:** yapısı tasarım aşamasında; canlı projede pasif (`variant=—`, seçilemez). Strict (`--asl-strict`)
+  v2.3'te yok, canlı projede gösterilmez.
 
 ## Etkileşimli Bench
 
@@ -233,6 +240,8 @@ Bench → **Header**. Tek kaynak `[tool.asl] projects`'in ilk sınıfının dosy
 kanal / yön / zamanlama, aileler (signature alanları ya da "signature yok", kendi kanalı; yeni aile, silme).
 Arayüzün yazdığı biçimdeki `__init__` alan listesine göre yeniden yazılır; elle yazılmış kurucuya dokunulmaz.
 Dosyanın geri kalanı ve yorumlar kalır (`asl_testing/ui/header_edit.py`, ast ile).
+Ofset sütunu ve toplam boy dosyadaki sınıftan okunur (ctypes, `header_probe`); tablo değişince ya da sınıf
+yüklenemezse boş kalır, yeni boyu etki listesi verir.
 
 "Farkı ve etkiyi göster" kaydetmeden önce şunları listeler (boylar ayrı süreçte, eski ve yeni header ile
 hesaplanır: `asl_testing/ui/header_probe.py`):

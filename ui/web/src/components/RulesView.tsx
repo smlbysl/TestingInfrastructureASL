@@ -69,23 +69,24 @@ export const RulesView: React.FC<RulesViewProps> = ({
 
   // Arayüz kural EKLEMEZ: kurallar kodda tanımlanır. Form, yapıştırılacak Python kodunu üretir.
   const ruleExpr = () => {
-    const n = name.trim() || 'kural_adi';
+    const n = name.trim();
     const c = conditionText.trim() || 'msg.alan >= 0';
-    const kw = `name="${n}", severity="${severity}"`;
+    const kw = `${n ? `name="${n}", ` : ''}severity="${severity}"`;
     switch (kind) {
-      case 'Range': return `Range(Status, "alan", lo=0, hi=100, ${kw})  # ${c}`;
-      case 'Periodic': return `Periodic(Status, period=0.1, tolerance=0.2, ${kw})`;
-      case 'Counter': return `Counter(Status, "counter", step=1, wrap=255, ${kw})`;
-      case 'Forbid': return `Forbid(Status, lambda m: ${c}, ${kw})`;
-      case 'when.then': return `when(lambda m: m.mode == 2).then(Range(Status, "alan", 0, 100, ${kw}))`;
-      default: return `Invariant(Status, lambda m: ${c}, ${kw})`;
+      case 'Range': return `Range(status, "alan", 0, 100, ${kw})`;
+      case 'InList': return `InList(status, "mode", [0, 1, 2], ${kw})`;
+      case 'Counter': return `Counter(status, "messageCounter", step=1, wrap=256, ${kw})`;
+      case 'Periodic': return `Periodic(status, 0.1, tolerance=0.2, ${kw})`;
+      case 'NotReceived': return `NotReceived(fault_report, ${kw})`;
+      case 'ReceivedWithin': return `ReceivedWithin(reply, 0.5, ${kw})`;
+      default: return `${n || 'kural_adi'}  # @rule(severity="${severity}")\n#   def ${n || 'kural_adi'}(event):\n#       if ${c}: return "neden"`;
     }
   };
   const generatedCode = () => {
     const e = ruleExpr();
-    if (life === 'run') return `# conftest.py / bench kurulumu: koşu boyunca\nbench.for_run().rules.add(${e})`;
-    if (life === 'suite') return `# test grubu (sınıf/modül) boyunca\n@pytest.fixture(scope="suite")\ndef rules(bench):\n    bench.for_suite().rules.add(${e})`;
-    return `# yalnızca bu test (sonda kaldırılır)\n@use_rules(${e})\ndef test_x(bench): ...`;
+    if (life === 'run') return `# lib/project/rules.py ([tool.asl] rules): her testte, arayüzün Bench'inde de\ndef project_rules():\n    return [${e}]`;
+    if (life === 'suite') return `# sınıfın her testinde\n@rules(${e})\nclass TestGroup: ...`;
+    return `# yalnızca bu test (sonda kaldırılır)\n@rules(${e})\ndef test_x(bench): ...`;
   };
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -107,8 +108,9 @@ export const RulesView: React.FC<RulesViewProps> = ({
 
   const scopeLabel = (s: 'ALL' | RuleSource) => {
     if (s === 'default') return t("varsayılan (Bench)");
-    if (s === 'test') return 'test';
-    if (s === 'DUT') return 'run / suite';
+    if (s === 'project') return t("ortak (proje)");
+    if (s === 'test') return '@rules';
+    if (s === 'DUT') return 'DUT';
     return t("Tüm Kapsamlar");
   };
 
@@ -189,7 +191,7 @@ export const RulesView: React.FC<RulesViewProps> = ({
 
               {openMenu === 'scope' && (
                 <div className="absolute left-0 top-full mt-1 w-48 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131A27] shadow-xl py-1.5 z-50 text-xs">
-                  {(['ALL', 'default', 'test', 'DUT'] as const).map((sc) => (
+                  {(['ALL', 'default', 'project', 'test', 'DUT'] as const).map((sc) => (
                     <button
                       key={sc}
                       type="button"
@@ -406,11 +408,12 @@ export const RulesView: React.FC<RulesViewProps> = ({
                   className="w-full px-2.5 py-1.5 font-mono rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F17] text-slate-900 dark:text-white"
                 >
                   <option value="Range">Range</option>
-                  <option value="Periodic">Periodic</option>
-                  <option value="Invariant">Invariant</option>
+                  <option value="InList">InList</option>
                   <option value="Counter">Counter</option>
-                  <option value="Forbid">Forbid</option>
-                  <option value="when.then">when().then()</option>
+                  <option value="Periodic">Periodic</option>
+                  <option value="NotReceived">NotReceived</option>
+                  <option value="ReceivedWithin">ReceivedWithin</option>
+                  <option value="rule">@rule</option>
                 </select>
               </div>
             </div>
@@ -436,8 +439,8 @@ export const RulesView: React.FC<RulesViewProps> = ({
                   className="w-full px-2.5 py-1.5 font-mono rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F17] text-slate-900 dark:text-white"
                 >
                   <option value="test">{t("test (varsayılan)")}</option>
-                  <option value="suite">{t("suite (test grubu)")}</option>
-                  <option value="run">{t("run (koşu)")}</option>
+                  <option value="suite">{t("suite (sınıfın testleri)")}</option>
+                  <option value="run">{t("ortak (her test, [tool.asl] rules)")}</option>
                 </select>
               </div>
               <div>

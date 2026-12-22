@@ -613,4 +613,13 @@ export const EN: Record<string, string> = {
   "Durdurma istendi: çalışan test bitince koşu durur; Bench açık kalır.": "Stop asked: the run stops after the running test; the bench stays open.",
   "Kapalı. Açınca {s} istasyonuyla bir Bench ayrı süreçte açılır; açıkken Run testleri bu Bench'in içinde koşar.": "Closed. Opening it opens a bench on {s} in a process of its own; while it is open, Run runs the tests inside it.",
   "Ortak kurallar (her test, isteğe bağlı)": "Common rules (every test, optional)",
+  "ortak (proje)": "common (project)",
+  "Ortak kurallar okunamadı: {e}": "The common rules could not be read: {e}",
+  "suite (sınıfın testleri)": "suite (the tests of a class)",
+  "ortak (her test, [tool.asl] rules)": "common (every test, [tool.asl] rules)",
+  "{p} türünde test yok": "No test of type {p}",
+  "Variant (tasarımda)": "Variant (being designed)",
+  "Variant yapısı tasarım aşamasında: canlı projede henüz seçilemez.": "The variant structure is being designed: it cannot be selected in a live project yet.",
+  "Toplam {n} bayt (sınıftan)": "Total {n} bytes (from the class)",
+  "Kayıtlı sınıf {n} bayt; yeni boy \"Farkı ve etkiyi göster\" ile": "Saved class {n} bytes; the new size with \"Show diff and impact\"",
 };

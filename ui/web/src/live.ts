@@ -116,7 +116,25 @@ export interface ServerTest {
   precondition?: string;
   event?: string;
   rules?: string[];
+  rule_info?: ServerRule[];
   markers: string[];
+}
+
+/** Bir kural nesnesi (asl_testing.ui.ruleinfo). */
+export interface ServerRule {
+  key: string;
+  name: string;
+  group: string;
+  severity: string;
+  kind: string;
+  condition: string;
+}
+
+export interface ServerRules {
+  defaults: ServerRule[];
+  common: ServerRule[];
+  spec: string;
+  error: string;
 }
 
 export interface LiveLine {
@@ -150,7 +168,7 @@ export function toStation(s: ServerStation): StationConfig {
     label: s.name,
     description: s.error ? `⚠ ${s.error}` : s.file,
     httpComUrl: undefined,
-    variant: 'A' as VariantId,
+    variant: '—' as VariantId,                 // variant yapısı tasarımda: canlı projede seçim yok
     channels: lines.map(([key, line], i) => ({
       id: `ch-${i}`,
       name: key,
@@ -264,9 +282,60 @@ export function applyReport(tests: TestCaseSpec[], report: any): TestCaseSpec[] 
   });
 }
 
-/** v2.3 koşu dosyalarında kural kaydı yok: kurallar test özelliklerinden (@rules) gelir. */
-export function rulesFromReport(_report: any): { rules: RuleDefinition[]; violations: RuleViolation[] } {
-  return { rules: [], violations: [] };
+const epoch = (text: string | null | undefined) => {
+  const ms = Date.parse((text || '').replace(' ', 'T'));
+  return Number.isFinite(ms) ? ms / 1000 : NaN;
+};
+
+const severityOf = (s: string): RuleViolation['severity'] => (s === 'error' || s === 'warn' ? s : s === 'expected' ? 'warn' : 'fail');
+
+/** Son koşunun kural ihlalleri: errors.log'daki RULE satırları (zaman: koşu başından saniye; o an koşan test). */
+export function rulesFromReport(report: any): { rules: RuleDefinition[]; violations: RuleViolation[] } {
+  const t0 = epoch(report?.run?.started);
+  const spans = (report?.tests || []).map((x: any) => ({ name: x.name as string, b: epoch(x.begin), e: epoch(x.end) }));
+  const violations: RuleViolation[] = (report?.violations || []).map((v: any, i: number) => {
+    const test = spans.find((s: any) => v.t != null && v.t >= s.b && v.t <= s.e + 0.05);
+    return {
+      id: `v-${i}-${v.t}`,
+      timeSec: v.t != null && Number.isFinite(t0) ? Math.max(0, v.t - t0) : 0,
+      ruleName: v.key,
+      severity: severityOf(v.severity),
+      message: v.severity === 'expected' ? `${v.reason} (expected)` : v.reason,
+      testId: test ? test.name.split('::').pop()!.split('.').pop() : undefined,
+    };
+  });
+  return { rules: [], violations };
+}
+
+/** Rules sekmesi: Bench'in varsayılan kuralları, projenin ortak kuralları ([tool.asl] rules) ve testlerin @rules'ları. */
+export function liveRules(info: ServerRules | null, tests: TestCaseSpec[], violations: RuleViolation[]): RuleDefinition[] {
+  const count = (key: string) => violations.filter((v) => v.ruleName === key).length;
+  const row = (r: ServerRule, source: RuleDefinition['source'], extra = ''): RuleDefinition => ({
+    id: `${source}:${r.key}:${r.condition}`,
+    name: r.key,
+    kind: r.kind,
+    conditionText: r.condition + extra,
+    severity: severityOf(r.severity),
+    source,
+    state: 'active',
+    violationCount: count(r.key),
+  });
+  const out: RuleDefinition[] = [];
+  (info?.defaults || []).forEach((r) => out.push(row(r, 'default')));
+  (info?.common || []).forEach((r) => out.push(row(r, 'project')));
+  const used = new Map<string, { r: ServerRule; tests: string[] }>();
+  for (const t of tests) {
+    for (const r of ((t as any).asl?.rule_info || []) as ServerRule[]) {
+      const k = `${r.key}|${r.condition}`;
+      const u = used.get(k) || { r, tests: [] };
+      u.tests.push(t.name);
+      used.set(k, u);
+    }
+  }
+  used.forEach(({ r, tests: names }) =>
+    out.push(row(r, 'test', names.length === 1 ? ` · @rules: ${names[0]}` : ` · @rules: ${names.length} test`))
+  );
+  return out;
 }
 
 /** traffic.csv satırı -> trafik kaydı (zaman: koşu başlangıcından saniye). */

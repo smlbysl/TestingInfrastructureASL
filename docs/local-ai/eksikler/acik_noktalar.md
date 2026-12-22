@@ -26,7 +26,6 @@
 | A4 | `flush(kanal)` yok | `flush()` adaptörün tüm kanallarını boşaltır |
 | A5 | bench-dev'den taşınmayanlar | Hata enjeksiyonu (`msg.inject(Fault...)`), `--station` seçici, `SerialPort.find` (liste: `/mnt/project-files/review/bench-dev_v23_fark.md`, kullanıcı kararı bekliyor) |
 | A6 | Arayüzde lib modülleri yeniden yüklenmez | Bench açıkken koşuda mesaj / node değişikliği için Bench kapat-aç |
-| A8 | `BenchTestCase` (shared_bench) ilk açılışta `clear_registry()` çağırıyor | `lib/icd/instances.py` nesneleri unittest'te kayıttan düşer (sihirbazın pytest fixture'ı çağırmıyor, ikisi tutarsız). Aynı pytest koşusunda BenchTestCase sınıfı varsa sonraki fonksiyon testleri de etkilenir. Öneri: shared_bench'ten kaldırmak (onay yok) |
 | A7 | `bench.py` modül doc'unda "begin_test rx history'leri temizler" yazıyor | Kod temizlemiyor (geçmiş koşu boyunca kalır); doc düzeltilmeli |
 
 ## B — Bilinçli yapılmayanlar

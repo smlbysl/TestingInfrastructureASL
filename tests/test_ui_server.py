@@ -139,6 +139,17 @@ class UiTests(Api, unittest.TestCase):
         self.assertEqual(unit["dotted"].rsplit(".", 1)[-1], unit["name"])          # module.Class.method
         self.assertIn("operational", found["conditions"]["preconditions"])
         self.assertIn("powerup", [e["name"] for e in found["conditions"]["events"]])
+        with_rules = next(t for t in found["tests"] if t["rules"])
+        self.assertEqual(with_rules["rule_info"][0]["key"], "timing/notreceived")
+        self.assertIn("comut is not received", with_rules["rule_info"][0]["condition"])
+
+    def test_rules_of_the_project(self):
+        found = self.get("/api/rules")
+        self.assertEqual(found["error"], "")
+        self.assertIn("integrity/crc", [r["key"] for r in found["defaults"]])
+        common = found["common"][0]
+        self.assertEqual((common["key"], common["kind"], common["severity"]), ("content/to_the_test_side", "@rule", "warn"))
+        self.assertIn("addressed to the test side", common["condition"])
 
     def test_source_stays_in_the_project(self):
         self.assertIn("TC-900", self.get("/api/source?path=projects/example_project/tests/test_ui_spec.py")["text"])
@@ -604,3 +615,16 @@ class InitTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ViolationTests(unittest.TestCase):
+    def test_rule_lines_of_errors_log(self):
+        from asl_testing.ui.runs import violations
+        text = ("2026-12-22 10:00:01,250 ERROR RULE content/range: motor_cmd.speed = 20, expected 0..10 (fail)\n"
+                "2026-12-22 10:00:02,000 WARNING motor_cmd on rs422.p0 not received for 0.300 s (period 0.1 s)\n"
+                "2026-12-22 10:00:03,500 WARNING RULE content/no_zero: speed 0 (warn)\n")
+        found = violations(text)
+        self.assertEqual([(v["key"], v["severity"]) for v in found], [("content/range", "fail"), ("content/no_zero", "warn")])
+        self.assertEqual(found[0]["reason"], "motor_cmd.speed = 20, expected 0..10")
+        self.assertAlmostEqual(found[1]["t"] - found[0]["t"], 2.25)
+

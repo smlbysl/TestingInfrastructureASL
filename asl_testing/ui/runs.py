@@ -15,6 +15,7 @@ import csv
 import io
 import os
 import sys
+import re
 import time
 from datetime import datetime
 from pathlib import Path
@@ -125,7 +126,7 @@ class Runs:
             rx, tx = state.get("packets", {}).get(name, (0, 0))
             tests.append({"name": name, "result": result, "spec": spec.get(name), "begin": begin, "end": end,
                           "duration_s": _seconds(begin, end), "rx": rx, "tx": tx})
-        return {"run": self.summary(run), "tests": tests, "errors": errors}
+        return {"run": self.summary(run), "tests": tests, "errors": errors, "violations": violations(errors)}
 
     def tail(self, run: str, kind: str, offset: int = 0, limit: int = 512 * 1024) -> dict:
         """New rows of traffic.csv from offset (complete lines only): kind "live" = the boundary rows,
@@ -196,3 +197,21 @@ def _seconds(begin, end):
         return round((datetime.fromisoformat(end) - datetime.fromisoformat(begin)).total_seconds(), 3)
     except (TypeError, ValueError):
         return None
+
+
+_RULE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:,\d+)?) \w+ RULE (\S+?): (.*) \((fail|error|warn|expected)\)$")
+
+
+def violations(errors_log: str) -> list:
+    """The RULE lines of errors.log: {time (epoch s), key, severity, reason}."""
+    out = []
+    for line in errors_log.splitlines():
+        m = _RULE.match(line.strip())
+        if not m:
+            continue
+        try:
+            t = datetime.strptime(m[1], "%Y-%m-%d %H:%M:%S,%f" if "," in m[1] else "%Y-%m-%d %H:%M:%S").timestamp()
+        except ValueError:
+            t = None
+        out.append({"t": t, "key": m[2], "reason": m[3], "severity": m[4]})
+    return out

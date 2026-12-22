@@ -202,7 +202,7 @@ Header boyu değişince eski koşuların `traffic.csv` kayıtları yeni header'l
 :::
 
 ::: not
-Sayfadaki "Toplam … bayt" değeri projeye özel tiplerin boyunu adından tahmin eder ve şaşabilir. Doğru boyu etki listesi verir.
+Ofset ve "Toplam … bayt" dosyadaki sınıftan (ctypes) okunur. Tabloyu değiştirince boş kalır; yeni boyu "Farkı ve etkiyi göster" verir. Sınıf yüklenemiyorsa (ya da yeni proje sihirbazında) bu değerler boştur.
 :::
 
 @@ istasyon | İstasyon | Hangi kanalın hangi hattan geçtiğini, gücü, node'ları ve DUT'u seçin.
@@ -302,6 +302,7 @@ Yeni bir test yazdıysanız Dosya, Projeyi yeniden oku ile ağacı yenileyin.
 | Bir test | Ağaçtan seçin, Çalıştır |
 | Bir dosya | Tests & Steps sekmesinde Koşum menüsü |
 | Durdurma | Koşu, Koşuyu durdur |
+| Bir türün testleri | Koşu, Test türü (`@spec` `type`): ağaç ve Tümünü koş yalnızca o türü alır |
 
 ![Koşu sürerken ağaç, ilerleme ve canlı çıktı](run_progress.webp)
 
@@ -321,7 +322,7 @@ Arayüz açıkken testi VS Code'un Test panelinden başlatın. Durum şeridindek
 :::
 
 ::: not
-Koşu dosyaları tek tek doğrulamaları tutmaz. "Adımlar ve Kontroller" alanı bu yüzden yalnızca sonucu ve süreyi gösterir. Koşu menüsündeki "Test türü" seçimi de Tümünü koş'u süzmez.
+Koşu dosyaları tek tek doğrulamaları tutmaz. "Adımlar ve Kontroller" alanı bu yüzden yalnızca sonucu ve süreyi gösterir.
 :::
 
 ## Test bilgilerini düzenleme
@@ -433,7 +434,22 @@ Bench açıkken Çalıştır, yeni bağlantı kurmadan testi açık Bench'in iç
 `@after_event("powerup")` yazılmış bir sınıfı koşturursanız cihaz yine kapatılıp açılır; olay bunu ister.
 :::
 
-@@ izleme | İzleme | Paketleri okuyun, alanları çözün, değerleri grafikte izleyin.
+@@ izleme | İzleme | Kuralları ve ihlalleri görün, paketleri okuyun, alanları çözün, değerleri grafikte izleyin.
+
+## Rules sekmesi
+
+Tablo projede geçerli kuralları gösterir. Kurallar kodda yazılır; arayüz yalnızca gösterir.
+
+| Kaynak | Nereden |
+|---|---|
+| varsayılan (Bench) | Her Bench'te: checksum, fazla bayt, bilinmeyen paket, hat hatası, RX zaman aşımı |
+| ortak (proje) | `[tool.asl] rules` fonksiyonunun listesi (`lib/project/rules.py`), her test |
+| @rules | Testin ya da sınıfının `@rules(...)` dekoratörü; koşul sütununda hangi testte olduğu yazar |
+
+Sağdaki İhlaller paneli son koşunun ihlallerini gösterir (koşunun `errors.log` dosyasındaki `RULE` satırları): kural, neden, zaman ve o an koşan test. "Trace'te göster" pakete gider. Tablodaki İhlal sütunu aynı kuralın ihlal sayısıdır.
+
+Kurallar menüsündeki "Kural kodu oluştur…" seçtiğiniz kural için yapıştırılacak kodu panoya kopyalar: tek test ya da sınıf için `@rules(...)`, her test için `project_rules()` listesi.
+
 
 ## Trace & Messages
 
@@ -517,7 +533,7 @@ Report'ta koşuyu seçip üç dosyayı indirin. Karşı taraf trafiği `replay` 
 | Dosya | Yeni proje, Aç, Farklı kaydet, istasyon seçimi, Projeyi yeniden oku, Projeyi VS Code'da aç |
 | Dışa aktar | Son koşunun dosyaları, Test case'ler (JSON), pytest komutunu kopyala |
 | Bench | Durum, Kontrol et |
-| Koşu | Tümünü koş, Koşuyu durdur, Seçili test / dosya |
+| Koşu | Tümünü koş, Koşuyu durdur, Seçili test / dosya, Test türü (@spec type) |
 | Görünüm | Sekmeler, dil, tema, trafiği ve ölçümü duraklatma |
 
 ::: ornek Arayüzde seçtiğiniz koşuyu terminalde yapmak
@@ -535,13 +551,13 @@ Bu alanlar ekranda görünür ama canlı projede bir şey yapmaz ya da boş kal�
 
 | Alan | Bunun yerine |
 |---|---|
-| Rules sekmesi | Kurallar kodda: `lib/project/rules.py` ve `@rules(...)`. İhlaller pytest çıktısında görünür. |
-| Variant A / B, Signals | Yok |
-| Koşu, Test türü ve Strict | Terminalde pytest'in `-k` seçeneği |
+| Rules sekmesinde askıya alma / izin düğmeleri | Kodda: `bench.rules.suspended(...)`, `bench.rules.allow(...)` |
+| Variant A / B | Variant yapısı tasarım aşamasında; canlı projede seçilemez, `variant=—` görünür |
+| Signals | Yok |
 | HttpCom Servis URL, Yeni Bench Config Tanımla | İstasyon dosyası görünümü |
 | Bench, Uygula | Gerekmez. Adaptörler ayarlarını Bench açılırken yazar. |
 | Dosya, `local.toml` | Yok. Bu makineye özel istasyonu ayrı bir dosya olarak kopyalayın. |
-| Dışa aktar: adımlar, kural ihlalleri, kural dökümü | `traffic.csv`, `errors.log`, pytest raporu |
+| Dışa aktar: adımlar, kural ihlalleri, kural dökümü | `traffic.csv`, `errors.log` (`RULE` satırları), pytest raporu |
 | İçe aktar, istasyon dosyası | Yalnızca gösterir. Kalıcı olması için dosyayı `stations` klasörüne koyun. |
 
 ## Sorun giderme
