@@ -35,8 +35,6 @@ def bench():
     if shared is not None:
         yield shared                                # it belongs to the interface: not closed here
         return
-    for project in PROJECTS:
-        project.clear_registry()
     # log_dir: one folder per run, logs/runs/<date_time>_<station>/traffic.csv + errors.log
     # rules: every test; the same list as [tool.asl] rules, so the bench of asl-ui checks them too
     with Bench(STATION, MyChannels, PROJECTS, rules=project_rules(), log_dir=LOG_DIR) as b:

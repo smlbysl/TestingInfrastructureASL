@@ -6,6 +6,8 @@
         def test_speed(self):
             self.bench.comm.send(speed_cmd)
 
+The registered message objects stay as they are when the bench opens (e.g. those of lib/icd/instances.py), as in the
+pytest fixture; a project that wants a clean registry calls clear_registry() itself.
 One bench per station for the whole run (opened by the first class, closed when Python exits, or by close_benches(),
 e.g. in tearDownModule of a module), like the session fixture of pytest. setUpClass: bench.begin_suite(cls) (its @after_event happens here); setUp: bench.begin_test(self)
 (its @rules, its @precondition); tearDown / tearDownClass end them. Put the three settings in one base class of the
@@ -33,8 +35,6 @@ def shared_bench(station, channels, projects, log_dir=None, rules=None):
     key = str(Path(station).resolve()) if isinstance(station, (str, Path)) else id(station)
     bench = _benches.get(key)
     if bench is None:
-        for project in projects:
-            project.clear_registry()
         bench = Bench(station, channels, projects, rules=rule_list(rules), log_dir=log_dir)
         bench.open()
         atexit.register(bench.close)

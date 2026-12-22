@@ -145,6 +145,12 @@ class MessageRule(Rule):
         super().__init__(name, severity)
         self.msg = msg
 
+    def need_field(self, field: str) -> None:
+        """field is a field of the message: a typo fails when the rule is made, not silently at run time."""
+        cls = self.msg if isinstance(self.msg, type) else type(self.msg)
+        if not isinstance(field, str) or not field or not hasattr(cls, field):
+            raise ValueError(f"{type(self).__name__}: {cls.__name__} has no field {field!r}")
+
     @property
     def msg_name(self) -> str:
         return self.msg.__name__ if isinstance(self.msg, type) else type(self.msg).__name__
@@ -314,6 +320,7 @@ class Counter(MessageRule):
 
     def __init__(self, msg, field: str, step: int = 1, wrap: Optional[int] = None, **kw):
         super().__init__(msg, **kw)
+        self.need_field(field)
         self.field, self.step, self.wrap = field, step, wrap
         self.last = None
 
@@ -343,6 +350,7 @@ class Range(MessageRule):
 
     def __init__(self, msg, field: str, low, high, **kw):
         super().__init__(msg, **kw)
+        self.need_field(field)
         self.field, self.low, self.high = field, low, high
 
     def on_event(self, event):
@@ -357,6 +365,7 @@ class InList(MessageRule):
 
     def __init__(self, msg, field: str, values: Iterable, **kw):
         super().__init__(msg, **kw)
+        self.need_field(field)
         self.field, self.values = field, tuple(values)
 
     def on_event(self, event):
@@ -516,7 +525,12 @@ class RuleEngine:
         for r in self.all:
             if self._off(r) or not r.active():
                 continue
-            for reason in r.finish():
+            try:
+                reasons = r.finish()
+            except Exception as e:
+                self._broken(r, "failed at the end of the test", e)
+                continue
+            for reason in reasons:
                 self._violate(r, reason)
         with self._lock:
             expected = dict(self._expected)
@@ -564,11 +578,18 @@ class RuleEngine:
                 continue
             try:
                 reason = r.on_event(event)
-            except Exception:
-                self.log.exception("rule %s failed on %s", r.key, type(event).__name__)
+            except Exception as e:
+                self._broken(r, f"failed on {type(event).__name__}", e)
                 continue
             if reason:
                 self._violate(r, reason)
+
+    def _broken(self, r: Rule, what: str, e: Exception) -> None:
+        """The rule itself raised (a wrong field, a bug in an @rule): the test is ERROR, not a silent PASS."""
+        self.log.error("rule %s %s", r.key, what, exc_info=(type(e), e, e.__traceback__))
+        with self._lock:
+            if self._in_test and not self._finished:
+                self._errors.append(f"{r.key} {what}: {type(e).__name__}: {e}")
 
     def _off(self, r: Rule) -> bool:
         with self._lock:

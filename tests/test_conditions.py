@@ -167,6 +167,22 @@ class _Probe(BenchTestCase):
 
 
 class BenchTestCaseTests(unittest.TestCase):
+    def test_opening_the_bench_keeps_the_registered_objects(self):
+        """Like lib/icd/instances.py: objects made at import, before the first class opens the bench."""
+        close_benches()
+        early = comut(DEST, SRC, 0x41)
+        self.addCleanup(type(early)._registry.remove, early)
+
+        class _Instances(BenchTestCase):
+            station, channels, projects = STATION, MyChannels, [ProjectBase]
+
+            def test_an_object_made_before_the_bench_is_still_registered(self):
+                self.assertTrue(early._registered)
+
+        result = unittest.TestResult()
+        unittest.defaultTestLoader.loadTestsFromTestCase(_Instances).run(result)
+        self.assertEqual((result.testsRun, result.errors, result.failures), (1, [], []))
+
     def test_runs_with_the_shared_bench(self):
         result = unittest.TestResult()
         unittest.defaultTestLoader.loadTestsFromTestCase(_Probe).run(result)

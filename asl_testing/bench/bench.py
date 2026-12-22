@@ -381,7 +381,7 @@ class Bench:
             self._spec_csv[1].writerow(spec_mod.csv_row(scope.name, scope.spec, result))
             self._spec_csv[0].flush()
         if rule_errors:
-            raise RuleError(f"{len(rule_errors)} rule violation(s) of severity error:\n"
+            raise RuleError(f"{len(rule_errors)} rule error(s) (a violation of severity error, or a rule that failed):\n"
                             + "\n".join(f"  {e}" for e in rule_errors))
         if errors:
             raise next((e for e in errors if not isinstance(e, AssertionError)), errors[0])

@@ -168,6 +168,28 @@ class MessageRuleTests(RuleTestCase):
         self.assertIn("content/inlist: motor_cmd.speed = 20", text)
         self.assertIn("RULE content/no_zero: speed 0 (warn)", self.rule_lines())
 
+    def test_a_field_that_is_not_there_fails_when_the_rule_is_made(self):
+        status = motor_cmd(DEST, SRC, 0x30)
+        for make in (lambda: Range(status, "sped", 0, 10), lambda: InList(motor_cmd, "sped", [1]),
+                     lambda: Counter(status, "sped")):
+            with self.assertRaises(ValueError) as caught:
+                make()
+            self.assertIn("motor_cmd has no field 'sped'", str(caught.exception))
+
+    def test_a_rule_that_raises_makes_the_test_an_error(self):
+        motor_cmd(DEST, SRC, 0x30)
+
+        @rule
+        def broken(event):
+            return event.snapshot().no_such_field
+
+        with self.assertRaises(RuleError) as caught:
+            with self.bench.test():
+                self.bench.rules.add(broken)
+                self.motor(1)
+                self.settle()
+        self.assertIn("content/broken failed on MessageReceived: AttributeError", str(caught.exception))
+
     def test_rule_made_before_the_registry_was_cleared_still_sees_packets(self):
         early = NotReceived(motor_cmd(DEST, SRC, 0x30))
         ProjectBase.clear_registry()                                     # like a conftest before the bench
