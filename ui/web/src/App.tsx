@@ -1789,7 +1789,9 @@ export default function App() {
 
         {activeTab === 'rules' && (
           <RulesView
-            rules={live ? L.liveRules(ruleInfo, tests, violations) : rules}
+            variant={live && variantNames.length ? station.variant : undefined}
+            variantError={live ? ruleInfo?.variants?.[station.variant]?.error : undefined}
+            rules={live ? L.liveRules(ruleInfo, tests, violations, station.variant) : rules}
             violations={violations}
             onShowInTrace={(t) => {
               setTraceFocus(t);

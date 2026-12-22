@@ -468,7 +468,10 @@ Tablo projede geçerli kuralları gösterir. Kurallar kodda yazılır; arayüz y
 |---|---|
 | varsayılan (Bench) | Her Bench'te: checksum, fazla bayt, bilinmeyen paket, hat hatası, RX zaman aşımı |
 | ortak (proje) | `[tool.asl] rules` fonksiyonunun listesi (`lib/project/rules.py`), her test |
+| variant B | Seçili variant'ın kendi kuralları (variant tablosunda `rules=`) |
 | @rules | Testin ya da sınıfının `@rules(...)` dekoratörü; koşul sütununda hangi testte olduğu yazar |
+
+Tablo seçili variant'a göre değişir. Variant'ta olmayan bir sinyale bağlı kural soluk görünür ve "bu variant'ta yok" yazar, çünkü o variant'ta denetlenmez. O variant'ta atlanacak testlerin kuralları listelenmez.
 
 Sağdaki İhlaller paneli son koşunun ihlallerini gösterir (koşunun `errors.log` dosyasındaki `RULE` satırları): kural, neden, zaman ve o an koşan test. "Trace'te göster" pakete gider. Tablodaki İhlal sütunu aynı kuralın ihlal sayısıdır.
 

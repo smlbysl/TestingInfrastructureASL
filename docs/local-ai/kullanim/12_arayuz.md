@@ -69,7 +69,8 @@ Arayüzün başlattığı koşu `ASL_STATION` ve `ASL_LOG_DIR` verir; fixtures.p
 - Testte `runs_on` (`Project.variants`): `@variant`'ın uyduğu adlar; seçili variant yoksa listede, test ağaçta soluk.
 - İstasyon kontrolü: variant'ın mesajları kurulabiliyor mu, kanallarının (`Signals.channels()`) `[interfaces]` satırı var mı.
 - Koşunun variant'ı `RUN_BEGIN` satırındadır: `sim_b (variant B)` (`runs.split_station`); raporda görünür.
-- Rules sekmesi variant'ın kendi `rules=`'unu listelemez; Bench yine denetler.
+- Rules sekmesi: ortak kuralların yanında seçili variant'ın `rules=`'u (`GET /api/rules` → `variants`). Kuralın sinyali
+  (`signal`) o variant'ın `absent` listesindeyse satır soluk, denetlenmez. Atlanan testlerin `@rules`'ı listelenmez.
 
 Strict (`--asl-strict`) v2.3'te
 yok, canlı projede gösterilmez. Header'ın ofset ve toplam boyu dosyadaki sınıftan (`header_probe`, ctypes) okunur;
@@ -104,5 +105,6 @@ Test ve conftest dosyaları her koşuda yeniden okunur, `lib` modülleri okunmaz
 | `decorators.py` | Dekoratör düzenleme (ast, fark, sha, yedek `<logs>/.source-backup/`) |
 | `scaffold.py` | Proje sihirbazı |
 | `header_edit.py`, `header_probe.py` | Header düzenleyici ve etki analizi; `layout()` dosyadaki sınıfın gerçek boyu ve ofsetleri |
+| `variantinfo.py` | Variant adları, kanalları, `has_signal` (`GET /api/variants`) |
 | `ruleinfo.py` | Kuralların okunur özeti (Rules sekmesi, `GET /api/rules`, toplamadaki `rule_info`) |
 | `static/` | Derlenmiş ön yüz (kaynak `ui/web`, React + Vite) |

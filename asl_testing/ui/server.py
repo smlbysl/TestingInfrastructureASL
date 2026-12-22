@@ -354,7 +354,7 @@ class Handler(BaseHTTPRequestHandler):
         if parts == ["variants"]:
             return self._json(app.variants())
         if parts == ["rules"]:
-            return self._json(app.project.rules())
+            return self._json(app.project.rules((app._tests or {}).get("tests", [])))
         if parts == ["tests"]:
             return self._json(app.tests(refresh=q("refresh") == "1"))
         if parts == ["source"]:

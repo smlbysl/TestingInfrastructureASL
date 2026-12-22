@@ -137,11 +137,15 @@ export interface ServerRule {
   severity: string;
   kind: string;
   condition: string;
+  /** Kuralın andığı ortak sinyal adı ("status.mode"); mesaj kuralında boş. */
+  signal?: string;
 }
 
 export interface ServerRules {
   defaults: ServerRule[];
   common: ServerRule[];
+  /** Variant başına kendi kuralları ve o variant'ta olmayan sinyaller. */
+  variants?: Record<string, { rules: ServerRule[]; absent: string[]; error: string }>;
   spec: string;
   error: string;
 }
@@ -318,8 +322,9 @@ export function rulesFromReport(report: any): { rules: RuleDefinition[]; violati
   return { rules: [], violations };
 }
 
-/** Rules sekmesi: Bench'in varsayılan kuralları, projenin ortak kuralları ([tool.asl] rules) ve testlerin @rules'ları. */
-export function liveRules(info: ServerRules | null, tests: TestCaseSpec[], violations: RuleViolation[]): RuleDefinition[] {
+/** Rules sekmesi: Bench'in varsayılan kuralları, projenin ortak kuralları ([tool.asl] rules), seçili variant'ınkiler ve testlerin @rules'ları. */
+export function liveRules(info: ServerRules | null, tests: TestCaseSpec[], violations: RuleViolation[], variant: string): RuleDefinition[] {
+  const own = info?.variants?.[variant];
   const count = (key: string) => violations.filter((v) => v.ruleName === key).length;
   const row = (r: ServerRule, source: RuleDefinition['source'], extra = ''): RuleDefinition => ({
     id: `${source}:${r.key}:${r.condition}`,
@@ -328,14 +333,16 @@ export function liveRules(info: ServerRules | null, tests: TestCaseSpec[], viola
     conditionText: r.condition + extra,
     severity: severityOf(r.severity),
     source,
-    state: 'active',
+    state: r.signal && own?.absent.includes(r.signal) ? 'absent' : 'active',
     violationCount: count(r.key),
   });
   const out: RuleDefinition[] = [];
   (info?.defaults || []).forEach((r) => out.push(row(r, 'default')));
   (info?.common || []).forEach((r) => out.push(row(r, 'project')));
+  (own?.rules || []).forEach((r) => out.push(row(r, 'variant')));
   const used = new Map<string, { r: ServerRule; tests: string[] }>();
   for (const t of tests) {
+    if (t.runsOn && !t.runsOn.includes(variant)) continue; // bu variant'ta atlanan testin kuralı da yok
     for (const r of ((t as any).asl?.rule_info || []) as ServerRule[]) {
       const k = `${r.key}|${r.condition}`;
       const u = used.get(k) || { r, tests: [] };

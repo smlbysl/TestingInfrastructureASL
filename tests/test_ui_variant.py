@@ -3,6 +3,7 @@ skips, the variant of a run, and a new project with variants."""
 
 __author__ = "İsmail Baysal"
 
+import json
 import os
 import subprocess
 import sys
@@ -28,6 +29,13 @@ class VariantFieldTests(Api, unittest.TestCase):
     def tearDown(self):
         self.stop_server()
 
+    def tool(self, module, *args, request):
+        """A tool of asl-ui on the changed copy of the example (its package is projects, like the one of this repo)."""
+        done = subprocess.run([sys.executable, "-m", f"asl_testing.ui.{module}", *args], input=json.dumps(request),
+                              capture_output=True, text=True, timeout=60, cwd=self.root,
+                              env={**os.environ, "PYTHONPATH": os.pathsep.join([str(self.root), str(REPO)])})
+        return json.loads(done.stdout.strip().splitlines()[-1])
+
     def test_variants_and_tests_they_skip(self):
         found = self.get("/api/variants")
         self.assertEqual([(v["name"], v["channels"], v["error"]) for v in found["variants"]],
@@ -36,6 +44,24 @@ class VariantFieldTests(Api, unittest.TestCase):
         self.assertIsNone(runs_on["test_boot_time"])                    # no @variant: everywhere
         self.assertEqual(runs_on["test_serial_number"], ["A", "C"])     # has="status.serial"
         self.assertEqual(runs_on["test_voltage"], ["B"])                # has="health" on the class
+
+    def test_rules_by_variant(self):
+        rules = self.example / "rules.py"
+        text = rules.read_text(encoding="utf-8")
+        rules.write_text(text.replace('return [InList(', 'return [Range("status", "serial", 1, 999), InList('), encoding="utf-8")
+        found = self.tool("ruleinfo", str(self.example), request={"signals": ["health.voltage"]})     # of a test's @rules
+        self.assertEqual(found["error"], "")
+        self.assertEqual([r["signal"] for r in found["common"]], ["status.serial", "status.mode"])
+        own = {name: ([r["condition"] for r in v["rules"]], v["absent"]) for name, v in found["variants"].items()}
+        self.assertEqual(own, {"A": ([], ["health.voltage"]),
+                               "B": (["20 <= health.voltage <= 32"], ["status.serial"]),
+                               "C": ([], ["health.voltage"])})
+
+    def test_rules_of_the_page(self):
+        self.get("/api/tests")
+        found = self.get("/api/rules")
+        self.assertEqual([r["condition"] for r in found["variants"]["B"]["rules"]], ["20 <= health.voltage <= 32"])
+        self.assertEqual(found["variants"]["A"]["rules"], [])
 
     def test_choice_goes_into_the_station_file(self):
         before = self.sim_a.read_text(encoding="utf-8")
@@ -71,12 +97,7 @@ class VariantFieldTests(Api, unittest.TestCase):
     def test_a_broken_variant_shows_its_error_the_others_stay(self):
         messages = self.example / "icd" / "variant_b" / "__init__.py"
         messages.write_text("raise RuntimeError('half written')\n", encoding="utf-8")
-        env = {k: v for k, v in os.environ.items()}
-        done = subprocess.run([sys.executable, "-m", "asl_testing.ui.variantinfo", "--root", str(self.example)],
-                              input='{"has": ["health"]}', capture_output=True, text=True, timeout=60, cwd=self.root,
-                              env={**env, "PYTHONPATH": os.pathsep.join([str(self.root), str(REPO)])})
-        import json
-        a, b, c = json.loads(done.stdout.strip().splitlines()[-1])["variants"]
+        a, b, c = self.tool("variantinfo", "--root", str(self.example), request={"has": ["health"]})["variants"]
         self.assertEqual((a["error"], a["has"], c["error"]), ("", {"health": False}, ""))
         self.assertIn("half written", b["error"])
         self.assertEqual(b["has"], {"health": None})                    # not known: the tests are not dimmed

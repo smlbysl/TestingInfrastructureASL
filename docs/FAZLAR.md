@@ -293,6 +293,7 @@ Kullanıcı kararı: yapı belirli bir hatta özgü değil, genel.
 | `asl_testing/bench/signals.py`, `bench.py` | `Signals.make()`, `channels()`; `RUN_BEGIN` satırında variant |
 | `asl_testing/ui/scaffold.py` | `asl-ui new --variant A --variant B`, sihirbazda aynı alan; Bağla'da `variants` |
 | `ui/web/` | Variant listesi, soluk testler, raporda variant |
+| `asl_testing/ui/ruleinfo.py` | Rules sekmesinde variant'ın kendi kuralları; o variant'ta denetlenmeyenler soluk |
 | `tools/manual/` | Arayüz: Variant seçme; kod: Variant sekmesi |
 | `tests/test_ui_variant.py` | Yeni testler |
 

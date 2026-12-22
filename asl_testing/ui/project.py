@@ -182,13 +182,16 @@ class Project:
                                        and (not m["has"] or v["has"].get(m["has"]) is not False) for m in t["variant"])]
         return found
 
-    def rules(self, timeout: float = 60) -> dict:
-        """The default rules and the project's common rules ([tool.asl] rules) in a separate process."""
-        done = self._python(["-m", "asl_testing.ui.ruleinfo", str(self.root)], timeout)
+    def rules(self, tests: list = (), timeout: float = 60) -> dict:
+        """The default rules, the project's common rules ([tool.asl] rules) and those of the variants in a separate
+        process; tests: the collected ones, the signals their @rules name are looked for in every variant."""
+        signals = sorted({r["signal"] for t in tests for r in t.get("rule_info") or [] if r.get("signal")})
+        done = self._python(["-m", "asl_testing.ui.ruleinfo", str(self.root)], timeout,
+                            stdin=json.dumps({"signals": signals}))
         try:
             return json.loads(done.stdout.strip().splitlines()[-1])
         except (ValueError, IndexError):
-            return {"defaults": [], "common": [], "spec": "", "error": (done.stderr or done.stdout)[-2000:]}
+            return {"defaults": [], "common": [], "variants": {}, "spec": "", "error": (done.stderr or done.stdout)[-2000:]}
 
     def source(self, rel: str) -> str:
         """A text file of the project (a test file for the code view); only under the root."""
@@ -224,9 +227,9 @@ class Project:
         environ["PYTHONPATH"] = os.pathsep.join(dict.fromkeys(p for p in paths if p))
         return environ
 
-    def _python(self, args: list[str], timeout: float, **env) -> subprocess.CompletedProcess:
-        return subprocess.run([self.python, *args], cwd=self.root, env=self.env(**env), capture_output=True,
-                              text=True, encoding="utf-8", errors="replace", timeout=timeout)
+    def _python(self, args: list[str], timeout: float, stdin: str = "", **env) -> subprocess.CompletedProcess:
+        return subprocess.run([self.python, *args], cwd=self.root, env=self.env(**env), input=stdin,
+                              capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
 
 
 def _flat(settings: dict) -> dict:

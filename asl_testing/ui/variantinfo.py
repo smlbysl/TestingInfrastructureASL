@@ -36,7 +36,8 @@ def made_signals(chosen, name: str, projects: list, table: dict):
     return signals
 
 
-def _has(signals, path: str):
+def has_signal(signals, path: str):
+    """True / False, None for a name no variant has."""
     try:
         return signals is not None and signals.has(path)
     except ValueError:                              # a wrong name: the test is an error, not skipped
@@ -50,7 +51,7 @@ def describe(name: str, table: dict, projects: list, paths: list) -> dict:
         signals = made_signals(select_variant(name, table), name, projects, table)
     except Exception as error:                      # noqa: BLE001 - project code may fail in any way
         return {**out, "has": {p: None for p in paths}, "error": f"{type(error).__name__}: {error}"}
-    out["has"] = {p: _has(signals, p) for p in paths}
+    out["has"] = {p: has_signal(signals, p) for p in paths}
     if signals is not None:
         out["channels"] = signals.channels()
         signals.close()

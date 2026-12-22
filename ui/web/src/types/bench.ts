@@ -26,8 +26,8 @@ export type DevState =
 
 export type TestResultStatus = 'pending' | 'running' | 'passed' | 'FAILED' | 'ERROR' | 'skipped';
 export type RuleSeverity = 'fail' | 'error' | 'warn';
-export type RuleState = 'active' | 'suspended' | 'allowed';
-export type RuleSource = 'default' | 'project' | 'test' | 'DUT';
+export type RuleState = 'active' | 'suspended' | 'allowed' | 'absent'; // absent: seçili variant'ta sinyali yok, denetlenmez
+export type RuleSource = 'default' | 'project' | 'variant' | 'test' | 'DUT';
 
 export interface ChannelFilterGroup {
   id: string;

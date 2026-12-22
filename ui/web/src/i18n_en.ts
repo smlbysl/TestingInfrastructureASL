@@ -625,6 +625,8 @@ export const EN: Record<string, string> = {
   "{s}: variant = \"{v}\" yazıldı.": "{s}: variant = \"{v}\" written.",
   "{s}: variant = \"{v}\" yazıldı, ama istasyon kontrolü sorun buldu: {p}": "{s}: variant = \"{v}\" written, but the station check found a problem: {p}",
   "variant {v}: bu test atlanır (@variant: {w})": "variant {v}: this test is skipped (@variant: {w})",
+  "bu variant'ta yok": "not in this variant",
+  "variant {v}: bu sinyal yok, kural denetlenmez": "variant {v}: it does not have this signal, the rule is not checked",
   "bu variant kullanmıyor": "not used by this variant",
   "Cihazın variant'ları (virgülle, ör. A, B; boş: variant yok)": "Variants of the device (with commas, e.g. A, B; empty: none)",
   "Variant tablosu (isteğe bağlı)": "Table of the variants (optional)",
