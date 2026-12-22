@@ -44,4 +44,3 @@ rules = "projects.example_project.rules:project_rules"
 stations = "stations"
 logs = "logs/runs"
 station = "sim"
-report = true                                    # report.html in the run folder at the end of a pytest run

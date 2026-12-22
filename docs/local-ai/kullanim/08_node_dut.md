@@ -38,6 +38,7 @@ class DeviceNode(Node):
 
 `@on(what, event=MessageReceived)` → `what` mesaj nesnesi / sınıfı (`method(self, values)`, values paketin kopyası)
 ya da olay tipi (`@on(LinkError)` → `method(self, event)`). `MessageSent` ile gönderimler dinlenir.
+`what` sinyal adı da olabilir: `@on("status")`, `@on("status.mode")`; `heartbeat` da öyle ([15_variant.md](15_variant.md)).
 
 Testte: `bench.node("device").scenario = "no_answer"`. İstasyonda olmayan node `LookupError`.
 

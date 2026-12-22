@@ -100,7 +100,7 @@ Test kodu (her variant'ta aynı):
 | `signals.command.start(mode_req=1)`, `.stop()` | Periyodik; periyot mesajın kendisinden (`tx=Timing(0.1)` ya da `_timing`) |
 | `signals.command.mode_req = 2`, `.set(a=1, b=2)` | Göndermeden yazar; birlikte değişmesi gerekenleri tek `set` ile |
 
-- `TxGroup`'a yazılan değerler ve başlatılan gönderim test (suite) sonunda geri alınır; sayaç ve CRC kaldığı yerden sürer.
+- `TxGroup`'a yazılan ve `play` ile verilen değerler ve başlatılan gönderim test (suite) sonunda geri alınır; sayaç ve CRC kaldığı yerden sürer.
 - Alana sığmayan değer hatadır (300, bir baytta 44'e kesilmez) ve hiçbir şey yazılmaz. `80.0` tam sayı alana da yazılır.
 - **Kural:** koşul, okuduğu değerlerden biri yeni gelince denenir ve okuduğu bütün değerler `after`'dan sonra gelmiş
   olmalıdır. `rec.snapshot()` o andaki son değerlerdir, `after`'dan önce gelmiş olabilir; taze olması gereken değeri
@@ -108,11 +108,45 @@ Test kodu (her variant'ta aynı):
 - Geçmiş mesajların `rx_history`'sidir (mesaj başına son 64 paket). Uzun testte mesaj sınıfında `_history = 1000`.
 - Bench açılırken bütün adlar denetlenir, hataların hepsi tek seferde yazılır. `DeviceSignals`'taki her ad `build()`'de
   verilmelidir; variant'ta yoksa `self.health = None`.
-- Modül düzeyinde kurulan nesne diğer variant'ta "okunmayan kanal" hatası verir. DUT, node ve kurallarda bu yüzden nesne
-  değil mesaj **sınıfı** yaz: `heartbeat = status_b`, `@on(status_b)`, `Range(health_b, "voltage", 20, 32)`.
+- Modül düzeyinde kurulan nesne diğer variant'ta "okunmayan kanal" hatası verir. DUT, node ve kurallarda sinyal adı yaz.
 - Testte aynı mesajdan yeni nesne yaratma: kayıtta gruptakinin yerini alır, o artık paket almaz. Mesajın kendisi gerekirse
   `signals.status.messages`.
 - Header'ı farklı variant'lar için bütün header sınıfları `projects` listesine verilir.
+
+## DUT, node ve kurallar: sinyal adıyla
+
+```python
+class MyDut(Dut):
+    heartbeat = "status"
+
+    @on("status.mode")
+    def read_mode(self, values):
+        self.state = STATES.get(values.mode, "UNKNOWN")
+
+class DeviceNode(Node):                                     # sim: her variant'ın cihazını oynar
+    def play_status(self):
+        self.bench.signals.status.play(mode=2, temp=60, serial=123)
+
+    @on("command", MessageSent)
+    def command(self, values):
+        self.mode = values.mode_req
+
+def project_rules():
+    return [Range("status", "mode", 0, 7), Periodic("status", 0.1), NotReceived("fault")]
+```
+
+| Ad | Ne zaman gelmiş sayılır |
+|---|---|
+| `"status"` | Grubun **bütün** mesajları yeniden gelince bir kez. Biri kesilirse `heartbeat` LOST olur |
+| `"status.mode"` | mode'u taşıyan mesaj gelince; diğer mesajları beklemez (periyotları farklıysa bunu kullan) |
+| `Range` / `InList` / `Counter("status", "mode")` | `"status.mode"` gibi |
+| `NotReceived("fault")` | Grubun **herhangi bir** mesajı ihlaldir |
+
+- Variant'ta olmayan sinyal: `@on` çağrılmaz, kural denetlenmez (`rule.absent`), `heartbeat` hatadır. Hiçbir variant'ta
+  olmayan ad Bench açılırken hatadır.
+- `play(...)`: grubun bütün mesajları cihazdan gelmiş gibi varır. Verilmeyen ad son oynatılan değerinde kalır, variant'ta
+  olmayan ad atlanır. Ölçekli alan için `Convert`'te `write=` gerekir. Aynı mesajı paylaşan iki grubun ikisi de o mesajı
+  yollar; değerler ortaktır.
 
 ## Yalnızca bazı variant'ların testi
 
@@ -137,9 +171,10 @@ Bütün variant'ları koşmak istasyon başına bir koşudur (örnek projede `AS
 `skip_other_variant(test, bench)` Bench'in atlama kararıdır.
 
 `RxGroup.names()` / `declared()` variant'ın sahip olduğu / sınıfta yazılı adlar, `problems()` ad denetimi, `Signals.has(yol)`
-`@variant(has=)` kararıdır. `Signals.tx_groups()`, `TxGroup.values_now()` / `put_back()` Bench'in geri almasıdır. Ortak taban
+`@variant(has=)` kararıdır. `Signals.groups()`, `values_now()` / `put_back()` Bench'in geri almasıdır. `Signals.arrivals(yol)` →
+`Arrivals` (`see(event)`, `start()`): `@on` ve kuralların saydığı gelişler; `join`, `play_message` iç yardımcılardır. Ortak taban
 `Group`'tur. `declared_names(cls, base)` yazılı adları okur. `group.history` bir `GroupHistory`,
 `variants_of` sonucu `Mark(names, has)` listesidir.
 
-**Henüz yok:** DUT / node / kurallarda sinyal adı, `@after_event` kaydında grup sorgusu, arayüzde
+**Henüz yok:** `@after_event` kaydında grup sorgusu, arayüzde
 variant seçimi. Sıradaki adımlar: `docs/FAZLAR.md` Faz 12.

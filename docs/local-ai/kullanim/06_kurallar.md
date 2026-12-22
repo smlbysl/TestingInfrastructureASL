@@ -14,6 +14,9 @@ test ERROR olur (`RuleError`), yalnızca log'a düşüp geçmez.
 | `"error"` | ERROR (`RuleError`, teardown'da) |
 | `"warn"` | Yalnızca satır |
 
+Mesaj yerine sinyal adı da yazılır: `Range("status", "mode", 0, 7)`, `Periodic("status", 0.1)`; her variant'ta aynı
+kuraldır ([15_variant.md](15_variant.md)).
+
 ## Hazır kurallar (`asl_testing.testing.rules`)
 
 | İmza | Grup | Denetler |
@@ -83,8 +86,9 @@ Fonksiyon olmasının nedeni: her Bench kendi kural nesnelerini alır.
 
 Sınıfla: `Rule(name=None, severity=None)` alt sınıfı; `on_event(event) -> neden | None`, isteğe bağlı `start()`
 (test başı), `idle()`, `finish() -> list[str]` (test sonu nedenleri), `active()`, `key`.
-Mesaja bağlı kural: `MessageRule(msg, ...)` → `matches(event)`, `msg_name`, `need_field(field)` (alan yoksa ValueError; kurucuda çağır).
+Mesaja bağlı kural: `MessageRule(msg, ...)` → `seen(event)` (değerler ya da `None`; sinyal adıyla da çalışır), `matches(event)`, `msg_name`, `need_field(field)` (alan yoksa ValueError; kurucuda çağır).
 Yardımcılar: `same_message(m, target)`, `ensure_received(msg)`, `value_of(event, field)`, `rules_of(test)`.
+`bind(signals)`: Bench sinyalleri kurunca çağırır; sinyal adı veren kural burada bağlanır.
 `FunctionRule` `@rule`'un ürettiği sınıftır.
 
 ```python

@@ -33,6 +33,8 @@ In a test, the same on every variant:
     signals.command.mode_req = 2                            # the next send has it (several together: set(a=1, b=2))
     signals.command.stop()
 
+On a simulated desk, in a node: signals.status.play(mode=2, temp=60): the messages of the variant arrive with these.
+
 What a test writes to a TxGroup or starts goes back at its end (asl_testing/bench/bench.py). A value that does not fit
 its field is an error, it is not cut.
 
@@ -57,12 +59,14 @@ __author__ = "İsmail Baysal"
 
 import ctypes
 import inspect
+import threading
 import time
 from typing import Any, Callable, NamedTuple, Optional
 
 from asl_testing.message.base import BaseMessageStructure
 from asl_testing.message.fields import FieldType
 from asl_testing.message.history import Record, current_seq
+from asl_testing.testing.rules import same_message
 
 _ARGUMENTS = ("condition", "timeout", "after")          # of wait / first / where: not free for a name
 
@@ -147,6 +151,12 @@ class Group:
         self._put("messages", messages)
         self._put("_names", dict(names or {}))
         self._put("_missing", tuple(missing))
+        self._put("_bench", None)                       # given by the bench (Signals.attach)
+
+    def _of_bench(self):
+        if self._bench is None:
+            raise RuntimeError(f"{type(self).__name__}: only a group of bench.signals can do this (bench open)")
+        return self._bench
 
     def _put(self, name: str, value) -> None:
         """An attribute of the group itself (a plain assignment is a value of the messages)."""
@@ -241,12 +251,91 @@ class Group:
                              f"variant does not have it)")
         raise ValueError(f"field {path!r} is in more than one message ({kinds}): write (message, {path!r})")
 
+    def _carriers(self, name: str) -> set[int]:
+        """The numbers of the messages that carry a name."""
+        def of(source) -> set[int]:
+            if isinstance(source, Convert):
+                return of(source.source)
+            if isinstance(source, list):
+                return {i for one in source for i in of(one)}
+            return {self._find(source)[0]}
+        return of(self._source(name))
+
+    # ---------------------------------------------------------------- writing
+
+    def _write(self, targets, values: dict) -> None:
+        """Writes values into targets (the messages, or copies of them)."""
+        writes = [w for name, value in values.items() for w in self._writes(self._source(name), value, name)]
+        trial = {i: m.snapshot() for i, m in enumerate(targets)}
+        for index, path, value, name in writes:         # on copies first: all of them fit, or nothing is written
+            try:
+                _write_field(trial[index], path, value)
+            except (TypeError, ValueError, AttributeError) as error:
+                raise ValueError(f"{type(self).__name__}.{name} = {values[name]!r}: {error}") from None
+        for i, msg in enumerate(targets):
+            mine = [(path, value) for index, path, value, _ in writes if index == i]
+            if mine:
+                with msg.locked_update():
+                    for path, value in mine:
+                        _write_field(msg, path, value)
+
+    def _writes(self, source, value, name: str) -> list[tuple]:
+        """The fields a value goes to: [(number of the message, path, value of the field, name)]."""
+        if isinstance(source, Convert):
+            if source.write is None:
+                raise AttributeError(f"{type(self).__name__}.{name}: its Convert has no write=")
+            return self._writes(source.source, source.write(value), name)
+        if not isinstance(source, list):
+            return [(*self._find(source), value, name)]
+        sizes = [self._size(one) for one in source]
+        total = sum(size or 1 for size in sizes)
+        if not isinstance(value, (list, tuple)) or len(value) != total:
+            raise ValueError(f"{type(self).__name__}.{name} = {value!r}: a list of {total} values expected")
+        found, at = [], 0
+        for one, size in zip(source, sizes):
+            found += self._writes(one, value[at] if size is None else list(value[at:at + size]), name)
+            at += size or 1
+        return found
+
+    def _size(self, source) -> Optional[int]:
+        """Number of values of a source in a list; None: a single value."""
+        if isinstance(source, Convert):
+            return self._size(source.source)
+        if isinstance(source, list):
+            return sum(self._size(one) or 1 for one in source)
+        index, path = self._find(source)
+        value = _plain(_read_field(self.messages[index], path))
+        return len(value) if isinstance(value, list) else None
+
+    # ---------------------------------------------------------------- the scopes of the bench
+
+    def values_now(self) -> list[bytes]:
+        """The messages as they are: a scope of the bench keeps them ..."""
+        return [bytes(m) for m in self._written()]
+
+    def put_back(self, saved: list[bytes]) -> None:
+        """... and writes them back at its end; counters and checksums go on."""
+        for msg, image in zip(self._written(), saved):
+            with msg.locked_update():
+                now = bytearray(image)
+                for _, name in msg._special:
+                    field = getattr(type(msg), name)
+                    now[field.offset:field.offset + field.size] = bytes(msg)[field.offset:field.offset + field.size]
+                memoryview(msg).cast("B")[:] = bytes(now)
+
+    def _written(self) -> list:
+        """The objects a test writes to."""
+        return list(self.messages)
+
+
 class RxGroup(Group):
     """Values received from the device."""
 
     def __init__(self, *messages: BaseMessageStructure, names: Optional[dict] = None, missing=()):
         super().__init__(*messages, names=names, missing=missing)
         self._put("history", GroupHistory(self))
+        self._put("_played", [])                        # what play() sends: copies of the messages (join)
+        self._put("_play_lock", threading.RLock())
 
     def wait(self, condition: Optional[Callable] = None, *, timeout: float = 1.0, after: Optional[int] = None,
              **values) -> Optional[GroupRecord]:
@@ -263,6 +352,26 @@ class RxGroup(Group):
             if last_look:
                 return None
             time.sleep(0.005)
+
+    def play(self, **values) -> None:
+        """Simulation: every message of the group arrives with these values, as if the device had sent it (a node on a
+        simulated desk). A name that is not given keeps its last played value (at first: the default of the message);
+        one this variant does not have is left out."""
+        bench = self._of_bench()
+        for name in values:
+            if name not in self.declared():
+                self._source(name)                      # a typing mistake: an error on every variant
+        with self._play_lock:
+            self._write(self._played, {n: v for n, v in values.items() if n not in self._missing})
+            for msg in self._played:
+                play_message(bench, msg)
+
+    def _written(self) -> list:
+        return self._played
+
+    def put_back(self, saved: list[bytes]) -> None:
+        with self._play_lock:
+            super().put_back(saved)
 
     def __setattr__(self, name: str, value) -> None:
         raise AttributeError(f"{type(self).__name__}.{name}: received values are read only")
@@ -291,26 +400,10 @@ RxGroup._base = RxGroup
 class TxGroup(Group):
     """Values sent to the device. The messages of the group go out together, in the order they are given."""
 
-    def __init__(self, *messages: BaseMessageStructure, names: Optional[dict] = None, missing=()):
-        super().__init__(*messages, names=names, missing=missing)
-        self._put("_comm", None)                        # given by the bench (Signals.attach)
-
     def set(self, **values) -> None:
         """Writes values without sending. A value that does not fit writes nothing; the values of one message are
         written together, also while it is sent periodically."""
-        writes = [w for name, value in values.items() for w in self._writes(self._source(name), value, name)]
-        trial = {i: m.snapshot() for i, m in enumerate(self.messages)}
-        for index, path, value, name in writes:         # on copies first: all of them fit, or nothing is written
-            try:
-                _write_field(trial[index], path, value)
-            except (TypeError, ValueError, AttributeError) as error:
-                raise ValueError(f"{type(self).__name__}.{name} = {values[name]!r}: {error}") from None
-        for i, msg in enumerate(self.messages):
-            mine = [(path, value) for index, path, value, _ in writes if index == i]
-            if mine:
-                with msg.locked_update():
-                    for path, value in mine:
-                        _write_field(msg, path, value)
+        self._write(self.messages, values)
 
     def send(self, **values) -> bool:
         """set(**values), then sends every message of the group once; False at the first that could not be sent."""
@@ -339,56 +432,10 @@ class TxGroup(Group):
         self.set(**{name: value})
 
     def _bench_comm(self):
-        if self._comm is None:
-            raise RuntimeError(f"{type(self).__name__}: only a group of bench.signals can be sent (bench open)")
-        return self._comm
+        return self._of_bench().comm
 
     def _wrong_direction(self, msg) -> str:
         return "is not sent (no TX direction)" if msg.tx_state is None else ""
-
-    # ---------------------------------------------------------------- writing
-
-    def _writes(self, source, value, name: str) -> list[tuple]:
-        """The fields a value goes to: [(number of the message, path, value of the field, name)]."""
-        if isinstance(source, Convert):
-            return self._writes(source.source, source.write(value), name)
-        if not isinstance(source, list):
-            return [(*self._find(source), value, name)]
-        sizes = [self._size(one) for one in source]
-        total = sum(size or 1 for size in sizes)
-        if not isinstance(value, (list, tuple)) or len(value) != total:
-            raise ValueError(f"{type(self).__name__}.{name} = {value!r}: a list of {total} values expected")
-        found, at = [], 0
-        for one, size in zip(source, sizes):
-            found += self._writes(one, value[at] if size is None else list(value[at:at + size]), name)
-            at += size or 1
-        return found
-
-    def _size(self, source) -> Optional[int]:
-        """Number of values of a source in a list; None: a single value."""
-        if isinstance(source, Convert):
-            return self._size(source.source)
-        if isinstance(source, list):
-            return sum(self._size(one) or 1 for one in source)
-        index, path = self._find(source)
-        value = _plain(_read_field(self.messages[index], path))
-        return len(value) if isinstance(value, list) else None
-
-    # ---------------------------------------------------------------- the scopes of the bench
-
-    def values_now(self) -> list[bytes]:
-        """The messages as they are: a scope of the bench keeps them ..."""
-        return [bytes(m) for m in self.messages]
-
-    def put_back(self, saved: list[bytes]) -> None:
-        """... and writes them back at its end; counters and checksums go on."""
-        for msg, image in zip(self.messages, saved):
-            with msg.locked_update():
-                now = bytearray(image)
-                for _, name in msg._special:
-                    field = getattr(type(msg), name)
-                    now[field.offset:field.offset + field.size] = bytes(msg)[field.offset:field.offset + field.size]
-                memoryview(msg).cast("B")[:] = bytes(now)
 
 
 TxGroup._base = TxGroup
@@ -453,6 +500,67 @@ class _Scan:
                 continue
             if held and i in now._used:
                 yield GroupRecord(seq, record.timestamp, record.host_time, GroupValues(self.group, dict(self.known)))
+
+
+class Arrivals:
+    """Packets of a signal as arrivals: "status" has arrived when every message of the group has come since the last
+    arrival, "status.mode" when the message(s) carrying mode have. So a handler or a rule sees the same number of
+    arrivals on every variant. whole=False: at any message of the group."""
+
+    def __init__(self, target, name: Optional[str] = None, whole: bool = True):
+        self.target = target
+        self.messages = target.messages if isinstance(target, Group) else (target,)
+        self.need = target._carriers(name) if name else set(range(len(self.messages)))
+        self.whole = whole
+        self.known: dict[int, Any] = {}
+        self.new: set[int] = set()
+
+    def start(self) -> None:
+        """Counts from now on (the values are kept)."""
+        self.new = set()
+
+    def see(self, event) -> Optional[Any]:
+        """The values, if the packet of this event completes an arrival; None: it does not (or is another message)."""
+        msg = getattr(event, "message", None)
+        index = next((i for i, m in enumerate(self.messages) if same_message(msg, m)), None)
+        if index is None:
+            return None
+        self.known[index] = event.snapshot()
+        if index not in self.need:
+            return None
+        self.new.add(index)
+        if self.whole and self.new != self.need:
+            return None
+        self.new = set()
+        return GroupValues(self.target, dict(self.known)) if isinstance(self.target, Group) else self.known[0]
+
+
+def play_message(bench, msg) -> None:
+    """msg arrives as if the device had sent it: the adapter of its channel needs inject() (a simulated desk)."""
+    channel = msg.channel
+    adapter = bench.adapters.adapter_of(channel)
+    if not hasattr(adapter, "inject"):
+        raise TypeError(f"play() needs an adapter with inject() on {channel} (a simulated desk), "
+                        f"not {type(adapter).__name__}")
+    adapter.inject(channel, channel.framing.envelope.on_send(msg.pack()))
+
+
+def join(bench, groups: list) -> None:
+    """The groups belong to this bench from now on. What play() sends is one copy per message, also if two groups have
+    values in the same message: playing one keeps the values of the other."""
+    lock, copies = threading.RLock(), {}
+    for group in groups:
+        group._put("_bench", bench)
+        if isinstance(group, RxGroup):
+            group._put("_play_lock", lock)
+            group._put("_played", [copies.setdefault(id(m), _unregistered_copy(m)) for m in group.messages])
+
+
+def _unregistered_copy(msg):
+    """A copy that can be packed (channel, states and own attributes too) but receives nothing."""
+    copy = msg.snapshot()
+    copy.__dict__.update(msg.__dict__)
+    return copy
 
 
 def declared_names(cls: type, base: type) -> list[str]:

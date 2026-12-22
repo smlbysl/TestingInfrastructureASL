@@ -1,11 +1,10 @@
-"""Simulation: plays the device (a real desk has no [nodes]). DeviceNode: variants A and C, DeviceNodeB: variant B."""
+"""Simulation: plays the device of every variant (a real desk has no [nodes])."""
 
 __author__ = "İsmail Baysal"
 
 import time
 
 from asl_testing import MessageSent, Node, on
-from projects.variant_example.header import ProjectBase
 
 
 class DeviceNode(Node):
@@ -23,27 +22,11 @@ class DeviceNode(Node):
         if self._on_since is None:
             self._on_since = time.time()
         booting = time.time() - self._on_since < self.boot
-        self.send_status(0 if booting else self.mode)
+        signals = self.bench.signals
+        if signals.health is not None:                                                  # in B a message of status too:
+            signals.health.play(voltage=28)                                             # its voltage first
+        signals.status.play(mode=0 if booting else self.mode, temp=60, serial=123)      # what this variant has of them
 
-    def send_status(self, mode) -> None:
-        status, = self.bench.signals.status.messages
-        self.device_sends(status, mode=mode, temp=60, serial=123)
-
-    def device_sends(self, msg, **values) -> None:
-        """A packet like msg arrives with these values, as if the device had sent it."""
-        packet = msg.snapshot()
-        for name, value in values.items():
-            setattr(packet, name, value)
-        self.bench.adapters.adapter_of(msg.channel).inject(msg.channel, bytes(packet))
-
-    @on(ProjectBase, MessageSent)
+    @on("command", MessageSent)
     def command(self, values):
-        if hasattr(values, "mode_req"):
-            self.mode = int(values.mode_req)
-
-
-class DeviceNodeB(DeviceNode):
-    def send_status(self, mode) -> None:
-        status, health = self.bench.signals.status.messages
-        self.device_sends(status, op_state=mode)
-        self.device_sends(health, temp_raw=600, voltage=28)
+        self.mode = values.mode_req

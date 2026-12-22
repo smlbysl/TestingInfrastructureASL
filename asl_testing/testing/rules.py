@@ -33,6 +33,13 @@ A message rule names a message object (the object a test makes: comut(DEST, SRC,
 object of it). An object is matched by class, channel and signature, so a rule made at import time still sees the
 packets; if no object of it is registered, the rule registers it (else its packets would be unknown).
 
+A signal of bench.signals is given by name; the rule is then the same on every variant of the device:
+
+    Range("status", "mode", 0, 7), Periodic("status", 0.1), Periodic("status.mode", 0.1), NotReceived("fault")
+
+"status" counts once when every message of the group has come, "status.mode" (and the value of Range, InList, Counter)
+when its message has. On a variant without the signal the rule is not checked; a name no variant has is an error.
+
 Own rule, one function (event -> reason or None):
 
     @rule
@@ -82,6 +89,7 @@ class Rule:
         if severity is not None:
             self.severity = severity
         self._when: Optional[Callable[[], bool]] = None
+        self.absent = False                             # about a signal this variant does not have: not checked
 
     @property
     def key(self) -> str:
@@ -100,6 +108,11 @@ class Rule:
         except Exception:
             logging.getLogger(__name__).exception("condition of rule %s failed", self.key)
             return False
+
+    def bind(self, signals) -> bool:
+        """The bench has its signals (bench.signals): a rule that names one looks for it; False: this variant does not
+        have it. ValueError for a name no variant has."""
+        return True
 
     def start(self) -> None:
         """A test starts (also when the rule is added)."""
@@ -151,32 +164,67 @@ def rule_list(rules) -> list:
 
 
 class MessageRule(Rule):
-    """A rule about one message object (matched by class, channel, signature) or a message class."""
+    """A rule about one message object (matched by class, channel, signature), a message class, or a signal of
+    bench.signals by name: "status" (a group), "status.mode" (one value of it)."""
+
+    whole = True                                        # a signal: when all its messages have come
 
     def __init__(self, msg, name: Optional[str] = None, severity: Optional[str] = None):
         super().__init__(name, severity)
         self.msg = msg
+        self.field: Optional[str] = None
+        self._arrivals = None                           # of a signal, once the bench has bound it
 
     def need_field(self, field: str) -> None:
         """field is a field of the message: a typo fails when the rule is made, not silently at run time."""
+        if isinstance(self.msg, str):                   # looked for when the bench opens (bind)
+            if "." in self.msg:
+                raise ValueError(f"{type(self).__name__}: write the group and the value apart: "
+                                 f"{self.msg.partition('.')[0]!r}, {field!r}")
+            return
         cls = self.msg if isinstance(self.msg, type) else type(self.msg)
         if not isinstance(field, str) or not field or not hasattr(cls, field):
             raise ValueError(f"{type(self).__name__}: {cls.__name__} has no field {field!r}")
 
+    def bind(self, signals) -> bool:
+        if not isinstance(self.msg, str):
+            return True
+        path = f"{self.msg}.{self.field}" if self.field else self.msg
+        if signals is None:
+            raise ValueError(f"{self!r}: {path!r} is a signal, the bench has no signals (Variant(signals=...))")
+        self._arrivals = signals.arrivals(path, self.whole)
+        return self._arrivals is not None
+
     @property
     def msg_name(self) -> str:
+        if isinstance(self.msg, str):
+            return self.msg
         return self.msg.__name__ if isinstance(self.msg, type) else type(self.msg).__name__
 
+    def seen(self, event):
+        """The values, if the event is about the message / completes the signal; else None."""
+        if isinstance(self.msg, str):
+            return self._arrivals.see(event) if self._arrivals is not None else None
+        return event.snapshot() if same_message(getattr(event, "message", None), self.msg) else None
+
     def matches(self, event) -> bool:
-        return same_message(getattr(event, "message", None), self.msg)
+        return self.seen(event) is not None
 
     def start(self) -> None:
+        if isinstance(self.msg, str):
+            if self._arrivals is not None:
+                self._arrivals.start()
+            return
         ensure_received(self.msg)                       # nobody receives it now: register the rule's object
 
 
 def value_of(event, field: str):
     """A field of the packet of an event (its own copy: later packets do not change it)."""
-    value = getattr(event.snapshot(), field)
+    return _value(event.snapshot(), field)
+
+
+def _value(values, field: str):
+    value = getattr(values, field)
     return getattr(value, "val", value)
 
 
@@ -247,6 +295,7 @@ class Periodic(MessageRule):
 
     def __init__(self, msg, period: float, tolerance: float = 0.2, **kw):
         super().__init__(msg, **kw)
+        self.period, self.tolerance = period, tolerance
         self.limit = period * (1 + tolerance)
         self.last: Optional[float] = None
         self.since: Optional[float] = None
@@ -278,8 +327,9 @@ class Periodic(MessageRule):
 
 
 class NotReceived(MessageRule):
-    """The message must not come during the test."""
+    """The message must not come during the test (a signal: none of its messages)."""
     group = "timing"
+    whole = False
 
     def on_event(self, event):
         if self.matches(event):
@@ -344,9 +394,10 @@ class Counter(MessageRule):
         self.last = None
 
     def on_event(self, event):
-        if not self.matches(event):
+        values = self.seen(event)
+        if values is None:
             return None
-        value = value_of(event, self.field)
+        value = _value(values, self.field)
         last, self.last = self.last, value
         if last is None:
             return None
@@ -366,8 +417,9 @@ class Range(MessageRule):
         self.field, self.low, self.high = field, low, high
 
     def on_event(self, event):
-        if self.matches(event):
-            value = value_of(event, self.field)
+        values = self.seen(event)
+        if values is not None:
+            value = _value(values, self.field)
             if not self.low <= value <= self.high:
                 return f"{self.msg_name}.{self.field} = {value}, expected {self.low}..{self.high}"
 
@@ -381,8 +433,9 @@ class InList(MessageRule):
         self.field, self.values = field, tuple(values)
 
     def on_event(self, event):
-        if self.matches(event):
-            value = value_of(event, self.field)
+        values = self.seen(event)
+        if values is not None:
+            value = _value(values, self.field)
             if value not in self.values:
                 return f"{self.msg_name}.{self.field} = {value}, expected one of {list(self.values)}"
 
@@ -448,13 +501,29 @@ class RuleEngine:
         self._in_test = False
         self._finished = False
         self._sub = None
+        self._bound = False                             # bind() was called: the signals are known
+        self._signals = None
 
     # ---------------------------------------------------------------- what is checked
+
+    def bind(self, signals) -> None:
+        """The bench opened with these signals (None: it has none)."""
+        self._bound, self._signals = True, signals
+        for r in self.all:
+            self._bind(r)
+
+    def _bind(self, r: Rule) -> None:
+        r.absent = not r.bind(self._signals)
+        if r.absent:
+            self.log.info("rule %s %s: variant %s does not have the signal, not checked", r.key,
+                          getattr(r, "msg_name", ""), self._signals.variant)
 
     def add(self, *items: Rule) -> None:
         for r in items:
             if not isinstance(r, Rule):
                 raise TypeError(f"{r!r} is not a rule")
+            if self._bound:
+                self._bind(r)
             r.start()
             with self._lock:
                 self._rules.append(r)
@@ -605,6 +674,8 @@ class RuleEngine:
                 self._errors.append(f"{r.key} {what}: {type(e).__name__}: {e}")
 
     def _off(self, r: Rule) -> bool:
+        if r.absent:
+            return True
         with self._lock:
             return any(n in self._suspended for n in (r.name, r.group, r.key))
 
