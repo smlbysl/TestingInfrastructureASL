@@ -86,6 +86,7 @@ requires-python = ">=3.10"
 channels = "lib.project.channels:Channels"
 projects = ["lib.project.header:ProjectBase"]
 messages = ["lib.icd.messages", "lib.icd.instances"]
+rules = "lib.project.rules:project_rules"
 stations = "stations"
 logs = "logs"
 station = "sim"
@@ -169,6 +170,21 @@ the tests know the names.
 from asl_testing import event_def, precondition_def  # noqa: F401
 '''
 
+RULES = '''"""The rules every test is checked with, one list for every way the bench is opened.
+
+fixtures.py gives them to Bench(rules=project_rules()), a BenchTestCase takes them as `rules = project_rules`, and
+asl-ui finds them in [tool.asl] rules of pyproject.toml when it opens the bench itself. Rules of one test or class:
+@rules(...) on it. A function, so that every bench gets rule objects of its own.
+"""
+
+from asl_testing.testing.rules import Rule, rule  # noqa: F401  (Periodic, Range, NotReceived ... are there too)
+
+
+def project_rules() -> list:
+    return []
+'''
+
+
 FIXTURES = '''"""pytest: one Bench for the whole run. test_cases/conftest.py loads this module (pytest_plugins).
 
 ASL_STATION / ASL_LOG_DIR: given by asl-ui when it starts the run (the station selected there); else these.
@@ -184,6 +200,7 @@ from asl_testing.ui.inbench import current_bench
 import lib.project.conditions  # noqa: F401  (@precondition_def / @event_def of the project)
 from lib.project.channels import Channels
 from lib.project.header import ProjectBase
+from lib.project.rules import project_rules
 
 ROOT = Path(__file__).resolve().parents[2]
 STATION = Path(os.environ.get("ASL_STATION") or ROOT / "stations" / "sim.toml")
@@ -199,7 +216,8 @@ def bench():
     if shared is not None:
         yield shared                                                    # it belongs to the interface
         return
-    with Bench(STATION, Channels, PROJECTS, log_dir=LOG_DIR) as b:      # rules=[...]: every test
+    # rules: every test; the same list as [tool.asl] rules, so the bench of asl-ui checks them too
+    with Bench(STATION, Channels, PROJECTS, rules=project_rules(), log_dir=LOG_DIR) as b:
         yield b
 
 
@@ -335,6 +353,7 @@ def render(name: str, channels: list, header: dict | None = None, example: bool 
         "lib/project/channels.py": _channels_py(channels),
         "lib/project/header.py": header_edit.edit_text(HEADER_SKELETON, {**header, "class": "ProjectBase"}),
         "lib/project/conditions.py": CONDITIONS,
+        "lib/project/rules.py": RULES,
         "lib/project/fixtures.py": FIXTURES,
         "stations/sim.toml": _station(channels),
         "test_cases/conftest.py": CONFTEST,
@@ -423,7 +442,7 @@ def inspect(folder: Path) -> dict:
 def candidates(folder: Path, limit: int = 400) -> dict:
     """Classes and folders a link can point at, found with ast (nothing is imported)."""
     import ast                                            # noqa: PLC0415
-    out = {"channels": [], "projects": [], "messages": [], "folders": []}
+    out = {"channels": [], "projects": [], "messages": [], "rules": [], "folders": []}
     seen = 0
     for path in sorted(folder.rglob("*.py")):
         rel = path.relative_to(folder)
@@ -439,6 +458,9 @@ def candidates(folder: Path, limit: int = 400) -> dict:
             continue
         has_message = False
         for n in tree.body:
+            if (isinstance(n, ast.FunctionDef) and "rules" in n.name.lower()
+                    and not rel.name.startswith(("test_", "conftest"))):
+                out["rules"].append(f"{module}:{n.name}")       # a function that returns the project's rules
             if not isinstance(n, ast.ClassDef):
                 continue
             bases = {b.id if isinstance(b, ast.Name) else getattr(b, "attr", "") for b in n.bases}
@@ -463,7 +485,7 @@ def candidates(folder: Path, limit: int = 400) -> dict:
 def link(folder: Path, settings: dict) -> dict:
     """Writes [tool.asl] into pyproject.toml (made if there is none); the rest of the file stays as it is."""
     folder = Path(folder).expanduser().resolve()
-    keys = ("channels", "projects", "messages", "stations", "logs", "station")
+    keys = ("channels", "projects", "messages", "rules", "stations", "logs", "station")
     clean = {}
     for k in keys:
         v = settings.get(k)

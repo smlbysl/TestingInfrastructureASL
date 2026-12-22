@@ -19,6 +19,7 @@ from asl_testing.ui.inbench import current_bench
 import projects.example_project.conditions  # noqa: F401  (@precondition_def / @event_def of the project)
 from projects.example_project.channels import MyChannels
 from projects.example_project.header import ProjectBase
+from projects.example_project.rules import project_rules
 
 ROOT = Path(__file__).resolve().parents[3]
 # ASL_STATION / ASL_LOG_DIR: given by asl-ui when it starts the run (the station selected there); else these.
@@ -37,7 +38,8 @@ def bench():
     for project in PROJECTS:
         project.clear_registry()
     # log_dir: one folder per run, logs/runs/<date_time>_<station>/traffic.csv + errors.log
-    with Bench(STATION, MyChannels, PROJECTS, log_dir=LOG_DIR) as b:   # rules=[...]: every test
+    # rules: every test; the same list as [tool.asl] rules, so the bench of asl-ui checks them too
+    with Bench(STATION, MyChannels, PROJECTS, rules=project_rules(), log_dir=LOG_DIR) as b:
         yield b
 
 

@@ -36,6 +36,7 @@ include = ["asl_testing*"]
 [tool.asl]
 channels = "projects.example_project.channels:MyChannels"
 projects = ["projects.example_project.header:ProjectBase"]
+rules = "projects.example_project.rules:project_rules"
 stations = "stations"
 logs = "logs/runs"
 station = "sim"

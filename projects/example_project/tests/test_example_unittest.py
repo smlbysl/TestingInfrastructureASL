@@ -14,6 +14,7 @@ from asl_testing.testing.unittest_case import close_benches
 from asl_testing.testing.verify import soft_verify_equal, verify_equal, verify_less
 from projects.example_project.channels import MyChannels
 from projects.example_project.messages import comut
+from projects.example_project.rules import project_rules
 from projects.example_project.tests.conftest import PROJECTS, STATION
 
 SRC, DEST = 0x0001, 0x0002
@@ -22,6 +23,7 @@ SRC, DEST = 0x0001, 0x0002
 class ProjectTestCase(BenchTestCase):
     """The base of the project's unittest classes: the desk and the project."""
     station, channels, projects = STATION, MyChannels, PROJECTS
+    rules = project_rules                               # the rules of every test (rules.py)
     log_dir = STATION.parents[1] / "logs" / "runs"      # one folder per run: traffic.csv + errors.log
 
 

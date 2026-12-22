@@ -118,7 +118,7 @@ interface Inspect {
   pyproject: boolean;
   tool_asl: Record<string, any>;
   ready: boolean;
-  candidates: { channels: string[]; projects: string[]; messages: string[]; folders: string[] };
+  candidates: { channels: string[]; projects: string[]; messages: string[]; rules?: string[]; folders: string[] };
 }
 
 /** Dosya → Yeni proje / Aç / Farklı kaydet. Başarılı olunca sayfa yeni projeyle yeniden yüklenir. */
@@ -181,6 +181,7 @@ export const ProjectWizard: React.FC<{ mode: WizardMode; current: string; locked
       channels: r.tool_asl.channels || c.channels?.[0] || '',
       projects: (r.tool_asl.projects || [c.projects?.[0] || ''])[0] || '',
       messages: (r.tool_asl.messages || c.messages || []).join(', '),
+      rules: r.tool_asl.rules || c.rules?.[0] || '',
       stations: r.tool_asl.stations || c.folders?.find((f: string) => f.endsWith('stations')) || 'stations',
       logs: r.tool_asl.logs || 'logs',
     });
@@ -335,7 +336,7 @@ export const ProjectWizard: React.FC<{ mode: WizardMode; current: string; locked
                   {`${folder}
   pyproject.toml   [tool.asl] + pytest (pythonpath = ["."])
   asl-ui.bat · asl-ui.sh · .vscode/tasks.json
-  lib/project/     settings, types, channels, header, conditions, fixtures
+  lib/project/     settings, types, channels, header, conditions, rules, fixtures
   lib/icd/         messages.py, instances.py
   lib/helpers/
   stations/sim.toml
@@ -425,6 +426,7 @@ export const ProjectWizard: React.FC<{ mode: WizardMode; current: string; locked
                     ['channels', t('Kanallar (ChannelSet)'), inspect.candidates.channels],
                     ['projects', t('Header sınıfı (ProjectBase)'), inspect.candidates.projects],
                     ['messages', t('Mesaj modülleri (virgülle)'), inspect.candidates.messages],
+                    ['rules', t('Ortak kurallar (her test, isteğe bağlı)'), inspect.candidates.rules || []],
                     ['stations', t('İstasyon klasörü'), inspect.candidates.folders],
                     ['logs', t('Koşu klasörü'), []],
                   ] as [string, string, string[]][]

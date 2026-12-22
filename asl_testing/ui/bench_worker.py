@@ -151,7 +151,10 @@ class Worker:
         self._answers: "queue.Queue[bool]" = queue.Queue()
         self.question = ""
         manual.use(self._ask)
-        self.bench = Bench(station, channels, self.bases, log_dir=log_dir)
+        from asl_testing.testing.unittest_case import rule_list
+        # [tool.asl] rules: the project's rules of every test (what its conftest gives Bench(rules=...))
+        rules = rule_list(_load(settings["rules"])) if settings.get("rules") else []
+        self.bench = Bench(station, channels, self.bases, rules=rules, log_dir=log_dir)
         self.bench.open()
         self.mine: dict = {}                            # key -> message made from the page
         self.closed_nodes: set = set()
@@ -241,6 +244,7 @@ class Worker:
                       "is_on": power.is_on, "outputs": getattr(power, "outputs", None)},
             "dut": dut, "nodes": nodes, "messages": self._messages(), "classes": self._classes(),
             "question": self.question,
+            "rules": [{"key": r.key, "severity": r.severity} for r in b.rules.all],
         }
 
     # ---------------------------------------------------------------- commands

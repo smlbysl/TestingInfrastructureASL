@@ -23,6 +23,7 @@ REPO = Path(__file__).resolve().parents[1]
 PYPROJECT = '''[tool.asl]
 channels = "projects.example_project.channels:MyChannels"
 projects = ["projects.example_project.header:ProjectBase"]
+rules = "projects.example_project.rules:project_rules"
 station = "sim"
 '''
 
@@ -237,6 +238,7 @@ class InteractiveBenchTests(Api, unittest.TestCase):
         self.assertIn(bench["dut"]["state"], ("IBIT", "OPERATIONAL"))
         self.assertIn("IBIT", bench["dut"]["requests"])
         self.assertEqual([n["name"] for n in bench["nodes"]], ["device"])
+        self.assertIn("content/to_the_test_side", [r["key"] for r in bench["rules"]])     # [tool.asl] rules
         self.assertIn("comut", [c["name"] for c in bench["classes"]])
         key = self.post("/api/bench/cmd", {"cmd": "create", "class": "comut", "args": [1, 2, 0x33],
                                            "period": 0.05})["key"]

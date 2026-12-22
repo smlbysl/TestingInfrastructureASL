@@ -612,4 +612,5 @@ export const EN: Record<string, string> = {
   "Testler açık Bench'in içinde koşuyor (Bench kapanmaz, sizin başlattıklarınız kalır)": "The tests run inside the open bench (the bench stays open, what you started stays)",
   "Durdurma istendi: çalışan test bitince koşu durur; Bench açık kalır.": "Stop asked: the run stops after the running test; the bench stays open.",
   "Kapalı. Açınca {s} istasyonuyla bir Bench ayrı süreçte açılır; açıkken Run testleri bu Bench'in içinde koşar.": "Closed. Opening it opens a bench on {s} in a process of its own; while it is open, Run runs the tests inside it.",
+  "Ortak kurallar (her test, isteğe bağlı)": "Common rules (every test, optional)",
 };

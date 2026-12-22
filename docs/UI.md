@@ -57,6 +57,7 @@ Sabit klasör yapısı yok. `pyproject.toml` içinde yalnızca arayüzün okudu�
 [tool.asl]
 channels = "projects.example_project.channels:MyChannels"      # kanal sınıfı (istasyon kontrolü için)
 projects = ["projects.example_project.header:ProjectBase"]     # mesaj sınıfları tabanı
+rules = "projects.example_project.rules:project_rules"         # her testin ortak kuralları (isteğe bağlı)
 stations = "stations"                                          # istasyon dosyaları klasörü
 logs = "logs/runs"                                             # koşu klasörleri
 station = "sim"                                                # varsayılan istasyon
@@ -68,8 +69,15 @@ bunları okumalı (yoksa kendi varsayılanını kullanır):
 ```python
 STATION = Path(os.environ.get("ASL_STATION") or ROOT / "stations" / "sim.toml")
 LOG_DIR = Path(os.environ.get("ASL_LOG_DIR") or ROOT / "logs" / "runs")
-bench = Bench(STATION, MyChannels, PROJECTS, log_dir=LOG_DIR)
+bench = Bench(STATION, MyChannels, PROJECTS, rules=project_rules(), log_dir=LOG_DIR)
 ```
+
+**Ortak kurallar tek listede.** Her testte geçerli kuralları bir fonksiyonda toplayın (örnek:
+`projects/example_project/rules.py`, yeni projede `lib/project/rules.py`) ve üç yer de aynı fonksiyonu kullansın:
+conftest `Bench(rules=project_rules())`, `BenchTestCase` sınıfında `rules = project_rules`, arayüz `[tool.asl] rules`.
+Fonksiyon her Bench için yeni kural nesneleri döndürür. Arayüz Bench'i kendisi açtığında listeyi buradan alır;
+`[tool.asl] rules` yoksa conftest'in kuralları arayüzün Bench'inde denetlenmez. Tek teste / sınıfa özel kurallar
+yine `@rules(...)` ile.
 
 ## Koşu ve izleme
 
@@ -156,7 +164,8 @@ devam eder; trafik Bench'in koşu klasörüne yazılır, sayfa ilerlemeyi aynı 
   değiştirdiyseniz Bench'i kapatıp açın.
 - Koşu sürerken Bench'i değiştiren komutlar (gönder, başlat, güç ...) reddedilir; Stop çalışan test bitince
   durdurur, Bench açık kalır. Bench kapatılırsa önce koşu durur.
-- conftest'teki `Bench(rules=...)` bu koşuda yoktur (Bench arayüzde açıldı).
+- Ortak kurallar `[tool.asl] rules`'tan gelir (conftest'in `Bench(rules=...)` listesiyle aynı fonksiyon, yukarıya
+  bakın); `@rules(...)`, DUT ve varsayılan kurallar her zamanki gibi.
 
 Projenin `bench` fixture'ı açık Bench'i almalı (örnek proje ve yeni proje şablonu bunu yapar; VS Code'dan koşu
 değişmez, `current_bench()` orada `None`):
@@ -206,7 +215,7 @@ Koşu ya da Bench sürerken başka projeye geçilmez. Yeni projenin yapısı:
 <component>/
   pyproject.toml          [tool.asl] + [tool.pytest.ini_options] (pythonpath = ["."]: lib pip ile kurulmaz)
   asl-ui.bat, asl-ui.sh, .vscode/tasks.json
-  lib/project/            settings.py, types.py, channels.py, header.py, conditions.py, fixtures.py
+  lib/project/            settings.py, types.py, channels.py, header.py, conditions.py, rules.py, fixtures.py
   lib/icd/                messages.py (sınıflar), instances.py (nesneler)
   lib/helpers/
   stations/sim.toml
