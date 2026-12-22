@@ -11,6 +11,7 @@ from asl_testing import Bench
 from asl_testing.ui.inbench import current_bench
 from projects.variant_example.channels import Channels
 from projects.variant_example.header import ProjectBase
+from projects.variant_example.rules import project_rules
 from projects.variant_example.variants import VARIANTS
 
 STATION = Path(os.environ.get("ASL_STATION") or Path(__file__).resolve().parents[1] / "stations" / "sim_a.toml")
@@ -23,7 +24,7 @@ def bench():
     if shared is not None:
         yield shared
         return
-    with Bench(STATION, Channels, PROJECTS, variants=VARIANTS) as b:
+    with Bench(STATION, Channels, PROJECTS, rules=project_rules(), variants=VARIANTS) as b:
         yield b
 
 

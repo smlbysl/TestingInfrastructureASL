@@ -33,7 +33,9 @@ A test for some variants only: @variant("A"), @variant(has="status.serial") (asl
 
 __author__ = "İsmail Baysal"
 
-from asl_testing.bench.group import Group, TxGroup, declared_names
+from typing import Optional
+
+from asl_testing.bench.group import Arrivals, Group, declared_names, join
 from asl_testing.message.base import BaseMessageStructure
 
 
@@ -74,12 +76,18 @@ class Signals:
         if problems:
             raise ValueError(f"{type(self).__name__} (variant {self.variant}):\n  " + "\n  ".join(problems))
 
-        for group in self.tx_groups():
-            group._put("_comm", self.bench.comm)
+        join(self.bench, self.groups())
 
-    def tx_groups(self) -> list[TxGroup]:
-        """The groups that are sent (a scope of the bench keeps and puts back their values)."""
-        return [value for value in vars(self).values() if isinstance(value, TxGroup)]
+    def groups(self) -> list[Group]:
+        """The groups (a scope of the bench keeps and puts back what a test writes to them)."""
+        return [value for value in vars(self).values() if isinstance(value, Group)]
+
+    def arrivals(self, path: str, whole: bool = True) -> Optional[Arrivals]:
+        """The arrivals of "status" or "status.mode" for a handler or a rule; None if this variant does not have it."""
+        if not self.has(path):
+            return None
+        name, _, field = path.partition(".")
+        return Arrivals(getattr(self, name), field or None, whole)
 
     def has(self, path: str) -> bool:
         """This variant has the signal: "status" or "status.serial"; ValueError for a name no variant can have."""

@@ -26,7 +26,7 @@ Scopes: what is added in a scope is taken back at its end, so tests (and suites)
 
     taken back:  periodic sends started, subscribers added, rules added and allow(), filters changed (written back),
                  power values set (written back), attributes set on a node (node.scenario), values written
-                 to a TxGroup of bench.signals
+                 to a group of bench.signals
     not:         the power on / off, the state of the DUT, the adapters' buffers (begin_test clears the rx histories and comm.unknown)
 
 begin_test(test) also adds the @rules of the test (test = the unittest TestCase, or the pytest request.node) and
@@ -125,15 +125,15 @@ class _Scope:
         bench.adapters.mark_filters()
         bench.power.mark()
         self.nodes = {name: node.values() for name, node in bench.nodes.items()}
-        groups = bench.signals.tx_groups() if bench.signals is not None else []
-        self.sent = [(group, group.values_now()) for group in groups]
+        groups = bench.signals.groups() if bench.signals is not None else []
+        self.written = [(group, group.values_now()) for group in groups]
         self.events: list[str] = []             # event records made in this scope (a suite)
 
     def revert(self, bench: "Bench") -> list:
         comm = bench.comm
         steps = [
             lambda: [comm.stop(m) for m in comm.tx.running() if not any(m is r for r in self.running)],
-            lambda: [group.put_back(saved) for group, saved in self.sent],
+            lambda: [group.put_back(saved) for group, saved in self.written],
             lambda: [comm.bus.unsubscribe(s) for s in comm.bus.subscribers() if s not in self.subscribers],
             lambda: bench.rules.restore(self.rules),
             bench.adapters.restore_filters,
@@ -192,6 +192,7 @@ class Bench:
         try:
             if self.signals is not None:
                 self.signals.attach()
+            self.rules.bind(self.signals)               # the rules that name a signal
             self.comm.open()
         except Exception:
             self._close_signals()

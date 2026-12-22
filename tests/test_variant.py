@@ -141,15 +141,15 @@ class TableTests(unittest.TestCase):
         for name in ("sim_a", "sim_b", "sim_c"):
             bench = make(name)
             kinds[name] = (bench.values.boot_time, bench.values.temp_max, type(bench.dut).__name__,
-                           [r.msg.__name__ for r in bench.rules.all if isinstance(r, Range)])
-        self.assertEqual(kinds, {"sim_a": (0.5, 85, "MyDut", []), "sim_b": (1.0, 70, "DutB", ["health_b"]),
+                           [r.msg for r in bench.rules.all if isinstance(r, Range)])
+        self.assertEqual(kinds, {"sim_a": (0.5, 85, "MyDut", []), "sim_b": (1.0, 70, "DutB", ["health"]),
                                  "sim_c": (0.5, 95, "MyDut", [])})
 
     def test_the_rule_of_the_variant_fails_a_test(self):
         with make("sim_b") as bench:
             bench.begin_test()
             mark = bench.mark()
-            bench.node("device").device_sends(bench.signals.health.messages[0], voltage=99)
+            bench.signals.health.play(voltage=99)
             self.assertIsNotNone(bench.signals.health.wait(voltage=99, after=mark))
             time.sleep(0.05)
             with self.assertRaisesRegex(AssertionError, "99"):
@@ -179,7 +179,9 @@ class TableTests(unittest.TestCase):
 
     def test_only_a_limit_differs_no_signals(self):
         table = {"A": Variant(values={"x": 1}), "B": Variant(values={"x": 2})}
-        with make("sim_b", variants=table) as bench:
+        station = Station.from_dict({"variant": "B", "interfaces": {"rs422.p1": {"via": "sim", "protocol": "rs422",
+                                                                                 "interface": 1}}})
+        with Bench(station, Channels, PROJECTS, variants=table) as bench:
             self.assertIsNone(bench.signals)
             self.assertEqual(bench.values.x, 2)
 

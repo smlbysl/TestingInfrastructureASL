@@ -32,9 +32,13 @@ Handlers:
     @on(msg)                     method(self, values): every valid packet received like msg (values: its own copy)
     @on(msg, MessageSent)        method(self, values): every send of a message like msg (what the test sends)
     @on(LinkError)               method(self, event): every event of a type
+    @on("status")                method(self, values): the signal of bench.signals, the same on every variant of the
+                                 device: once every message of the group has come (values.mode, values.temp ...)
+    @on("status.mode")           ... each time mode comes, not waiting for the other messages of the group
+    @on("command", MessageSent)  ... what the test sends; a signal this variant does not have: never called
 
 A node sends on the channel of the message (self.send / start / stop, through the bench's Comm). On a simulated
-desk a node can play the device: self.play(msg) makes msg arrive as if the device had sent it (adapters with
+desk a node can play the device: self.play(msg) (or bench.signals.status.play(mode=2)) makes msg arrive as if the device had sent it (adapters with
 inject(), e.g. the "sim" via); self.every(period, fn) calls fn periodically until the bench closes. Handlers run in their own subscriber thread (the event bus); a node needs no thread.
 
 An object is matched by class, channel and signature, so a message made at import time works; if no object like it
@@ -47,6 +51,7 @@ import logging
 import threading
 from typing import Callable, Optional
 
+from asl_testing.bench.group import play_message
 from asl_testing.events.types import MessageReceived
 from asl_testing.testing.rules import ensure_received, same_message
 
@@ -54,7 +59,7 @@ ON_ATTR = "__asl_on__"
 
 
 def on(what, event: type = MessageReceived):
-    """Marks a method of a node as a handler: of a message (object or class) with an event type, or of an event
+    """Marks a method of a node as a handler: of a message (object, class or the name of a signal) with an event type, or of an event
     type (@on(LinkError))."""
     def mark(fn: Callable) -> Callable:
         if isinstance(what, type) and not hasattr(what, "_fields_"):
@@ -105,12 +110,7 @@ class Node:
 
     def play(self, msg) -> None:
         """Simulation: msg arrives as if the device had sent it (the adapter of its channel needs inject())."""
-        channel = msg.channel
-        adapter = self.bench.adapters.adapter_of(channel)
-        if not hasattr(adapter, "inject"):
-            raise TypeError(f"{self}: play() needs an adapter with inject() on {channel} "
-                            f"(a simulated desk), not {type(adapter).__name__}")
-        adapter.inject(channel, channel.framing.envelope.on_send(msg.pack()))
+        play_message(self.bench, msg)
 
     def every(self, period: float, fn: Callable[[], None]) -> None:
         """Calls fn() every period seconds in a thread of its own, until the bench closes (e.g. to play a status)."""
@@ -135,7 +135,9 @@ class Node:
                 raise ValueError(f"{self}: message {key!r} has the name of a handler")
             setattr(self, key, msg)
         for fn, target in handlers:
-            self._subscriptions.append(self._subscribe(fn.__get__(self), *target))
+            sub = self._subscribe(fn.__get__(self), *target)
+            if sub is not None:
+                self._subscriptions.append(sub)
         self.on_open()
 
     def close(self) -> None:
@@ -163,10 +165,25 @@ class Node:
         name = f"{self.name}.{handler.__name__}"
         if msg is None:
             return self.comm.bus.subscribe(event, handler, name=name)
-        if event is MessageReceived:
-            ensure_received(msg)
+        seen = self._seen(msg, event)
+        if seen is None:
+            logging.getLogger(__name__).info("%s: this variant has no %s, the handler is not used", name, msg)
+            return None
 
         def deliver(ev):
-            if same_message(getattr(ev, "message", None), msg):
-                handler(ev.snapshot())
+            values = seen(ev)
+            if values is not None:
+                handler(values)
         return self.comm.bus.subscribe(event, deliver, name=name)
+
+    def _seen(self, what, event: type = MessageReceived) -> Optional[Callable]:
+        """A function event -> the values of what (a message, its class or the name of a signal), None if the event is
+        not about it. None instead of a function: this variant does not have the signal."""
+        if isinstance(what, str):
+            if self.bench.signals is None:
+                raise ValueError(f"{self}: {what!r} is a signal, the bench has no signals (Variant(signals=...))")
+            arrivals = self.bench.signals.arrivals(what)
+            return arrivals.see if arrivals is not None else None
+        if event is MessageReceived:
+            ensure_received(what)
+        return lambda ev: ev.snapshot() if same_message(getattr(ev, "message", None), what) else None

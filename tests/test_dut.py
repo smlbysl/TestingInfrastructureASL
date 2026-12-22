@@ -2,6 +2,7 @@
 
 __author__ = "İsmail Baysal"
 
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -97,7 +98,22 @@ class DutTests(unittest.TestCase):
         self.dut.on_enter_OPERATIONAL = lambda before: seen.append(("enter", before))
         self.dut.on_exit_PBIT = lambda after: seen.append(("exit", after))
         self.dut.ensure()
+        end = time.monotonic() + 1
+        while len(seen) < 2 and time.monotonic() < end:     # the hooks run in the thread that saw the state
+            time.sleep(0.002)
         self.assertEqual(seen, [("exit", "OPERATIONAL"), ("enter", "PBIT")])
+
+    def test_ready_is_known_when_ensure_returns(self):
+        self.dut.ensure()
+        written = self.dut.last_boot
+        written.ready = None
+        self.dut._state = "PBIT"
+        with self.dut._cond:                                # nobody goes on before the boot record is complete
+            t = threading.Thread(target=setattr, args=(self.dut, "state", "OPERATIONAL"))
+            t.start()
+            self.assertTrue(self.dut._cond.wait_for(lambda: self.dut._state == "OPERATIONAL", 1))
+            self.assertIsNotNone(written.to_ready)
+        t.join()
 
     def test_fault_and_recovery(self):
         self.dut.ensure()

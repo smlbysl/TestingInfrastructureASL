@@ -273,4 +273,14 @@ Kullanıcı kararı: yapı belirli bir hatta özgü değil, genel.
 | `asl_testing/bench/signals.py`, `bench.py` | `TxGroup` değerleri test / suite sonunda geri yazılır (sayaç ve CRC sürer) |
 | `projects/variant_example/` | Komut A'da tek, B'de iki mesaj; aynı `signals.command.send(...)` |
 
-Sıradaki: 5 DUT / node / kurallarda sinyal adı, 6 arayüz, sihirbaz, kılavuzlar. Gerçek cihazda denenmedi.
+### Adım 5: DUT, node ve kurallarda sinyal adları
+
+| Dosya | Değişiklik |
+|---|---|
+| `asl_testing/bench/group.py` | `Arrivals` (bir sinyalin gelişi, mesaj sayısından bağımsız), `RxGroup.play()` |
+| `asl_testing/bench/node.py`, `dut.py` | `@on("status")`, `@on("status.mode")`, `heartbeat = "status"` |
+| `asl_testing/testing/rules.py` | Mesaj kuralları sinyal adı alır; `bind`, `absent`, `MessageRule.seen(event)` değerleri verir. `Periodic` `period` / `tolerance` tutar: Rules sekmesi koşulu gösterebilir |
+| `projects/variant_example/` | DUT, node ve ortak kurallar tek yazılır |
+| `tests/test_signal_names.py` | Bir ve iki mesajla aynı çağrılar, aynı kural sonuçları |
+
+Sıradaki: 6 arayüz, sihirbaz, kılavuzlar. Gerçek cihazda denenmedi.

@@ -1,10 +1,15 @@
-"""Rules of variant B only, checked in every test beside the common ones (Bench(rules=...))."""
+"""Rules checked in every test."""
 
 __author__ = "İsmail Baysal"
 
-from asl_testing import Range
-from projects.variant_example.icd.variant_b.messages import health_b
+from asl_testing import InList, Range
+
+
+def project_rules():
+    """Common to the variants (Bench(rules=...))."""
+    return [InList("status", "mode", [0, 2, 4])]
 
 
 def rules_b():
-    return [Range(health_b, "voltage", 20, 32)]
+    """Only for variant B (its line in variants.py), beside the common ones."""
+    return [Range("health", "voltage", 20, 32)]

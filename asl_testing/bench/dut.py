@@ -62,7 +62,7 @@ from typing import Callable, Optional
 from asl_testing.bench.node import Node
 from asl_testing.events.types import DutStateChanged, DutStateTooLong, MessageReceived
 from asl_testing.testing import log, verify
-from asl_testing.testing.rules import Rule, ensure_received, same_message
+from asl_testing.testing.rules import Rule
 
 OFF, LOST, NO_RESPONSE = "OFF", "LOST", "NO_RESPONSE"
 
@@ -90,7 +90,7 @@ class DutNotReady(Exception):
 
 
 class Dut(Node):
-    heartbeat = None                        # a message (object or class); None: no OFF / LOST from the DUT
+    heartbeat = None                        # a message (object or class) or a signal ("status", "status.mode"); None: no OFF / LOST from the DUT
     lost_after: float = 1.0
     boot_timeout: float = 10.0
     ready: str = "OPERATIONAL"
@@ -124,11 +124,13 @@ class Dut(Node):
             now = time.time()
             self._state, self._since, self._too_long = new, now, False
             self.history.append((now, before, new))
+            boot = self.last_boot
+            booted = new == self.ready and boot is not None and boot.ready is None
+            if booted:
+                boot.ready = now                    # before a waiting ensure() goes on: the test reads last_boot
             self._cond.notify_all()
         log.info(f"DUT {before or '-'} -> {new}")
-        boot = self.last_boot
-        if new == self.ready and boot is not None and boot.ready is None:
-            boot.ready = now
+        if booted:
             beat = f"{boot.to_first_beat:.2f} s" if boot.first_beat is not None else "-"
             log.info(f"DUT boot: first heartbeat {beat}, {new} {boot.to_ready:.2f} s")
         hooks = ([(f"on_exit_{before}", new)] if before is not None else []) + [(f"on_enter_{new}", before)]
@@ -229,10 +231,12 @@ class Dut(Node):
         super().attach()
         if self.heartbeat is not None:
             beat = self.heartbeat
-            ensure_received(beat)
+            seen = self._seen(beat)
+            if seen is None:
+                raise ValueError(f"{type(self).__name__}.heartbeat = {beat!r}: this variant does not have the signal")
 
             def alive(event):
-                if same_message(getattr(event, "message", None), beat):
+                if seen(event) is not None:
                     self._last_beat = now = time.time()
                     boot = self.last_boot
                     if boot is not None and boot.first_beat is None:
