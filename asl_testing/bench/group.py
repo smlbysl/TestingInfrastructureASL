@@ -453,19 +453,24 @@ TxGroup._base = TxGroup
 
 
 class GroupHistory:
-    """group.history: questions about the packets received so far (after: a mark; default: all that are kept)."""
+    """group.history: questions about the packets received so far (after: a mark; default: all that are kept).
+    rec.history(group) of an @after_event record: the same questions about the packets of its window."""
 
-    def __init__(self, group: RxGroup):
+    def __init__(self, group: RxGroup, histories: Optional[list] = None):
         self._group = group
+        self._histories = histories                     # one per message; None: their live rx_history
+
+    def _scan(self, after: int) -> "_Scan":
+        return _Scan(self._group, after, self._histories)
 
     def first(self, condition: Optional[Callable] = None, *, after: int = 0, **values) -> Optional[GroupRecord]:
         """The first time the values were these / the condition held; None: never."""
         test = self._group._condition(condition, values)
-        return next(_Scan(self._group, after).matches(test), None)
+        return next(self._scan(after).matches(test), None)
 
     def where(self, condition: Optional[Callable] = None, *, after: int = 0, **values) -> list[GroupRecord]:
         """Every packet at which the values were these / the condition held, oldest first."""
-        return list(_Scan(self._group, after).matches(self._group._condition(condition, values)))
+        return list(self._scan(after).matches(self._group._condition(condition, values)))
 
     def changes(self, name: str, *, after: int = 0) -> list:
         """The values name had, one after the other, without repeats: [0, 1, 2]."""
@@ -478,27 +483,28 @@ class GroupHistory:
                 return False
             found.append(value)
             return True
-        list(_Scan(self._group, after).matches(differs))
+        list(self._scan(after).matches(differs))
         return found
 
 
 class _Scan:
     """Goes once over the packets of a group after a mark, in arrival order; again: only over the new ones."""
 
-    def __init__(self, group: RxGroup, after: int):
+    def __init__(self, group: RxGroup, after: int, histories: Optional[list] = None):
         self.group = group
+        self.histories = histories or [msg.rx_history for msg in group.messages]
         self.done = [after] * len(group.messages)       # per message: two channels are read by two threads
         self.fresh: dict[int, Any] = {}                 # the last packet of each message after the mark
         self.known: dict[int, Any] = {}                 # the last one at all
-        for i, msg in enumerate(group.messages):
-            before = msg.rx_history.since(0, until=after)
+        for i, history in enumerate(self.histories):
+            before = history.since(0, until=after)
             if before:
                 self.known[i] = before[-1].snapshot()
 
     def matches(self, test: Callable[[GroupValues], bool]):
         new: list[tuple[int, int, Record]] = []
-        for i, msg in enumerate(self.group.messages):
-            records = msg.rx_history.since(self.done[i])
+        for i, history in enumerate(self.histories):
+            records = history.since(self.done[i])
             if records:
                 self.done[i] = records[-1].seq
                 new += [(r.seq, i, r) for r in records]

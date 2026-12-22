@@ -26,6 +26,10 @@ Used on tests:
             rep = rec.history(fault_report).last()   # RX in the window (the same methods as msg.rx_history)
             verify_true(rep.seq > cmd.seq, "Answer after the command")
 
+With variants the record answers under the common names too, like signals.status.history (asl_testing/bench/group.py):
+
+            rec.history(signals.status).first(mode=1)       # when was mode 1 for the first time in the window
+
 The mark belongs to whoever starts the event: in a live test the test starts it (bench.mark() at its start); in an
 @after_event class the bench starts it, so the mark is set once, right before the trigger, and every test of the class
 reads the same frozen copy (its order does not matter).
@@ -83,7 +87,8 @@ class EventDef:
 def event_def(name: str, requires: Optional[str] = None, until: Union[str, Callable, None] = None,
               timeout: float = 5.0, extra: float = 0.0, messages: Optional[list] = None):
     """Defines an event: the body is its trigger, fn(bench). until: a DUT state or a function of bench (true: the
-    end); None: the window is only `extra` seconds. messages: the RX messages to copy (default: every one)."""
+    end); None: the window is only `extra` seconds. messages: the RX messages to copy, or signal names
+    ("status"; one this variant does not have is left out). Default: every one."""
     if requires is not None and not isinstance(requires, str):
         raise TypeError("requires: the name of a precondition")
 
@@ -184,12 +189,27 @@ class EventRecord:
         """Seconds from the trigger to the end (until)."""
         return self.end_time - self.start_time
 
-    def history(self, msg) -> MessageHistory:
-        """The packets of msg received in the window (the methods of msg.rx_history: all, last, first, since)."""
+    def history(self, msg):
+        """The packets of msg received in the window (the methods of msg.rx_history: all, last, first, since).
+        A signal with common names (signals.status): the methods of its history: first(mode=1), where, changes."""
+        from asl_testing.bench.group import Group, GroupHistory, RxGroup
+
+        if isinstance(msg, Group):
+            if not isinstance(msg, RxGroup):
+                raise TypeError(f"{type(msg).__name__} is sent, not received: rec.sent(message) has the sends")
+            missing = [type(m).__name__ for m in msg.messages if _key(m) not in self._rx]
+            if missing:
+                raise LookupError(f"event {self.name!r} did not record {', '.join(missing)} of {type(msg).__name__} "
+                                  f"(messages= of its @event_def)")
+            return GroupHistory(msg, [self._rx[_key(m)] for m in msg.messages])
         return self._rx.get(_key(msg)) or MessageHistory.frozen([], type(msg).__name__)
 
     def sent(self, msg) -> MessageHistory:
         """The sends of msg in the window, with the same seq order as the received ones."""
+        from asl_testing.bench.group import Group
+
+        if isinstance(msg, Group):
+            raise TypeError(f"rec.sent() takes a message, not the group {type(msg).__name__}")
         return self._tx.get(_key(msg)) or MessageHistory.frozen([], type(msg).__name__)
 
 
@@ -260,10 +280,28 @@ def run_event(bench, ev: EventDef) -> EventRecord:
     return EventRecord(ev.name, start, end, t0, t_end, t_window, states, rx, tx)
 
 
+def _messages_of(bench, ev: EventDef) -> list:
+    """The messages= of the event, a signal name ("status") as its messages; one this variant does not have: none."""
+    found = []
+    for msg in ev.messages:
+        if not isinstance(msg, str):
+            found.append(msg)
+            continue
+        if bench.signals is None:
+            raise ConditionFailed(f"event {ev.name!r}: messages has the signal {msg!r}, but the bench has no variants")
+        try:
+            if bench.signals.has(msg):
+                signal = getattr(bench.signals, msg.partition(".")[0])
+                found += getattr(signal, "messages", None) or [signal]
+        except ValueError as error:
+            raise ConditionFailed(f"event {ev.name!r}: {error}") from None
+    return found
+
+
 def _rx_messages(bench, ev: EventDef) -> list:
     if ev.messages is not None:
         found = []
-        for msg in ev.messages:
+        for msg in _messages_of(bench, ev):
             same = type(msg)._registry._find_same(msg) if not msg._registered else msg
             if same is None or same.rx_history is None:
                 raise ConditionFailed(f"event {ev.name!r}: {type(msg).__name__} is not received (not registered)")

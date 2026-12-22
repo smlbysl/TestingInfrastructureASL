@@ -9,6 +9,7 @@ import pytest
 
 from asl_testing import Bench
 from asl_testing.ui.inbench import current_bench
+from projects.variant_example import conditions  # noqa: F401  (defines "off" and "powerup")
 from projects.variant_example.channels import Channels
 from projects.variant_example.header import ProjectBase
 from projects.variant_example.rules import project_rules

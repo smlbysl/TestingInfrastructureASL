@@ -9,6 +9,7 @@ from ctypes import c_int16, c_uint8, c_uint16, c_uint32
 from asl_testing import (BaseMessageStructure, Bench, Channel, ChannelSet, Convert, Counter, Direction, Dut, InList,
                          MessageSent, Node, NotReceived, Periodic, Range, ReceivedWithin, RxGroup, Signals, Signature,
                          Station, TxGroup, Variant, on)
+from asl_testing.testing.conditions import ConditionFailed, EventDef, run_event
 
 
 class Ch(ChannelSet):
@@ -278,6 +279,61 @@ class RuleTests(Case):
             Range("status.mode", "mode", 0, 1)
         with self.assertRaisesRegex(ValueError, "the bench has no signals"):
             self.open(None, node=False, variant=False, rules=[Range("status", "mode", 0, 1)])
+
+
+class RecordTests(Case):
+    """rec.history(signals.status) of an @after_event record."""
+
+    def record(self, bench, messages=None):
+        status = bench.signals.status
+
+        def start(b):
+            for mode in (0, 0, 1, 2):
+                status.play(mode=mode, temp=20 + mode, serial=5)
+        status.play(mode=1, temp=50, serial=5)                      # before the event: not in the record
+        self.until(lambda: status.history.first(mode=1, temp=50))
+        rec = run_event(bench, EventDef("start", start, None, lambda b: status.history.first(mode=2), 1.0, 0.02,
+                                        messages))
+        status.play(mode=7, temp=90, serial=5)                      # after it: not in the record either
+        self.until(lambda: status.mode == 7)
+        return rec
+
+    def test_the_same_answers_on_both(self):
+        for signals in (One, Two):
+            with self.subTest(signals.__name__):
+                bench = self.open(signals)
+                rec = self.record(bench)
+                history = rec.history(bench.signals.status)
+                first = history.first(mode=1)
+                self.assertTrue(rec.start < first.seq <= rec.end)
+                self.assertEqual(history.changes("mode"), [0, 1, 2])
+                self.assertEqual(history.changes("mode", after=first.seq), [2])
+                self.assertEqual(len(history.where(mode=0)), 2)
+                self.assertEqual(history.first(lambda s: s.mode == 2 and s.temp == 22).snapshot().temp, 22)
+                self.assertIsNone(history.first(mode=7))
+                self.assertIsNone(history.first(temp=50))
+                with self.assertRaisesRegex(AttributeError, "no 'mod'"):
+                    history.first(mod=1)
+
+    def test_messages_by_signal_name(self):
+        for signals in (One, Two):                                  # One has no fault: left out
+            with self.subTest(signals.__name__):
+                bench = self.open(signals)
+                rec = self.record(bench, ["status", "fault"])
+                self.assertEqual(rec.history(bench.signals.status).changes("mode"), [0, 1, 2])
+        rec = self.record(bench, [bench.signals.status.messages[0]])
+        with self.assertRaisesRegex(LookupError, "did not record half_2 of Status"):
+            rec.history(bench.signals.status)
+        with self.assertRaisesRegex(ConditionFailed, "no 'stat'"):
+            self.record(bench, ["stat"])
+
+    def test_a_sent_group_is_an_error(self):
+        bench = self.open(One)
+        rec = self.record(bench)
+        with self.assertRaisesRegex(TypeError, "is sent, not received"):
+            rec.history(bench.signals.command)
+        with self.assertRaisesRegex(TypeError, "takes a message"):
+            rec.sent(bench.signals.command)
 
 
 if __name__ == "__main__":

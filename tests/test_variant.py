@@ -338,7 +338,7 @@ class ExampleTests(unittest.TestCase):
         for name, run in runs.items():
             with self.subTest(name):
                 self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-                self.assertTrue(re.search(r"4 passed, 1 skipped", run.stdout), run.stdout)
+                self.assertTrue(re.search(r"6 passed, 1 skipped", run.stdout), run.stdout)
         self.assertIn("variant A: the test is for variants with health", runs["sim_a"].stdout)
         self.assertIn("variant B: the test is for variants with status.serial", runs["sim_b"].stdout)
 

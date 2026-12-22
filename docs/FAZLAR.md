@@ -297,7 +297,16 @@ Kullanıcı kararı: yapı belirli bir hatta özgü değil, genel.
 | `tools/manual/` | Arayüz: Variant seçme; kod: Variant sekmesi |
 | `tests/test_ui_variant.py` | Yeni testler |
 
-Gerçek cihazda denenmedi. Açık: `@after_event` kaydında grup sorgusu.
+### Adım 7: `@after_event` kaydında ortak ad
+
+| Dosya | Değişiklik |
+|---|---|
+| `asl_testing/testing/conditions.py` | `rec.history(signals.status)`; `@event_def(messages=["status"])` |
+| `asl_testing/bench/group.py` | `GroupHistory` kaydın donmuş paketlerini de okur |
+| `projects/variant_example/` | `conditions.py`, `TestPowerUp` |
+| `tests/test_signal_names.py` | `RecordTests` |
+
+Gerçek cihazda denenmedi.
 
 ## Faz 13: hata enjeksiyonu
 
