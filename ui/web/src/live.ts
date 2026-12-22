@@ -71,6 +71,8 @@ export interface ServerStatus {
   busy: boolean;
   owner: 'idle' | 'ui' | 'external' | 'bench';
   bench_open?: boolean;
+  /** Koşu arayüzde açık Bench'in içinde (asl_testing.ui.inbench). */
+  in_bench?: boolean;
   pid?: number | null;
   run?: string | null;
   argv: string[];

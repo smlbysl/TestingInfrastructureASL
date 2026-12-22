@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 from asl_testing import Bench
+from asl_testing.ui.inbench import current_bench
 import projects.example_project.conditions  # noqa: F401  (@precondition_def / @event_def of the project)
 from projects.example_project.channels import MyChannels
 from projects.example_project.header import ProjectBase
@@ -28,7 +29,11 @@ PROJECTS = [ProjectBase]
 
 @pytest.fixture(scope="session")
 def bench():
-    """Opened bench (adapters + Comm); closed when the run ends."""
+    """Opened bench (adapters + Comm); closed when the run ends. Run from asl-ui while its bench is open: that bench."""
+    shared = current_bench()
+    if shared is not None:
+        yield shared                                # it belongs to the interface: not closed here
+        return
     for project in PROJECTS:
         project.clear_registry()
     # log_dir: one folder per run, logs/runs/<date_time>_<station>/traffic.csv + errors.log

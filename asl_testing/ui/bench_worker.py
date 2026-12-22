@@ -13,13 +13,19 @@ of their own, so a manual step can be answered while power on waits: the questio
 
 Commands: status, power {on}, power_cycle, dut_request {state}, node_set {name, attr, value}, node_close {name},
 node_open {name}, create {class, args, period}, set {key, fields}, send {key}, start {key}, stop {key},
-remove {key}, answer {yes}, close.
+remove {key}, answer {yes}, run {args}, run_stop, close.
+
+run: pytest inside this bench (asl_testing.ui.inbench): {"event": "run_begin"}, {"event": "run_output", "line"} ...,
+{"event": "run_end", "code"}. While it goes, the commands that change the bench are refused (status, answer and
+run_stop are not). The protocol has a file descriptor of its own, so what pytest and the tests print never mixes
+with it.
 """
 
 __author__ = "İsmail Baysal"
 
 import argparse
 import importlib
+import os
 import inspect
 import json
 import queue
@@ -34,12 +40,64 @@ from asl_testing.ui.project import Project
 
 _out_lock = threading.Lock()
 SIMPLE = (int, float, str, bool, type(None))
+_proto = None                                           # the protocol stream (a copy of the first stdout)
+_proto_in = None                                        # the commands (a copy of the first stdin)
+READ_ONLY = {"status", "answer", "run_stop"}
+
+
+def _protocol_stream():
+    """The protocol keeps the original stdin / stdout on descriptors of its own: descriptor 1 then goes to stderr
+    and descriptor 0 to the null device, so a print of the project never writes into the protocol and pytest
+    (which takes descriptors 0, 1 and 2 while it captures) never closes the commands."""
+    global _proto, _proto_in
+    if _proto is None:
+        try:
+            _proto = os.fdopen(os.dup(sys.stdout.fileno()), "w", encoding="utf-8", buffering=1)
+            _proto_in = os.fdopen(os.dup(sys.stdin.fileno()), "r", encoding="utf-8")
+            os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
+            null = os.open(os.devnull, os.O_RDONLY)
+            os.dup2(null, sys.stdin.fileno())
+            os.close(null)
+        except (OSError, ValueError, AttributeError):    # no real descriptors (tests): plain streams
+            _proto, _proto_in = sys.stdout, sys.stdin
+    return _proto
 
 
 def emit(obj: dict) -> None:
     with _out_lock:
-        sys.stdout.write(json.dumps(obj, ensure_ascii=False, default=str) + "\n")
-        sys.stdout.flush()
+        out = _proto or sys.stdout
+        out.write(json.dumps(obj, ensure_ascii=False, default=str) + "\n")
+        out.flush()
+
+
+class _Lines:
+    """A text stream that sends every line as a run_output event."""
+
+    encoding = "utf-8"
+
+    def __init__(self):
+        self._buf = ""
+
+    def write(self, text: str) -> int:
+        self._buf += text
+        while "\n" in self._buf:
+            line, self._buf = self._buf.split("\n", 1)
+            emit({"event": "run_output", "line": line})
+        return len(text)
+
+    def flush(self) -> None:
+        pass
+
+    def isatty(self) -> bool:
+        return False
+
+    def fileno(self) -> int:
+        raise OSError("not a file")
+
+    def close_line(self) -> None:
+        if self._buf:
+            emit({"event": "run_output", "line": self._buf})
+            self._buf = ""
 
 
 def _load(spec: str):
@@ -97,6 +155,8 @@ class Worker:
         self.bench.open()
         self.mine: dict = {}                            # key -> message made from the page
         self.closed_nodes: set = set()
+        self.testing = False
+        self._run_lock = threading.Lock()
 
     # ---------------------------------------------------------------- manual steps
 
@@ -196,10 +256,45 @@ class Worker:
             for reg in base.families():
                 yield from list(reg.all)
 
+    def run_tests(self, args: list) -> dict:
+        """pytest inside this bench; one run at a time."""
+        from asl_testing.ui import inbench
+        for a in args:
+            if not isinstance(a, str):
+                raise ValueError(f"pytest argument {a!r}")
+        if not self._run_lock.acquire(blocking=False):
+            raise ValueError("a run is going inside the bench already")
+        try:
+            self.testing = True
+            emit({"event": "run_begin", "args": args})
+            self.bench.marker("UI_RUN_BEGIN", " ".join(args) or "all")
+            out = _Lines()
+            code = 3
+            try:
+                code = inbench.run(self.bench, self.project.root, args, out)
+            except BaseException as e:                  # noqa: BLE001
+                out.write(f"asl-ui: the run failed: {type(e).__name__}: {e}\n")
+            finally:
+                out.close_line()
+                self.bench.marker("UI_RUN_END", str(code))
+            emit({"event": "run_end", "code": code})
+            return {"code": code}
+        finally:
+            self.testing = False
+            self._run_lock.release()
+
     def handle(self, cmd: str, req: dict):
         b = self.bench
+        if self.testing and cmd not in READ_ONLY:
+            raise ValueError("a test run is going inside the bench: wait for it or stop it")
         if cmd == "status":
-            return self.status()
+            return {**self.status(), "testing": self.testing}
+        if cmd == "run":
+            return self.run_tests(list(req.get("args") or []))
+        if cmd == "run_stop":
+            from asl_testing.ui import inbench
+            inbench.stop()
+            return {"stopping": self.testing}
         if cmd == "power":
             (b.dut.power_on if req.get("on") and b.dut else b.power.on if req.get("on") else
              b.dut.power_off if b.dut else b.power.off)()
@@ -277,6 +372,7 @@ def main(argv=None) -> int:
     ap.add_argument("--station", required=True)
     ap.add_argument("--log-dir", required=True)
     args = ap.parse_args(argv)
+    _protocol_stream()
     try:
         worker = Worker(Path(args.root), Path(args.station), Path(args.log_dir))
     except Exception as e:                              # noqa: BLE001
@@ -290,7 +386,7 @@ def main(argv=None) -> int:
         except BaseException as e:                      # noqa: BLE001  (verify failures are AssertionError)
             emit({"id": req.get("id"), "ok": False, "error": f"{type(e).__name__}: {e}"})
 
-    for line in sys.stdin:
+    for line in (_proto_in or sys.stdin):
         try:
             req = json.loads(line)
         except ValueError:

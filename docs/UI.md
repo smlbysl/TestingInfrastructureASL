@@ -141,8 +141,41 @@ Bench sekmesi → **Etkileşimli** (ya da sağ üstteki Open Bench). Seçili ist
 - Mesaj gönderme: kayıtlı TX mesajları ve "Yeni gönderim satırı" (mesaj sınıfı + kurucu değerleri + periyot).
   Alan değerleri yazılır, tek gönderim ya da periyodik başlat / durdur. Aynı liste Trace'in sağ panelinde de var.
 
-Tek sahip kuralı: Bench açıkken test koşusu başlatılamaz, istasyon ve test dosyaları yazılamaz; koşu sürerken
-Bench açılamaz.
+Tek sahip kuralı: Bench açıkken istasyon ve test dosyaları yazılamaz; ayrı bir pytest koşusu sürerken Bench
+açılamaz.
+
+### Bench açıkken test koşusu
+
+Bench açıkken Run, testleri yeni bir Bench açmadan **açık Bench'in içinde** koşar
+(`asl_testing/ui/inbench.py`: Bench sürecinde `pytest.main`). Bağlantı kopmaz, node'lar ve periyodikler çalışmaya
+devam eder; trafik Bench'in koşu klasörüne yazılır, sayfa ilerlemeyi aynı Trace'te gösterir.
+
+- Her test yine `bench.test()` içinde koşar: testin başlattıkları sonunda geri alınır, sizin arayüzden
+  başlattıklarınız kalır (bir test sizin periyodiğinizi durdurursa durmuş kalır).
+- Test ve conftest dosyaları her koşuda yeniden okunur; mesaj, kanal, node gibi proje modülleri okunmaz: onları
+  değiştirdiyseniz Bench'i kapatıp açın.
+- Koşu sürerken Bench'i değiştiren komutlar (gönder, başlat, güç ...) reddedilir; Stop çalışan test bitince
+  durdurur, Bench açık kalır. Bench kapatılırsa önce koşu durur.
+- conftest'teki `Bench(rules=...)` bu koşuda yoktur (Bench arayüzde açıldı).
+
+Projenin `bench` fixture'ı açık Bench'i almalı (örnek proje ve yeni proje şablonu bunu yapar; VS Code'dan koşu
+değişmez, `current_bench()` orada `None`):
+
+```python
+from asl_testing.ui.inbench import current_bench
+
+@pytest.fixture(scope="session")
+def bench():
+    shared = current_bench()            # asl-ui: koşu arayüzde açık Bench'in içinde
+    if shared is not None:
+        yield shared                    # arayüzün: burada kapatılmaz
+        return
+    with Bench(STATION, Channels, PROJECTS, log_dir=LOG_DIR) as b:
+        yield b
+```
+
+`BenchTestCase` (unittest) bunu kendisi yapar; aynı Bench'te pytest fixture'ları suite / testi başlatmışsa
+`BenchTestCase` ikinci kez başlatmaz.
 
 ## Test ve suite özelliklerini düzenleme
 
@@ -207,4 +240,5 @@ eski dosya `<logs>/.source-backup/` içine kopyalanır; koşu ya da Bench sürer
 ## Plan durumu
 
 U1-U8 yapıldı: taşıma, istasyon düzenleyici, koşu ve özellik paneli, Trace, Measurement, etkileşimli Bench, rapor,
-dekoratör düzenleme. Sonra: proje sihirbazı (Yeni proje / Aç / Farklı kaydet) ve header düzenleyici.
+dekoratör düzenleme. Sonra: proje sihirbazı (Yeni proje / Aç / Farklı kaydet), header düzenleyici, Bench açıkken
+test koşusu.

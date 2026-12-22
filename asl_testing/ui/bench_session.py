@@ -33,6 +33,12 @@ class BenchSession:
         self._pending: dict = {}                        # id -> [Event, answer, cmd]
         self._lock = threading.Lock()
         self._ready = threading.Event()
+        # a test run inside this bench (asl_testing.ui.inbench)
+        self.testing = False
+        self.test_output = collections.deque(maxlen=400)
+        self.test_code: Optional[int] = None
+        self.test_args: list = []
+        self.selection: list = []
 
     @property
     def is_open(self) -> bool:
@@ -73,6 +79,14 @@ class BenchSession:
         proc = self.proc
         if proc is None:
             return {"open": False}
+        if self.testing and proc.poll() is None:        # the run inside stops first (its teardowns run)
+            try:
+                self.request("run_stop", wait=5.0)
+            except Exception:                           # noqa: BLE001
+                pass
+            end = time.time() + wait
+            while self.testing and time.time() < end and proc.poll() is None:
+                time.sleep(0.1)
         if proc.poll() is None:
             try:
                 proc.stdin.write(json.dumps({"cmd": "close"}) + "\n")
@@ -113,6 +127,37 @@ class BenchSession:
             raise ValueError(answer.get("error", "failed"))
         return answer.get("result") or {}
 
+    def run_tests(self, tests: Optional[list] = None, keyword: str = "") -> dict:
+        """pytest inside the open bench (instead of a run of its own): same selection as Runner.start()."""
+        if not self.is_open:
+            raise ValueError("the bench is not open")
+        if self.testing:
+            raise Busy("a run is going inside the bench already")
+        args = []
+        if keyword:
+            args += ["-k", keyword]
+        for t in tests or []:
+            if not isinstance(t, str) or t.startswith("-"):
+                raise ValueError(f"test {t!r}")
+            args.append(t)
+        self.selection = list(tests or [])
+        self.test_output.clear()
+        self.test_code = None
+        self.test_args = args
+        self.testing = True                             # until run_end comes
+        try:
+            answer = self.request("run", wait=0.5, args=args)
+        except Exception:
+            self.testing = False
+            raise
+        return {"in_bench": True, "run": self.run, "argv": args, **({} if answer.get("pending") else answer)}
+
+    def stop_tests(self) -> dict:
+        if not self.testing:
+            return {"stopped": False}
+        self.request("run_stop", wait=5.0)
+        return {"stopped": True, "in_bench": True}
+
     def answer(self, yes: bool) -> dict:
         if not self.is_open:
             raise ValueError("the bench is not open")
@@ -124,7 +169,7 @@ class BenchSession:
 
     def status(self) -> dict:
         out = {"open": self.is_open, "station": self.station, "run": self.run, "question": self.question,
-               "error": self.error, "log": list(self.log)[-30:]}
+               "error": self.error, "log": list(self.log)[-30:], "testing": self.testing}
         if out["open"]:
             try:
                 out["bench"] = self.request("status", wait=5.0)
@@ -153,6 +198,15 @@ class BenchSession:
                 self.error = msg.get("error", "failed")
             elif event == "question":
                 self.question = msg.get("text", "")
+            elif event == "run_begin":
+                self.testing = True
+                self._note("run", True, " ".join(msg.get("args") or []) or "all tests")
+            elif event == "run_output":
+                self.test_output.append(str(msg.get("line", "")))
+            elif event == "run_end":
+                self.test_code = msg.get("code")
+                self.testing = False
+                self._note("run", self.test_code in (0, 5), f"pytest exit {self.test_code}")
             elif "id" in msg:
                 item = self._pending.get(msg["id"])
                 if item is not None:
@@ -163,7 +217,11 @@ class BenchSession:
                                    msg.get("error", "") if not msg.get("ok") else json.dumps(msg.get("result"))[:200])
                     if item[3]:                         # answered after the page stopped waiting
                         self._pending.pop(msg["id"], None)
+        if self.testing:                                # the process ended in the middle of a run
+            self.test_code = self.test_code if self.test_code is not None else 3
+            self._note("run", False, "the bench process ended during the run: " + " | ".join(list(self.stderr)[-3:]))
         self._ready.clear()
+        self.testing = False
 
     def _read_err(self, proc: subprocess.Popen) -> None:
         for line in proc.stderr:

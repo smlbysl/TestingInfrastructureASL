@@ -227,7 +227,6 @@ class InteractiveBenchTests(Api, unittest.TestCase):
         self.assertTrue(opened["open"])
         status = self.get("/api/status")
         self.assertEqual((status["owner"], status["run"]), ("bench", opened["run"]))
-        self.assertEqual(self.error("/api/run", {"station": "sim"}), 409)                    # one owner
         self.assertEqual(self.error("/api/bench/open", {"station": "sim"}), 409)
         self.assertEqual(self.post("/api/bench/cmd", {"cmd": "power", "on": True}), {"is_on": True})
         end = time.time() + 5
@@ -255,6 +254,41 @@ class InteractiveBenchTests(Api, unittest.TestCase):
         sent = [r for r in traffic if r[2] == "TX" and r[5] == "0x3300000002"]
         self.assertGreaterEqual(len(sent), 2)                                               # send + periodic
         self.assertEqual(self.get("/api/status")["owner"], "idle")
+
+    def wait_run(self, timeout=120):
+        end = time.time() + timeout
+        while time.time() < end and self.get("/api/bench")["testing"]:
+            time.sleep(0.2)
+        return self.get("/api/status")
+
+    def test_run_inside_the_bench(self):
+        """Run while the bench is open: pytest inside it, the page's periodic goes on, the bench stays open."""
+        opened = self.post("/api/bench/open", {"station": "sim"})
+        key = self.post("/api/bench/cmd", {"cmd": "create", "class": "comut", "args": [1, 2, 0x34], "period": 0.05})["key"]
+        self.post("/api/bench/cmd", {"cmd": "start", "key": key})
+        self.get("/api/tests")
+        file = "projects/example_project/tests/test_example_pytest.py"
+        started = self.post("/api/run", {"tests": [file]})
+        self.assertTrue(started["in_bench"])
+        self.assertEqual(started["run"], opened["run"])
+        self.assertEqual(self.error("/api/bench/cmd", {"cmd": "stop", "key": key}), 400)    # locked while it runs
+        status = self.wait_run()
+        self.assertEqual((status["owner"], status["returncode"]), ("bench", 0))
+        self.assertIn("passed", status["output"][-1])
+        for name in ("projects/example_project/tests/test_example_unittest.py", file):     # BenchTestCase, again
+            self.post("/api/run", {"tests": [name]})
+            self.assertEqual(self.wait_run()["returncode"], 0, name)
+        row = next(m for m in self.get("/api/bench")["bench"]["messages"] if m["key"] == key)
+        self.assertTrue(row["running"])                                                    # the page's periodic
+        live = self.get(f"/api/runs/{opened['run']}/live?offset=0")["lines"]
+        starts = [e for e in live if e["type"] == "run_start" and e.get("in_bench")]
+        self.assertEqual(len(starts), 3)
+        self.assertEqual(starts[0]["total"], 9)
+        self.assertTrue(any(e["type"] == "test_end" and e["outcome"] == "passed" for e in live))
+        self.post("/api/run", {"tests": ["projects/example_project/tests"]})
+        self.assertTrue(self.post("/api/run/stop")["in_bench"])
+        self.assertEqual(self.wait_run()["returncode"], 2)                                 # stopped after a test
+        self.assertTrue(self.get("/api/bench")["open"])
 
 
 class DecoratorEditTests(Api, unittest.TestCase):

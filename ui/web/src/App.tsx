@@ -235,7 +235,8 @@ export default function App() {
         const s = await L.api<L.ServerStatus>('status');
         setServerStatus((prev) => {
           // arayüzün başlattığı koşu bitti: pytest hata koduyla bittiyse (2+: kesildi, kullanım hatası ...) çıktısını göster
-          if (prev?.busy && !s.busy && liveRunRef.current) {
+          const ended = (prev?.busy && !s.busy) || (prev?.owner === 'ui' && s.owner !== 'ui');   // Bench içindeki koşu da
+          if (ended && liveRunRef.current) {
             // koşu bitti: son raporu yükle (adımların tamamı, kurallar, ihlaller)
             const run = liveRunRef.current;
             window.setTimeout(() => {
@@ -349,7 +350,7 @@ export default function App() {
     for (const ln of lines) {
       if (ln.type === 'run_start') {
         runT0Ref.current = ln.t;
-        if (!benchOwnsHwRef.current) setRunProgress({ done: 0, total: ln.total || 0, current: '', failed: 0 });
+        if (ln.in_bench || !benchOwnsHwRef.current) setRunProgress({ done: 0, total: ln.total || 0, current: '', failed: 0 });
         stream.push(`[asl] ▶ RUN station=${ln.station || '-'} · ${ln.total} test${ln.pid ? ` · pid ${ln.pid}` : ''}`);
       } else if (ln.type === 'test_start') {
         currentTestRef.current = ln.tc_id;
@@ -478,16 +479,26 @@ export default function App() {
 
   const liveRunTests = async (ids: string[]) => {
     try {
-      await L.api('run', { station: station?.id, tests: ids });
-      notify(tt('pytest başlatıldı: {n} test', { n: ids.length || tests.length }));
+      const r = await L.api<{ in_bench?: boolean }>('run', { station: station?.id, tests: ids });
+      notify(
+        r.in_bench
+          ? t("Testler açık Bench'in içinde koşuyor (Bench kapanmaz, sizin başlattıklarınız kalır)")
+          : tt('pytest başlatıldı: {n} test', { n: ids.length || tests.length })
+      );
     } catch (e) {
       notify(tt('Koşu başlatılamadı: {e}', { e: (e as Error).message }));
     }
   };
   const liveStop = async () => {
     try {
-      const r = await L.api<{ stopped: boolean }>('run/stop', {});
-      notify(r.stopped ? t('Durdurma istendi (Ctrl+C gibi): teardown çalışır, Bench kapanır.') : t('Bu arayüzün başlattığı koşu yok.'));
+      const r = await L.api<{ stopped: boolean; in_bench?: boolean }>('run/stop', {});
+      notify(
+        !r.stopped
+          ? t('Bu arayüzün başlattığı koşu yok.')
+          : r.in_bench
+            ? t('Durdurma istendi: çalışan test bitince koşu durur; Bench açık kalır.')
+            : t('Durdurma istendi (Ctrl+C gibi): teardown çalışır, Bench kapanır.')
+      );
     } catch (e) {
       notify((e as Error).message);
     }

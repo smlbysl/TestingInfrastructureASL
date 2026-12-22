@@ -180,6 +180,7 @@ from pathlib import Path
 import pytest
 
 from asl_testing import Bench
+from asl_testing.ui.inbench import current_bench
 import lib.project.conditions  # noqa: F401  (@precondition_def / @event_def of the project)
 from lib.project.channels import Channels
 from lib.project.header import ProjectBase
@@ -193,7 +194,11 @@ PROJECTS = [ProjectBase]
 @pytest.fixture(scope="session")
 def bench():
     """Opened bench (adapters + Comm); closed when the run ends. The message objects of lib/icd/instances.py stay
-    registered (no clear_registry here)."""
+    registered (no clear_registry here). Run from asl-ui while its bench is open: that bench."""
+    shared = current_bench()
+    if shared is not None:
+        yield shared                                                    # it belongs to the interface
+        return
     with Bench(STATION, Channels, PROJECTS, log_dir=LOG_DIR) as b:      # rules=[...]: every test
         yield b
 

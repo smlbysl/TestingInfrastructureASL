@@ -462,7 +462,6 @@ export const EN: Record<string, string> = {
   "Etkileşimli": "Interactive",
   "Etkileşimli Bench": "Interactive bench",
   "Açık: {s} · trafik {r} klasörüne yazılıyor (Trace ve Measurement bu koşuyu gösterir).": "Open: {s} · traffic goes to {r} (Trace and Measurement show this run).",
-  "Kapalı. Açınca {s} istasyonuyla bir Bench ayrı süreçte açılır; açıkken test koşusu başlatılamaz.": "Closed. Opening it makes a Bench with station {s} in a process of its own; no test run can start while it is open.",
   "Bench'i kapat": "Close the bench",
   "Bench'i aç": "Open the bench",
   "Bir koşu sürüyor: donanımın tek sahibi olur.": "A run is going: the hardware has one owner.",
@@ -610,4 +609,7 @@ export const EN: Record<string, string> = {
   "kopya (logs/, local.toml hariç)": "copy (without logs/, local.toml)",
   "asl-ui new <klasör>": "asl-ui new <folder>",
   "Header yazıldı; testler yeniden toplanıyor…": "Header written; collecting the tests again…",
+  "Testler açık Bench'in içinde koşuyor (Bench kapanmaz, sizin başlattıklarınız kalır)": "The tests run inside the open bench (the bench stays open, what you started stays)",
+  "Durdurma istendi: çalışan test bitince koşu durur; Bench açık kalır.": "Stop asked: the run stops after the running test; the bench stays open.",
+  "Kapalı. Açınca {s} istasyonuyla bir Bench ayrı süreçte açılır; açıkken Run testleri bu Bench'in içinde koşar.": "Closed. Opening it opens a bench on {s} in a process of its own; while it is open, Run runs the tests inside it.",
 };

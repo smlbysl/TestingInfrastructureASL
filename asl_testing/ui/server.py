@@ -25,7 +25,7 @@ API (JSON):
     GET  /api/runs/<run>/live?offset=N  new boundary rows of traffic.csv as events (run/test start and end)
     GET  /api/runs/<run>/traffic?offset=N   new RX / TX rows of traffic.csv
     GET  /api/runs/<run>/file/<name>    traffic.csv, errors.log, spec.csv
-    POST /api/run                       {station, tests: [node ids], keyword}: starts pytest
+    POST /api/run                       {station, tests: [node ids], keyword}: starts pytest (bench open: inside it)
     POST /api/run/stop                  stops it like Ctrl+C
     POST /api/measure                   {run, signals: [[stream, path]], points}: signals of a run on one time grid
     GET  /api/bench                     the interactive bench: open, run, question, log, and the bench's state
@@ -207,6 +207,16 @@ class App:
                     events.append({"type": "test_end", "t": t, "id": ident, "tc_id": tc, "name": name,
                                    "outcome": OUTCOMES.get(result, "error"), "result": result,
                                    "duration_s": round(t - begun.pop(name, t), 3), "message": ""})
+            elif kind == "UI_RUN_BEGIN":                # a run inside the bench of the page
+                sel = self.bench.selection
+                total = len(tests) if not sel else sum(
+                    1 for x in tests if any(x["id"] == s or x["id"].startswith(s.rstrip("/") + ("::" if s.endswith(".py") else "/"))
+                                            for s in sel))
+                events.append({"type": "run_start", "t": t, "station": self.bench.station, "total": total,
+                               "pid": None, "in_bench": True})
+            elif kind == "UI_RUN_END":
+                events.append({"type": "run_end", "t": t, "summary": self.runs.summary(run).get("summary", {}),
+                               "in_bench": True, "code": text})
             elif kind in ("SUITE_BEGIN", "SUITE_END", "EVENT_BEGIN", "EVENT_END"):
                 events.append({"type": kind.lower(), "t": t, "name": text})
             else:                                       # a boundary of a newer bench: shown as it is
@@ -292,7 +302,11 @@ class Handler(BaseHTTPRequestHandler):
         if parts == ["status"]:
             status = app.runner.status()
             if app.bench.is_open:                       # the page's own bench owns the hardware
-                status.update(busy=True, owner="bench", run=app.bench.run)
+                status.update(busy=True, owner="bench", run=app.bench.run, in_bench=True,
+                              output=list(app.bench.test_output)[-60:], returncode=app.bench.test_code,
+                              argv=app.bench.test_args)
+                if app.bench.testing:                   # a run inside it: the page follows it like its own run
+                    status.update(owner="ui")
             return self._json({**status, "version": VERSION, "bench_open": app.bench.is_open})
         if parts == ["bench"]:
             return self._json(app.bench.status())
@@ -372,8 +386,9 @@ class Handler(BaseHTTPRequestHandler):
             if parts[1:] == ["bench", "cmd"]:
                 args = {k: v for k, v in body.items() if k != "cmd"}
                 return self._json(app.bench.request(str(body.get("cmd") or ""), **args))
-            if parts[1:] == ["run"] and app.bench.is_open:
-                raise Busy("the bench is open in the interface: close it first (one owner of the hardware)")
+            if parts[1:] == ["run"] and app.bench.is_open:   # inside the open bench (asl_testing.ui.inbench)
+                return self._json(app.bench.run_tests(tests=body.get("tests") or [],
+                                                      keyword=str(body.get("keyword") or "")))
             if parts[1:] == ["run"]:
                 return self._json(app.runner.start(station=str(body.get("station") or ""),
                                                    tests=body.get("tests") or [],
@@ -439,6 +454,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(app.project.measure(app.runs._path(str(body.get("run") or "")), signals,
                                                       int(body.get("points") or 300)))
             if parts[1:] == ["run", "stop"]:
+                if app.bench.testing:
+                    return self._json(app.bench.stop_tests())
                 return self._json(app.runner.stop())
             editing = parts[1:] in (["stations"], ["default-station"]) or (
                 len(parts) == 4 and parts[1] == "stations" and parts[3] == "save" and not body.get("dry_run"))

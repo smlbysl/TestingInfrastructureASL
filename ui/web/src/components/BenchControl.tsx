@@ -210,7 +210,7 @@ export const BenchControl: React.FC<Props> = ({ station, session, locked, onOpen
               <div className="text-slate-500 dark:text-slate-400">
                 {session?.open
                   ? tt('Açık: {s} · trafik {r} klasörüne yazılıyor (Trace ve Measurement bu koşuyu gösterir).', { s: session.station, r: session.run })
-                  : tt("Kapalı. Açınca {s} istasyonuyla bir Bench ayrı süreçte açılır; açıkken test koşusu başlatılamaz.", { s: station })}
+                  : tt("Kapalı. Açınca {s} istasyonuyla bir Bench ayrı süreçte açılır; açıkken Run testleri bu Bench'in içinde koşar.", { s: station })}
               </div>
             </div>
             {session?.open ? (

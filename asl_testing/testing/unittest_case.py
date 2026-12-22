@@ -24,7 +24,11 @@ _benches: dict = {}
 def shared_bench(station, channels, projects, log_dir=None):
     """The open bench of a station (opened once; closed at exit). log_dir: the run files (Bench)."""
     from asl_testing.bench.bench import Bench
+    from asl_testing.ui.inbench import current_bench
 
+    inside = current_bench()                    # asl-ui: the run is inside the bench open in the interface
+    if inside is not None:
+        return inside
     key = str(Path(station).resolve()) if isinstance(station, (str, Path)) else id(station)
     bench = _benches.get(key)
     if bench is None:
@@ -58,21 +62,35 @@ class BenchTestCase(unittest.TestCase):
         if cls.station is None:
             raise TypeError(f"{cls.__name__}: give station, channels and projects (class attributes)")
         cls.bench = shared_bench(cls.station, cls.channels, cls.projects, cls.log_dir)
-        cls.bench.begin_suite(cls)
+        # In the bench of asl-ui the pytest fixtures of the project may have begun the suite / test already
+        # (the same bench): then they end it too.
+        cls._own_suite = not _inside(cls.bench, "suite")
+        if cls._own_suite:
+            cls.bench.begin_suite(cls)
 
     @classmethod
     def tearDownClass(cls):
         try:
-            cls.bench.end_suite()
+            if getattr(cls, "_own_suite", True):
+                cls.bench.end_suite()
         finally:
             super().tearDownClass()
 
     def setUp(self):
         super().setUp()
-        self.bench.begin_test(self)
+        self._own_test = not _inside(self.bench, "test")
+        if self._own_test:
+            self.bench.begin_test(self)
 
     def tearDown(self):
         try:
-            self.bench.end_test()
+            if getattr(self, "_own_test", True):
+                self.bench.end_test()
         finally:
             super().tearDown()
+
+
+def _inside(bench, kind: str) -> bool:
+    """A suite / test of the bench has begun already (and not ended)."""
+    scopes = getattr(bench, "_scopes", None) or []
+    return bool(scopes) and scopes[-1].kind == kind
