@@ -1286,13 +1286,14 @@ class TestCanli:
 | `until` | Bitiş: DUT durumunun adı ya da `lambda bench: ...` |
 | `timeout` | Bitişin en geç geleceği süre. Geçerse sınıfın testleri ERROR olur. |
 | `extra` | Bitişten sonra kayda eklenecek süre |
-| `messages` | Saklanacak mesajlar. Yazılmazsa hepsi. |
+| `messages` | Saklanacak mesajlar ya da sinyal adları (`["status"]`). Yazılmazsa hepsi. |
 
 Kaydın içindekiler:
 
 :: rec.duration :: Tetikten bitişe kadar geçen saniye.
 :: rec.states :: `(zaman, önceki, yeni)` durum geçişleri.
 :: rec.history(msg) :: Olay sırasında gelen paketler: `first`, `last`, `all`, `since`.
+:: rec.history(signals.status) :: Variant'lı projede ortak adla: `first(mode=1)`, `where(mode=1)`, `changes("mode")`. Her variant'ta aynı satır.
 :: rec.sent(msg) :: Olay sırasında gönderilenler.
 :: rec.start_time, rec.end_time :: Tetik ve bitiş zamanı.
 

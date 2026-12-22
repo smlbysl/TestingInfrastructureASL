@@ -95,6 +95,7 @@ Test kodu (her variant'ta aynı):
 | `signals.status.history.first(mode=1, after=bench.test_mark)` | mode ilk ne zaman 1 oldu |
 | `signals.status.history.where(mode=2)` | Hepsi, eskiden yeniye |
 | `signals.status.history.changes("mode")` | `[0, 1, 2]` |
+| `bench.event_record("powerup").history(signals.status).first(mode=1)` | Aynı sorgular `@after_event` kaydında ([07_onkosul_olay.md](07_onkosul_olay.md)) |
 | `rec.seq`, `rec.timestamp`, `rec.host_time`, `rec.snapshot().temp` | Kayıt (`GroupRecord`, değerler `GroupValues`) |
 
 | `signals.command.send(mode_req=4)` | Değerleri yazar, grubun bütün mesajlarını verilen sırayla bir kez gönderir; `False`: gönderilemedi |
@@ -180,4 +181,4 @@ Bütün variant'ları koşmak istasyon başına bir koşudur (örnek projede `AS
 `Signals.make()` mesajları kurar ve adları denetler, `attach()` buna Bench bağlantısını ekler; `channels()` mesajların
 kanal adlarıdır. Arayüzde seçim: [12_arayuz.md](12_arayuz.md#variant-alanı); yeni proje: [13_proje_yapisi.md](13_proje_yapisi.md#sihirbaz).
 
-**Henüz yok:** `@after_event` kaydında grup sorgusu. Gerçek cihazda denenmedi.
+Gerçek cihazda denenmedi.

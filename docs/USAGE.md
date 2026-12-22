@@ -806,6 +806,7 @@ class TestPowerUp:
         verify_equal([yeni for _, _, yeni in rec.states],      # states: (zaman, önceki, yeni)
                      ["BOOTING", "PBIT", "OPERATIONAL"], "Durumlar")
         first = rec.history(STATUS).first()      # MessageHistory ile aynı metotlar
+        # variant'lı projede ortak adla: rec.history(signals.status).first(mode=1)
         cmd = rec.sent(CMD).last()               # gönderilenler de var; seq ile sıra
 ```
 
