@@ -1,0 +1,1068 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Koddan kullanım kılavuzu</title>
+<style>
+:root{--bg:#f6f8f9;--card:#fff;--ink:#16242c;--soft:#4d616c;--line:#d5dee2;--accent:#0b6b82;--tint:#e2eff2;
+ --code:#eef3f5;--mark:#ffdf7e;--warn:#9a4b00;--warnbg:#fff1df;--k:#8a2c73;--s:#2b6a2f;--n:#9a4b00;--d:#0b6b82;--c:#5c6f79;color-scheme:light}
+:root[data-theme=dark]{--bg:#10181d;--card:#172229;--ink:#e2eaee;--soft:#a1b3bc;--line:#2c3b44;--accent:#67c5db;--tint:#1b343d;
+ --code:#0c1317;--mark:#7d5e00;--warn:#ffb868;--warnbg:#33261a;--k:#e79ad4;--s:#96d49a;--n:#ffb868;--d:#67c5db;--c:#8ea2ac;color-scheme:dark}
+*{box-sizing:border-box}
+html{scroll-padding-top:calc(var(--top,120px) + 12px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Segoe UI",system-ui,"Helvetica Neue",Arial,sans-serif}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+code,pre{font-family:"Cascadia Mono",Consolas,"DejaVu Sans Mono",Menlo,monospace}
+a{color:var(--accent)}
+.bar{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line)}
+.row{display:flex;gap:12px;align-items:center;max-width:1320px;margin:auto;padding:10px 24px}
+.name{flex:1;min-width:0}.name b{display:block;font-size:18px;line-height:1.3}.name span{color:var(--soft);font-size:14px}
+.find{position:relative;flex:0 1 440px}
+.find input{width:100%;padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+.btn{border:1px solid var(--line);background:none;border-radius:6px;padding:7px 12px;white-space:nowrap;font-size:14px}
+.btn:hover{border-color:var(--accent)}
+#hits{position:absolute;right:0;top:calc(100% + 6px);width:min(620px,92vw);max-height:70vh;overflow:auto;background:var(--card);
+ border:1px solid var(--line);border-radius:8px;box-shadow:0 12px 32px #0003}
+#hits .info{display:flex;justify-content:space-between;gap:12px;padding:8px 14px;color:var(--soft);font-size:14px;border-bottom:1px solid var(--line)}
+#hits a{display:block;padding:9px 14px;color:var(--ink);text-decoration:none;border-bottom:1px solid var(--line)}
+#hits a:hover,#hits a.sel{background:var(--tint)}
+#hits small{display:block;color:var(--accent);font-size:13px}
+#hits a span{display:block;font-size:14px;line-height:1.45;overflow-wrap:anywhere}
+mark{background:var(--mark);color:inherit;border-radius:2px}
+.tabs{display:flex;gap:2px;max-width:1320px;margin:auto;padding:0 16px;overflow-x:auto;scrollbar-width:thin}
+.tabs button{border:0;background:none;padding:9px 9px;white-space:nowrap;color:var(--soft);border-bottom:3px solid transparent;font-size:14.5px}
+.tabs button:hover{color:var(--ink)}
+.tabs button[aria-selected=true]{color:var(--accent);border-color:var(--accent);font-weight:600}
+.pane{max-width:1320px;margin:auto;padding:28px 24px 60px;display:grid;grid-template-columns:230px minmax(0,1fr);gap:40px}
+.js .pane:not(.on){display:none}
+.side{position:sticky;top:calc(var(--top,120px) + 24px);align-self:start;max-height:calc(100vh - var(--top,120px) - 40px);overflow:auto;font-size:15px}
+.side a{display:block;padding:5px 12px;color:var(--soft);text-decoration:none;border-left:2px solid var(--line);line-height:1.4}
+.side a:hover{color:var(--ink)}.side a.here{color:var(--accent);border-color:var(--accent);font-weight:600}
+.text{max-width:900px;min-width:0}
+h1{font-size:30px;line-height:1.2;margin:0 0 6px}.lead p{margin:0 0 8px;color:var(--soft);font-size:17px}
+h2{font-size:22px;line-height:1.3;margin:0 0 10px}h3{font-size:17px;margin:22px 0 6px}
+section{padding:26px 0 8px;border-top:1px solid var(--line);margin-top:22px}
+p{margin:0 0 12px;max-width:75ch}ul,ol{padding-left:24px;margin:0 0 14px;max-width:75ch}li{margin:4px 0}
+p code,li code,td code,dd code,h2 code,h3 code,summary code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.88em;overflow-wrap:anywhere}
+.code{position:relative;margin:0 0 14px}
+pre{margin:0;padding:14px 16px;background:var(--code);border:1px solid var(--line);border-radius:6px;overflow:auto;font-size:13.5px;line-height:1.55;tab-size:4}
+pre i,dt i{font-style:normal}i.k{color:var(--k)}i.s{color:var(--s)}i.n{color:var(--n)}i.d{color:var(--d)}i.c{color:var(--c)}
+.copy{position:absolute;right:8px;top:8px;border:1px solid var(--line);background:var(--card);border-radius:5px;font-size:12px;padding:2px 9px;opacity:0}
+.code:hover .copy,.copy:focus-visible{opacity:1}@media(hover:none){.copy{opacity:1}}
+dl{margin:0 0 16px;border:1px solid var(--line);border-radius:6px;background:var(--card)}
+.api{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:4px 18px;padding:8px 14px}.api+.api{border-top:1px solid var(--line)}
+dt code{font-size:13.5px;overflow-wrap:anywhere}dd{margin:0;font-size:15px;line-height:1.5}
+.wide{overflow-x:auto;margin:0 0 16px}table{border-collapse:collapse;width:100%;font-size:15px;line-height:1.5}
+th,td{text-align:left;vertical-align:top;padding:7px 12px 7px 0;border-bottom:1px solid var(--line)}th{color:var(--soft);font-weight:600;font-size:14px}
+details.ornek{border:1px solid var(--line);border-radius:6px;background:var(--card);margin:0 0 12px}
+summary{cursor:pointer;padding:10px 14px;font-weight:600;list-style:none;display:flex;gap:10px;align-items:baseline}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"";flex:none;width:7px;height:7px;border-right:2px solid var(--accent);border-bottom:2px solid var(--accent);transform:translateY(-2px) rotate(-45deg);transition:transform .15s}
+details[open]>summary::before{transform:translateY(-3px) rotate(45deg)}
+summary:hover{background:var(--tint)}.tag{font-size:13px;color:var(--accent);font-weight:600;flex:none}
+.in{padding:4px 14px 6px}
+.box{border-radius:6px;padding:10px 14px 1px;margin:0 0 14px;background:var(--tint)}.box .tag{display:block}
+.box.dikkat{background:var(--warnbg)}.box.dikkat .tag{color:var(--warn)}.box p,.box li{font-size:15px}
+figure{margin:6px 0 18px}.shot{padding:0;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:none;display:block;cursor:zoom-in;width:100%}
+.shot img{display:block;width:100%;height:auto}figcaption{font-size:14px;color:var(--soft);margin-top:6px}
+.turn{display:flex;justify-content:space-between;gap:12px;margin-top:36px;padding-top:18px;border-top:1px solid var(--line)}
+.flash{animation:flash 2s}@keyframes flash{0%,50%{box-shadow:0 0 0 4px var(--mark)}100%{box-shadow:0 0 0 4px transparent}}
+dialog{border:0;padding:0;background:none;max-width:96vw;max-height:96vh}dialog::backdrop{background:#000c}dialog img{display:block;max-width:96vw;max-height:94vh;cursor:zoom-out}
+@media(max-width:900px){.row{flex-wrap:wrap;padding:10px 16px}.name{flex-basis:100%}.name span{display:none}.find{flex:1 1 180px}#hits{right:auto;left:0}
+ .pane{display:block;padding:18px 16px 50px}.side{position:static;max-height:none;margin-bottom:22px}.api{grid-template-columns:minmax(0,1fr)}h1{font-size:26px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media print{.bar,.side,.copy,.turn{display:none!important}.js .pane,.pane{display:block!important;padding:0}pre{white-space:pre-wrap}section{break-inside:auto}figure,.code{break-inside:avoid}}
+</style>
+</head>
+<body>
+<div class="bar">
+ <div class="row">
+  <div class="name"><b>Koddan kullanım kılavuzu</b><span>asl_testing ile mesaj, istasyon, test, kural ve kayıt yazımı</span></div>
+  <div class="find" role="search"><input id="q" type="search" placeholder="Kılavuzda ara (/ tuşu)" aria-label="Kılavuzda ara" autocomplete="off"><div id="hits" hidden></div></div>
+  <button class="btn" id="all">Örnekleri aç</button>
+  <button class="btn" id="theme">Koyu tema</button>
+ </div>
+ <div class="tabs" role="tablist" aria-label="Konular"><button role="tab" id="tab-baslangic" aria-controls="baslangic" data-tab="baslangic" aria-selected="true">Başlangıç</button><button role="tab" id="tab-proje" aria-controls="proje" data-tab="proje" aria-selected="false">Mesaj tanımlama</button><button role="tab" id="tab-istasyon" aria-controls="istasyon" data-tab="istasyon" aria-selected="false">İstasyon ve Bench</button><button role="tab" id="tab-mesaj" aria-controls="mesaj" data-tab="mesaj" aria-selected="false">Gönderme ve alma</button><button role="tab" id="tab-dogrulama" aria-controls="dogrulama" data-tab="dogrulama" aria-selected="false">Doğrulama ve @spec</button><button role="tab" id="tab-kural" aria-controls="kural" data-tab="kural" aria-selected="false">Kurallar</button><button role="tab" id="tab-dut" aria-controls="dut" data-tab="dut" aria-selected="false">DUT, node, güç</button><button role="tab" id="tab-kosul" aria-controls="kosul" data-tab="kosul" aria-selected="false">Ön koşul ve olay</button><button role="tab" id="tab-kayit" aria-controls="kayit" data-tab="kayit" aria-selected="false">Kayıt ve izleme</button><button role="tab" id="tab-sorun" aria-controls="sorun" data-tab="sorun" aria-selected="false">Sorun giderme</button></div>
+</div>
+<main>
+<div class="pane on" role="tabpanel" id="baslangic" aria-labelledby="tab-baslangic"><nav class="side" aria-label="Bölümler"><a href="#baslangic/kurulum">Kurulum</a><a href="#baslangic/parcalar">Parçalar</a><a href="#baslangic/ilk-test">İlk test</a><a href="#baslangic/orneklerde-kullanilan-adlar">Örneklerde kullanılan adlar</a></nav><div class="text"><header class="lead"><h1>Başlangıç</h1><p>Kurulum, parçaların birbirine bağlanışı ve ilk test.</p></header><section id="baslangic/kurulum"><h2>Kurulum</h2>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code>pip install -e yol/testinginfrastructureasl
+pip install -e "yol/testinginfrastructureasl[test,ui]"     <i class="c"># pytest ve arayüz desteğiyle</i></code></pre></div>
+<p>Python 3.10 ve üstü gerekir. Yeni bir proje iskeletini tek komutla oluşturabilirsiniz:</p>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code>asl-ui new fan_kontrol --channel CONTROL=rs422.p0:rs422:0
+cd fan_kontrol
+pytest</code></pre></div></section>
+<section id="baslangic/parcalar"><h2>Parçalar</h2>
+<div class="wide"><table><thead><tr><th>Parça</th><th>Görevi</th><th>Yeri</th></tr></thead><tbody><tr><td>Kanal</td><td>Mantıksal hat adı. Neyin taşıdığını bilmez.</td><td><code>channels.py</code></td></tr><tr><td>Mesaj</td><td>Alanlar, header, checksum. Hem gönderilir hem alınır.</td><td><code>header.py</code>, <code>messages.py</code></td></tr><tr><td>İstasyon</td><td>Hangi kanal hangi adaptörle, hangi güç kaynağı, hangi node'lar.</td><td><code>stations/&lt;ad&gt;.toml</code></td></tr><tr><td>Bench</td><td>İstasyonu açar, parçaları bir arada tutar, test sonunda geri alır.</td><td><code>bench</code> fixture'ı</td></tr><tr><td>Comm</td><td>Gönderme, periyodik gönderim, bekleme.</td><td><code>bench.comm</code></td></tr><tr><td>DUT</td><td>Test edilen cihazın durumu ve hazır hale getirilmesi.</td><td><code>bench.dut</code></td></tr><tr><td>Node</td><td>Masadaki bir birimin taklidi.</td><td><code>bench.node("ad")</code></td></tr><tr><td>Power</td><td>Güç kaynağı ya da elle güç adımı.</td><td><code>bench.power</code></td></tr><tr><td>Kurallar</td><td>Test sürerken arka planda yapılan denetimler.</td><td><code>bench.rules</code></td></tr></tbody></table></div>
+<p>Test aynı kalır, istasyon değişir. Simülasyonda yazdığınız test gerçek masada <code>stations/lab1.toml</code> ile koşar.</p></section>
+<section id="baslangic/ilk-test"><h2>İlk test</h2>
+<p>Cihaza <code>0x21</code> isteği gider, <code>0x20</code> cevabı beklenir.</p>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">from</i> asl_testing <i class="k">import</i> Direction, verify_equal
+<i class="k">from</i> projects.example_project.messages <i class="k">import</i> comut
+
+SRC, DEST = <i class="n">0x0001</i>, <i class="n">0x0002</i>
+
+<i class="k">def</i> test_istek_cevap(bench):
+    cevap = comut(DEST, SRC, <i class="n">0x20</i>)                                       <i class="c"># beklenen (RX)</i>
+    istek = comut(SRC, DEST, <i class="n">0x21</i>, direction=Direction.TX, comut=(<i class="n">5</i>, <i class="n">0</i>))  <i class="c"># gönderilecek (TX)</i>
+
+    cevap.has_new()                                                      <i class="c"># eski sayacı temizle</i>
+    bench.comm.send(istek)
+    verify_equal(bench.comm.wait_new(cevap, timeout=<i class="n">1.0</i>), <i class="n">1</i>, <i class="s">"Cevap sayısı"</i>)
+    verify_equal(cevap.comut[<i class="n">0</i>], <i class="n">6</i>, <i class="s">"Cevap değeri"</i>)</code></pre></div>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Testleri koşturma komutları</span></summary><div class="in"><div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code>pytest                                          <i class="c"># hepsi</i>
+pytest test_cases/test_ibit.py                  <i class="c"># bir dosya</i>
+pytest -k "ibit and not negatif"                <i class="c"># adında geçenler</i>
+ASL_STATION=stations/lab1.toml pytest           <i class="c"># başka istasyon (Linux, macOS)</i></code></pre></div>
+<p>Windows PowerShell'de istasyonu ayrı satırda verin:</p>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code>$env:ASL_STATION = "stations/lab1.toml"
+pytest</code></pre></div>
+<p><code>ASL_STATION</code> değişkenini projenin <code>bench</code> fixture'ı okur.</p></div></details></section>
+<section id="baslangic/orneklerde-kullanilan-adlar"><h2>Örneklerde kullanılan adlar</h2>
+<p>Örnekler depodaki <code>projects/example_project</code> ile çalışır. <code>asl-ui new</code> ile oluşturulan projede importlar <code>lib.project...</code> ve <code>lib.icd...</code> olur, kanal sınıfının adı <code>Channels</code>'tır.</p>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">import</i> time
+
+<i class="k">from</i> asl_testing <i class="k">import</i> (AsciiType, BaseMessageStructure, Bench, BenchTestCase, Channel, ChannelSet, ChecksumType,
+                         Counter, CounterType, Direction, Dut, FieldType, InList, InvalidReceived, LengthType,
+                         MessageSent, Node, NotReceived, Periodic, Range, ReceivedWithin, Signature, Timing,
+                         after_event, event_def, log, on, precondition, precondition_def, rule, rules, spec)
+<i class="k">from</i> asl_testing.testing.verify <i class="k">import</i> *
+
+<i class="k">from</i> projects.example_project.channels <i class="k">import</i> MyChannels
+<i class="k">from</i> projects.example_project.dut <i class="k">import</i> STATUS                <i class="c"># comut(DEST, SRC, 0x50): cihazın durumu</i>
+<i class="k">from</i> projects.example_project.header <i class="k">import</i> ProjectBase
+<i class="k">from</i> projects.example_project.messages <i class="k">import</i> comut
+
+SRC, DEST = <i class="n">0x0001</i>, <i class="n">0x0002</i>                                     <i class="c"># test tarafı, cihaz</i></code></pre></div>
+<p>Simülasyon istasyonunda cihazı <code>device</code> node'u oynatır: <code>0x21</code> isteğine <code>0x20</code> ile cevap verir, güç açıkken 50 ms'de bir durum gönderir ve <code>0x51</code> komutuyla IBIT'e girer.</p></section>
+<div class="turn"></div></div></div>
+<div class="pane" role="tabpanel" id="proje" aria-labelledby="tab-proje"><nav class="side" aria-label="Bölümler"><a href="#proje/kanallar">Kanallar</a><a href="#proje/header-ve-aileler">Header ve aileler</a><a href="#proje/mesaj-sinifi">Mesaj sınıfı</a><a href="#proje/alan-tipleri">Alan tipleri</a></nav><div class="text"><header class="lead"><h1>Mesaj tanımlama</h1><p>Kanal, header, alan tipleri ve mesaj sınıfları.</p></header><section id="proje/kanallar"><h2>Kanallar</h2>
+<dl><div class="api"><dt><code>Channel(name, framing=Framing(), byte_order=<i class="s">"little"</i>)</code></dt><dd>Bir hattın mantıksal adı. Ad, istasyon dosyasındaki satırla eşleşir.</dd></div><div class="api"><dt><code>ChannelSet</code></dt><dd>Projenin kanallarını toplayan sınıf.</dd></div></dl>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">class</i> MyChannels(ChannelSet):
+    CONTROL = Channel(<i class="s">"rs422.p0"</i>)
+    DIAG = Channel(<i class="s">"ethernet.p1"</i>)</code></pre></div>
+<p><code>byte_order</code> yalnızca 1553 gibi 16 bitlik kelimelerle çalışan hatlarda önemlidir ve mesajın bayt sırasıyla aynı olmalıdır.</p>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Her paketin önüne hat başlığı eklemek</span></summary><div class="in"><p>Mesajın kendi uzunluğuna ve checksum'ına girmeyen başlıklar kanala yazılır.</p>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">import</i> struct
+<i class="k">from</i> asl_testing <i class="k">import</i> Channel, ChannelSet, Envelope, Framing
+
+<i class="k">class</i> EthHeader(Envelope):
+    offset = <i class="n">8</i>                                            <i class="c"># mesaj 8. bayttan başlar</i>
+
+    <i class="k">def</i> on_send(self, data):
+        <i class="k">return</i> <i class="s">b"\x55\xAA"</i> + struct.pack(<i class="s">"&lt;H"</i>, <i class="n">8</i> + len(data)) + bytes(<i class="n">4</i>) + data
+
+    <i class="k">def</i> on_receive(self, wire):
+        <i class="k">if</i> wire[:<i class="n">2</i>] != <i class="s">b"\x55\xAA"</i>:
+            <i class="k">return</i> <i class="k">None</i>                                   <i class="c"># paket bu kanalın değil</i>
+        <i class="k">return</i> wire[<i class="n">8</i>:]
+
+<i class="k">class</i> MyChannels(ChannelSet):
+    DIAG = Channel(<i class="s">"ethernet.p1"</i>, Framing(envelope=EthHeader()))</code></pre></div></div></details>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Tek okumada gelen birden çok paketi ayırmak</span></summary><div class="in"><div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">from</i> asl_testing <i class="k">import</i> Channel, Framing, Splitter
+
+<i class="k">class</i> FixedSize(Splitter):
+    <i class="k">def</i> __init__(self, size):
+        self.size = size
+
+    <i class="k">def</i> split(self, data):
+        <i class="k">return</i> [data[i:i + self.size] <i class="k">for</i> i <i class="k">in</i> range(<i class="n">0</i>, len(data), self.size)]
+
+SER = Channel(<i class="s">"rs422.p2"</i>, Framing(splitter=FixedSize(<i class="n">26</i>)))</code></pre></div>
+<p>Splitter okumalar arasında bayt saklamaz. Paketin yarısı bir okumada, yarısı sonrakinde gelirse birleştirilmez.</p></div></details></section>
+<section id="proje/header-ve-aileler"><h2>Header ve aileler</h2>
+<dl><div class="api"><dt><code>BaseMessageStructure</code></dt><dd>Bütün mesajların tabanı. Header alanları, bayt sırası ve varsayılanlar burada verilir.</dd></div><div class="api"><dt><code>Signature(<i class="s">"alan1"</i>, <i class="s">"alan2"</i>)</code></dt><dd>Gelen paketin hangi mesaj olduğunu belirleyen alanlar.</dd></div><div class="api"><dt><code>_signature = <i class="k">None</i></code></dt><dd>Paket kanalından tanınır. Kanalda bu aileden tek RX mesajı olabilir.</dd></div><div class="api"><dt><code>_channel, _direction, _timing</code></dt><dd>Varsayılan kanal, yön ve zamanlama. Nesne oluştururken değiştirilebilir.</dd></div></dl>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">from</i> ctypes <i class="k">import</i> c_uint32
+<i class="k">from</i> projects.example_project.types <i class="k">import</i> Counter8, Length16
+
+<i class="k">class</i> ProjectBase(BaseMessageStructure, endian=<i class="s">"little"</i>):
+    _fields_ = [
+        (<i class="s">"sourceId"</i>,       c_uint32),
+        (<i class="s">"destinationId"</i>,  c_uint32),
+        (<i class="s">"messageId"</i>,      c_uint32),
+        (<i class="s">"messageLength"</i>,  Length16),
+        (<i class="s">"messageCounter"</i>, Counter8),
+    ]
+    _channel = MyChannels.CONTROL
+    _direction = Direction.RX
+    _timing = Timing()                                    <i class="c"># periyot yok: olay mesajı</i>
+
+    <i class="k">def</i> __init__(self, sourceid, destinationid, messageid, **kw):
+        self.sourceId, self.destinationId, self.messageId = sourceid, destinationid, messageid
+        super().__init__(**kw)
+
+<i class="k">class</i> Family1(ProjectBase):
+    _signature = Signature(<i class="s">"destinationId"</i>, <i class="s">"messageId"</i>)</code></pre></div>
+<p>Aynı kanalda aynı signature değerine sahip iki farklı RX mesajı oluşturulursa <code>ValueError</code> gelir.</p></section>
+<section id="proje/mesaj-sinifi"><h2>Mesaj sınıfı</h2>
+<p>Sınıf yalnızca kendi alanlarını yazar ve checksum ile biter. Header aileden gelir.</p>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">from</i> ctypes <i class="k">import</i> c_int16, c_uint16
+<i class="k">from</i> projects.example_project.header <i class="k">import</i> Family1
+<i class="k">from</i> projects.example_project.types <i class="k">import</i> CRC16
+
+<i class="k">class</i> fan_status(Family1):
+    _fields_ = [
+        (<i class="s">"mode"</i>,     c_uint16),
+        (<i class="s">"speed"</i>,    c_int16),
+        (<i class="s">"checksum"</i>, CRC16),
+    ]
+    _defaults = {<i class="s">"mode"</i>: <i class="n">1</i>}                               <i class="c"># yeni nesnenin başlangıç değeri</i>
+
+durum = fan_status(DEST, SRC, <i class="n">0x60</i>)                       <i class="c"># RX</i>
+komut = fan_status(SRC, DEST, <i class="n">0x61</i>, direction=Direction.TX, speed=<i class="n">1200</i>)</code></pre></div>
+<dl><div class="api"><dt><code>Mesaj(..., direction=Direction.TX)</code></dt><dd>Gönderilecek mesaj. <code>Direction.RX</code> alınacak mesajdır.</dd></div><div class="api"><dt><code>Mesaj(..., tx=Timing(<i class="n">0.1</i>))</code></dt><dd>100 ms'de bir gönderilecek mesaj. <code>comm.start</code> ile başlar.</dd></div><div class="api"><dt><code>Mesaj(..., rx=Timing(<i class="n">0.1</i>, tolerance=<i class="n">2.0</i>))</code></dt><dd>100 ms'de bir beklenen mesaj. Periyot x tolerans geçince <code>RxTimeout</code> olayı gelir.</dd></div><div class="api"><dt><code>Mesaj(..., channel=MyChannels.DIAG)</code></dt><dd>Ailenin kanalı yerine başka kanal.</dd></div><div class="api"><dt><code>Mesaj(..., history=<i class="n">500</i>)</code></dt><dd>Saklanan son paket sayısı. Yazılmazsa 64.</dd></div><div class="api"><dt><code>Mesaj(..., alan=değer)</code></dt><dd>Alanın ilk değeri. Dizi alanına demet verilir: <code>comut=(5, 0)</code>.</dd></div></dl>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Değişken boylu mesaj</span></summary><div class="in"><p>Gerçek boy uzunluk alanında taşınır. Sınıf en büyük boyu tanımlar, <code>body_size</code> gönderirken checksum'a kadar kaç bayt gideceğini söyler.</p>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">from</i> ctypes <i class="k">import</i> c_uint16, c_uint32
+<i class="k">from</i> projects.example_project.header <i class="k">import</i> Family1
+<i class="k">from</i> projects.example_project.types <i class="k">import</i> CRC16
+
+<i class="k">class</i> kayit_listesi(Family1):
+    _fields_ = [
+        (<i class="s">"count"</i>,    c_uint16),
+        (<i class="s">"entries"</i>,  c_uint32 * <i class="n">16</i>),
+        (<i class="s">"checksum"</i>, CRC16),
+    ]
+    _variable_size = <i class="k">True</i>
+
+    <i class="k">def</i> body_size(self):
+        <i class="k">return</i> kayit_listesi.entries.offset + self.count * <i class="n">4</i></code></pre></div></div></details></section>
+<section id="proje/alan-tipleri"><h2>Alan tipleri</h2>
+<p>Uzunluk, sayaç, checksum gibi alanlar değerini kendisi hesaplar. Tipi projede bir kez tanımlarsınız.</p>
+<dl><div class="api"><dt><code>LengthType</code></dt><dd>Paketin toplam boyunu yazar, gelen pakette denetler.</dd></div><div class="api"><dt><code>CounterType</code></dt><dd>Her gönderimde bir artar.</dd></div><div class="api"><dt><code>ChecksumType</code></dt><dd>Mesajın son alanı. <code>compute(data)</code> yazılır, gelen pakette denetlenir.</dd></div><div class="api"><dt><code>AsciiType</code></dt><dd>Metin alanı. Değeri <code>str</code> olarak okunur.</dd></div><div class="api"><dt><code>FieldType</code></dt><dd>Kendi alan tipinizin tabanı.</dd></div></dl>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">from</i> ctypes <i class="k">import</i> c_char, c_uint8, c_uint16
+
+<i class="k">class</i> Length16(LengthType, endian=<i class="s">"little"</i>):
+    _fields_ = [(<i class="s">"value"</i>, c_uint16)]
+
+<i class="k">class</i> Counter8(CounterType, endian=<i class="s">"little"</i>):
+    _fields_ = [(<i class="s">"value"</i>, c_uint8)]
+
+<i class="k">class</i> Sum16(ChecksumType, endian=<i class="s">"little"</i>):
+    _fields_ = [(<i class="s">"value"</i>, c_uint16)]
+
+    <i class="k">def</i> compute(self, data):
+        <i class="k">return</i> sum(data) &amp; <i class="n">0xFFFF</i>
+
+<i class="k">class</i> SeriNo(AsciiType, endian=<i class="s">"little"</i>):
+    _fields_ = [(<i class="s">"value"</i>, c_char * <i class="n">8</i>)]</code></pre></div>
+<p>Alan değerleri düz sayı gibi kullanılır: <code>if durum.messageCounter &gt; 4</code>, <code>durum.messageCounter + 1</code>.</p>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Bir kez gönderilip kendiliğinden sıfırlanan komut biti</span></summary><div class="in"><div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">from</i> ctypes <i class="k">import</i> c_uint8
+
+<i class="k">class</i> CmdByte(FieldType, endian=<i class="s">"little"</i>):
+    _fields_ = [(<i class="s">"startReq"</i>, c_uint8, <i class="n">1</i>), (<i class="s">"mode"</i>, c_uint8, <i class="n">3</i>), (<i class="s">"reserved"</i>, c_uint8, <i class="n">4</i>)]
+
+    <i class="k">def</i> on_init(self, msg):                    <i class="c"># nesne oluşurken</i>
+        self.mode = <i class="n">1</i>
+
+    <i class="k">def</i> after_send(self, msg):                 <i class="c"># başarılı gönderimden sonra</i>
+        self.startReq = <i class="n">0</i></code></pre></div>
+<p>Kullanımı: <code>motor.cmd.startReq = 1</code>, sonra <code>bench.comm.send(motor)</code>. Sonraki periyodik gönderimlerde bit 0'dır. Diğer kancalar <code>on_send(msg)</code> ve paketi reddedebilen <code>on_receive(msg, raw)</code>.</p></div></details></section>
+<div class="turn"></div></div></div>
+<div class="pane" role="tabpanel" id="istasyon" aria-labelledby="tab-istasyon"><nav class="side" aria-label="Bölümler"><a href="#istasyon/istasyon-dosyasi">İstasyon dosyası</a><a href="#istasyon/bench">Bench</a><a href="#istasyon/pytest-ile">pytest ile</a><a href="#istasyon/unittest-ile">unittest ile</a><a href="#istasyon/test-sonunda-geri-alinanlar">Test sonunda geri alınanlar</a></nav><div class="text"><header class="lead"><h1>İstasyon ve Bench</h1><p>Donanım ayarı, Bench'in açılması ve testlerin birbirinden ayrılması.</p></header><section id="istasyon/istasyon-dosyasi"><h2>İstasyon dosyası</h2>
+<p>Her kanal için bir satır vardır. <code>via</code> hattı neyin taşıdığını, kalan alanlar o hattın ayarını söyler. <code>[via adı]</code> bölümü o adaptörün ortak ayarlarıdır.</p>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="c"># stations/sim.toml</i>
+<i class="k">[interfaces]</i>
+<i class="s">"rs422.p0"</i>    = { via = <i class="s">"sim"</i>, protocol = <i class="s">"rs422"</i>, interface = <i class="n">0</i> }
+<i class="s">"ethernet.p1"</i> = { via = <i class="s">"sim"</i>, protocol = <i class="s">"ethernet"</i>, interface = <i class="n">1</i> }
+
+<i class="k">[sim]</i>
+poll_interval = <i class="n">0.005</i>
+
+<i class="k">[power]</i>
+type = <i class="s">"sim"</i>
+off_time = <i class="n">0.2</i>
+switch = [<i class="n">1</i>]
+<i class="k">[power.output.1]</i>
+voltage = <i class="n">28.0</i>
+current = <i class="n">3.0</i>
+
+<i class="k">[nodes]</i>
+device = <i class="s">"projects.example_project.nodes:DeviceNode"</i>
+
+<i class="k">[dut]</i>
+class = <i class="s">"projects.example_project.dut:MyDut"</i></code></pre></div>
+<div class="wide"><table><thead><tr><th><code>via</code></th><th>Hat</th><th>Satır ayarları</th></tr></thead><tbody><tr><td><code>sim</code></td><td>Simülasyon</td><td><code>protocol</code> (rs422, ethernet, mil1553), <code>interface</code>, <code>config</code></td></tr><tr><td><code>httpcom</code></td><td>HttpCom servisi</td><td><code>protocol</code>, <code>interface</code>, <code>config</code></td></tr><tr><td><code>serial</code></td><td>COM portu</td><td><code>port</code>, <code>baudrate</code>, <code>bytesize</code>, <code>parity</code>, <code>stopbits</code></td></tr><tr><td><code>udp</code></td><td>UDP</td><td><code>ip</code>, <code>port</code>, <code>local_port</code>, <code>local_ip</code></td></tr><tr><td><code>replay</code></td><td>Kayıttan oynatma</td><td><code>recorded</code></td></tr></tbody></table></div>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Aynı masada COM portu, UDP ve simülasyon</span></summary><div class="in"><div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">[interfaces]</i>
+<i class="s">"rs422.p0"</i>    = { via = <i class="s">"serial"</i>, port = <i class="s">"COM5"</i>, baudrate = <i class="n">115200</i> }
+<i class="s">"ethernet.p1"</i> = { via = <i class="s">"udp"</i>, ip = <i class="s">"192.168.1.50"</i>, port = <i class="n">5000</i>, local_port = <i class="n">5001</i> }
+<i class="s">"rs422.p2"</i>    = { via = <i class="s">"sim"</i>, protocol = <i class="s">"rs422"</i>, interface = <i class="n">2</i> }
+
+<i class="k">[serial]</i>
+poll_interval = <i class="n">0.002</i></code></pre></div>
+<p>Testte bir şey değişmez; <code>bench.comm.send(mesaj)</code> paketi mesajın kanalından gönderir.</p></div></details>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>HttpCom istasyonu</span></summary><div class="in"><div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">[interfaces]</i>
+<i class="s">"rs422.p0"</i> = { via = <i class="s">"httpcom"</i>, protocol = <i class="s">"rs422"</i>, interface = <i class="n">0</i> }
+
+<i class="k">[httpcom]</i>
+poll_interval = <i class="n">0.005</i>
+<i class="c"># exe = "D:/HttpCom/HttpCom.exe"      # pakettekinin yerine başka servis</i>
+<i class="c"># stop_at_close = true                # Bench kapanınca servisi de kapat</i></code></pre></div>
+<p>Bu hat, servise özgü kısımları <code>asl_testing/adapter/uts/real.py</code> içinde doldurulduktan sonra çalışır. Doldurulana kadar aynı testleri <code>sim</code> ile koşabilirsiniz.</p></div></details>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Kendi adaptörünüzü bağlamak</span></summary><div class="in"><div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">from</i> asl_testing <i class="k">import</i> Adapter
+<i class="k">from</i> asl_testing.adapter.base <i class="k">import</i> Polled, Received
+
+<i class="k">class</i> KartAdapter(Adapter):
+    <i class="k">def</i> connect(self):                         <i class="c"># Bench açılırken</i>
+        self.kart = {ch: kart_ac(self.line(ch)[<i class="s">"slot"</i>]) <i class="k">for</i> ch <i class="k">in</i> self.channels}
+
+    <i class="k">def</i> send(self, channel, wire):
+        self.kart[channel].yaz(wire)
+
+    <i class="k">def</i> receive(self, channel):                <i class="c"># beklemeden, son çağrıdan beri gelenler</i>
+        <i class="k">return</i> Polled([Received(data, time.time()) <i class="k">for</i> data <i class="k">in</i> self.kart[channel].oku()])
+
+    <i class="k">def</i> disconnect(self):
+        <i class="k">for</i> kart <i class="k">in</i> self.kart.values():
+            kart.kapat()</code></pre></div>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">[interfaces]</i>
+<i class="s">"rs422.p0"</i> = { via = <i class="s">"kart"</i>, slot = <i class="n">3</i> }
+
+<i class="k">[kart]</i>
+class = <i class="s">"lib.project.kart:KartAdapter"</i></code></pre></div>
+<p><code>kart_ac</code> sizin sürücünüzdür. Okuma döngüsünü ve zaman aşımı izlemesini taban sınıf yapar.</p></div></details></section>
+<section id="istasyon/bench"><h2>Bench</h2>
+<dl><div class="api"><dt><code>Bench(station, channels, projects, rules=[], log_dir=<i class="k">None</i>)</code></dt><dd>İstasyonu, kanal sınıfını ve header sınıflarını birleştirir. <code>log_dir</code> verilirse koşu dosyaları yazılır.</dd></div><div class="api"><dt><code>bench.open() / bench.close()</code></dt><dd>Bağlantıyı açar, kapatır. <code>with Bench(...) as bench:</code> ikisini de yapar.</dd></div><div class="api"><dt><code>bench.comm</code></dt><dd>Gönderme ve bekleme.</dd></div><div class="api"><dt><code>bench.dut, bench.power, bench.node(<i class="s">"ad"</i>), bench.rules</code></dt><dd>Bench'in parçaları.</dd></div><div class="api"><dt><code>bench.run_dir</code></dt><dd>Bu koşunun klasörü.</dd></div><div class="api"><dt><code>bench.mark()</code></dt><dd>Şu anın işareti. <code>rx_history.since(işaret)</code> ile birlikte kullanılır.</dd></div><div class="api"><dt><code>bench.test_mark</code></dt><dd>Testin başladığı anın işareti.</dd></div></dl>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Test çerçevesi olmadan küçük bir betik</span></summary><div class="in"><div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">def</i> main():
+    <i class="k">with</i> Bench(<i class="s">"stations/sim.toml"</i>, MyChannels, [ProjectBase]) <i class="k">as</i> bench:
+        bench.dut.ensure()                                   <i class="c"># aç ve OPERATIONAL olmasını bekle</i>
+        print(bench.dut.state, bench.power.measure())
+
+<i class="k">if</i> __name__ == <i class="s">"__main__"</i>:
+    main()</code></pre></div></div></details></section>
+<section id="istasyon/pytest-ile"><h2>pytest ile</h2>
+<p>Üç fixture yeter: koşu için tek Bench, sınıf kapsamı, test kapsamı.</p>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">import</i> os
+<i class="k">from</i> pathlib <i class="k">import</i> Path
+
+<i class="k">import</i> pytest
+<i class="k">import</i> projects.example_project.conditions                 <i class="c"># ön koşul ve olay adları tanınsın</i>
+<i class="k">from</i> asl_testing.ui.inbench <i class="k">import</i> current_bench
+<i class="k">from</i> projects.example_project.rules <i class="k">import</i> project_rules
+
+STATION = Path(os.environ.get(<i class="s">"ASL_STATION"</i>) <i class="k">or</i> <i class="s">"stations/sim.toml"</i>)
+LOG_DIR = Path(os.environ.get(<i class="s">"ASL_LOG_DIR"</i>) <i class="k">or</i> <i class="s">"logs/runs"</i>)
+
+<i class="d">@pytest.fixture</i>(scope=<i class="s">"session"</i>)
+<i class="k">def</i> bench():
+    shared = current_bench()                               <i class="c"># arayüzde açık Bench varsa o</i>
+    <i class="k">if</i> shared <i class="k">is</i> <i class="k">not</i> <i class="k">None</i>:
+        <i class="k">yield</i> shared
+        <i class="k">return</i>
+    <i class="k">with</i> Bench(STATION, MyChannels, [ProjectBase], rules=project_rules(), log_dir=LOG_DIR) <i class="k">as</i> b:
+        <i class="k">yield</i> b
+
+<i class="d">@pytest.fixture</i>(scope=<i class="s">"class"</i>, autouse=<i class="k">True</i>)
+<i class="k">def</i> each_class(bench, request):
+    <i class="k">with</i> bench.suite(request.cls):
+        <i class="k">yield</i>
+
+<i class="d">@pytest.fixture</i>(autouse=<i class="k">True</i>)
+<i class="k">def</i> each_test(bench, each_class, request):
+    <i class="k">with</i> bench.test(request.node):
+        <i class="k">yield</i></code></pre></div>
+<p><code>pytest.ini</code> ya da <code>pyproject.toml</code> içinde eklentiyi açın. Yumuşak doğrulamaların ve kuralların testi FAILED yapması buna bağlıdır.</p>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">[tool.pytest.ini_options]</i>
+addopts = <i class="s">"-p asl_testing.testing.pytest_plugin"</i></code></pre></div></section>
+<section id="istasyon/unittest-ile"><h2>unittest ile</h2>
+<dl><div class="api"><dt><code>BenchTestCase</code></dt><dd>Bench'i açar; sınıf ve test başlarını kendisi çağırır. Teste <code>self.bench</code> verir.</dd></div><div class="api"><dt><code>close_benches()</code></dt><dd>Ortak Bench'i kapatır.</dd></div></dl>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">import</i> unittest
+
+<i class="k">import</i> projects.example_project.conditions                 <i class="c"># noqa: F401</i>
+<i class="k">from</i> asl_testing <i class="k">import</i> BenchTestCase, precondition
+<i class="k">from</i> asl_testing.testing.unittest_case <i class="k">import</i> close_benches
+<i class="k">from</i> projects.example_project.channels <i class="k">import</i> MyChannels
+<i class="k">from</i> projects.example_project.header <i class="k">import</i> ProjectBase
+<i class="k">from</i> projects.example_project.rules <i class="k">import</i> project_rules
+
+<i class="k">class</i> ProjeTest(BenchTestCase):                            <i class="c"># projede bir kez</i>
+    station, channels, projects = <i class="s">"stations/sim.toml"</i>, MyChannels, [ProjectBase]
+    rules = project_rules
+    log_dir = <i class="s">"logs/runs"</i>
+
+<i class="d">@precondition</i>(<i class="s">"operational"</i>)
+<i class="k">class</i> IbitTest(ProjeTest):
+    <i class="k">def</i> test_ibit(self):
+        self.bench.dut.request(<i class="s">"IBIT"</i>, timeout=<i class="n">1.0</i>)
+
+<i class="k">def</i> tearDownModule():
+    close_benches()
+
+<i class="k">if</i> __name__ == <i class="s">"__main__"</i>:
+    unittest.main()</code></pre></div>
+<div class="box dikkat"><b class="tag">Dikkat</b><p>Gerçek donanımda pytest <code>bench</code> fixture'ı kullanan dosyalarla <code>BenchTestCase</code> sınıflarını aynı koşuda karıştırmayın. İkisi ayrı Bench açar ve aynı porta bağlanmaya çalışır.</p></div>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>setUp ve tearDown kullanan sınıf</span></summary><div class="in"><p><code>super()</code> çağrılarını unutmayın; test kapsamını onlar açıp kapatır.</p>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">class</i> HizTest(ProjeTest):
+    <i class="d">@classmethod</i>
+    <i class="k">def</i> setUpClass(cls):
+        super().setUpClass()
+        cls.bench.dut.ensure()
+
+    <i class="k">def</i> setUp(self):
+        super().setUp()
+        self.cevap = comut(DEST, SRC, <i class="n">0x20</i>)
+
+    <i class="k">def</i> tearDown(self):
+        super().tearDown()                                <i class="c"># testin başlattıkları burada geri alınır</i></code></pre></div></div></details></section>
+<section id="istasyon/test-sonunda-geri-alinanlar"><h2>Test sonunda geri alınanlar</h2>
+<div class="wide"><table><thead><tr><th>Geri alınır</th><th>Kalır</th></tr></thead><tbody><tr><td>Testte başlatılan periyodikler</td><td>Gücün açık / kapalı olması</td></tr><tr><td>Testte eklenen aboneler</td><td>DUT'un durumu</td></tr><tr><td>Testte eklenen kurallar ve <code>allow</code></td><td>Mesajların geçmişi</td></tr><tr><td>Değişen filtreler</td><td>Adaptör tamponları</td></tr><tr><td><code>power.set</code> ile değişen değerler</td><td></td></tr><tr><td>Node özellikleri (<code>scenario</code> gibi)</td><td></td></tr></tbody></table></div>
+<p>Aynı kural sınıf için de geçerlidir: sınıf başında kurduğunuz, sınıf sonunda geri alınır. DUT'u bilinen duruma getirmek için <a href="#kosul/on-kosul">ön koşul</a> kullanın.</p></section>
+<div class="turn"></div></div></div>
+<div class="pane" role="tabpanel" id="mesaj" aria-labelledby="tab-mesaj"><nav class="side" aria-label="Bölümler"><a href="#mesaj/gonderme">Gönderme</a><a href="#mesaj/bekleme">Bekleme</a><a href="#mesaj/degerleri-okuma">Değerleri okuma</a><a href="#mesaj/gecmis">Geçmiş</a><a href="#mesaj/olaylara-abone-olma">Olaylara abone olma</a><a href="#mesaj/filtre-ve-kanal-ayari">Filtre ve kanal ayarı</a></nav><div class="text"><header class="lead"><h1>Gönderme ve alma</h1><p>Tek gönderim, periyodik gönderim, bekleme, geçmiş ve olaylar.</p></header><section id="mesaj/gonderme"><h2>Gönderme</h2>
+<dl><div class="api"><dt><code>bench.comm.send(msg)</code></dt><dd>Bir kez gönderir. Başarılıysa <code>True</code> döner.</dd></div><div class="api"><dt><code>bench.comm.start(msg) / stop(msg)</code></dt><dd><code>tx=Timing(...)</code> periyoduyla göndermeyi başlatır, durdurur.</dd></div><div class="api"><dt><code>bench.comm.start_all(kanal) / stop_all(kanal)</code></dt><dd>Periyodu olan bütün mesajlar. Kanal yazılmazsa hepsi.</dd></div><div class="api"><dt><code>bench.comm.wait_sent(msg, timeout=<i class="n">1.0</i>)</code></dt><dd>Periyodik mesajın gönderilmesini bekler. Kaç kez gittiğini döner.</dd></div><div class="api"><dt><code>msg.locked_update()</code></dt><dd>Birden çok alanı aynı pakette göndermek için kilit.</dd></div></dl>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">from</i> asl_testing <i class="k">import</i> Direction, Timing, verify_greater
+<i class="k">from</i> projects.example_project.messages <i class="k">import</i> comut
+
+<i class="k">def</i> test_periyodik_gonderim(bench):
+    durum = comut(<i class="n">0x0001</i>, <i class="n">0x0002</i>, <i class="n">0x30</i>, direction=Direction.TX, tx=Timing(<i class="n">0.02</i>))
+    bench.comm.start(durum)
+    <i class="k">with</i> durum.locked_update():                  <i class="c"># iki değer aynı pakette gider</i>
+        durum.comut[<i class="n">0</i>] = <i class="n">100</i>
+        durum.comut[<i class="n">1</i>] = <i class="n">200</i>
+    durum.has_sent()
+    verify_greater(bench.comm.wait_sent(durum, timeout=<i class="n">1.0</i>), <i class="n">0</i>, <i class="s">"Gönderim"</i>)
+                                                 <i class="c"># stop gerekmez, test sonunda durur</i></code></pre></div>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Her gönderimden önce değer hesaplamak</span></summary><div class="in"><div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">import</i> time
+<i class="k">from</i> asl_testing <i class="k">import</i> Direction, Timing, verify_greater
+<i class="k">from</i> projects.example_project.messages <i class="k">import</i> comut
+
+<i class="k">def</i> test_artan_deger(bench):
+    rampa = comut(<i class="n">0x0001</i>, <i class="n">0x0002</i>, <i class="n">0x30</i>, direction=Direction.TX, tx=Timing(<i class="n">0.02</i>))
+
+    <i class="d">@rampa.on_send</i>
+    <i class="k">def</i> artir(msg):                              <i class="c"># uzunluk, sayaç ve checksum'dan önce çalışır</i>
+        msg.comut[<i class="n">0</i>] += <i class="n">10</i>
+
+    bench.comm.start(rampa)
+    time.sleep(<i class="n">0.2</i>)
+    verify_greater(rampa.comut[<i class="n">0</i>], <i class="n">30</i>, <i class="s">"Rampa"</i>)</code></pre></div></div></details></section>
+<section id="mesaj/bekleme"><h2>Bekleme</h2>
+<dl><div class="api"><dt><code>bench.comm.wait_new(msg, timeout=<i class="n">1.0</i>)</code></dt><dd>Son <code>has_new()</code> çağrısından sonra gelen paketi bekler. Paket sayısını, gelmezse 0 döner.</dd></div><div class="api"><dt><code>bench.comm.wait_for(msg, koşul, timeout=<i class="n">1.0</i>, after=<i class="k">None</i>)</code></dt><dd>Koşulu sağlayan ilk paketi bekler. <code>Record</code> ya da <code>None</code> döner.</dd></div><div class="api"><dt><code>msg.has_new()</code></dt><dd>Son çağrıdan beri gelen paket sayısı. Sayacı sıfırlar.</dd></div><div class="api"><dt><code>msg.peek_new()</code></dt><dd>Aynısı, sayacı sıfırlamadan.</dd></div></dl>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">from</i> asl_testing <i class="k">import</i> Direction, verify_equal, verify_true
+<i class="k">from</i> projects.example_project.messages <i class="k">import</i> comut
+
+SRC, DEST = <i class="n">0x0001</i>, <i class="n">0x0002</i>
+
+<i class="k">def</i> test_degere_gore_bekle(bench):
+    cevap = comut(DEST, SRC, <i class="n">0x20</i>)
+    isaret = cevap.rx_history.mark()                       <i class="c"># bundan sonrasına bak</i>
+    bench.comm.send(comut(SRC, DEST, <i class="n">0x21</i>, direction=Direction.TX, comut=(<i class="n">41</i>, <i class="n">0</i>)))
+    kayit = bench.comm.wait_for(cevap, <i class="k">lambda</i> m: m.comut[<i class="n">0</i>] == <i class="n">42</i>, timeout=<i class="n">1.0</i>, after=isaret)
+    verify_true(kayit <i class="k">is</i> <i class="k">not</i> <i class="k">None</i>, <i class="s">"42 geldi"</i>)
+    verify_equal(kayit.snapshot().comut[<i class="n">0</i>], <i class="n">42</i>, <i class="s">"Değer"</i>)</code></pre></div>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>İşareti neden göndermeden önce almalı</span></summary><div class="in"><p>Cihaz <code>send</code> ile <code>wait_for</code> arasında cevap verebilir. <code>after</code> ile önceden alınmış işareti verirseniz o paket de sayılır. <code>wait_new</code> için aynı işi göndermeden önceki <code>has_new()</code> çağrısı yapar.</p></div></details>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Mesajın gelmediğini doğrulamak</span></summary><div class="in"><div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">from</i> asl_testing <i class="k">import</i> Direction, verify_equal
+<i class="k">from</i> projects.example_project.messages <i class="k">import</i> comut
+
+<i class="k">def</i> test_cevap_gelmemeli(bench):
+    bench.node(<i class="s">"device"</i>).scenario = <i class="s">"no_answer"</i>             <i class="c"># simülasyon: cihaz susar</i>
+    cevap = comut(<i class="n">0x0002</i>, <i class="n">0x0001</i>, <i class="n">0x20</i>)
+    cevap.has_new()
+    bench.comm.send(comut(<i class="n">0x0001</i>, <i class="n">0x0002</i>, <i class="n">0x21</i>, direction=Direction.TX))
+    verify_equal(bench.comm.wait_new(cevap, timeout=<i class="n">0.3</i>), <i class="n">0</i>, <i class="s">"Cevap sayısı"</i>)</code></pre></div>
+<p>Test boyunca hiç gelmemesi gerekiyorsa <a href="#kural/hazir-kurallar"><code>NotReceived</code> kuralı</a> daha uygundur.</p></div></details></section>
+<section id="mesaj/degerleri-okuma"><h2>Değerleri okuma</h2>
+<dl><div class="api"><dt><code>msg.alan</code></dt><dd>Son paketin değeri.</dd></div><div class="api"><dt><code>msg.snapshot()</code></dt><dd>Değerlerin tek anda alınmış kopyası. Birkaç alanı birlikte okurken kullanın.</dd></div><div class="api"><dt><code>msg.rx_age</code></dt><dd>Son paketten beri geçen saniye.</dd></div><div class="api"><dt><code>msg.rx_host_time</code></dt><dd>Son paketin bu bilgisayardaki zamanı.</dd></div><div class="api"><dt><code>msg.rx_timestamp</code></dt><dd>Son paketin adaptör zamanı.</dd></div></dl></section>
+<section id="mesaj/gecmis"><h2>Geçmiş</h2>
+<p>Her RX mesajı son paketlerini saklar. Testler arasında silinmez, işaretle ayrılır.</p>
+<dl><div class="api"><dt><code>msg.rx_history.all()</code></dt><dd>Saklanan bütün paketler, eskiden yeniye.</dd></div><div class="api"><dt><code>msg.rx_history.first() / last()</code></dt><dd>İlk ve son paket.</dd></div><div class="api"><dt><code>msg.rx_history.mark()</code></dt><dd>Şu anki konum.</dd></div><div class="api"><dt><code>msg.rx_history.since(işaret)</code></dt><dd>İşaretten sonra gelenler.</dd></div><div class="api"><dt><code>kayit.snapshot()</code></dt><dd>O paketin değerleri.</dd></div><div class="api"><dt><code>kayit.host_time, kayit.timestamp, kayit.seq</code></dt><dd>Zamanı ve bütün mesajlar arasındaki sırası.</dd></div></dl>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">import</i> time
+<i class="k">from</i> asl_testing <i class="k">import</i> precondition, verify_equal, verify_greater
+<i class="k">from</i> projects.example_project.dut <i class="k">import</i> STATUS
+
+<i class="d">@precondition</i>(<i class="s">"operational"</i>)
+<i class="k">class</i> TestGecmis:
+    <i class="k">def</i> test_bu_testin_paketleri(self, bench):
+        time.sleep(<i class="n">0.3</i>)
+        kayitlar = STATUS.rx_history.since(bench.test_mark)
+        verify_greater(len(kayitlar), <i class="n">3</i>, <i class="s">"Durum sayısı"</i>)
+        verify_equal({k.snapshot().comut[<i class="n">0</i>] <i class="k">for</i> k <i class="k">in</i> kayitlar}, {<i class="n">2</i>}, <i class="s">"Hep OPERATIONAL"</i>)</code></pre></div>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Süre ölçme: komuttan cevaba kaç saniye geçti</span></summary><div class="in"><div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">from</i> asl_testing <i class="k">import</i> Direction, MessageSent, verify_less
+<i class="k">from</i> projects.example_project.messages <i class="k">import</i> comut
+
+SRC, DEST = <i class="n">0x0001</i>, <i class="n">0x0002</i>
+
+<i class="k">def</i> test_cevap_suresi(bench):
+    cevap = comut(DEST, SRC, <i class="n">0x20</i>)
+    istek = comut(SRC, DEST, <i class="n">0x21</i>, direction=Direction.TX)
+    gidenler = []
+    bench.comm.subscribe(MessageSent, gidenler.append, where=istek)
+
+    isaret = cevap.rx_history.mark()
+    bench.comm.send(istek)
+    gelen = bench.comm.wait_for(cevap, <i class="k">lambda</i> m: <i class="k">True</i>, timeout=<i class="n">1.0</i>, after=isaret)
+    verify_less(gelen.host_time - gidenler[<i class="n">0</i>].host_time, <i class="n">0.2</i>, <i class="s">"Cevap süresi (s)"</i>)</code></pre></div></div></details></section>
+<section id="mesaj/olaylara-abone-olma"><h2>Olaylara abone olma</h2>
+<dl><div class="api"><dt><code>bench.comm.on_receive(msg, fn)</code></dt><dd>Her geçerli pakette <code>fn(olay)</code> çağrılır.</dd></div><div class="api"><dt><code>bench.comm.subscribe(OlayTipi, fn, where=<i class="k">None</i>)</code></dt><dd>Bir olay tipinin hepsi, ya da <code>where</code> ile tek mesaj / kanal.</dd></div><div class="api"><dt><code>bench.comm.bus.unsubscribe(abone)</code></dt><dd>Aboneliği bitirir. Testte eklenen abone test sonunda kendiliğinden kalkar.</dd></div></dl>
+<div class="wide"><table><thead><tr><th>Olay</th><th>Ne zaman</th></tr></thead><tbody><tr><td><code>MessageReceived</code> / <code>MessageSent</code></td><td>Geçerli paket geldi / mesaj gönderildi</td></tr><tr><td><code>InvalidReceived</code></td><td>Mesaj tanındı ama checksum ya da uzunluk tutmadı</td></tr><tr><td><code>UnknownReceived</code></td><td>Hiçbir mesajla eşleşmedi</td></tr><tr><td><code>RxTimeout</code> / <code>RxRestored</code></td><td>Periyodik mesaj kesildi / geri geldi</td></tr><tr><td><code>RxOverflow</code></td><td>Alım tamponu taştı</td></tr><tr><td><code>LinkError</code></td><td>Gönderme ya da okuma hatası</td></tr><tr><td><code>WireReceived</code> / <code>WireSent</code></td><td>Hattaki ham baytlar</td></tr></tbody></table></div>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Gelen değerleri toplamak</span></summary><div class="in"><div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">import</i> time
+<i class="k">from</i> asl_testing <i class="k">import</i> precondition, verify_greater
+<i class="k">from</i> projects.example_project.dut <i class="k">import</i> STATUS
+
+<i class="d">@precondition</i>(<i class="s">"operational"</i>)
+<i class="k">class</i> TestAbone:
+    <i class="k">def</i> test_modlari_topla(self, bench):
+        modlar = []
+        bench.comm.on_receive(STATUS, <i class="k">lambda</i> olay: modlar.append(olay.snapshot().comut[<i class="n">0</i>]))
+        time.sleep(<i class="n">0.3</i>)
+        verify_greater(len(modlar), <i class="n">3</i>, <i class="s">"Toplanan paket"</i>)</code></pre></div>
+<p>Handler içinde değeri <code>olay.snapshot()</code> ile okuyun. Mesaj nesnesi o sırada sonraki paketle değişmiş olabilir.</p></div></details></section>
+<section id="mesaj/filtre-ve-kanal-ayari"><h2>Filtre ve kanal ayarı</h2>
+<dl><div class="api"><dt><code>bench.comm.adapter.add_filter(msg) / remove_filter(msg)</code></dt><dd>Kanalda yalnızca eklenen mesajları geçirir.</dd></div><div class="api"><dt><code>bench.comm.adapter.get_filter(kanal) / clear_filter(kanal)</code></dt><dd>Filtreyi okur, kaldırır.</dd></div><div class="api"><dt><code>bench.comm.adapter.get_config(kanal) / set_config(kanal, ayar=değer)</code></dt><dd>Hattın ayarını okur, yazar.</dd></div></dl>
+<p>Filtre ve ayar <code>sim</code> ve <code>httpcom</code> hatlarında vardır. <code>serial</code> ve <code>udp</code> için <code>AdapterError</code> gelir.</p></section>
+<div class="turn"></div></div></div>
+<div class="pane" role="tabpanel" id="dogrulama" aria-labelledby="tab-dogrulama"><nav class="side" aria-label="Bölümler"><a href="#dogrulama/dogrulama-fonksiyonlari">Doğrulama fonksiyonları</a><a href="#dogrulama/log">Log</a><a href="#dogrulama/test-kimligi-spec">Test kimliği: @spec</a></nav><div class="text"><header class="lead"><h1>Doğrulama ve @spec</h1><p>Beklenen değer kontrolleri, log ve test kimliği.</p></header><section id="dogrulama/dogrulama-fonksiyonlari"><h2>Doğrulama fonksiyonları</h2>
+<dl><div class="api"><dt><code>verify_equal(gelen, beklenen, <i class="s">"ad"</i>)</code></dt><dd>Eşit olmalı.</dd></div><div class="api"><dt><code>verify_not_equal(gelen, beklenen, <i class="s">"ad"</i>)</code></dt><dd>Farklı olmalı.</dd></div><div class="api"><dt><code>verify_in(gelen, (a, b), <i class="s">"ad"</i>)</code></dt><dd>Listedekilerden biri olmalı.</dd></div><div class="api"><dt><code>verify_approx(gelen, beklenen, tol, <i class="s">"ad"</i>)</code></dt><dd>Tolerans içinde olmalı.</dd></div><div class="api"><dt><code>verify_between(gelen, alt, üst, <i class="s">"ad"</i>)</code></dt><dd>Aralıkta olmalı.</dd></div><div class="api"><dt><code>verify_less(gelen, sınır, <i class="s">"ad"</i>) / verify_greater(gelen, sınır, <i class="s">"ad"</i>)</code></dt><dd>Küçük / büyük olmalı.</dd></div><div class="api"><dt><code>verify_true(gelen, <i class="s">"ad"</i>) / verify_false(gelen, <i class="s">"ad"</i>)</code></dt><dd>Doğru / yanlış olmalı.</dd></div></dl>
+<p><code>verify_*</code> tutmazsa test orada durur. Her birinin <code>soft_verify_*</code> eşi vardır: hata kaydedilir, test sürer, sonunda FAILED olur. Geçen kontroller de loga yazılır.</p>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">from</i> asl_testing <i class="k">import</i> soft_verify_between, soft_verify_equal, verify_approx, verify_in
+
+<i class="k">def</i> test_olcum(bench):
+    olcum = bench.power.measure()[<i class="n">1</i>]
+    verify_approx(olcum.voltage, <i class="n">28.0</i>, <i class="n">0.5</i>, <i class="s">"Gerilim (V)"</i>)        <i class="c"># tutmazsa burada durur</i>
+    soft_verify_between(olcum.current, <i class="n">0.0</i>, <i class="n">3.0</i>, <i class="s">"Akım (A)"</i>)      <i class="c"># tutmazsa devam eder</i>
+    soft_verify_equal(bench.power.off_time, <i class="n">0.2</i>, <i class="s">"Kapalı kalma"</i>)
+    verify_in(bench.power.is_on, (<i class="k">True</i>, <i class="k">False</i>), <i class="s">"Çıkış durumu"</i>)</code></pre></div>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Bir mesajın bütün alanlarını tek testte görmek</span></summary><div class="in"><p>İlk hatada durmamak için yumuşak doğrulama kullanın; raporda hepsi görünür.</p>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">def</i> alanlari_dogrula(msg, beklenen):
+    s = msg.snapshot()
+    <i class="k">for</i> ad, deger <i class="k">in</i> beklenen.items():
+        soft_verify_equal(getattr(s, ad), deger, ad)
+
+<i class="c"># alanlari_dogrula(durum, {"mode": 2, "speed": 1200})</i></code></pre></div></div></details></section>
+<section id="dogrulama/log"><h2>Log</h2>
+<dl><div class="api"><dt><code>log.info(<i class="s">"metin"</i>, değer)</code></dt><dd>Teste not yazar. <code>log.warning</code> ve <code>log.error</code> da vardır.</dd></div><div class="api"><dt><code>log.use(sink, ...)</code></dt><dd>Satırların biçimini değiştirir.</dd></div></dl>
+<p>Çıktı standart <code>logging</code> ile yazılır, pytest raporlarında görünür. Varsayılan satır:</p>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code>CHECK Gerilim (V): expected == 28.0, actual 28.0 -&gt; PASSED</code></pre></div>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>EXPECTED / ACTUAL / RESULT biçimi</span></summary><div class="in"><p>Projenin fixture dosyasına bir kez yazın.</p>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">import</i> logging
+<i class="k">from</i> asl_testing.testing.log <i class="k">import</i> DefaultSink, ExpansionSink, use
+
+use(ExpansionSink(logging.getLogger(<i class="s">"test"</i>)))                     <i class="c"># yalnızca bu biçim</i>
+use(DefaultSink(), ExpansionSink(logging.getLogger(<i class="s">"test"</i>)))      <i class="c"># ikisi birden</i></code></pre></div></div></details>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Kendi satır biçiminiz</span></summary><div class="in"><div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">from</i> asl_testing.testing.log <i class="k">import</i> Sink, use
+
+<i class="k">class</i> KisaSink(Sink):
+    <i class="k">def</i> write_check(self, check):
+        print(<i class="s">f"{check.result:6} {check.name}: {check.actual!r}"</i>)
+
+    <i class="k">def</i> write_note(self, level, text):
+        print(<i class="s">"       "</i> + text)
+
+use(KisaSink())</code></pre></div></div></details></section>
+<section id="dogrulama/test-kimligi-spec"><h2>Test kimliği: @spec</h2>
+<dl><div class="api"><dt><code><i class="d">@spec</i>(id, requirements, description, type, priority, ...)</code></dt><dd>Testin kimliği. Hepsi isteğe bağlıdır, kendi alanınızı da ekleyebilirsiniz.</dd></div></dl>
+<p>Test başlarken loga yazılır, koşu klasöründe <code>spec.csv</code> dosyasına sonuçla birlikte eklenir. Arayüzdeki gereksinim matrisi buradan oluşur.</p>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">from</i> asl_testing <i class="k">import</i> precondition, spec
+
+<i class="d">@spec</i>(type=<i class="s">"normal"</i>, priority=<i class="s">"high"</i>)                     <i class="c"># sınıfın bütün testlerine</i>
+<i class="d">@precondition</i>(<i class="s">"operational"</i>)
+<i class="k">class</i> TestIbitSpec:
+    <i class="d">@spec</i>(id=<i class="s">"TC-101"</i>, requirements=[<i class="s">"SRS-101"</i>, <i class="s">"SRS-102"</i>], description=<i class="s">"Komutla IBIT"</i>)
+    <i class="k">def</i> test_ibit(self, bench):
+        bench.dut.request(<i class="s">"IBIT"</i>, timeout=<i class="n">1.0</i>)
+
+    <i class="d">@spec</i>(id=<i class="s">"TC-102"</i>, requirements=<i class="s">"SRS-103"</i>, priority=<i class="s">"low"</i>)   <i class="c"># testin değeri sınıfınkini ezer</i>
+    <i class="k">def</i> test_hazir(self, bench):
+        bench.dut.ensure()</code></pre></div>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Spec satırlarının biçimini değiştirmek</span></summary><div class="in"><div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">from</i> asl_testing.testing.spec <i class="k">import</i> use_format
+
+use_format(<i class="k">lambda</i> s: [<i class="s">f"Requirement: {r}"</i> <i class="k">for</i> r <i class="k">in</i> s.requirements] + [<i class="s">f"Description: {s.description}"</i>])</code></pre></div></div></details></section>
+<div class="turn"></div></div></div>
+<div class="pane" role="tabpanel" id="kural" aria-labelledby="tab-kural"><nav class="side" aria-label="Bölümler"><a href="#kural/nasil-calisir">Nasıl çalışır</a><a href="#kural/hazir-kurallar">Hazır kurallar</a><a href="#kural/kurali-teste-baglama">Kuralı teste bağlama</a><a href="#kural/kosullu-ve-gecici-denetim">Koşullu ve geçici denetim</a><a href="#kural/kendi-kuraliniz">Kendi kuralınız</a></nav><div class="text"><header class="lead"><h1>Kurallar</h1><p>Test sürerken arka planda yapılan denetimler.</p></header><section id="kural/nasil-calisir"><h2>Nasıl çalışır</h2>
+<p>Kural gelen her pakete bakar. İhlalde testi yarıda kesmez; loga <code>RULE grup/ad: sebep</code> yazar, sonuç test bitince belli olur.</p>
+<div class="wide"><table><thead><tr><th>Seviye</th><th>Test sonucu</th></tr></thead><tbody><tr><td><code>fail</code></td><td>FAILED</td></tr><tr><td><code>error</code></td><td>ERROR</td></tr><tr><td><code>warn</code></td><td>Değişmez, yalnızca satır yazılır</td></tr></tbody></table></div>
+<p>Her testte açık olanlar:</p>
+<div class="wide"><table><thead><tr><th>Kural</th><th>Neyi yakalar</th><th>Seviye</th></tr></thead><tbody><tr><td><code>integrity/crc</code></td><td>Checksum ya da uzunluğu tutmayan paket</td><td>fail</td></tr><tr><td><code>integrity/unknownpacket</code></td><td>Hiçbir mesajla eşleşmeyen paket</td><td>fail</td></tr><tr><td><code>integrity/extrabytes</code></td><td>Paketin sonunda fazla bayt</td><td>warn</td></tr><tr><td><code>integrity/linkok</code></td><td>Gönderme ya da okuma hatası</td><td>error</td></tr><tr><td><code>timing/rxtimeout</code></td><td>Kesilen periyodik mesaj</td><td>warn</td></tr></tbody></table></div></section>
+<section id="kural/hazir-kurallar"><h2>Hazır kurallar</h2>
+<dl><div class="api"><dt><code>Periodic(msg, period, tolerance=<i class="n">0.2</i>)</code></dt><dd>Mesaj bu periyotla gelmeli. 0.2, yüzde 20 sapma demektir.</dd></div><div class="api"><dt><code>NotReceived(msg)</code></dt><dd>Mesaj test boyunca gelmemeli.</dd></div><div class="api"><dt><code>ReceivedWithin(msg, seconds)</code></dt><dd>Mesaj test başından sonra bu süre içinde gelmeli.</dd></div><div class="api"><dt><code>Counter(msg, <i class="s">"alan"</i>, step=<i class="n">1</i>, wrap=<i class="n">256</i>)</code></dt><dd>Sayaç atlamadan artmalı.</dd></div><div class="api"><dt><code>Range(msg, <i class="s">"alan"</i>, alt, üst)</code></dt><dd>Alan her pakette aralıkta olmalı.</dd></div><div class="api"><dt><code>InList(msg, <i class="s">"alan"</i>, (a, b))</code></dt><dd>Alan her pakette listedekilerden biri olmalı.</dd></div></dl>
+<p>Hepsi <code>severity=</code> ve <code>name=</code> alır.</p>
+<div class="box dikkat"><b class="tag">Dikkat</b><p>Alan adı düz bir alan olmalıdır; <code>"comut[0]"</code> gibi dizi elemanı yazılamaz. Yanlış yazılan alan adı testi düşürmez: loga <code>rule ... failed</code> hatası yazılır ve kural hiçbir şey denetlemez. Yeni bir kural ekleyince logda bu satırın olmadığına bir kez bakın.</p></div>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Dizi elemanını denetlemek</span></summary><div class="in"><div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">import</i> time
+<i class="k">from</i> asl_testing <i class="k">import</i> precondition, rule, rules
+<i class="k">from</i> projects.example_project.dut <i class="k">import</i> STATUS
+
+<i class="d">@rule</i>
+<i class="k">def</i> mod_gecerli(olay):
+    <i class="k">if</i> olay.message <i class="k">is</i> <i class="k">not</i> STATUS:
+        <i class="k">return</i> <i class="k">None</i>
+    mod = olay.snapshot().comut[<i class="n">0</i>]
+    <i class="k">return</i> <i class="k">None</i> <i class="k">if</i> mod <i class="k">in</i> (<i class="n">2</i>, <i class="n">3</i>) <i class="k">else</i> <i class="s">f"mod {mod}"</i>
+
+<i class="d">@rules</i>(mod_gecerli)
+<i class="d">@precondition</i>(<i class="s">"operational"</i>)
+<i class="k">class</i> TestMod:
+    <i class="k">def</i> test_mod_hep_gecerli(self, bench):
+        time.sleep(<i class="n">0.2</i>)</code></pre></div></div></details></section>
+<section id="kural/kurali-teste-baglama"><h2>Kuralı teste bağlama</h2>
+<div class="wide"><table><thead><tr><th>Kapsam</th><th>Yazım</th></tr></thead><tbody><tr><td>Her test</td><td><code>Bench(..., rules=[...])</code></td></tr><tr><td>Bir sınıf ya da test</td><td><code>@rules(...)</code></td></tr><tr><td>Testin içinden, test sonuna kadar</td><td><code>bench.rules.add(...)</code></td></tr></tbody></table></div>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">import</i> time
+<i class="k">from</i> asl_testing <i class="k">import</i> Counter, InList, NotReceived, precondition, rules
+<i class="k">from</i> projects.example_project.dut <i class="k">import</i> STATUS
+<i class="k">from</i> projects.example_project.messages <i class="k">import</i> comut
+
+<i class="d">@precondition</i>(<i class="s">"operational"</i>)
+<i class="d">@rules</i>(Counter(STATUS, <i class="s">"messageCounter"</i>, wrap=<i class="n">256</i>))        <i class="c"># sınıfın her testinde</i>
+<i class="k">class</i> TestCalisma:
+    <i class="d">@rules</i>(NotReceived(comut(<i class="n">0x0002</i>, <i class="n">0x0001</i>, <i class="n">0x22</i>)))       <i class="c"># yalnızca bu testte</i>
+    <i class="k">def</i> test_hata_mesaji_yok(self, bench):
+        time.sleep(<i class="n">0.2</i>)
+
+    <i class="k">def</i> test_hedef_hep_test_tarafi(self, bench):
+        bench.rules.add(InList(STATUS, <i class="s">"destinationId"</i>, (<i class="n">0x0001</i>,)))
+        time.sleep(<i class="n">0.2</i>)</code></pre></div>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Projenin ortak kuralları tek listede</span></summary><div class="in"><p>Listeyi bir fonksiyon döndürsün. Fixture, <code>BenchTestCase</code> ve arayüz aynı fonksiyonu kullanır.</p>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="c"># lib/project/rules.py</i>
+<i class="k">def</i> project_rules():
+    <i class="k">return</i> [Counter(STATUS, <i class="s">"messageCounter"</i>, wrap=<i class="n">256</i>)]</code></pre></div>
+<p>Bağlandığı üç yer: <code>Bench(rules=project_rules())</code>, <code>BenchTestCase</code> sınıfında <code>rules = project_rules</code>, <code>pyproject.toml</code> içinde <code>[tool.asl] rules = "lib.project.rules:project_rules"</code>.</p></div></details></section>
+<section id="kural/kosullu-ve-gecici-denetim"><h2>Koşullu ve geçici denetim</h2>
+<dl><div class="api"><dt><code>kural.when(koşul)</code></dt><dd>Yalnızca koşul doğruyken denetler.</dd></div><div class="api"><dt><code>bench.rules.allow(<i class="s">"ad"</i>)</code></dt><dd>Bu testte kural ya da grup yalnızca uyarır.</dd></div><div class="api"><dt><code>bench.rules.suspended(<i class="s">"ad"</i>)</code></dt><dd><code>with</code> bloğu içinde kapalıdır.</dd></div><div class="api"><dt><code>bench.rules.expect_violation(<i class="s">"ad"</i>, count=<i class="k">None</i>)</code></dt><dd>İhlal beklenir. Gelmezse test FAILED olur.</dd></div><div class="api"><dt><code>bench.rules.remove(<i class="s">"ad"</i>)</code></dt><dd>Kuralı kaldırır.</dd></div></dl>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Yalnızca OPERATIONAL iken periyot denetlemek</span></summary><div class="in"><div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">import</i> time
+<i class="k">from</i> asl_testing <i class="k">import</i> Periodic, precondition
+<i class="k">from</i> projects.example_project.dut <i class="k">import</i> STATUS
+
+<i class="d">@precondition</i>(<i class="s">"operational"</i>)
+<i class="k">class</i> TestPeriyot:
+    <i class="k">def</i> test_durum_periyodu(self, bench):
+        bench.rules.add(Periodic(STATUS, <i class="n">0.05</i>, tolerance=<i class="n">0.8</i>)
+                        .when(<i class="k">lambda</i>: bench.dut.state == <i class="s">"OPERATIONAL"</i>))
+        time.sleep(<i class="n">0.4</i>)</code></pre></div></div></details>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Bozuk checksum enjekte etmek</span></summary><div class="in"><div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">import</i> time
+<i class="k">from</i> asl_testing <i class="k">import</i> Direction
+<i class="k">from</i> projects.example_project.messages <i class="k">import</i> comut
+
+<i class="k">def</i> test_bozuk_checksum(bench):
+    bench.rules.expect_violation(<i class="s">"crc"</i>, count=<i class="n">1</i>)          <i class="c"># beklenen hata testi düşürmez</i>
+    paket = bytearray(comut(<i class="n">0x0002</i>, <i class="n">0x0001</i>, <i class="n">0x20</i>, direction=Direction.TX).pack())
+    paket[-<i class="n">1</i>] ^= <i class="n">0xFF</i>
+    comut(<i class="n">0x0002</i>, <i class="n">0x0001</i>, <i class="n">0x20</i>)                           <i class="c"># alacak mesaj kayıtlı olsun</i>
+    kanal = comut._channel
+    bench.adapters.adapter_of(kanal).inject(kanal, bytes(paket))     <i class="c"># yalnızca simülasyon</i>
+    time.sleep(<i class="n">0.05</i>)</code></pre></div></div></details>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Güç kesilirken zaman aşımı uyarılarını susturmak</span></summary><div class="in"><div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">def</i> test_guc_kesme(bench):
+    <i class="k">with</i> bench.rules.suspended(<i class="s">"timing"</i>):
+        bench.power.cycle()
+    bench.dut.ensure()</code></pre></div></div></details></section>
+<section id="kural/kendi-kuraliniz"><h2>Kendi kuralınız</h2>
+<dl><div class="api"><dt><code><i class="d">@rule</i>(severity=<i class="s">"fail"</i>, events=(...), name=..., group=<i class="s">"content"</i>)</code></dt><dd>Olayı alan fonksiyon. Sebep metni dönerse ihlal, <code>None</code> dönerse sorun yok.</dd></div></dl>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">import</i> time
+<i class="k">from</i> asl_testing <i class="k">import</i> precondition, rule, rules
+<i class="k">from</i> projects.example_project.dut <i class="k">import</i> STATUS
+
+<i class="d">@rule</i>(severity=<i class="s">"warn"</i>)
+<i class="k">def</i> test_tarafina_gelmeli(olay):
+    hedef = olay.message.destinationId
+    <i class="k">if</i> hedef != <i class="n">0x0001</i>:
+        <i class="k">return</i> <i class="s">f"hedef 0x{hedef:04X}"</i>
+    <i class="k">return</i> <i class="k">None</i>
+
+<i class="d">@rules</i>(test_tarafina_gelmeli)
+<i class="d">@precondition</i>(<i class="s">"operational"</i>)
+<i class="k">class</i> TestKendiKurali:
+    <i class="k">def</i> test_izle(self, bench):
+        time.sleep(<i class="n">0.2</i>)</code></pre></div></section>
+<div class="turn"></div></div></div>
+<div class="pane" role="tabpanel" id="dut" aria-labelledby="tab-dut"><nav class="side" aria-label="Bölümler"><a href="#dut/dut-tanimi">DUT tanımı</a><a href="#dut/dut-kullanimi">DUT kullanımı</a><a href="#dut/node">Node</a><a href="#dut/guc">Güç</a></nav><div class="text"><header class="lead"><h1>DUT, node, güç</h1><p>Cihazın durumu, simüle edilen birimler ve güç kaynağı.</p></header><section id="dut/dut-tanimi"><h2>DUT tanımı</h2>
+<p>DUT sınıfı cihazın durumunu gelen mesajdan okur. İstasyonda <code>[dut] class</code> ile verilir.</p>
+<dl><div class="api"><dt><code>heartbeat</code></dt><dd>Cihazın yaşadığını gösteren mesaj.</dd></div><div class="api"><dt><code>lost_after = <i class="n">1.0</i></code></dt><dd>Bu kadar saniye gelmezse durum <code>LOST</code> olur.</dd></div><div class="api"><dt><code>boot_timeout = <i class="n">10.0</i></code></dt><dd>Açılışta beklenecek en uzun süre.</dd></div><div class="api"><dt><code>ready = <i class="s">"OPERATIONAL"</i></code></dt><dd><code>ensure()</code> hedefi.</dd></div><div class="api"><dt><code>transitions</code></dt><dd>İsteğe bağlı. İzin verilen durum geçişleri; dışına çıkılırsa ihlal.</dd></div><div class="api"><dt><code>max_time</code></dt><dd>İsteğe bağlı. Bir durumda kalınabilecek en uzun süre.</dd></div></dl>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code>STATES = {<i class="n">0</i>: <i class="s">"BOOTING"</i>, <i class="n">1</i>: <i class="s">"PBIT"</i>, <i class="n">2</i>: <i class="s">"OPERATIONAL"</i>, <i class="n">3</i>: <i class="s">"IBIT"</i>, <i class="n">7</i>: <i class="s">"FAULT"</i>}
+
+<i class="k">class</i> MyDut(Dut):
+    heartbeat = STATUS
+    lost_after = <i class="n">0.3</i>
+    boot_timeout = <i class="n">2.0</i>
+    ready = <i class="s">"OPERATIONAL"</i>
+    max_time = {<i class="s">"BOOTING"</i>: <i class="n">1.0</i>}
+
+    <i class="d">@on</i>(STATUS)
+    <i class="k">def</i> read_status(self, values):
+        self.state = STATES.get(values.comut[<i class="n">0</i>], <i class="s">"UNKNOWN"</i>)
+
+    <i class="k">def</i> go_IBIT(self):                                    <i class="c"># request("IBIT") bunu çağırır</i>
+        self.send(comut(SRC, DEST, <i class="n">0x51</i>, direction=Direction.TX, comut=(<i class="n">1</i>, <i class="n">0</i>)))</code></pre></div>
+<p><code>OFF</code>, <code>LOST</code> ve <code>NO_RESPONSE</code> durumlarını altyapı verir. Diğer adlar sizindir.</p>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Duruma girerken ve çıkarken iş yapmak</span></summary><div class="in"><div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">class</i> KayitliDut(Dut):
+    heartbeat = STATUS
+
+    <i class="k">def</i> on_enter_FAULT(self):
+        log.error(<i class="s">"Cihaz FAULT durumuna girdi"</i>)
+
+    <i class="k">def</i> on_exit_FAULT(self):
+        log.info(<i class="s">"FAULT bitti"</i>)</code></pre></div></div></details></section>
+<section id="dut/dut-kullanimi"><h2>DUT kullanımı</h2>
+<dl><div class="api"><dt><code>bench.dut.state</code></dt><dd>Şu anki durum.</dd></div><div class="api"><dt><code>bench.dut.ensure(durum=<i class="k">None</i>, timeout=<i class="k">None</i>)</code></dt><dd>Cihazı bu duruma getirir. Kapalıysa açar, takılmışsa yeniden başlatır. Olmazsa <code>DutNotReady</code>, test ERROR.</dd></div><div class="api"><dt><code>bench.dut.wait_state(durum, timeout)</code></dt><dd>Yalnızca bekler, <code>True</code> ya da <code>False</code> döner.</dd></div><div class="api"><dt><code>bench.dut.request(durum, timeout, reached=<i class="k">True</i>)</code></dt><dd><code>go_&lt;durum&gt;()</code> çağırır ve geçişi doğrular. <code>reached=False</code> geçmemesini doğrular.</dd></div><div class="api"><dt><code>bench.dut.power_on() / power_off() / restart()</code></dt><dd>Gücü cihazın durumuyla birlikte yönetir.</dd></div><div class="api"><dt><code>bench.dut.last_boot.to_first_beat, .to_ready</code></dt><dd>Son açılışta ilk mesaja ve hazır olmaya kadar geçen süre.</dd></div><div class="api"><dt><code>bench.dut.history</code></dt><dd><code>(zaman, önceki, yeni)</code> geçişleri.</dd></div><div class="api"><dt><code>bench.dut.time_in(durum)</code></dt><dd>Bu durumda geçen toplam süre.</dd></div></dl>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">from</i> asl_testing <i class="k">import</i> verify_less
+
+<i class="k">def</i> test_yeniden_baslatma(bench):
+    bench.dut.ensure()                                   <i class="c"># OPERATIONAL</i>
+    bench.dut.restart()                                  <i class="c"># kapat, off_time bekle, aç</i>
+    bench.dut.ensure()
+    verify_less(bench.dut.last_boot.to_ready, <i class="n">2.0</i>, <i class="s">"Açılış süresi (s)"</i>)</code></pre></div>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Olumsuz test: komuta rağmen geçmemeli</span></summary><div class="in"><div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">def</i> test_ibit_reddi(bench):
+    bench.dut.ensure()
+    bench.node(<i class="s">"device"</i>).scenario = <i class="s">"ignore_ibit"</i>        <i class="c"># simülasyon: komutu yok sayar</i>
+    bench.dut.request(<i class="s">"IBIT"</i>, timeout=<i class="n">0.3</i>, reached=<i class="k">False</i>)</code></pre></div></div></details></section>
+<section id="dut/node"><h2>Node</h2>
+<p>Node, masada olmayan bir birimi taklit eder. İstasyondaki <code>[nodes]</code> bölümünden gelir. Gerçek birim masadaysa satır silinir, test değişmez.</p>
+<dl><div class="api"><dt><code>messages()</code></dt><dd>Node'un mesajları. Adları özellik olur: <code>self.answer</code>.</dd></div><div class="api"><dt><code><i class="d">@on</i>(msg)</code></dt><dd>Mesaj gelince çalışır. <code>@on(msg, MessageSent)</code> testin gönderdiğini yakalar.</dd></div><div class="api"><dt><code>self.send(msg) / start(msg) / stop(msg)</code></dt><dd>Hatta gerçekten gönderir.</dd></div><div class="api"><dt><code>self.play(msg)</code></dt><dd>Simülasyonda, cihaz göndermiş gibi teste ulaştırır.</dd></div><div class="api"><dt><code>self.every(saniye, fn)</code></dt><dd>Fonksiyonu periyodik çağırır.</dd></div><div class="api"><dt><code>on_open() / on_reset()</code></dt><dd>Bench açılınca / her testten sonra.</dd></div><div class="api"><dt><code>bench.node(<i class="s">"ad"</i>)</code></dt><dd>Testten erişim. İstasyonda yoksa <code>LookupError</code>.</dd></div></dl>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">class</i> CihazNode(Node):
+    scenario = <i class="s">"normal"</i>                                  <i class="c"># testte değişir, test sonunda geri döner</i>
+
+    <i class="k">def</i> messages(self):
+        <i class="k">return</i> {<i class="s">"answer"</i>: comut(DEST, SRC, <i class="n">0x20</i>, direction=Direction.TX)}
+
+    <i class="d">@on</i>(comut(SRC, DEST, <i class="n">0x21</i>, direction=Direction.TX), MessageSent)
+    <i class="k">def</i> cevapla(self, values):
+        <i class="k">if</i> self.scenario == <i class="s">"normal"</i>:
+            self.answer.comut[<i class="n">0</i>] = values.comut[<i class="n">0</i>] + <i class="n">1</i>
+            self.play(self.answer)</code></pre></div>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Gerçek hatta eksik birimin yerine geçmek</span></summary><div class="in"><p>Cihaz gerçek, komşu birim yoksa node hatta <code>send</code> ve <code>start</code> ile konuşur, cihazın mesajını <code>@on(msg)</code> ile alır.</p>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">class</i> KomsuBirim(Node):
+    <i class="k">def</i> messages(self):
+        <i class="k">return</i> {<i class="s">"status"</i>: comut(SRC, DEST, <i class="n">0x40</i>, direction=Direction.TX, tx=Timing(<i class="n">0.1</i>))}
+
+    <i class="k">def</i> on_open(self):
+        self.start(self.status)                          <i class="c"># Bench açık kaldıkça gönderir</i>
+
+    <i class="d">@on</i>(comut(DEST, SRC, <i class="n">0x41</i>))
+    <i class="k">def</i> komut_geldi(self, values):
+        self.status.comut[<i class="n">0</i>] = values.comut[<i class="n">0</i>]           <i class="c"># istenen moda geç</i></code></pre></div></div></details></section>
+<section id="dut/guc"><h2>Güç</h2>
+<dl><div class="api"><dt><code>bench.power.on() / off()</code></dt><dd><code>switch</code> listesindeki çıkışları açar, kapatır.</dd></div><div class="api"><dt><code>bench.power.cycle(off_time=<i class="k">None</i>)</code></dt><dd>Kapatır, bekler, açar.</dd></div><div class="api"><dt><code>bench.power.set(voltage=<i class="k">None</i>, current=<i class="k">None</i>, ovp=<i class="k">None</i>, output=<i class="k">None</i>)</code></dt><dd>Değer yazar. Test sonunda eski değere döner.</dd></div><div class="api"><dt><code>bench.power.measure(output=<i class="k">None</i>)</code></dt><dd><code>{çıkış: Reading(voltage, current)}</code>.</dd></div><div class="api"><dt><code>bench.power.is_on</code></dt><dd>Son bilinen durum.</dd></div></dl>
+<p><code>[power] type</code>: <code>sim</code>, <code>cpx400dp</code>, <code>genesys</code>, <code>n5700</code>, <code>scpi</code> ya da <code>"modül:Sınıf"</code>. Bağlantı <code>host</code> ile ağdan, <code>transport = "serial"</code> ve <code>com = "COM7"</code> ile seri porttandır. Sürücüler emülatörle denendi; gerçek cihazda ilk kullanımda ölçümü ayrıca kontrol edin.</p>
+<p>DUT varsa güç için <code>bench.dut.power_on()</code> ve <code>bench.dut.restart()</code> kullanın; durum ve açılış süresi de tutulur.</p>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Düşük gerilimde çalışma</span></summary><div class="in"><div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">from</i> asl_testing <i class="k">import</i> precondition, verify_approx, verify_true
+
+<i class="d">@precondition</i>(<i class="s">"operational"</i>)
+<i class="k">class</i> TestGerilim:
+    <i class="k">def</i> test_dusuk_gerilim(self, bench):
+        bench.power.set(voltage=<i class="n">22.0</i>)                    <i class="c"># test bitince 28 V'a döner</i>
+        verify_approx(bench.power.measure()[<i class="n">1</i>].voltage, <i class="n">22.0</i>, <i class="n">0.5</i>, <i class="s">"Gerilim (V)"</i>)
+        verify_true(bench.dut.wait_state(<i class="s">"OPERATIONAL"</i>, timeout=<i class="n">1.0</i>), <i class="s">"Çalışmaya devam"</i>)</code></pre></div></div></details>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Güç kaynağı olmayan masa</span></summary><div class="in"><p>İstasyonda <code>[power]</code> yoksa <code>bench.power</code> operatöre sorar: "Switch the power of the device ON. Is it on?" Hayır cevabı testi FAILED yapar. <code>set</code> ve <code>measure</code> kullanılamaz. Kendi pencereniz varsa bir kez bağlayın:</p>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">from</i> asl_testing.bench <i class="k">import</i> manual
+
+manual.use(<i class="k">lambda</i> soru: input(soru + <i class="s">" (e/h) "</i>) == <i class="s">"e"</i>)
+
+<i class="k">if</i> <i class="k">not</i> manual.ask(<i class="s">"Soğutma fanı dönüyor mu?"</i>):           <i class="c"># testte de sorabilirsiniz</i>
+    <i class="k">raise</i> AssertionError(<i class="s">"Fan dönmüyor"</i>)</code></pre></div></div></details></section>
+<div class="turn"></div></div></div>
+<div class="pane" role="tabpanel" id="kosul" aria-labelledby="tab-kosul"><nav class="side" aria-label="Bölümler"><a href="#kosul/hangisini-kullanmali">Hangisini kullanmalı</a><a href="#kosul/on-kosul">Ön koşul</a><a href="#kosul/olay">Olay</a><a href="#kosul/power-cycle-operational-sonra-kayittan-testler">Power cycle, OPERATIONAL, sonra kayıttan testler</a></nav><div class="text"><header class="lead"><h1>Ön koşul ve olay</h1><p>Cihazı hazırlayın; power cycle gibi bir olayı bir kez yapıp testleri kayıttan koşun.</p></header><section id="kosul/hangisini-kullanmali"><h2>Hangisini kullanmalı</h2>
+<div class="wide"><table><thead><tr><th></th><th><code>@precondition</code></th><th><code>@after_event</code></th></tr></thead><tbody><tr><td>Ne zaman çalışır</td><td>Her testten önce</td><td>Sınıfın başında bir kez</td></tr><tr><td>Test neye bakar</td><td>Canlı cihaza</td><td>Olayın kaydına</td></tr><tr><td>Örnek</td><td>Her test OPERATIONAL başlasın</td><td>Bir açılışı on testle incele</td></tr><tr><td>Sağlanamazsa</td><td>Testler ERROR, yeniden denenmez</td><td>Sınıfın testleri ERROR</td></tr></tbody></table></div></section>
+<section id="kosul/on-kosul"><h2>Ön koşul</h2>
+<dl><div class="api"><dt><code><i class="d">@precondition_def</i>(<i class="s">"ad"</i>)</code></dt><dd>Hazırlık fonksiyonunu tanımlar. <code>bench</code> alır.</dd></div><div class="api"><dt><code><i class="d">@precondition</i>(<i class="s">"ad"</i>)</code></dt><dd>Teste ya da sınıfa bağlar.</dd></div></dl>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="d">@precondition_def</i>(<i class="s">"operational"</i>)
+<i class="k">def</i> operational(bench):
+    bench.dut.ensure(<i class="s">"OPERATIONAL"</i>)
+
+<i class="d">@precondition_def</i>(<i class="s">"off"</i>)
+<i class="k">def</i> off(bench):
+    bench.dut.power_off()
+    time.sleep(bench.power.off_time)</code></pre></div>
+<p>Tanımların bulunduğu modülü fixture dosyasında import edin (<code>import lib.project.conditions</code>); yoksa ad tanınmaz.</p>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">from</i> asl_testing <i class="k">import</i> precondition, verify_equal
+
+<i class="d">@precondition</i>(<i class="s">"operational"</i>)
+<i class="k">class</i> TestCanli:
+    <i class="k">def</i> test_ibit(self, bench):
+        bench.dut.request(<i class="s">"IBIT"</i>, timeout=<i class="n">1.0</i>)
+
+    <i class="k">def</i> test_yine_operational(self, bench):              <i class="c"># önceki test IBIT'te bıraksa da</i>
+        verify_equal(bench.dut.state, <i class="s">"OPERATIONAL"</i>, <i class="s">"Başlangıç durumu"</i>)</code></pre></div></section>
+<section id="kosul/olay"><h2>Olay</h2>
+<dl><div class="api"><dt><code><i class="d">@event_def</i>(<i class="s">"ad"</i>, requires, until, timeout=<i class="n">5.0</i>, extra=<i class="n">0.0</i>, messages=<i class="k">None</i>)</code></dt><dd>Olayı tanımlar. Gövde yalnızca tetiği yazar.</dd></div><div class="api"><dt><code><i class="d">@after_event</i>(<i class="s">"ad"</i>)</code></dt><dd>Sınıfa bağlar. Olay sınıf başında bir kez olur.</dd></div><div class="api"><dt><code>bench.event_record(<i class="s">"ad"</i>)</code></dt><dd>Olayın kaydı.</dd></div></dl>
+<div class="wide"><table><thead><tr><th>Ayar</th><th>Anlamı</th></tr></thead><tbody><tr><td><code>requires</code></td><td>Önce sağlanacak ön koşul</td></tr><tr><td><code>until</code></td><td>Bitiş: DUT durumunun adı ya da <code>lambda bench: ...</code></td></tr><tr><td><code>timeout</code></td><td>Bitişin en geç geleceği süre. Geçerse sınıfın testleri ERROR olur.</td></tr><tr><td><code>extra</code></td><td>Bitişten sonra kayda eklenecek süre</td></tr><tr><td><code>messages</code></td><td>Saklanacak mesajlar. Yazılmazsa hepsi.</td></tr></tbody></table></div>
+<p>Kaydın içindekiler:</p>
+<dl><div class="api"><dt><code>rec.duration</code></dt><dd>Tetikten bitişe kadar geçen saniye.</dd></div><div class="api"><dt><code>rec.states</code></dt><dd><code>(zaman, önceki, yeni)</code> durum geçişleri.</dd></div><div class="api"><dt><code>rec.history(msg)</code></dt><dd>Olay sırasında gelen paketler: <code>first</code>, <code>last</code>, <code>all</code>, <code>since</code>.</dd></div><div class="api"><dt><code>rec.sent(msg)</code></dt><dd>Olay sırasında gönderilenler.</dd></div><div class="api"><dt><code>rec.start_time, rec.end_time</code></dt><dd>Tetik ve bitiş zamanı.</dd></div></dl>
+<p>Kayıt olay bitince kopyalanır, sonraki trafikten etkilenmez.</p></section>
+<section id="kosul/power-cycle-operational-sonra-kayittan-testler"><h2>Power cycle, OPERATIONAL, sonra kayıttan testler</h2>
+<p>Cihaz bir kez kapatılıp açılır, OPERATIONAL olması beklenir. Sonra istediğiniz kadar test aynı açılışın kaydına bakar.</p>
+<p><b>1. Olayı tanımlayın.</b> Örnek projede hazır: <code>projects/example_project/conditions.py</code>. Yeni projede <code>lib/project/conditions.py</code>.</p>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="d">@precondition_def</i>(<i class="s">"off"</i>)
+<i class="k">def</i> off(bench):
+    bench.dut.power_off()
+    time.sleep(bench.power.off_time)                     <i class="c"># gerçekten kapansın</i>
+
+<i class="d">@event_def</i>(<i class="s">"powerup"</i>, requires=<i class="s">"off"</i>, until=<i class="s">"OPERATIONAL"</i>, timeout=<i class="n">3.0</i>, extra=<i class="n">0.1</i>)
+<i class="k">def</i> powerup(bench):
+    bench.dut.power_on()                                 <i class="c"># yalnızca tetik</i></code></pre></div>
+<p><b>2. Testleri sınıfta toplayın.</b> Testler beklemez, kayda bakar.</p>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">from</i> asl_testing <i class="k">import</i> after_event, verify_equal, verify_less
+<i class="k">from</i> projects.example_project.dut <i class="k">import</i> STATUS
+
+<i class="d">@after_event</i>(<i class="s">"powerup"</i>)
+<i class="k">class</i> TestAcilis:
+    <i class="k">def</i> test_sure(self, bench):
+        rec = bench.event_record(<i class="s">"powerup"</i>)
+        verify_less(rec.duration, <i class="n">2.0</i>, <i class="s">"Açılış süresi (s)"</i>)
+
+    <i class="k">def</i> test_durum_sirasi(self, bench):
+        rec = bench.event_record(<i class="s">"powerup"</i>)
+        durumlar = [yeni <i class="k">for</i> _, _, yeni <i class="k">in</i> rec.states]
+        verify_equal(durumlar, [<i class="s">"BOOTING"</i>, <i class="s">"PBIT"</i>, <i class="s">"OPERATIONAL"</i>], <i class="s">"Durum sırası"</i>)
+
+    <i class="k">def</i> test_ilk_mesaj(self, bench):
+        rec = bench.event_record(<i class="s">"powerup"</i>)
+        verify_equal(rec.history(STATUS).first().snapshot().comut[<i class="n">0</i>], <i class="n">0</i>, <i class="s">"İlk mod BOOTING"</i>)
+
+    <i class="k">def</i> test_ilk_mesaj_suresi(self, bench):
+        rec = bench.event_record(<i class="s">"powerup"</i>)
+        verify_less(rec.history(STATUS).first().host_time - rec.start_time, <i class="n">0.5</i>, <i class="s">"İlk mesaja kadar (s)"</i>)</code></pre></div>
+<p><b>3. Koşturun.</b> <code>pytest -k TestAcilis</code>. Dört test için güç bir kez kesilir. Yalnızca bir testi seçseniz de olay önce yapılır.</p>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Aynı sınıfta hem kayda hem canlı cihaza bakmak</span></summary><div class="in"><p>Olay bitince cihaz OPERATIONAL kalır. Sınıfa ön koşul da eklerseniz canlı testler güvenle çalışır. Kayıt değişmez.</p>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">from</i> asl_testing <i class="k">import</i> after_event, precondition, verify_equal
+<i class="k">from</i> projects.example_project.dut <i class="k">import</i> STATUS
+
+<i class="d">@after_event</i>(<i class="s">"powerup"</i>)
+<i class="d">@precondition</i>(<i class="s">"operational"</i>)
+<i class="k">class</i> TestAcilisVeSonrasi:
+    <i class="k">def</i> test_once_canli(self, bench):
+        bench.dut.request(<i class="s">"IBIT"</i>, timeout=<i class="n">1.0</i>)
+
+    <i class="k">def</i> test_sonra_kayit(self, bench):
+        ilk = bench.event_record(<i class="s">"powerup"</i>).history(STATUS).first()
+        verify_equal(ilk.snapshot().comut[<i class="n">0</i>], <i class="n">0</i>, <i class="s">"Kayıttaki ilk mod"</i>)</code></pre></div></div></details>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Açılışta bir periyodu kayıttan doğrulamak</span></summary><div class="in"><div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">from</i> asl_testing <i class="k">import</i> after_event, soft_verify_less, verify_greater
+<i class="k">from</i> projects.example_project.dut <i class="k">import</i> STATUS
+
+<i class="d">@after_event</i>(<i class="s">"powerup"</i>)
+<i class="k">class</i> TestAcilisPeriyodu:
+    <i class="k">def</i> test_durum_araligi(self, bench):
+        paketler = bench.event_record(<i class="s">"powerup"</i>).history(STATUS).all()
+        verify_greater(len(paketler), <i class="n">3</i>, <i class="s">"Paket sayısı"</i>)
+        <i class="k">for</i> once, sonra <i class="k">in</i> zip(paketler, paketler[<i class="n">1</i>:]):
+            soft_verify_less(sonra.host_time - once.host_time, <i class="n">0.15</i>, <i class="s">"İki durum arası (s)"</i>)</code></pre></div></div></details>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Komutla başlayan olay: IBIT</span></summary><div class="in"><p><code>until</code> bir fonksiyon olabilir. Burada IBIT'e girilip çıkılması beklenir.</p>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="d">@event_def</i>(<i class="s">"ibit"</i>, requires=<i class="s">"operational"</i>, timeout=<i class="n">2.0</i>, messages=[STATUS],
+           until=<i class="k">lambda</i> bench: bench.dut.state == <i class="s">"OPERATIONAL"</i>
+           <i class="k">and</i> any(yeni == <i class="s">"IBIT"</i> <i class="k">for</i> _, _, yeni <i class="k">in</i> bench.dut.history[-<i class="n">3</i>:]))
+<i class="k">def</i> ibit(bench):
+    bench.dut.go_IBIT()</code></pre></div>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">from</i> asl_testing <i class="k">import</i> after_event, verify_less, verify_true
+<i class="k">from</i> projects.example_project.dut <i class="k">import</i> STATUS
+<i class="k">from</i> projects.example_project.messages <i class="k">import</i> comut
+
+IBIT_KOMUTU = comut(<i class="n">0x0001</i>, <i class="n">0x0002</i>, <i class="n">0x51</i>)
+
+<i class="d">@after_event</i>(<i class="s">"ibit"</i>)
+<i class="k">class</i> TestIbitKaydi:
+    <i class="k">def</i> test_komuttan_sonra(self, bench):
+        rec = bench.event_record(<i class="s">"ibit"</i>)
+        komut = rec.sent(IBIT_KOMUTU).last()
+        durum = next(k <i class="k">for</i> k <i class="k">in</i> rec.history(STATUS).all() <i class="k">if</i> k.snapshot().comut[<i class="n">0</i>] == <i class="n">3</i>)
+        verify_true(durum.seq &gt; komut.seq, <i class="s">"IBIT durumu komuttan sonra"</i>)
+        verify_less(durum.host_time - komut.host_time, <i class="n">0.2</i>, <i class="s">"Cevap süresi (s)"</i>)</code></pre></div></div></details>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>unittest ile aynı yapı</span></summary><div class="in"><div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="d">@after_event</i>(<i class="s">"powerup"</i>)
+<i class="k">class</i> AcilisTest(ProjeTest):                             <i class="c"># BenchTestCase'ten türeyen proje sınıfı</i>
+    <i class="k">def</i> test_sure(self):
+        verify_less(self.bench.event_record(<i class="s">"powerup"</i>).duration, <i class="n">2.0</i>, <i class="s">"Açılış süresi (s)"</i>)</code></pre></div></div></details></section>
+<div class="turn"></div></div></div>
+<div class="pane" role="tabpanel" id="kayit" aria-labelledby="tab-kayit"><nav class="side" aria-label="Bölümler"><a href="#kayit/kosu-dosyalari">Koşu dosyaları</a><a href="#kayit/kaydi-yeniden-oynatma">Kaydı yeniden oynatma</a><a href="#kayit/canli-izleme-sayfasi">Canlı izleme sayfası</a></nav><div class="text"><header class="lead"><h1>Kayıt ve izleme</h1><p>Koşu dosyaları, kayıttan oynatma ve canlı izleme sayfası.</p></header><section id="kayit/kosu-dosyalari"><h2>Koşu dosyaları</h2>
+<p><code>log_dir</code> verilince her koşu kendi klasörünü açar: <code>&lt;log_dir&gt;/&lt;tarih_saat&gt;_&lt;istasyon&gt;/</code>.</p>
+<div class="wide"><table><thead><tr><th>Dosya</th><th>İçinde</th></tr></thead><tbody><tr><td><code>traffic.csv</code></td><td>Her RX / TX paketi ve test, sınıf, olay sınırları</td></tr><tr><td><code>errors.log</code></td><td>Zaman aşımları, hat hataları, tampon taşması</td></tr><tr><td><code>spec.csv</code></td><td>Test kimlikleri ve sonuçları</td></tr></tbody></table></div>
+<p><code>traffic.csv</code> sütunları: <code>host_time, uts_time, direction, channel, message, signature, length, data</code>. <code>direction</code> değeri <code>RX</code>, <code>TX</code>, <code>RX-INVALID</code>, <code>RX-UNKNOWN</code> ya da <code>TEST_BEGIN</code> gibi bir sınırdır.</p>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Kayıttan bir testin paketlerini okumak</span></summary><div class="in"><div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">import</i> csv
+
+<i class="k">def</i> testin_paketleri(yol, test_adi):
+    icinde = <i class="k">False</i>
+    <i class="k">with</i> open(yol, newline=<i class="s">""</i>, encoding=<i class="s">"utf-8"</i>) <i class="k">as</i> dosya:
+        <i class="k">for</i> satir <i class="k">in</i> csv.DictReader(dosya):
+            <i class="k">if</i> satir[<i class="s">"direction"</i>] == <i class="s">"TEST_BEGIN"</i>:
+                icinde = satir[<i class="s">"message"</i>].endswith(test_adi)
+            <i class="k">elif</i> satir[<i class="s">"direction"</i>] == <i class="s">"TEST_END"</i>:
+                icinde = <i class="k">False</i>
+            <i class="k">elif</i> icinde <i class="k">and</i> satir[<i class="s">"direction"</i>] <i class="k">in</i> (<i class="s">"RX"</i>, <i class="s">"TX"</i>):
+                <i class="k">yield</i> satir[<i class="s">"host_time"</i>], satir[<i class="s">"direction"</i>], satir[<i class="s">"message"</i>], bytes.fromhex(satir[<i class="s">"data"</i>])</code></pre></div></div></details>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Kayda kendi işaretinizi koymak</span></summary><div class="in"><div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">def</i> test_isaretli(bench):
+    bench.marker(<i class="s">"NOTE"</i>, <i class="s">"yük bağlandı"</i>)                 <i class="c"># traffic.csv'ye bir satır</i></code></pre></div></div></details></section>
+<section id="kayit/kaydi-yeniden-oynatma"><h2>Kaydı yeniden oynatma</h2>
+<p>Kaydedilmiş bir koşunun gelen paketleri aynı testlere verilir. Cihaz olmadan bir hatayı incelemek ya da testi düzeltmek için kullanın.</p>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="c"># stations/replay_hata.toml</i>
+<i class="k">[interfaces]</i>
+<i class="s">"rs422.p0"</i>    = { via = <i class="s">"replay"</i> }
+<i class="s">"ethernet.p1"</i> = { via = <i class="s">"replay"</i>, recorded = <i class="s">"ethernet.p9"</i> }     <i class="c"># kayıtta kanalın adı farklıysa</i>
+
+<i class="k">[replay]</i>
+file  = <i class="s">"records/2026-12-18_08-00-18_lab1/traffic.csv"</i>           <i class="c"># istasyon klasörüne göre</i>
+speed = <i class="n">1.0</i>                                                       <i class="c"># 2.0 iki kat hızlı, 0 beklemeden</i></code></pre></div>
+<ul><li>Her test başlarken kaydın aynı adlı testinin paketleri, kayıttaki aralıklarla oynatılır.</li><li>Testin gönderdikleri hiçbir yere gitmez, yalnızca loga yazılır.</li><li>Testler arasında bir şey oynatılmaz. Ön koşul ve <code>@after_event</code> olayı test başlamadan yapılır, bu yüzden cihazın hazır olmasını bekleyen testler <code>replay</code> ile ERROR olur.</li></ul>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Masadaki hatayı kendi bilgisayarınızda yinelemek</span></summary><div class="in"><ol><li>Masadaki koşunun klasörünü <code>stations/records/</code> altına kopyalayın.</li><li>Yukarıdaki istasyonu yazın, <code>file</code> yolunu değiştirin.</li><li><code>ASL_STATION=stations/replay_hata.toml</code> ile yalnızca o testi koşturun.</li></ol></div></details></section>
+<section id="kayit/canli-izleme-sayfasi"><h2>Canlı izleme sayfası</h2>
+<dl><div class="api"><dt><code>MonitorService(comm, projects, port=<i class="n">8050</i>)</code></dt><dd>Mesaj alanlarını tarayıcıda grafikle gösterir. <code>start()</code> ve <code>stop()</code>.</dd></div></dl>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">from</i> asl_testing.services.monitor <i class="k">import</i> MonitorService
+
+<i class="k">with</i> Bench(<i class="s">"stations/sim.toml"</i>, MyChannels, [ProjectBase]) <i class="k">as</i> bench:
+    monitor = MonitorService(bench.comm, [ProjectBase])
+    monitor.start()
+    print(monitor.url)                                   <i class="c"># http://127.0.0.1:8050</i>
+    bench.dut.ensure()
+    input(<i class="s">"Bitirmek için Enter"</i>)
+    monitor.stop()</code></pre></div>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Eski bir kaydı sayfada açmak</span></summary><div class="in"><div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code>python -m asl_testing.services.monitor projects.example_project.header:ProjectBase projects.example_project.messages</code></pre></div>
+<p>Sayfada File menüsünden Import CSV ile <code>traffic.csv</code> dosyasını seçin.</p></div></details></section>
+<div class="turn"></div></div></div>
+<div class="pane" role="tabpanel" id="sorun" aria-labelledby="tab-sorun"><nav class="side" aria-label="Bölümler"><a href="#sorun/sonuclar-ne-anlatir">Sonuçlar ne anlatır</a><a href="#sorun/sik-gorulen-durumlar">Sık görülen durumlar</a></nav><div class="text"><header class="lead"><h1>Sorun giderme</h1><p>Sık görülen hatalar ve ilk bakılacak yer.</p></header><section id="sorun/sonuclar-ne-anlatir"><h2>Sonuçlar ne anlatır</h2>
+<div class="wide"><table><thead><tr><th>Sonuç</th><th>Neden</th></tr></thead><tbody><tr><td>FAILED</td><td><code>verify_*</code>, <code>soft_verify_*</code> ya da <code>fail</code> seviyeli kural tutmadı</td></tr><tr><td>ERROR</td><td>Hazırlık olmadı (<code>DutNotReady</code>, ön koşul, olay) ya da hat hatası</td></tr></tbody></table></div></section>
+<section id="sorun/sik-gorulen-durumlar"><h2>Sık görülen durumlar</h2>
+<div class="wide"><table><thead><tr><th>Belirti</th><th>Bakılacak yer</th></tr></thead><tbody><tr><td>Mesaj geliyor ama <code>wait_new</code> 0 dönüyor</td><td>Kanal ve signature alanları. Trafikte paket <code>RX-UNKNOWN</code> ise hiçbir mesajla eşleşmemiştir.</td></tr><tr><td>Paket <code>RX-INVALID</code></td><td>Checksum, uzunluk ya da bayt sırası (<code>endian</code>).</td></tr><tr><td><code>Conflict: ... have the same channel and signature</code></td><td>Aynı kanalda aynı signature'lı iki RX sınıfı var. Signature alanlarını ayırın.</td></tr><tr><td><code>has no periodic TX timing</code></td><td><code>comm.start</code> için mesajı <code>tx=Timing(periyot)</code> ile oluşturun.</td></tr><tr><td>Ön koşul ya da olay adı tanınmıyor</td><td>Tanım modülü fixture dosyasında import edilmemiş.</td></tr><tr><td>Yumuşak hata var ama test PASSED</td><td>pytest eklentisi açık değil: <code>-p asl_testing.testing.pytest_plugin</code>.</td></tr><tr><td><code>LookupError</code> ile node yok</td><td>İstasyonda <code>[nodes]</code> satırı eksik ya da bu test yalnızca simülasyon için.</td></tr><tr><td>Test tek başına geçiyor, birlikte kalıyor</td><td>Güç ve DUT durumu test sonunda geri alınmaz. Sınıfa <code>@precondition</code> ekleyin.</td></tr><tr><td>Geçmişte önceki testin paketleri var</td><td><code>rx_history.since(bench.test_mark)</code> kullanın.</td></tr><tr><td>Geçmişin başı eksik</td><td>Mesajı daha büyük <code>history=</code> ile oluşturun.</td></tr></tbody></table></div>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Hiçbir mesajla eşleşmeyen paketlere bakmak</span></summary><div class="in"><div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">for</i> paket <i class="k">in</i> bench.comm.unknown:
+    print(paket)</code></pre></div></div></details>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Hattaki ham baytları görmek</span></summary><div class="in"><div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">from</i> asl_testing <i class="k">import</i> Direction, WireReceived, WireSent, verify_greater
+<i class="k">from</i> projects.example_project.messages <i class="k">import</i> comut
+
+<i class="k">def</i> test_ham_baytlar(bench):
+    satirlar = []
+    bench.comm.subscribe(WireSent, <i class="k">lambda</i> o: satirlar.append(<i class="s">"TX "</i> + o.wire.hex(<i class="s">" "</i>)))
+    bench.comm.subscribe(WireReceived, <i class="k">lambda</i> o: satirlar.append(<i class="s">"RX "</i> + o.wire.hex(<i class="s">" "</i>)))
+    cevap = comut(<i class="n">0x0002</i>, <i class="n">0x0001</i>, <i class="n">0x20</i>)
+    cevap.has_new()
+    bench.comm.send(comut(<i class="n">0x0001</i>, <i class="n">0x0002</i>, <i class="n">0x21</i>, direction=Direction.TX))
+    bench.comm.wait_new(cevap, timeout=<i class="n">1.0</i>)
+    verify_greater(len(satirlar), <i class="n">0</i>, <i class="s">"Hat satırı"</i>)</code></pre></div></div></details></section>
+<div class="turn"></div></div></div>
+</main>
+<dialog id="zoom" aria-label="Büyütülmüş ekran görüntüsü"><img alt=""></dialog>
+<script>
+(() => {
+  const root = document.documentElement, $ = (s, e = document) => e.querySelector(s), $$ = (s, e = document) => [...e.querySelectorAll(s)];
+  const store = { get(k) { try { return localStorage.getItem(k) } catch { return null } }, set(k, v) { try { localStorage.setItem(k, v) } catch {} } };
+  root.classList.add("js");
+  const bar = $(".bar"), panes = $$(".pane"), tabs = $$(".tabs button"), q = $("#q"), hits = $("#hits");
+  const measure = () => root.style.setProperty("--top", bar.offsetHeight + "px");
+  addEventListener("resize", measure); measure();
+
+  // theme
+  const setTheme = t => { root.dataset.theme = t; $("#theme").textContent = t === "dark" ? "Açık tema" : "Koyu tema" };
+  setTheme(store.get("asl-kilavuz-tema") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+  $("#theme").onclick = () => { const t = root.dataset.theme === "dark" ? "light" : "dark"; setTheme(t); store.set("asl-kilavuz-tema", t) };
+
+  // tabs and addresses: #tab or #tab/section
+  const current = () => $(".pane.on");
+  function show(id) {
+    const pane = document.getElementById(id);
+    if (!pane || !pane.classList.contains("pane")) return false;
+    panes.forEach(p => p.classList.toggle("on", p === pane));
+    tabs.forEach(b => { const on = b.dataset.tab === id; b.setAttribute("aria-selected", on); b.tabIndex = on ? 0 : -1; if (on) b.scrollIntoView({ block: "nearest", inline: "nearest" }) });
+    label(); spy();
+    return true;
+  }
+  function route() {
+    const at = decodeURIComponent(location.hash.slice(1));
+    if (!show(at.split("/")[0])) return show(panes[0].id);
+    const section = at.includes("/") && document.getElementById(at);
+    if (section) section.scrollIntoView(); else scrollTo(0, 0);
+  }
+  addEventListener("hashchange", route);
+  $(".tabs").onclick = e => { const id = e.target.dataset.tab; if (id) location.hash === "#" + id ? scrollTo(0, 0) : location.hash = id };
+  $(".tabs").onkeydown = e => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!step) return;
+    const next = tabs[(tabs.indexOf(document.activeElement) + step + tabs.length) % tabs.length]; next.focus(); next.click();
+  };
+  document.addEventListener("click", e => {            // the same address again: go there once more
+    const a = e.target.closest('a[href^="#"]'); if (a && a.getAttribute("href") === location.hash) route();
+  });
+  panes.forEach((p, i) => {
+    const turn = $(".turn", p), make = (o, text) => { const a = document.createElement("a"); a.href = "#" + o.id; a.textContent = text + tabs[panes.indexOf(o)].textContent; return a };
+    turn.append(i ? make(panes[i - 1], "Önceki: ") : document.createElement("span"));
+    if (panes[i + 1]) turn.append(make(panes[i + 1], "Sonraki: "));
+  });
+  function spy() {
+    const pane = current(), line = bar.offsetHeight + 60, sections = $$("section", pane);
+    let here = sections[0];
+    for (const s of sections) if (s.getBoundingClientRect().top <= line) here = s;
+    if (innerHeight + scrollY >= document.body.scrollHeight - 4 && scrollY > 0) here = sections.at(-1);
+    $$(".side a", pane).forEach(a => a.classList.toggle("here", !!here && a.getAttribute("href") === "#" + here.id));
+  }
+  addEventListener("scroll", spy, { passive: true });
+
+  // examples
+  const examples = () => $$("details", current());
+  function label() { const d = examples(); $("#all").textContent = d.length && d.every(x => x.open) ? "Örnekleri kapat" : "Örnekleri aç"; $("#all").disabled = !d.length }
+  $("#all").onclick = () => { const d = examples(), open = !d.every(x => x.open); d.forEach(x => x.open = open); label() };
+  document.addEventListener("toggle", label, true);
+  let closed = [];
+  addEventListener("beforeprint", () => { closed = $$("details:not([open])"); closed.forEach(d => d.open = true) });
+  addEventListener("afterprint", () => { closed.forEach(d => d.open = false); label() });
+
+  // copy, zoom
+  document.addEventListener("click", async e => {
+    const copy = e.target.closest(".copy");
+    if (copy) {
+      const code = $("code", copy.parentNode), done = t => { copy.textContent = t; setTimeout(() => copy.textContent = "Kopyala", 1400) };
+      try { await navigator.clipboard.writeText(code.textContent); done("Kopyalandı") }
+      catch { const r = document.createRange(); r.selectNodeContents(code); const s = getSelection(); s.removeAllRanges(); s.addRange(r); done(document.execCommand("copy") ? "Kopyalandı" : "Ctrl+C") }
+    }
+    const shot = e.target.closest(".shot");
+    if (shot) { const i = $("#zoom img"), from = $("img", shot); i.src = from.src; i.alt = from.alt; $("#zoom").showModal() }
+  });
+  $("#zoom").onclick = e => e.currentTarget.close();
+
+  // search: every word must be in the same piece of text; Turkish letters and case do not matter (length stays)
+  const MAP = { "ç": "c", "ğ": "g", "ı": "i", "İ": "i", "I": "i", "ö": "o", "ş": "s", "ü": "u", "â": "a", "î": "i", "û": "u", "Ç": "c", "Ğ": "g", "Ö": "o", "Ş": "s", "Ü": "u" };
+  const fold = s => s.replace(/[A-ZçğıİöşüâîûÇĞÖŞÜ]/g, c => MAP[c] || c.toLowerCase());
+  const esc = s => s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+  const index = panes.flatMap(p => $$("section", p).flatMap(s => $$("h2,h3,p,li,.api,tr,pre,summary,figcaption", s).map(el => {
+    const text = [...(el.matches("tr,.api") ? el.children : [el])].map(x => x.textContent).join("  ").trim();
+    const example = el.closest("details");
+    return { el, text, key: fold(text), tab: $("#tab-" + p.id).textContent, title: $("h2", s).textContent, section: fold($("h2", s).textContent), example,
+      weight: el.matches("h2") ? 60 : el.matches("h3,summary") ? 40 : el.matches(".api") ? 30 : el.matches("pre") ? 0 : 10 };
+  })));
+  let found = [], sel = 0, words = [];
+  function search() {
+    words = fold(q.value).split(/\s+/).filter(Boolean);
+    if (!words.length || words.join("").length < 2) { hits.hidden = true; clear(); return }
+    const whole = words.join(" ");
+    found = index.filter(x => words.every(w => x.key.includes(w)) || (words.length > 1 && words.some(w => x.key.includes(w)) && words.every(w => x.key.includes(w) || x.section.includes(w))))
+      .map(x => ({ x, score: x.weight + (x.key.includes(whole) ? 25 : 0) + (x.key.startsWith(whole) ? 25 : 0) }))
+      .sort((a, b) => b.score - a.score).map(o => o.x);
+    sel = 0; clear();
+    const shown = found.slice(0, 40);
+    hits.innerHTML = `<div class="info"><span>${found.length ? found.length + " sonuç" + (found.length > 40 ? ", ilk 40'ı" : "") : "Sonuç yok. Daha kısa bir kelime deneyin."}</span><span>${found.length ? "↑ ↓ Enter" : ""}</span></div>` +
+      shown.map((x, i) => `<a href="#" data-i="${i}"><small>${esc(x.tab)} › ${esc(x.title)}${x.example ? " · örnek" : ""}</small><span>${snippet(x)}</span></a>`).join("");
+    hits.hidden = false; pick(0);
+  }
+  function ranges(key) {
+    const r = [];
+    for (const w of words) for (let i = key.indexOf(w); i >= 0; i = key.indexOf(w, i + w.length)) r.push([i, i + w.length]);
+    return r.sort((a, b) => a[0] - b[0]).reduce((o, x) => { const l = o.at(-1); if (l && x[0] <= l[1]) l[1] = Math.max(l[1], x[1]); else o.push([...x]); return o }, []);
+  }
+  function snippet(x) {
+    const first = Math.min(...ranges(x.key).map(r => r[0]), x.text.length), from = Math.max(0, first - 50), part = x.text.slice(from, from + 170);
+    let out = "", at = 0;
+    for (const [a, b] of ranges(fold(part))) { out += esc(part.slice(at, a)) + "<mark>" + esc(part.slice(a, b)) + "</mark>"; at = b }
+    return (from ? "…" : "") + out + esc(part.slice(at)) + (from + 170 < x.text.length ? "…" : "");
+  }
+  function pick(i) { const a = $$("a", hits); if (!a.length) return; sel = (i + a.length) % a.length; a.forEach((x, n) => x.classList.toggle("sel", n === sel)); if (i) a[sel].scrollIntoView({ block: "nearest" }) }
+  function clear() { $$("main mark").forEach(m => { const p = m.parentNode; m.replaceWith(...m.childNodes); p.normalize() }) }
+  function go(x) {
+    if (!x) return;
+    hits.hidden = true; q.blur(); clear();
+    const section = x.el.closest("section");
+    history.pushState(null, "", "#" + section.id);
+    show(section.closest(".pane").id);
+    for (let d = x.el.closest("details"); d; d = d.parentElement.closest("details")) d.open = true;
+    const walk = document.createTreeWalker(x.el, NodeFilter.SHOW_TEXT), nodes = [];
+    while (walk.nextNode()) nodes.push(walk.currentNode);
+    for (const n of nodes) for (const [a, b] of ranges(fold(n.data)).reverse()) { const r = document.createRange(); r.setStart(n, a); r.setEnd(n, b); r.surroundContents(document.createElement("mark")) }
+    const target = $("mark", x.el) || x.el;
+    scrollTo(0, target.getBoundingClientRect().top + scrollY - bar.offsetHeight - innerHeight * .2);
+    x.el.classList.remove("flash"); void x.el.offsetWidth; x.el.classList.add("flash");
+    label(); spy();
+  }
+  addEventListener("popstate", route);
+  q.oninput = search; q.onfocus = () => { if (q.value) search() };
+  q.onkeydown = e => {
+    if (e.key === "ArrowDown") { e.preventDefault(); pick(sel + 1) } else if (e.key === "ArrowUp") { e.preventDefault(); pick(sel - 1) }
+    else if (e.key === "Enter") { e.preventDefault(); if (!hits.hidden) go(found[sel]) }
+    else if (e.key === "Escape") { e.preventDefault(); q.value = ""; hits.hidden = true; clear(); q.blur() }
+  };
+  hits.onclick = e => { const a = e.target.closest("a"); if (a) { e.preventDefault(); e.stopPropagation(); go(found[a.dataset.i]) } };
+  document.addEventListener("mousedown", e => { if (!e.target.closest(".find")) hits.hidden = true });
+  document.addEventListener("keydown", e => { if (e.key === "/" && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); q.focus(); q.select() } });
+  route();
+})();
+</script>
+</body>
+</html>

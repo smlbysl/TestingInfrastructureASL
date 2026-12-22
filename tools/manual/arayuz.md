@@ -1,0 +1,559 @@
+# asl-ui arayüz kılavuzu
+> Proje, istasyon, test koşusu ve etkileşimli Bench'in tarayıcıdan kullanımı
+
+@@ baslangic | Başlangıç | Arayüzü kurup açın, ekranı tanıyın, ilk koşunuzu yapın.
+
+## Kurulum ve açma
+
+Arayüz, projenizin yanında çalışan küçük bir sunucudur. Sayfa tarayıcıda açılır. Testleri VS Code'dan ya da terminalden koşmaya devam edebilirsiniz; arayüzün açık olması zorunlu değildir.
+
+1. Projenin sanal ortamına altyapıyı arayüz desteğiyle kurun.
+2. Proje kökünde bir kez `asl-ui init` çalıştırın. Başlatma dosyaları yazılır, var olan dosyaların üstüne yazılmaz.
+3. `asl-ui.bat` dosyasına çift tıklayın ya da `asl-ui --open` yazın.
+
+```bash
+pip install -e "yol/testinginfrastructureasl[ui]"
+cd yol/projem
+asl-ui init
+asl-ui --open
+```
+
+| Dosya | Ne yapar |
+|---|---|
+| `asl-ui.bat` | Windows'ta çift tıklanır. Projedeki ya da bir üst klasördeki `.venv`, `venv` veya `env` ortamını bulur ve arayüzü açar. Pencere kapanınca arayüz durur. |
+| `asl-ui.sh` | Linux ve macOS için aynısı. |
+| `.vscode/tasks.json` | VS Code görevi. `Ctrl+Shift+P`, Tasks: Run Task, "ASL: Arayüzü aç". |
+
+::: ornek Arayüzü VS Code'un içinde görmek
+1. `Ctrl+Shift+P` ile Tasks: Run Task, "ASL: Arayüzü aç" görevini çalıştırın.
+2. Terminalde yazan adresi kopyalayın, örneğin `http://127.0.0.1:8765/`.
+3. `Ctrl+Shift+P` ile Simple Browser: Show komutunu açıp adresi yapıştırın.
+:::
+
+## Başlatma seçenekleri
+
+:: asl-ui --root yol/proje :: Proje kökünü verir. Yazılmazsa bulunduğunuz klasörden yukarı doğru `pyproject.toml` ya da `pytest.ini` aranır.
+:: asl-ui --open :: Tarayıcıyı da açar.
+:: asl-ui --port 9000 :: Portu seçer. Yazılmazsa 8765'ten başlayarak ilk boş port kullanılır.
+:: asl-ui --results yol/kosular :: Koşu klasörlerinin yerini verir. Yazılmazsa `[tool.asl] logs`, o da yoksa `logs/runs`.
+:: asl-ui --new :: Bu projenin arayüzü zaten açık olsa da yenisini başlatır. Yazılmazsa açık olan sayfa gösterilir.
+:: asl-ui --host 0.0.0.0 --token GIZLI :: Başka bilgisayardan erişim açar. Sayfa `http://adres:port/?token=GIZLI` ile açılır.
+
+::: ornek Test bilgisayarındaki arayüzü masanızdan izlemek
+Test bilgisayarında:
+
+```bash
+asl-ui --root D:/projeler/fan_kontrol --host 0.0.0.0 --port 8765 --token lab-anahtari
+```
+
+Kendi bilgisayarınızda tarayıcıya `http://<test-bilgisayarı>:8765/?token=lab-anahtari` yazın. "VS Code'da aç" bağlantıları yalnızca proje sizin bilgisayarınızdaysa çalışır.
+:::
+
+## Ekranı tanıma
+
+![Ana ekran: üstte menüler, altında sekmeler, onun altında durum şeridi](home.webp)
+
+| Yer | Ne gösterir |
+|---|---|
+| En üst satır | Menüler, seçili istasyon dosyası, `Canlı · <proje>` etiketi ve TR / EN dil seçimi. |
+| Sekmeler | Bench, Tests & Steps, Rules, Trace & Messages, Measurement, Report. |
+| Open Bench | Seçili istasyonla etkileşimli Bench'i açar. Açıkken Close Bench olur. |
+| Durum şeridi | İstasyon, cihazın durumu (DEV), güç (PSU) ve donanımı kimin kullandığı. Koşu sürerken ilerleme de burada görünür. |
+| Sağ panel | Seçili sekmenin ayrıntıları. Ok ile daralır, iğne ile sabitlenir. |
+
+"Donanım" alanı üç değer alır: boş, koşu ya da etkileşimli Bench. Donanımı aynı anda yalnızca biri kullanır.
+
+## İlk koşu
+
+1. Dosya menüsünde İstasyon başlığından istasyonu seçin. Cihaz yoksa `sim` seçin.
+2. Tests & Steps sekmesine geçin.
+3. Ağaçtan bir test seçip Çalıştır'a basın. Hepsi için Koşu, Tümünü koş.
+4. Sonuç ağaçtaki simgede, akış alttaki "Canlı Test Çıktısı" alanında görünür.
+5. Paketlere Trace & Messages, özete Report sekmesinden bakın.
+
+::: ornek Beş dakikada boş klasörden geçen teste
+1. Dosya, Yeni proje. Klasör adını yazın ve "Bu adla" düğmesine basın.
+2. İleri ile kanalları ve header'ı olduğu gibi geçin. Örnek test seçili kalsın.
+3. Oluştur ve aç. Arayüz yeni projeye geçer ve bir test listeler.
+4. Koşu, Tümünü koş. `test_status_arrives` simülasyonda PASSED olur.
+:::
+
+@@ proje | Proje | Yeni proje oluşturun, var olanı bağlayın, kopyalayın ve header'ı düzenleyin.
+
+## Yeni proje
+
+Dosya, Yeni proje dört adımlık bir sihirbaz açar.
+
+1. **Klasör:** boş ya da henüz olmayan bir klasör seçin.
+2. **Ad ve kanallar:** her kanalın adı, koddaki adı, simülasyondaki protokolü ve arayüz numarası.
+3. **Header:** hazır alanları değiştirin ya da silip kendiniz kurun. Aileler, gelen paketin hangi alanlardan tanınacağını söyler.
+4. **Seçenekler:** örnek mesaj ve test, isteğe bağlı `git init`.
+
+![Yeni proje, 2. adım: ad ve kanallar](wiz2.webp)
+
+![Yeni proje, 3. adım: header alanları ve aileler](wiz3.webp)
+
+Oluşturulan klasör:
+
+```text
+fan_kontrol/
+  pyproject.toml        arayüz ve pytest ayarları
+  asl-ui.bat  asl-ui.sh  .vscode/tasks.json
+  lib/project/          settings, types, channels, header, conditions, rules, fixtures
+  lib/icd/              messages.py (sınıflar), instances.py (nesneler)
+  lib/helpers/          projenin yardımcıları
+  stations/sim.toml     simülasyon istasyonu
+  test_cases/           conftest.py, test_example.py
+  logs/                 koşular
+```
+
+`lib` pip ile kurulmaz; pytest onu proje kökünden bulur. Sihirbaz `.venv` kurmaz.
+
+::: ornek Aynı projeyi komut satırından oluşturmak
+```bash
+asl-ui new D:/projeler/fan_kontrol --name fan_kontrol --channel CONTROL=rs422.p0:rs422:0 --channel DIAG=ethernet.p1:ethernet:1
+```
+
+`--channel` değeri `KodAdı=kanal.adı:protokol:arayüz` biçimindedir. `--no-example` örnek mesaj ve testi yazmaz, `--git` depoyu da başlatır.
+:::
+
+## Var olan projeyi açma ve bağlama
+
+Dosya, Aç son projeleri ve bir klasör gezginini gösterir. Klasörün `pyproject.toml` dosyasında `[tool.asl]` varsa proje hemen açılır.
+
+Yoksa **Bağla** adımı gelir. Kanal sınıfı, header sınıfı, mesaj modülleri, istasyon ve koşu klasörü için bulunan adaylar önerilir. "Bağla ve aç" yalnızca `[tool.asl]` bölümünü yazar; klasörleriniz değişmez.
+
+```toml
+[tool.asl]
+channels = "lib.project.channels:Channels"       # kanal sınıfı
+projects = ["lib.project.header:ProjectBase"]    # header sınıfı
+messages = ["lib.icd.messages", "lib.icd.instances"]
+rules    = "lib.project.rules:project_rules"     # her testin ortak kuralları
+stations = "stations"
+logs     = "logs"
+station  = "sim"                                 # varsayılan istasyon
+```
+
+::: dikkat
+Arayüz istasyonu ve koşu klasörünü `ASL_STATION` ve `ASL_LOG_DIR` ortam değişkenleriyle verir. Projenin `bench` fixture'ı bunları okumuyorsa koşu, arayüzde seçtiğiniz istasyonla değil koddaki istasyonla başlar.
+:::
+
+::: ornek Eski bir projenin fixture'ını arayüze hazırlamak
+```python
+import os
+from pathlib import Path
+
+import pytest
+
+from asl_testing import Bench
+from asl_testing.ui.inbench import current_bench
+from lib.project.channels import Channels
+from lib.project.header import ProjectBase
+from lib.project.rules import project_rules
+
+ROOT = Path(__file__).resolve().parents[2]
+STATION = Path(os.environ.get("ASL_STATION") or ROOT / "stations" / "sim.toml")
+LOG_DIR = Path(os.environ.get("ASL_LOG_DIR") or ROOT / "logs")
+
+@pytest.fixture(scope="session")
+def bench():
+    shared = current_bench()          # arayüzde Bench açıksa koşu onun içinde yapılır
+    if shared is not None:
+        yield shared
+        return
+    with Bench(STATION, Channels, [ProjectBase], rules=project_rules(), log_dir=LOG_DIR) as b:
+        yield b
+```
+:::
+
+## Farklı kaydet
+
+Dosya, Farklı kaydet projeyi boş bir klasöre kopyalar. Koşular, `stations/local.toml`, sanal ortam, önbellekler, yedekler ve `.git` kopyalanmaz.
+
+![Farklı kaydet penceresi](saveas.webp)
+
+::: ornek Yeni bir cihaz için iskelet çıkarmak
+"Yalnızca iskelet" kutusunu işaretleyin. Kütüphane, istasyonlar ve `conftest.py` gelir, testler gelmez. Sonra Bench, Header'dan yeni cihazın header'ını düzenleyin.
+:::
+
+## Header düzenleyici
+
+Bench sekmesinde **Header**, projenin header dosyasını düzenler. Değişiklik doğrudan Python dosyasına yazılır; ayrı bir tanım dosyası yoktur.
+
+- Alan adı, tipi, dizi boyu, sırası ve kurucuda istenip istenmediği.
+- Bayt sırası, varsayılan kanal, yön ve zamanlama.
+- Aileler: signature alanları ya da "Signature yok (kanalla)", ailenin kendi kanalı.
+
+![Header alanları ve aileler](header.webp)
+
+Kaydetmeden önce **Farkı ve etkiyi göster** düğmesine basın. Dosya farkını, her mesajın eski ve yeni boyunu, düzeltmeniz gereken çağrıları ve çakışan aileleri listeler.
+
+![Header değişikliğinin etkisi: mesaj boyları ve dosya farkı](header_impact.webp)
+
+::: dikkat
+Header boyu değişince eski koşuların `traffic.csv` kayıtları yeni header'la yanlış çözülür. Eski koşulara bakmanız gerekiyorsa projenin eski halini Farklı kaydet ile saklayın.
+:::
+
+::: ornek Header'a bir baytlık durum alanı eklemek
+1. Bench, Header, Alan ekle. Ad `status`, tip `c_uint8`.
+2. "Kurucuda" kutusunu boş bırakın; `mesaj(SRC, DEST, ID)` çağrıları değişmeden kalır.
+3. Farkı ve etkiyi göster. Örnek projede header 16 bayttan 17 bayta, `comut` mesajı 26 bayttan 27 bayta çıkar.
+4. Kaydet. Eski dosya koşu klasörünün altındaki `.source-backup` klasörüne kopyalanır.
+:::
+
+::: not
+Sayfadaki "Toplam … bayt" değeri projeye özel tiplerin boyunu adından tahmin eder ve şaşabilir. Doğru boyu etki listesi verir.
+:::
+
+@@ istasyon | İstasyon | Hangi kanalın hangi hattan geçtiğini, gücü, node'ları ve DUT'u seçin.
+
+## İstasyon seçme
+
+İstasyon, bir masanın ayar dosyasıdır: `stations/<ad>.toml`. Aynı testler başka istasyonla başka donanımda koşar.
+
+Dosya menüsündeki İstasyon başlığından seçin. Koşu ya da Bench açıkken değiştirilemez. Seçiminiz sonraki koşulara `ASL_STATION` olarak gider.
+
+## Bench görünümleri
+
+| Görünüm | Ne için |
+|---|---|
+| Modüler | Bench'in parçaları kart olarak: Comm, DUT, güç, servisler. |
+| Şema (CANoe) | Hatlar, node'lar ve test modülünün hatlara bağlantısı. |
+| Hatlar | Kanalların listesi. |
+| Servisler | Koşu dosyalarını yazan servisler. |
+| İstasyon dosyası | Toml dosyasını düzenleme. |
+| Header | [Header düzenleyici](#proje/header-duzenleyici). |
+| Etkileşimli | [Etkileşimli Bench](#bench). |
+
+![Şema görünümü: üç hat, cihaz, node ve test modülü](schema.webp)
+
+::: not
+Modüler görünümdeki "LINK UP", "Bağlı" ve servislerdeki "ON" yazıları sabittir, hattı ölçmez. Bağlantıyı Bench, Kontrol et ile ya da Bench'i açarak görün.
+:::
+
+## İstasyon dosyasını düzenleme
+
+![İstasyon dosyası düzenleyicisi](station.webp)
+
+| Bölüm | Ne yazılır |
+|---|---|
+| Arayüzler | Projenin her kanalı için `via` ve o hattın ayarları. Eksik ya da fazla satır işaretlenir. |
+| Adaptörler | Her `via` için ortak ayarlar, isterseniz kendi adaptör sınıfınız. |
+| Güç kaynağı | Tip, bağlantı ve çıkışların gerilim / akım değerleri. |
+| Node'lar ve DUT | `modül:Sınıf` adları. |
+
+- **Yeni** ve **Kopyala** yeni istasyon açar. **Varsayılan** o istasyonu projenin varsayılanı yapar.
+- **Doğrula ve önizle** istasyonu ayrı bir süreçte kurar ve sorunları listeler. Donanıma bağlanmaz.
+- **Kaydet** sorun varsa yazmaz; gerekirse "Yine de kaydet" kullanın. Yorumlar korunur, eski dosya `stations/.backup` klasörüne kopyalanır.
+
+| `via` | Hat | Satır ayarları |
+|---|---|---|
+| `sim` | Simülasyon, cihaz gerekmez | `protocol`, `interface` |
+| `httpcom` | HttpCom servisi | `protocol`, `interface`, `config` |
+| `serial` | Bilgisayarın COM portu | `port`, `baudrate`, `bytesize`, `parity`, `stopbits` |
+| `udp` | Ethernet, UDP | `ip`, `port`, `local_port`, `local_ip` |
+| `replay` | Kaydedilmiş koşu | `recorded` |
+
+::: ornek Simülasyon istasyonundan gerçek masa istasyonu çıkarmak
+1. `sim` istasyonunu seçip Kopyala deyin, adını `lab1` yazın.
+2. `rs422.p0` satırında `via` için `serial` seçin, `port` alanına `COM5`, `baudrate` alanına `115200` yazın.
+3. Güç kaynağında tipi `cpx400dp` yapın, `host` alanına cihazın adresini yazın.
+4. Node'lardan cihazı taklit eden node'u silin; gerçek cihaz kendisi cevap verir.
+5. Doğrula ve önizle, sonra Kaydet.
+
+Oluşan dosya:
+
+```toml
+[interfaces]
+"rs422.p0" = { via = "serial", port = "COM5", baudrate = 115200 }
+
+[power]
+type = "cpx400dp"
+host = "192.168.1.60"
+switch = [1]
+[power.output.1]
+voltage = 28.0
+current = 3.0
+
+[dut]
+class = "lib.project.dut:MyDut"
+```
+
+Kanalların hepsine satır verin. Satırı olmayan kanal kontrol sırasında sorun olarak görünür.
+:::
+
+::: ornek Hatalı bir istasyonu bulmak
+Bench menüsünden Kontrol et'i seçin. Sorun yoksa kaç kanalın kurulduğu yazılır (`✓ sim: 3 channels`). Yanlış sınıf adı ya da eksik ayar varsa hatanın metni aynı yerde çıkar.
+:::
+
+@@ testler | Testler | Testleri bulun, koşturun, sonucu izleyin ve test bilgilerini düzenleyin.
+
+## Test ağacı
+
+Soldaki ağaç dosya, sınıf ve test sırasıyla dizilir. `@spec(id=...)` verilmiş testler kimlikleriyle görünür. Bir teste tıklayınca sağ panelde açıklaması, gereksinimleri, ön koşulu, olayı ve kuralları çıkar.
+
+Yeni bir test yazdıysanız Dosya, Projeyi yeniden oku ile ağacı yenileyin.
+
+## Koşturma ve durdurma
+
+| İstediğiniz | Yol |
+|---|---|
+| Bütün testler | Koşu, Tümünü koş |
+| Bir test | Ağaçtan seçin, Çalıştır |
+| Bir dosya | Tests & Steps sekmesinde Koşum menüsü |
+| Durdurma | Koşu, Koşuyu durdur |
+
+![Koşu sürerken ağaç, ilerleme ve canlı çıktı](run_progress.webp)
+
+![Koşu bitince: başarısız test kırmızı simgeyle görünür](run_done.webp)
+
+Aynı anda tek koşu olur. VS Code'dan ya da terminalden başlattığınız koşu da canlı görünür; o sürerken arayüz yalnızca izler.
+
+::: ornek Başarısız bir testin nedenini bulmak
+1. Ağaçta kırmızı simgeli testi seçin. Orta alanda sonuç ve süre yazar.
+2. Trace & Messages sekmesinde arama kutusuna mesajın adını yazın. Son sütun paketin hangi teste ait olduğunu gösterir.
+3. Report sekmesinde `errors.log` dosyasını açın. Checksum hataları, zaman aşımları ve hat hataları oradadır.
+4. Beklenen ve gelen değeri görmek için testi VS Code'da ya da terminalde koşturup pytest çıktısına bakın.
+:::
+
+::: ornek VS Code'dan koşup arayüzden izlemek
+Arayüz açıkken testi VS Code'un Test panelinden başlatın. Durum şeridindeki Donanım alanı koşuyu gösterir, Trace ve Measurement kendiliğinden dolar. Bunun için projenin `log_dir` klasörü ile `[tool.asl] logs` aynı olmalıdır.
+:::
+
+::: not
+Koşu dosyaları tek tek doğrulamaları tutmaz. "Adımlar ve Kontroller" alanı bu yüzden yalnızca sonucu ve süreyi gösterir. Koşu menüsündeki "Test türü" seçimi de Tümünü koş'u süzmez.
+:::
+
+## Test bilgilerini düzenleme
+
+Sağ paneldeki **Testi düzenle** ve **Suite'i düzenle**, testin üstündeki dekoratörleri değiştirir: `@spec` alanları, `@precondition`, sınıf için `@after_event` ve `@rules`. Testin gövdesine dokunmaz.
+
+1. Alanları değiştirin. En alttaki kutudan yeni alan ekleyebilirsiniz.
+2. Farkı göster ile dosyada ne değişeceğine bakın.
+3. Dosyaya yaz. Eski dosya koşu klasörünün altındaki `.source-backup` klasörüne kopyalanır.
+
+![Testi düzenle: alanlar ve yazmadan önceki fark](decorator.webp)
+
+::: ornek Bir sınıfı her testten önce OPERATIONAL'a getirmek
+1. Sınıftan bir test seçip Suite'i düzenle'ye basın.
+2. `@precondition` listesinden `operational` seçin. Listede projenin tanımladığı adlar görünür.
+3. Farkı göster, Dosyaya yaz. Sınıfın üstüne şu satır gelir:
+
+```python
+@precondition("operational")
+class TestLive:
+    ...
+```
+:::
+
+::: ornek Power cycle sonrası testleri arayüzden koşturmak
+1. Açılış kaydına bakan sınıfı seçin, Suite'i düzenle ile `@after_event` için `powerup` seçin.
+2. Sınıftan bir testi ya da dosyanın tamamını koşturun. Cihaz sınıf başında bir kez kapatılıp açılır ve OPERATIONAL beklenir.
+3. Sınıfın testleri o açılışın kaydını okur; her test için güç yeniden kesilmez.
+4. Trace sekmesinde açılış sırasında gelen paketleri görebilirsiniz.
+
+Olayın ve testlerin kodu, kod kılavuzunun "Ön koşul ve olay" sekmesindedir.
+:::
+
+@@ bench | Etkileşimli Bench | Cihazı elle açın, mesaj gönderin, node davranışını değiştirin, testleri açık Bench'te koşun.
+
+## Bench'i açma ve kapatma
+
+Open Bench düğmesi seçili istasyonla bağlantıyı kurar. Bütün işlemler ayrı bir koşu klasörüne yazılır; Trace ve Measurement onu canlı gösterir.
+
+![Etkileşimli Bench: güç, DUT, node'lar](live0.webp)
+
+Bench açıkken istasyon, header ve test dosyaları yazılamaz. Mesaj, kanal ya da node kodunu değiştirdiyseniz Bench'i kapatıp yeniden açın.
+
+## Güç ve DUT
+
+| Düğme | Ne yapar |
+|---|---|
+| ON / OFF | Gücü açar, kapatır. |
+| dut.restart() | Kapatır, istasyondaki `off_time` kadar bekler, açar. |
+| request IBIT | DUT sınıfında `go_IBIT` varsa görünür. Komutu gönderir ve cihazın o duruma geçmesini bekler. Yazdığınız her `go_<DURUM>` için bir düğme çıkar. |
+
+![Güç açıldıktan sonra durum OPERATIONAL](live1.webp)
+
+İstasyonda `[power]` yoksa arayüz elle adım sorar. Gücü siz değiştirip Evet'e basarsınız. Hayır, adımı başarısız yapar.
+
+![Elle adım: operatöre güç sorusu](manual.webp)
+
+::: ornek Cihazı kapatıp açmak ve OPERATIONAL'a geçişini görmek
+1. Open Bench, sonra Güç bölümünde ON.
+2. `dut.restart()` düğmesine basın.
+3. Durum şeridinde DEV alanını izleyin. Simülasyonda BOOTING, PBIT ve OPERATIONAL sırayla geçer.
+4. Measurement sekmesinde durum mesajının alanını eklerseniz geçişi grafikte görürsünüz.
+:::
+
+## Node'lar
+
+Node kartında node'un değiştirilebilen özellikleri listelenir. Değeri yazıp Enter'a basın. Durdur node'u susturur, Başlat geri getirir.
+
+::: ornek Cevap vermeyen cihazı denemek
+1. `device` node'unun `scenario` alanına `no_answer` yazıp Enter'a basın.
+2. Mesaj gönderme bölümünden `0x21` isteğini gönderin.
+3. Trace'te isteğin TX satırı görünür, cevap gelmez.
+4. Alanı `normal` yapıp aynı isteği yineleyin; cevap gelir.
+:::
+
+## Mesaj gönderme
+
+Kayıtlı gönderim mesajları liste halinde görünür. Satırı açıp alanlarını değiştirin, uçak simgesiyle bir kez gönderin. Periyodu olan mesajda Başlat ve Durdur da vardır.
+
+Listede olmayan bir mesaj için **Yeni gönderim satırı**'nı kullanın: mesaj sınıfını seçin, kurucu değerlerini yazın, isterseniz saniye olarak periyot verin. Değerler `0x21` biçiminde de yazılabilir.
+
+![Mesaj gönderme listesi ve yeni gönderim satırı](live_send.webp)
+
+::: ornek Yarım saniyede bir istek göndermek
+1. Yeni gönderim satırında `comut` seçin.
+2. `sourceid` 1, `destinationid` 2, `messageid` 0x21, periyot 0.5 yazıp Ekle'ye basın.
+3. Yeni satırda `comut` değerini 5 yapın ve Başlat'a basın.
+4. Trace'te her TX'ten sonra 0x20 cevabını görürsünüz; ilk değeri 6 olur.
+5. Bitince Durdur.
+:::
+
+Her işlem Komut geçmişi bölümünde saatiyle ve sonucuyla kalır.
+
+## Açık Bench'te test koşma
+
+Bench açıkken Çalıştır, yeni bağlantı kurmadan testi açık Bench'in içinde koşar. Cihaz açık kalır, kaldığınız yerden devam edersiniz.
+
+![Test açık Bench'in içinde koştu](live_run.webp)
+
+- Testin başlattıkları test sonunda geri alınır, sizin başlattıklarınız sürer.
+- Koşu sürerken gönderme ve güç düğmeleri kapalıdır.
+- Test dosyaları her koşuda yeniden okunur; mesaj ve node modülleri okunmaz.
+
+::: ornek Cihazı elle hazırlayıp yalnız bir testi yinelemek
+1. Open Bench ve ON. DEV alanı OPERATIONAL olana kadar bekleyin.
+2. Tests & Steps sekmesinde testi seçip Çalıştır'a basın.
+3. Testi VS Code'da düzeltip kaydedin, yeniden Çalıştır'a basın. Cihaz yeniden açılmaz.
+
+`@after_event("powerup")` yazılmış bir sınıfı koşturursanız cihaz yine kapatılıp açılır; olay bunu ister.
+:::
+
+@@ izleme | İzleme | Paketleri okuyun, alanları çözün, değerleri grafikte izleyin.
+
+## Trace & Messages
+
+Koşunun bütün paketleri zaman, kanal, yön, mesaj, boy, baytlar ve test sütunlarıyla listelenir.
+
+![Trace: solda paketler, sağda seçili paketin çözülmüş alanları](trace.webp)
+
+| İşlem | Nasıl |
+|---|---|
+| Yön ya da kanal seçme | Filtre menüsü |
+| Mesaj arama | Üstteki arama kutusu |
+| Alanları görme | Satıra tıklayın; değerler sağ panelde çözülür |
+| Listeyi durdurma | Duraklat. Kayıt sürer, yalnızca ekran durur. |
+| Dosyaya alma | Trafik menüsünden CSV |
+
+::: ornek Bir komuta kaç milisaniyede cevap geldiğine bakmak
+1. Arama kutusuna mesajın adını yazın.
+2. TX satırını bulun ve `time (s)` değerini okuyun.
+3. Üstündeki ilk RX cevabının zamanından çıkarın. Liste en yeni paketten eskiye doğru dizilir.
+
+Bunu testte doğrulamak için kod kılavuzundaki "Süre ölçme" örneğine bakın.
+:::
+
+## Measurement
+
+Seçtiğiniz alanları zamana göre çizer. Veri koşunun `traffic.csv` dosyasından gelir, koşu sürerken iki saniyede bir yenilenir.
+
+![Measurement: cihazın modu ve mesaj sayacı aynı grafikte](meas.webp)
+
+::: ornek Cihazın modunu grafikte izlemek
+1. Sağ panelde "Sinyal ekle" bölümünden durum mesajını seçin.
+2. Altındaki listeden alanı seçin, örneğin `comut[0]`, ve Ekle'ye basın.
+3. İkinci bir alan ekleyin, örneğin `messageCounter`. İkisi aynı zaman ekseninde çizilir.
+4. Fareyi grafiğin üstünde gezdirerek o andaki değerleri okuyun.
+:::
+
+Tablodaki "Limit Aralığı" ve "Durum" sütunları denetim yapmaz. Sınır denetimi için kodda `Range` kuralını kullanın.
+
+@@ rapor | Rapor | Koşuları karşılaştırın, gereksinimleri izleyin, dosyaları dışa aktarın.
+
+## Koşu raporu
+
+Üstteki listeden koşuyu, yanındaki süzgeçten sonucu seçin. Kartlar toplamları, tablo her testin sonucunu, süresini ve paket sayısını gösterir. Satıra tıklayınca ayrıntı sağda açılır.
+
+![Rapor: sonuçlar, gereksinim matrisi ve test ayrıntısı](report.webp)
+
+Gereksinimler testlerdeki `@spec(requirements=[...])` alanından gelir. Bir test birden çok gereksinime bağlıysa her biri için bir satır görünür.
+
+::: ornek Hangi gereksinimin testi kaldığını bulmak
+1. Koşuyu seçin, süzgeci FAILED yapın.
+2. "Gereksinim" sütunu etkilenen gereksinimi gösterir.
+3. `trace_matrix.csv` düğmesiyle tabloyu Excel'de açılacak biçimde indirin.
+:::
+
+## Koşu dosyaları
+
+Her koşu kendi klasörüne yazılır: `<logs>/<tarih_saat>_<istasyon>/`.
+
+| Dosya | İçinde |
+|---|---|
+| `traffic.csv` | Her paket ve koşu, sınıf, test, olay sınırları |
+| `errors.log` | Zaman aşımı, bozuk ve tanınmayan paketler, hat hataları |
+| `spec.csv` | Testlerin kimliği, gereksinimleri ve sonucu |
+
+## Dışa aktarma
+
+- **Son koşunun dosyaları:** Dışa aktar menüsünün başındaki `traffic.csv`, `errors.log`, `spec.csv`.
+- **Eski bir koşunun dosyaları:** Report sekmesinde koşuyu seçin, üstteki dosya düğmelerini kullanın.
+- **Test case'ler (JSON):** bütün testlerin adları, açıklamaları, gereksinimleri ve ön koşulları.
+
+::: ornek Hatalı koşuyu bir arkadaşınıza göndermek
+Report'ta koşuyu seçip üç dosyayı indirin. Karşı taraf trafiği `replay` istasyonuyla aynı testlere oynatabilir; istasyon örneği kod kılavuzunun "Kayıt ve izleme" sekmesindedir.
+:::
+
+@@ yardim | Menüler ve sorunlar | Menülerin karşılığı, henüz çalışmayan alanlar ve sık karşılaşılan durumlar.
+
+## Menüler
+
+| Menü | Canlı projede kullandıklarınız |
+|---|---|
+| Dosya | Yeni proje, Aç, Farklı kaydet, istasyon seçimi, Projeyi yeniden oku, Projeyi VS Code'da aç |
+| Dışa aktar | Son koşunun dosyaları, Test case'ler (JSON), pytest komutunu kopyala |
+| Bench | Durum, Kontrol et |
+| Koşu | Tümünü koş, Koşuyu durdur, Seçili test / dosya |
+| Görünüm | Sekmeler, dil, tema, trafiği ve ölçümü duraklatma |
+
+::: ornek Arayüzde seçtiğiniz koşuyu terminalde yapmak
+Dışa aktar, "pytest komutunu kopyala" seçin ve terminale yapıştırın. Windows PowerShell'de değişkeni ayrı yazın:
+
+```bash
+$env:ASL_STATION = "stations/sim.toml"
+pytest
+```
+:::
+
+## Henüz çalışmayan alanlar
+
+Bu alanlar ekranda görünür ama canlı projede bir şey yapmaz ya da boş kalır.
+
+| Alan | Bunun yerine |
+|---|---|
+| Rules sekmesi | Kurallar kodda: `lib/project/rules.py` ve `@rules(...)`. İhlaller pytest çıktısında görünür. |
+| Variant A / B, Signals | Yok |
+| Koşu, Test türü ve Strict | Terminalde pytest'in `-k` seçeneği |
+| HttpCom Servis URL, Yeni Bench Config Tanımla | İstasyon dosyası görünümü |
+| Bench, Uygula | Gerekmez. Adaptörler ayarlarını Bench açılırken yazar. |
+| Dosya, `local.toml` | Yok. Bu makineye özel istasyonu ayrı bir dosya olarak kopyalayın. |
+| Dışa aktar: adımlar, kural ihlalleri, kural dökümü | `traffic.csv`, `errors.log`, pytest raporu |
+| İçe aktar, istasyon dosyası | Yalnızca gösterir. Kalıcı olması için dosyayı `stations` klasörüne koyun. |
+
+## Sorun giderme
+
+| Gördüğünüz | Nedeni ve çözümü |
+|---|---|
+| Sağ üstte Canlı yazmıyor, demo veri var | Sayfa sunucuya ulaşamıyor. `asl-ui` penceresinin açık olduğuna bakın, sayfayı yenileyin. |
+| Test ağacı boş | Testler toplanamadı. Terminalde `pytest --collect-only` ile hatayı görün. |
+| Yeni test görünmüyor | Dosya, Projeyi yeniden oku. |
+| Koşu yanlış istasyonla başladı | Fixture `ASL_STATION` okumuyor. [Bağlama](#proje/var-olan-projeyi-acma-ve-baglama) bölümündeki örneği kullanın. |
+| Kaydet kapalı | Koşu ya da Bench sürüyor. Bitirin ya da kapatın. |
+| Bench açılmıyor | Başka bir koşu donanımı kullanıyor ya da istasyon hatalı. Bench, Kontrol et ile hatayı görün. |
+| Kaydederken tomlkit hatası | Ortama kurun: `pip install tomlkit`. |
+| Kod değişikliği Bench'e yansımadı | Mesaj, kanal ve node modülleri Bench açılırken okunur. Kapatıp açın. |
+| Bir koşu birden çok klasör yazdı | Aynı koşuda pytest `bench` fixture'ı ile `BenchTestCase` sınıfları birlikte var; her biri kendi Bench'ini açar. Ayrı koşturun. |

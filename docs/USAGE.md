@@ -1,5 +1,8 @@
 # Kullanım kılavuzu
 
+Sekmeli, aranabilir kılavuzlar: `docs/kilavuz/kod_kilavuzu.html` (kod) ve `docs/kilavuz/arayuz_kilavuzu.html` (asl-ui).
+Kaynakları `tools/manual`; değişince `python tools/manual/build.py`.
+
 Yazar: İsmail Baysal
 
 Bu belge nasıl yazılacağını gösterir. Her arayüzün ayrıntılı listesi, test için anlamlı olup olmadığı ve açık tasarım soruları için `docs/TEST_API.md`'ye bak.
@@ -574,7 +577,7 @@ bench.power.psu                                # cihazın kendisi (her çıkış
 ```
 
 - `bench.open()` `[power.output.N]` değerlerini yazar, çıkışı açmaz; `close()` çıkışlara dokunmaz.
-- `[power]` yoksa `bench.power` `None`. Yanlış bölüm Bench kurulurken `ValueError` verir.
+- `[power]` yoksa `bench.power` elle adım sorar (`ManualPower`; `set` / `measure` yok). Yanlış bölüm Bench kurulurken `ValueError` verir.
 - Testte `set()` ile değişen değerler `bench.test()` sonunda geri yazılır; aç / kapa durumu geri alınmaz.
 - Sürücüler emülatörle test edildi, gerçek cihazda henüz denenmedi.
 
@@ -682,7 +685,7 @@ def each_test(bench, each_class, request):
 
 # unittest
 @classmethod
-def setUpClass(cls):    cls.bench.begin_suite()
+def setUpClass(cls):    cls.bench.begin_suite(cls)
 def setUp(self):        self.bench.begin_test(self)
 def tearDown(self):     self.bench.end_test()
 @classmethod
@@ -799,7 +802,8 @@ class TestPowerUp:
     def test_boot(self, bench):
         rec = bench.event_record("powerup")
         verify_less(rec.duration, 2.0, "Açılış süresi")
-        verify_equal(rec.states, ["BOOTING", "PBIT", "OPERATIONAL"], "Durumlar")
+        verify_equal([yeni for _, _, yeni in rec.states],      # states: (zaman, önceki, yeni)
+                     ["BOOTING", "PBIT", "OPERATIONAL"], "Durumlar")
         first = rec.history(STATUS).first()      # MessageHistory ile aynı metotlar
         cmd = rec.sent(CMD).last()               # gönderilenler de var; seq ile sıra
 ```
