@@ -4,7 +4,7 @@ __author__ = "İsmail Baysal"
 
 import time
 
-from asl_testing import variant, verify_equal, verify_less, verify_true
+from asl_testing import variant, verify_equal, verify_less, verify_true, verify_wait
 
 
 def test_boot_time(bench):
@@ -28,8 +28,7 @@ def test_mode_change(bench, signals):
     bench.dut.ensure()
     mark = bench.mark()
     verify_true(signals.command.send(mode_req=4, temp_limit=80.0), "Command sent")
-    rec = signals.status.wait(mode=4, timeout=1.0, after=mark)
-    verify_true(rec is not None, "Mode 4")
+    rec = verify_wait(signals.status, mode=4, timeout=1.0, after=mark)
     verify_less(rec.snapshot().temp, bench.values.temp_max, "Temperature")
 
 

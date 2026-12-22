@@ -621,7 +621,8 @@ log.info("RET CAMINFO:DAY", vals)
 ```
 
 - Fonksiyonlar: `verify_equal`, `verify_not_equal`, `verify_in`, `verify_approx(a, e, tol, name)`,
-  `verify_between(a, low, high, name)`, `verify_less`, `verify_greater`, `verify_true`, `verify_false`; her birinin
+  `verify_between(a, low, high, name)`, `verify_less`, `verify_greater`, `verify_true`, `verify_false`,
+  `verify_wait(status, mode=4, timeout=1.0, after=mark)` (süresinde gelmezse kalır); her birinin
   `soft_verify_*` eşi var.
 - Her çağrı, geçse de kalsa da `asl_testing.testing.log` ile yazılır (varsayılan: `asl.verify` logger'ında
   `CHECK ad: expected == 'x', actual 'y' -> PASSED`). Standart logging olduğu için log_cli ve pytest-reporter-html

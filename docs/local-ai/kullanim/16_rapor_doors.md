@@ -47,7 +47,7 @@ def test_identity(bench):
 ```
 
 - Adım: `with step("...")` / `soft_step("...")`; iç içe adım `S1.1`. Adımsız test tek adım olur (açıklaması).
-- Beklenen sonuç: `verify_*`, `assert actual(x) == y, "ad"`, `bench.dut.request(...)`. Üçüncü argüman / mesaj adı olur.
+- Beklenen sonuç: `verify_*` (`verify_wait` süresiyle: `status: mode == 4 within 1.0 s`), `assert actual(x) == y, "ad"`, `bench.dut.request(...)`. Üçüncü argüman / mesaj adı olur.
 - `@rules(...)`: "test boyunca" satırı (`.R`).
 - `@spec` yoksa `@pytest.mark.requirement` / `description` okunur; `id` yoksa anahtar testin tam adıdır.
 - Yardımcı fonksiyonun içindeki adım ve doğrulama prosedüre girmez (HTML'e girer). Başka dosyadaki taban sınıfın

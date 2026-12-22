@@ -9,17 +9,18 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+import threading
 import time
 import unittest
 from pathlib import Path
 
 from asl_testing import Bench, Direction, Station, log, verify
 from asl_testing.testing.log import Check, DefaultSink, ExpansionSink, Sink
-from asl_testing.testing.verify import (soft_verify_equal, verify_approx, verify_between, verify_equal, verify_false,
+from asl_testing.testing.verify import (soft_verify_equal, soft_verify_wait, verify_wait, verify_approx, verify_between, verify_equal, verify_false,
                                 verify_greater, verify_in, verify_less, verify_not_equal, verify_true)
 from projects.example_project.channels import MyChannels
 from projects.example_project.header import ProjectBase
-from projects.example_project.messages import comut
+from projects.example_project.messages import comut, motor_cmd
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC, DEST = 0x0001, 0x0002
@@ -43,6 +44,49 @@ class SinkTestCase(unittest.TestCase):
         self.addCleanup(log.use)
         verify.take_soft_failures()
         self.addCleanup(verify.take_soft_failures)
+
+
+class WaitTests(SinkTestCase):
+    def setUp(self):
+        super().setUp()
+        self.status = motor_cmd(DEST, SRC, 0x30)
+        self.tx = motor_cmd(DEST, SRC, 0x30, direction=Direction.TX)
+
+    def arrive(self, speed):
+        self.tx.speed = speed
+        self.assertTrue(self.status.decode(self.tx.pack()))
+
+    def test_it_comes(self):
+        timer = threading.Timer(0.05, self.arrive, [4])
+        timer.start()
+        self.addCleanup(timer.join)
+        rec = verify_wait(self.status, speed=4, timeout=1.0, name="Speed")
+        self.assertEqual(rec.snapshot().speed, 4)
+        check, = self.sink.checks
+        self.assertRegex(check.text(), r"^Speed: expected speed == 4 within 1 s, actual speed=4 after 0\.\d{3} s$")
+
+    def test_it_does_not_come(self):
+        mark = self.status.rx_history.mark()
+        self.arrive(2)
+        with self.assertRaisesRegex(AssertionError, r"did not come, 1 packet\(s\) received, last speed=2"):
+            verify_wait(self.status, speed=4, timeout=0.02, after=mark)
+        self.assertIsNone(soft_verify_wait(self.status, lambda s: s.speed > 5, timeout=0.02))
+        self.assertIn("did not come, 0 packet(s)", verify.take_soft_failures()[0].actual)
+
+    def test_after_a_mark(self):
+        mark = self.status.rx_history.mark()
+        self.arrive(4)
+        self.arrive(5)                                      # the live object shows 5 already
+        self.assertIsNotNone(verify_wait(self.status, lambda s: s.speed < 5, speed=4, timeout=0, after=mark))
+        self.assertEqual(self.sink.checks[0].actual, "speed=4, there before the wait")
+
+    def test_wrong_use_is_an_error_at_once(self):
+        with self.assertRaises(TypeError):
+            verify_wait(self.status, timeout=0)
+        with self.assertRaisesRegex(AttributeError, "sped"):
+            verify_wait(self.status, sped=4, timeout=5)
+        with self.assertRaisesRegex(ValueError, "not received"):
+            verify_wait(self.tx, speed=4)
 
 
 class VerifyTests(SinkTestCase):

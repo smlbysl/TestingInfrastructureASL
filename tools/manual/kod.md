@@ -702,6 +702,7 @@ Filtre ve ayar `sim` ve `httpcom` hatlarında vardır. `serial` ve `udp` için `
 :: verify_between(gelen, alt, üst, "ad") :: Aralıkta olmalı.
 :: verify_less(gelen, sınır, "ad") / verify_greater(gelen, sınır, "ad") :: Küçük / büyük olmalı.
 :: verify_true(gelen, "ad") / verify_false(gelen, "ad") :: Doğru / yanlış olmalı.
+:: verify_wait(mesaj, alan=değer, timeout=1.0, after=işaret, name="ad") :: Süresi içinde gelmeli. `after`: komuttan önce alınan `bench.mark()`. `wait_for` yalnızca bekler, bu kontrol eder.
 
 `verify_*` tutmazsa test orada durur. Her birinin `soft_verify_*` eşi vardır: hata kaydedilir, test sürer, sonunda FAILED olur. Geçen kontroller de loga yazılır.
 

@@ -14,14 +14,35 @@ Hepsi `(actual, expected, name)` alır, bir `Check` kaydı yazar.
 | `verify_less(a, e, name)` / `verify_greater` | `a < e` / `a > e` |
 | `verify_true(a, name)` / `verify_false` | `bool(a)` / `not a` |
 
+| `verify_wait(kaynak, mode=4, timeout=1.0, after=None, name="")` | değer süresinde gelir (aşağıda) |
+
 `verify_*` hata olunca hemen `AssertionError` atar (test durur).
 `soft_verify_equal`, `soft_verify_not_equal`, `soft_verify_in`, `soft_verify_approx`, `soft_verify_between`,
-`soft_verify_less`, `soft_verify_greater`, `soft_verify_true`, `soft_verify_false` (aynı imzalar) hatayı kaydeder, test sürer; gövde sonunda (pytest eklentisi) ya da `end_test`'te FAILED.
+`soft_verify_less`, `soft_verify_greater`, `soft_verify_true`, `soft_verify_false`, `soft_verify_wait` (aynı imzalar) hatayı kaydeder, test sürer; gövde sonunda (pytest eklentisi) ya da `end_test`'te FAILED.
 
 ```python
 verify_equal(bench.comm.wait_new(STATUS, timeout=1.0), 1, "Status count")
 soft_verify_between(STATUS.value, 0, 10, "Value")          # test sürer
 ```
+
+### Bekleyerek doğrulama
+
+`verify_wait(kaynak, condition=None, *, timeout=1.0, after=None, name="", **değerler)` → kayıt (`rec.snapshot()`).
+`kaynak`: alınan mesaj nesnesi ya da `bench.signals.status`. Gelmezse FAIL.
+
+```python
+mark = bench.mark()                                    # komuttan ÖNCE: hızlı cevap kaçmaz
+bench.comm.send(cmd)
+rec = verify_wait(status, mode=4, timeout=1.0, after=mark, name="Komuttan sonraki mod")
+soft_verify_wait(signals.status, lambda s: s.temp > 50, timeout=2.0)       # test sürer; gelmezse None
+```
+
+- Rapor: beklenen `mode == 4 within 1 s`, gerçekleşen `mode=4 after 0.320 s` ya da
+  `did not come, 12 packet(s) received, last mode=2`. DOORS ve prosedürde de beklenen sonuçtur.
+- Süre çağrıdan sayılır. `after` yoksa yalnızca çağrıdan sonra gelenlere bakar.
+- `comm.wait_for` / `signals.status.wait` değişmedi: yalnızca bekler, kontrol etmez. Hazırlık (cihazın açılması gibi)
+  için onları kullan; gereksinimin istediği cevap için `verify_wait`.
+- Alan adı `timeout`, `after`, `condition` ya da `name` ise koşulu lambda ile yaz.
 
 Alt düzey (altyapı ve eklenti kullanır): `record(name, expected, actual, passed, op, soft)`, `add_soft(check)`,
 `soft_failures()`, `take_soft_failures()`, `discard_soft()`, `raise_soft()`, `add_finisher(fn)` / `remove_finisher(fn)`

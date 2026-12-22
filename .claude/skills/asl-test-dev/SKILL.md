@@ -101,6 +101,8 @@ Kurallar:
   raporda görünen addır. Çıplak `assert` yerine `verify_*`.
 - Adımlar (`step` / `soft_step`) altyapıda yok: projenin conftest'inde varsa onu kullan; yoksa adım yazma, testi
   küçük tut.
+- Gereksinimin süreli istediği cevap ("1 s içinde mode 4") doğrulamadır: `mark = bench.mark()`, komutu gönder,
+  `verify_wait(status, mode=4, timeout=1.0, after=mark, name="...")`. Hazırlık beklemesi doğrulama değildir:
 - Bekleme `bench.comm.wait_new` / `wait_for(after=mark)` / `wait_sent` / `bench.dut.wait_state` ile; önce
   `msg.has_new()` ile sayacı sıfırla ya da `mark = msg.rx_history.mark()` al. `time.sleep` yalnızca "bu süre
   boyunca olmasın" için ve kısa.

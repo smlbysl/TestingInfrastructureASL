@@ -9,6 +9,7 @@ and without the device. What becomes what:
     @precondition("operational"), @after_event("powerup")         the precondition
     with step("title"):  with soft_step("title"):                 a step; a step inside it: 1.1
     verify_equal(actual, expected, "name") and the others         an expected result of the step
+    verify_wait(status, mode=4, timeout=1.0)                      an expected result: status: mode == 4 within 1.0 s
     assert actual(x) == y, "name"                                 an expected result of the step
     bench.dut.request("IBIT", timeout=1.0)                        an expected result: DUT state == "IBIT"
     @rules(NotReceived(msg))                                      an expected result of the whole test
@@ -117,6 +118,8 @@ def _expected(call_or_assert) -> Optional[str]:
     if not kind.startswith("verify_"):
         return None
     kind = kind.removeprefix("verify_")
+    if kind == "wait":
+        return _expected_wait(call, args)
     order = {"approx": ("actual", "expected", "tol", "name"), "between": ("actual", "low", "high", "name"),
              "in": ("actual", "values", "name"), "true": ("actual", "name"),
              "false": ("actual", "name")}.get(kind, ("actual", "expected", "name"))
@@ -132,6 +135,16 @@ def _expected(call_or_assert) -> Optional[str]:
     if kind in OPS:
         return f"{name} {OPS[kind]} {text.get('expected', text.get('values'))}"
     return None
+
+
+def _expected_wait(call, args: dict) -> str:
+    condition = call.args[1] if len(call.args) > 1 else args.get("condition")
+    parts = [f"{k} == {ast.unparse(v)}" for k, v in args.items() if k not in ("condition", "timeout", "after", "name")]
+    if condition is not None:
+        parts.append(ast.unparse(condition.body if isinstance(condition, ast.Lambda) else condition))
+    name = _title(args["name"])[0] if "name" in args else ast.unparse(call.args[0]) if call.args else ""
+    timeout = ast.unparse(args["timeout"]) if "timeout" in args else "1.0"
+    return f"{name}: {', '.join(parts)} within {timeout} s"
 
 
 class _Body:

@@ -32,7 +32,7 @@ from typing import Any, Optional
 class Check:
     """The result of one verification."""
     name: str
-    op: str                     # "==", "!=", "in", "~=", "between", "<", ">", "is True", "is False", "valid"
+    op: str                     # "==", "!=", "in", "~=", "between", "<", ">", "is", "" (expected and actual are texts)
     expected: Any
     actual: Any
     passed: bool
@@ -47,6 +47,8 @@ class Check:
         """One line: Serial Number: expected == '100', actual '100'."""
         if self.detail:
             return f"{self.name}: {self.detail}"
+        if not self.op:                 # ready texts (verify_wait)
+            return f"{self.name}: expected {self.expected}, actual {self.actual}"
         return f"{self.name}: expected {self.op} {self.expected!r}, actual {self.actual!r}"
 
 

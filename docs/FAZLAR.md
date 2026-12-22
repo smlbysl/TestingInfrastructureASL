@@ -296,3 +296,5 @@ Sıradaki: 6 arayüz, sihirbaz, kılavuzlar. Gerçek cihazda denenmedi.
 | `examples/report_demo/` | Bilerek kalan testlerle örnek |
 
 Kullanım: `docs/local-ai/kullanim/16_rapor_doors.md`. Gerçek DOORS'ta ve şirket modülüyle denenmedi.
+
+Ek (kullanıcı isteği): `verify_wait` / `soft_verify_wait` (`testing/verify.py`): bekleme doğrulama olarak raporda, DOORS'ta ve prosedürde. `wait_for` aynı.
