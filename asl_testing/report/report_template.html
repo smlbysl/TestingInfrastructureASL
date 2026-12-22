@@ -127,7 +127,8 @@ const packetRows = (() => {
     const id = p.dir.slice(0, 2) + p.channel + p.message, before = last[id];
     if (p.message) last[id] = p;
     const test = D.tests.find(t => ms(p.t) >= ms(t.begin) && p.t <= (t.end ?? t.begin));
-    const step = test?.events.filter(e => e.kind === "step" && ms(e.t) <= ms(p.t) && p.t <= (e.end ?? p.t)).pop()?.id;
+    const near = (test?.events || []).filter(e => e.kind === "step" && ms(e.t) <= ms(p.t) && ms(p.t) <= ms(e.end ?? p.t)).map(e => e.id);
+    const step = near.filter(id => id === near[0] || id.startsWith(near[0] + ".")).pop();
     const values = (p.fields || []).map(([n, v]) => `${n}=${Array.isArray(v) ? v.join(",") : v}`).join(" ");
     const odd = p.dir.includes("-");
     return {t: p.t, kind: p.dir.slice(0, 2), step, test, packet: p, before, msg: p.message, bad: odd, color: odd ? "bad" : p.dir.slice(0, 2),
