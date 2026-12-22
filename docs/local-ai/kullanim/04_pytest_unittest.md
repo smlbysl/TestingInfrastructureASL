@@ -49,7 +49,8 @@ def test_answer(bench):
 ## unittest
 
 `BenchTestCase` → aynı kapsamlar: `setUpClass` begin_suite, `setUp` begin_test, `tearDown` end_test.
-Sınıf öznitelikleri: `station`, `channels`, `projects`, `log_dir`, `rules` (liste ya da liste döndüren fonksiyon).
+Sınıf öznitelikleri: `station`, `channels`, `projects`, `log_dir`, `rules` (liste ya da liste döndüren fonksiyon),
+`variants` ([15_variant.md](15_variant.md)).
 Test içinde `self.bench`.
 
 ```python
@@ -65,7 +66,7 @@ class TestStatus(ProjectTestCase):
 
 | İmza | Amaç |
 |---|---|
-| `shared_bench(station, channels, projects, log_dir=None, rules=None)` | İstasyon başına bir açık Bench (koşu boyunca; asl-ui içindeyse onun Bench'i) |
+| `shared_bench(station, channels, projects, log_dir=None, rules=None, variants=None)` | İstasyon başına bir açık Bench (koşu boyunca; asl-ui içindeyse onun Bench'i) |
 | `close_benches()` | Hepsini kapatır (`tearDownModule`'da) |
 | `rule_list(rules)` | Liste ya da fonksiyonu listeye çevirir |
 

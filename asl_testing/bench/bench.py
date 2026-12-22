@@ -7,6 +7,7 @@
     bench.rules.add(...)            # the rules (asl_testing.testing.rules); integrity rules are always there
     bench.node("motor")             # a simulated unit of [nodes] (asl_testing/bench/node.py)
     bench.dut.ensure()              # the device under test of [dut] (asl_testing/bench/dut.py), None without
+    bench.signals.status            # the messages of the station's variant (asl_testing/bench/signals.py), None without
     bench.close()
 
     with Bench("stations/sim.toml", MyChannels, [ProjectBase]) as bench:
@@ -49,6 +50,7 @@ from asl_testing.bench.dut import Dut
 from asl_testing.bench.node import Node
 from asl_testing.bench.manual import ManualPower
 from asl_testing.bench.power import PsuPower
+from asl_testing.bench.signals import Signals, signals_class
 from asl_testing.bench.station import Station
 from asl_testing.comm import Comm
 from asl_testing.events.types import BenchMarker
@@ -61,6 +63,7 @@ from asl_testing.testing.conditions import (ConditionFailed, EventRecord, event_
                                             precondition_of, run_event)
 from asl_testing.testing.rules import (Crc, ExtraBytes, LinkOk, RuleEngine, RuleError, RxTimeoutWarning,
                                        UnknownPacket, rules_of)
+from asl_testing.testing.variant import skip_other_variant
 
 
 def default_rules() -> list:
@@ -148,11 +151,16 @@ def _run(steps) -> list:
 
 class Bench:
     def __init__(self, station: Union[str, Path, Station], channels, projects: Sequence[type[BaseMessageStructure]],
-                 rules: Sequence = (), logger=None, log_dir: Union[str, Path, None] = None):
+                 rules: Sequence = (), logger=None, log_dir: Union[str, Path, None] = None,
+                 variants: Optional[dict] = None):
+        """variants: name -> "module:Class" (a Signals class), for a device with variants; the station picks one."""
         self.station: Station = station if isinstance(station, Station) else Station.load(station)
+        self.variants = dict(variants or {})
+        signals = signals_class(self.station.variant, self.variants, self.station.path or "the station")
         self.adapters: AdapterSet = self.station.adapters(channels)
         self.comm = Comm(self.adapters, projects, logger=logger)
         self.power: Union[PsuPower, ManualPower] = self.station.power() or ManualPower()   # no [power]: the operator
+        self.signals: Optional[Signals] = signals(self, self.station.variant) if signals is not None else None
         self.rules = RuleEngine()
         self.rules.add(*default_rules(), *rules)
         self.nodes: dict[str, Node] = {name: cls(self, name) for name, cls in self.station.node_classes().items()}
@@ -171,8 +179,15 @@ class Bench:
 
     def open(self) -> None:
         """Opens Comm (the adapters start reading, the TX and watchdog threads start), the rules, the power values,
-        then the nodes (their messages, handlers and periodic sends: for the run)."""
-        self.comm.open()
+        then the nodes (their messages, handlers and periodic sends: for the run). The messages of the variant are
+        made first."""
+        try:
+            if self.signals is not None:
+                self.signals.attach()
+            self.comm.open()
+        except Exception:
+            self._close_signals()
+            raise
         self.rules.attach(self.comm)
         try:
             self._open_logs()
@@ -183,6 +198,7 @@ class Bench:
             self._close_nodes()
             self.rules.detach(self.comm)
             self.comm.close()
+            self._close_signals()
             self._close_logs()
             self.power.close()
             raise
@@ -195,6 +211,7 @@ class Bench:
             self.rules.detach(self.comm)
             self.comm.close()
         finally:
+            self._close_signals()
             self._close_logs()
             self.power.close()
 
@@ -249,6 +266,15 @@ class Bench:
     def _units(self) -> list[Node]:
         return list(self.nodes.values()) + ([self.dut] if self.dut is not None else [])
 
+    @property
+    def variant(self) -> Optional[str]:
+        """The variant of the station ("B"), None for a project without variants."""
+        return self.station.variant
+
+    def _close_signals(self) -> None:
+        if self.signals is not None:
+            self.signals.close()
+
     def _close_nodes(self) -> None:
         for unit in self._units():
             try:
@@ -289,9 +315,11 @@ class Bench:
 
     def begin_suite(self, test_class=None) -> None:
         """A test group starts (test_class: for its @after_event): what it adds until end_suite() is taken back
-        then. The event of the class happens here, once; ConditionFailed if it cannot."""
+        then. The event of the class happens here, once; ConditionFailed if it cannot. A class for another
+        @variant is skipped (unittest.SkipTest) before that."""
         if self._scopes:
             raise RuntimeError(f"begin_suite() inside a {self._scopes[-1].kind}")
+        skip_other_variant(test_class, self.variant, self.variants)
         self._gates.clear()
         scope = _Scope(self, "suite")
         self._scopes.append(scope)
@@ -339,9 +367,11 @@ class Bench:
     def begin_test(self, test=None) -> None:
         """A test starts; test: the unittest TestCase (self) or the pytest request.node, for its @rules and
         @precondition. The precondition runs first (ConditionFailed: the test is an ERROR), then the mark of the test
-        (bench.test_mark) is set; the histories are kept."""
+        (bench.test_mark) is set; the histories are kept. A test for another @variant is skipped (unittest.SkipTest)
+        before all of that."""
         if self._scopes and self._scopes[-1].kind == "test":
             raise RuntimeError("begin_test() inside a test (end_test() missing)")
+        skip_other_variant(test, self.variant, self.variants)
         self.rules.sync()                                   # violations of before are not this test's
         verify.take_soft_failures()
         pre = precondition_of(test)

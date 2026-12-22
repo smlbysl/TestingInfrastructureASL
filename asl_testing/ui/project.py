@@ -9,6 +9,7 @@ tests make their Bench in their conftest as before):
     projects = ["projects.example_project.header:ProjectBase"]    # message families (Bench(..., projects))
     stations = "stations"                                         # folder of the station files (default)
     logs     = "logs/runs"                                        # Bench(log_dir=...): one folder per run (default)
+    variants = "lib.project.variants:VARIANTS"                    # Bench(variants=...), a device with variants only
     station  = "sim"                                              # station selected first (optional)
 
 Station files are only read here (TOML); project code is never imported into the server. Everything that

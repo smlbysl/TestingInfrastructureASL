@@ -1,0 +1,44 @@
+"""One Bench for the run; ASL_STATION picks the desk, and with it the variant (default: sim_a)."""
+
+__author__ = "İsmail Baysal"
+
+import os
+from pathlib import Path
+
+import pytest
+
+from asl_testing import Bench
+from asl_testing.ui.inbench import current_bench
+from projects.variant_example.channels import Channels
+from projects.variant_example.header import Bus1553, ProjectBase
+from projects.variant_example.variants import VARIANTS
+
+STATION = Path(os.environ.get("ASL_STATION") or Path(__file__).resolve().parents[1] / "stations" / "sim_a.toml")
+PROJECTS = [ProjectBase, Bus1553]
+
+
+@pytest.fixture(scope="session")
+def bench():
+    shared = current_bench()
+    if shared is not None:
+        yield shared
+        return
+    with Bench(STATION, Channels, PROJECTS, variants=VARIANTS) as b:
+        yield b
+
+
+@pytest.fixture
+def signals(bench):
+    return bench.signals
+
+
+@pytest.fixture(scope="class", autouse=True)
+def each_class(bench, request):
+    with bench.suite(request.cls):
+        yield
+
+
+@pytest.fixture(autouse=True)
+def each_test(bench, each_class, request):
+    with bench.test(request.node):
+        yield

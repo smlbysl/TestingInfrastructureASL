@@ -53,6 +53,8 @@ device = "lib.project.nodes:DeviceNode"
 class = "lib.project.dut:MyDut"
 ```
 
+Cihazın variant'ı: ilk bölümden önce `variant = "B"` ([15_variant.md](15_variant.md)).
+
 Hazır via'lar:
 
 | via | Adaptör | Satır ayarları |

@@ -1,6 +1,6 @@
 # Bench ve kapsamlar
 
-`Bench(station, channels, projects, rules=(), logger=None, log_dir=None)` → bir masanın her şeyi: istasyon, adaptörler,
+`Bench(station, channels, projects, rules=(), logger=None, log_dir=None, variants=None)` → bir masanın her şeyi: istasyon, adaptörler,
 Comm, güç, kurallar, node'lar, DUT. Yanlış istasyon dosyası kurulurken hata verir (hiçbir şey açılmadan).
 
 ```python
@@ -17,6 +17,7 @@ with Bench("stations/sim.toml", Channels, [ProjectBase], rules=project_rules(), 
 | `rules` | `RuleEngine` ([06_kurallar.md](06_kurallar.md)); varsayılanlar `default_rules()` |
 | `nodes`, `node(name)` | `[nodes]`; olmayan ad `LookupError` ([08_node_dut.md](08_node_dut.md)) |
 | `dut` | `[dut]` sınıfı; yoksa `None` |
+| `variant`, `signals` | İstasyonun variant'ı ve mesajları ([15_variant.md](15_variant.md)); yoksa `None` |
 | `mark() -> int` | Şimdiki genel sıra (`rx_history.since(mark)` için) |
 | `test_mark` | Testin başındaki işaret |
 | `run_precondition(name)` | Bir ön koşulu elle çalıştırır |

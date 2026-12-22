@@ -56,10 +56,12 @@ from asl_testing.bench.station import Station
 from asl_testing.bench.bench import Bench
 from asl_testing.bench.power import PsuPower
 from asl_testing.bench.node import Node, on
+from asl_testing.bench.signals import Signals
 from asl_testing.bench.dut import Dut, DutNotReady
 from asl_testing.bench.manual import ManualPower
 from asl_testing.testing.conditions import (ConditionFailed, EventRecord, after_event, event_def, precondition,
                                             precondition_def)
+from asl_testing.testing.variant import variant
 from asl_testing.testing.unittest_case import BenchTestCase, close_benches
 
 # checks and the test log
@@ -98,7 +100,7 @@ __all__ = [
     "EventBus", "Subscriber", "MessageEvent", "MessageReceived", "MessageSent", "InvalidReceived",
     "UnknownReceived", "RxTimeout", "RxRestored", "RxOverflow", "LinkError", "WireReceived", "WireSent",
     "Adapter", "AdapterError", "AdapterSet", "LinkAdapter", "SerialAdapter", "UdpAdapter", "Polled", "UtsAdapter", "FakeUtsAdapter",
-    "Station", "Bench", "PsuPower", "Node", "on", "Dut", "DutNotReady", "ManualPower", "ConditionFailed", "EventRecord", "after_event",
+    "Station", "Bench", "Signals", "variant", "PsuPower", "Node", "on", "Dut", "DutNotReady", "ManualPower", "ConditionFailed", "EventRecord", "after_event",
     "event_def", "precondition", "precondition_def", "BenchTestCase", "close_benches", "DutStateChanged", "DutStateTooLong",
     "ErrorLog", "CommLogger", "MonitorService",
 ]

@@ -1,0 +1,8 @@
+# Simulated desk with a device of variant A (RS-422).
+variant = "A"
+
+[interfaces]
+"rs422.p1" = { via = "sim", protocol = "rs422", interface = 1 }
+
+[sim]
+poll_interval = 0.005

@@ -13,7 +13,7 @@ değişiklikten sonra onu güncel tutar (adım 5). Eski testleri taşımak `asl-
 
 | Ne | Nerede | Neden |
 |---|---|---|
-| Konu dosyaları | `docs/local-ai/README.md` → `kullanim/01..14`, `eksikler/acik_noktalar.md` | Güncel kullanım, bilinen eksikler |
+| Konu dosyaları | `docs/local-ai/README.md` → `kullanim/01..15`, `eksikler/acik_noktalar.md` | Güncel kullanım, bilinen eksikler |
 | Faz geçmişi | `docs/FAZLAR.md` | Her faz: ne geldi, hangi commit, ne bilerek dışarıda |
 | Kullanım ve arayüz | `docs/USAGE.md`, `docs/UI.md`, `docs/TEST_API.md` | Kullanıcı kılavuzları |
 | Bilinen hatalar | `docs/KNOWN_ISSUES.md` | K / B numaraları |
@@ -31,8 +31,8 @@ Kod ile doküman çelişirse kod doğrudur; farkı düzelt.
 | Runtime, olaylar | `runtime/`, `events/` | TX thread'leri, EventBus |
 | Comm | `comm.py` | **Değişmez** (kullanıcı ilkesi) |
 | Adaptör | `adapter/` (base: okuma tabanı; set: AdapterSet; uts/: UtsAdapter, Fake, Real, protocols, service/; link/: Serial, Udp; replay) | Yeni adaptör = `send` + `receive`; istasyonda `[via] class = "modül:Sınıf"` |
-| Bench | `bench/` (bench, station, power, manual, node, dut), `psu/` | Kapsam: run / suite / test; güç aç-kapa ve DUT durumu geri alınmaz, history silinmez |
-| Test katmanı | `testing/` (verify, log, rules, conditions, spec, unittest_case, pytest_plugin) | step / soft_step YOK (projenin conftest'i) |
+| Bench | `bench/` (bench, station, power, manual, node, dut, signals), `psu/` | Kapsam: run / suite / test; güç aç-kapa ve DUT durumu geri alınmaz, history silinmez |
+| Test katmanı | `testing/` (verify, log, rules, conditions, spec, variant, unittest_case, pytest_plugin) | step / soft_step YOK (projenin conftest'i) |
 | Servisler | `services/` (comm_logger, errors, monitor) | Koşu dosyaları |
 | Arayüz | `ui/` (sunucu, scaffold, header_edit, inbench, ...), `ui/web/` (React), `ui/static/` | `docs/UI.md`, `kullanim/12`, `13` |
 

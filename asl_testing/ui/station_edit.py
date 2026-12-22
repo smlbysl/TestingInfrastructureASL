@@ -165,8 +165,10 @@ def check_data(data: dict) -> list[str]:
             if not isinstance(line, dict) or not isinstance(line.get("via"), str) or not line.get("via"):
                 problems.append(f"{key}: via is missing")
     for key, value in data.items():
+        if key == "variant" and isinstance(value, str) and value:
+            continue
         if key not in SECTIONS and not isinstance(value, dict):
-            problems.append(f"{key!r}: only [interfaces], [power], [nodes], [dut] and one section per via")
+            problems.append(f"{key!r}: only variant, [interfaces], [power], [nodes], [dut] and one section per via")
     return problems
 
 

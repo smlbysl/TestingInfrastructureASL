@@ -4,7 +4,8 @@
     -> one JSON line: {"ok": bool, "problems": [...], "channels": [{"name", "attr"}]}
 
 What a Bench does when it is made, without opening anything: Station.load, adapters(channels) (every line a channel
-of the ChannelSet, every via buildable with its section), power() ([power] valid), the classes of [nodes] and [dut].
+of the ChannelSet, every via buildable with its section), power() ([power] valid), the classes of [nodes] and [dut],
+the variant (one of [tool.asl] variants).
 The ChannelSet is [tool.asl] channels of the project's pyproject.toml.
 """
 
@@ -49,6 +50,10 @@ def run(root: Path, path: Path) -> dict:
     except Exception as error:                          # noqa: BLE001
         return {"ok": False, "problems": problems + [str(error)], "channels": channels}
     steps = [("power", station.power), ("nodes", station.node_classes), ("dut", station.dut_class)]
+    def variant():
+        from asl_testing.bench.signals import signals_class
+        signals_class(station.variant, _import(settings["variants"]) if settings.get("variants") else None, path.name)
+    steps.append(("variant", variant))
     if chset is not None:
         steps.insert(0, ("interfaces", lambda: station.adapters(chset)))
     for what, step in steps:

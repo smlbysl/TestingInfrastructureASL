@@ -27,6 +27,10 @@ lists in path_settings (RealUtsAdapter: exe, ini) are paths; a relative one is t
 [power]: optional, the power supply of the desk (asl_testing/bench/power.py, asl_testing/psu/): station.power()
 gives its PsuPower, None without a [power] section.
 
+variant: optional, which variant of the device the desk has (asl_testing/bench/signals.py); a plain line before the
+first section:
+    variant = "B"
+
 [nodes]: optional, the simulated units of the desk (asl_testing/bench/node.py), name = "module:Class":
     [nodes]
     motor = "projects.example_project.nodes:MotorNode"
@@ -79,6 +83,7 @@ class Station:
     power_settings: Optional[dict] = None           # [power], None if the desk has no power supply
     nodes: dict[str, str] = field(default_factory=dict)        # [nodes] name -> "module:Class"
     dut: Optional[str] = None                       # [dut] class = "module:Class"
+    variant: Optional[str] = None                   # variant = "B": a name of Bench(variants=...)
 
     @classmethod
     def load(cls, path: Union[str, Path]) -> "Station":
@@ -112,15 +117,18 @@ class Station:
         dut = data.get("dut")
         if dut is not None and (not isinstance(dut, dict) or not isinstance(dut.get("class"), str) or len(dut) != 1):
             raise ValueError('[dut]: class = "module:Class"')
+        variant = data.get("variant")
+        if variant is not None and (not isinstance(variant, str) or not variant):
+            raise ValueError('variant: the name of a variant, variant = "A"')
         for key, value in data.items():
-            if key in ("interfaces", "power", "nodes", "dut"):
+            if key in ("interfaces", "power", "nodes", "dut", "variant"):
                 continue
             if not isinstance(value, dict):
-                raise ValueError(f"{key!r}: only [interfaces], [power], [nodes], [dut] and one section per via, "
-                                 f"e.g. [httpcom]")
+                raise ValueError(f"{key!r}: only variant, [interfaces], [power], [nodes], [dut] and one section "
+                                 f"per via, e.g. [httpcom]")
             sections[key] = dict(value)
         return cls(dict(interfaces), sections, path, dict(power) if power is not None else None,
-                   dict(nodes), dut["class"] if dut is not None else None)
+                   dict(nodes), dut["class"] if dut is not None else None, variant)
 
     def adapters(self, channels) -> AdapterSet:
         """Builds one adapter per via with the lines of its channels; returns them as an AdapterSet.

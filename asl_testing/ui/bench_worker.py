@@ -154,7 +154,9 @@ class Worker:
         from asl_testing.testing.unittest_case import rule_list
         # [tool.asl] rules: the project's rules of every test (what its conftest gives Bench(rules=...))
         rules = rule_list(_load(settings["rules"])) if settings.get("rules") else []
-        self.bench = Bench(station, channels, self.bases, rules=rules, log_dir=log_dir)
+        # [tool.asl] variants: the variants of the device (what its conftest gives Bench(variants=...))
+        variants = _load(settings["variants"]) if settings.get("variants") else None
+        self.bench = Bench(station, channels, self.bases, rules=rules, log_dir=log_dir, variants=variants)
         self.bench.open()
         self.mine: dict = {}                            # key -> message made from the page
         self.closed_nodes: set = set()

@@ -23,9 +23,10 @@ from pathlib import Path
 _benches: dict = {}
 
 
-def shared_bench(station, channels, projects, log_dir=None, rules=None):
+def shared_bench(station, channels, projects, log_dir=None, rules=None, variants=None):
     """The open bench of a station (opened once; closed at exit). log_dir: the run files (Bench).
-    rules: the rules of every test, a list or a function that returns one (Bench(rules=...))."""
+    rules: the rules of every test, a list or a function that returns one (Bench(rules=...)).
+    variants: the variants of the device (Bench(variants=...))."""
     from asl_testing.bench.bench import Bench
     from asl_testing.ui.inbench import current_bench
 
@@ -35,7 +36,7 @@ def shared_bench(station, channels, projects, log_dir=None, rules=None):
     key = str(Path(station).resolve()) if isinstance(station, (str, Path)) else id(station)
     bench = _benches.get(key)
     if bench is None:
-        bench = Bench(station, channels, projects, rules=rule_list(rules), log_dir=log_dir)
+        bench = Bench(station, channels, projects, rules=rule_list(rules), log_dir=log_dir, variants=variants)
         bench.open()
         atexit.register(bench.close)
         _benches[key] = bench
@@ -65,6 +66,7 @@ class BenchTestCase(unittest.TestCase):
     projects: list = []
     log_dir = None                      # e.g. "logs/runs": one folder per run, traffic.csv + errors.log
     rules = None                        # the rules of every test: a list, or a function that returns one
+    variants = None                     # name -> "module:Class" for a device with variants (Bench(variants=...))
     bench = None
 
     @classmethod
@@ -75,7 +77,7 @@ class BenchTestCase(unittest.TestCase):
         # the attribute as written (a function given as `rules = project_rules` would be a method on cls)
         rules = next((k.__dict__["rules"] for k in cls.__mro__ if "rules" in k.__dict__), None)
         rules = rules.__func__ if isinstance(rules, staticmethod) else rules
-        cls.bench = shared_bench(cls.station, cls.channels, cls.projects, cls.log_dir, rules)
+        cls.bench = shared_bench(cls.station, cls.channels, cls.projects, cls.log_dir, rules, cls.variants)
         # In the bench of asl-ui the pytest fixtures of the project may have begun the suite / test already
         # (the same bench): then they end it too.
         cls._own_suite = not _inside(cls.bench, "suite")

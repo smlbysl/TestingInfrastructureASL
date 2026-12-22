@@ -225,3 +225,23 @@ klasörü, durumlu splitter, INI yazma.
 
 - Kullanıcı kararı: kayıt istasyondan seçilir (`[replay] file`), oynatma her test başında o testin aralığı; test
   başına `@replay` etiketi yok.
+
+## Faz 12: variant'lar
+
+Tasarım: https://claude.ai/artifact/4Aj4V3H2CoYyq9u32sSbBM (5 adım, her adım kullanıcı onayıyla). Kullanım:
+`docs/local-ai/kullanim/15_variant.md`.
+
+### Adım 1: seçim ve @variant
+
+| Dosya | Değişiklik |
+|---|---|
+| `asl_testing/bench/signals.py` | Yeni: `Signals` (variant başına alt sınıf, `build()`), `signals_class` |
+| `asl_testing/testing/variant.py` | Yeni: `@variant("A")`; önkoşul ve olaydan önce atlanır, bilinmeyen ad hata |
+| `asl_testing/bench/station.py`, `bench.py` | İstasyonda `variant = "B"`; `Bench(variants=)`, `bench.variant`, `bench.signals`; mesajlar açılışta kurulur, kapanışta kayıttan çıkar |
+| `asl_testing/testing/unittest_case.py` | `BenchTestCase.variants` |
+| `asl_testing/ui/` | `[tool.asl] variants`: açık Bench ve istasyon kontrolü; editör `variant` satırını korur. Seçim alanı adım 5'te |
+| `projects/variant_example/` | A RS422, B MIL-1553; aynı testler iki istasyonda |
+| `tests/test_variant.py` | Yeni testler |
+
+Sıradaki: 2 `RxGroup` (bölünmüş mesajdan okuma, geçmiş), 3 `TxGroup` (gönderme), 4 DUT / node / kurallarda grup adı,
+5 arayüz, sihirbaz, kılavuzlar. Gerçek MIL-1553 hattında denenmedi.

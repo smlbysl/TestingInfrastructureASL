@@ -8,14 +8,14 @@ description: asl_testing (dal v2.3-adapter-impl) ile yeni test yazar (pytest ya 
 Bu skill altyapıyı **kullanır**, değiştirmez. `asl_testing/` altında bir eksik görürsen uydurma yolla tamamlama:
 rapora yaz (altyapı işi `asl-infra-dev`'in). Eski testleri taşımak `asl-test-migration`'ın işidir.
 
-Altyapı sürümü (asl-infra-dev günceller): `v2.3-adapter-impl` @ `2f52b68`.
+Altyapı sürümü (asl-infra-dev günceller): `v2.3-adapter-impl` Faz 12 adım 1.
 
 ## 0. Önce oku
 
 | Ne | Nerede |
 |---|---|
 | Konu dosyaları | `docs/local-ai/kullanim/` (liste `docs/local-ai/README.md`) |
-| Hangi konu nerede | mesaj, alanlar, history, Comm `01`; kanal, istasyon, filtre `02`; Bench ve kapsamlar `03`; fixtures, BenchTestCase `04`; verify, log `05`; kurallar `06`; ön koşul / olay `07`; node, DUT `08`; güç `09`; @spec `10`; replay `11`; arayüz `12`; proje yapısı `13`; olaylar `14` |
+| Hangi konu nerede | mesaj, alanlar, history, Comm `01`; kanal, istasyon, filtre `02`; Bench ve kapsamlar `03`; fixtures, BenchTestCase `04`; verify, log `05`; kurallar `06`; ön koşul / olay `07`; node, DUT `08`; güç `09`; @spec `10`; replay `11`; arayüz `12`; proje yapısı `13`; olaylar `14`; variant `15` |
 | Eksikler | `docs/local-ai/eksikler/acik_noktalar.md` (desteklenmeyen şeye test yazma) |
 | Projenin tanımları | `lib/project/` (channels, header, conditions, rules, fixtures, nodes, dut), `lib/icd/` (messages, instances) |
 | İstasyonlar | `stations/*.toml`; varsayılan `[tool.asl] station`, koşuda `ASL_STATION` |
@@ -31,6 +31,7 @@ süre, alan anlamı) tahmin etme, sor.
 | pytest mi unittest mi | Söylenmediyse pytest. unittest ise projenin `BenchTestCase` tabanı (`station`, `channels`, `projects`, `rules`, `log_dir`) |
 | Cihaz durumu | Her test aynı durumdan başlasın: `@precondition("operational")` (projede `@precondition_def`). Bir kez olan olay (açılış, IBIT) ve onu inceleyen testler: `@event_def` + sınıfta `@after_event`, testler `bench.event_record(...)` okur |
 | Arka plan koşulu | Kural: `@rules(...)` (test / sınıf), test içinde `bench.rules.add(...)`; her testinki `lib/project/rules.py` `project_rules()` |
+| Variant | Yalnızca bir variant'ın testi: `@variant("A")` (sınıf ya da test); mesajlar `bench.signals`'tan, aynısından yeni nesne yaratma |
 | Güç | `bench.power.on/off/cycle`, PSU varsa `set` / `measure`; modeli testte değil istasyonda (`[power] type`) |
 | Normal mi sağlamlık mı | `@spec(type="normal" / "robustness")`; DUT'tan bozuk paket beklenen testte `bench.rules.expect_violation("crc", count=1)` ya da `allow("integrity")` |
 | Sim'de cihaz | İstasyonda `[nodes]` varsa node cevaplar; yoksa testte `device_sends(bench, msg)` (FakeUtsAdapter `inject`) |
