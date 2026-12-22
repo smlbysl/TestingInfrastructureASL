@@ -426,7 +426,7 @@ export const TestsStepsView: React.FC<TestsStepsViewProps> = ({
                         {t("Sonuç")}: <span className="font-mono text-slate-900 dark:text-white">{activeTest.status}</span>
                         {activeTest.durationSec !== undefined ? ` · ${Number(activeTest.durationSec).toFixed(2)} s` : ''}
                       </div>
-                      <div>{t("Koşu dosyaları adım ve doğrulama kaydı tutmuyor. Testin mesajları Trace & Messages sekmesinde, adım çıktıları pytest raporunda.")}</div>
+                      <div>{t("Bu test için adım ya da doğrulama kaydı yok. Adımlar, doğrulamalar ve kural ihlalleri test bitince koşunun results.jsonl dosyasından gelir; testin mesajları Trace & Messages sekmesinde.")}</div>
                     </div>
                   )}
                   {activeTest.steps.map((step) => (
@@ -437,16 +437,19 @@ export const TestsStepsView: React.FC<TestsStepsViewProps> = ({
                       <div className="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
                         <div className="flex items-center gap-2.5 min-w-0">
                           {renderStatusIcon(step.status)}
-                          <span className="text-xs font-mono text-slate-400">STEP {step.index}</span>
+                          <span className="text-xs font-mono text-slate-400">STEP {step.label ?? step.index}</span>
                           <span className="text-sm font-semibold text-slate-900 dark:text-white truncate">
-                            {step.title}
+                            {step.label === '—' ? t(step.title) : step.title}
                           </span>
+                          {step.durationSec !== undefined && (
+                            <span className="text-[11px] font-mono text-slate-400">{step.durationSec.toFixed(3)} s</span>
+                          )}
                           <span className="text-xs font-mono text-sky-600 dark:text-sky-400">
                             {step.requirements.join(', ')}
                           </span>
                         </div>
 
-                        <button
+                        {step.fileLine && <button
                           type="button"
                           onClick={() => handleJumpToVsCode(step.fileLine)}
                           className="text-[11px] font-mono text-slate-400 hover:text-sky-500 flex items-center gap-1 shrink-0"
@@ -454,7 +457,7 @@ export const TestsStepsView: React.FC<TestsStepsViewProps> = ({
                         >
                           {step.fileLine}
                           <ExternalLink className="w-3 h-3" />
-                        </button>
+                        </button>}
                       </div>
 
                       {step.checks.length > 0 ? (
@@ -501,7 +504,9 @@ export const TestsStepsView: React.FC<TestsStepsViewProps> = ({
                                         ? 'text-emerald-600 dark:text-emerald-400'
                                         : chk.result === 'ERROR'
                                           ? 'text-amber-500'
-                                          : 'text-rose-600 dark:text-rose-400'
+                                          : chk.result === 'WARN'
+                                            ? 'text-slate-400'
+                                            : 'text-rose-600 dark:text-rose-400'
                                     }
                                   >
                                     {chk.result.toUpperCase()}
@@ -515,6 +520,21 @@ export const TestsStepsView: React.FC<TestsStepsViewProps> = ({
                         <div className="px-4 py-2.5 text-xs text-slate-400">
                           {t("Henüz check kaydı yok (test koşulduğunda doldurulur).")}
                         </div>
+                      )}
+                      {step.error && (
+                        <div className="px-4 py-2 text-xs font-mono text-rose-500 border-t border-slate-100 dark:border-slate-800 whitespace-pre-wrap">
+                          {step.error}
+                        </div>
+                      )}
+                      {step.logs && step.logs.length > 0 && (
+                        <details className="px-4 py-2 border-t border-slate-100 dark:border-slate-800 text-[11px] font-mono text-slate-500">
+                          <summary className="cursor-pointer select-none">{t('Log')} ({step.logs.length})</summary>
+                          {step.logs.map((l, i) => (
+                            <div key={i} className={l.level === 'ERROR' ? 'text-rose-500' : l.level === 'WARNING' ? 'text-amber-500' : ''}>
+                              {l.timeSec.toFixed(3)}s {l.level !== 'INFO' ? `${l.level} ` : ''}{l.text}
+                            </div>
+                          ))}
+                        </details>
                       )}
                     </div>
                   ))}

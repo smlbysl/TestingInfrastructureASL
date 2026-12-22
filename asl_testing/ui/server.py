@@ -21,6 +21,7 @@ API (JSON):
     GET  /api/tests[?refresh=1]         collected tests with their @spec (pytest --collect-only, cached)
     GET  /api/source?path=tests/x.py    a text file of the project (read only)
     GET  /api/runs                      run folders of the log folder (Bench(log_dir)), newest first
+    GET  /api/runs/<run>/results        results.jsonl: steps, checks, rule violations and log lines per ended test
     GET  /api/rules                     default rules + the project's common rules ([tool.asl] rules)
     GET  /api/runs/<run>                summary; /report: results (TEST_END), spec.csv, errors.log, violations
     GET  /api/runs/<run>/live?offset=N  new boundary rows of traffic.csv as events (run/test start and end)
@@ -75,7 +76,7 @@ from asl_testing.ui.bench_session import BenchSession
 from asl_testing.ui.runs import Runs, split_result
 
 STATIC = Path(__file__).resolve().parent / "static"
-RUN_FILES = {"traffic.csv", "errors.log", "spec.csv"}
+RUN_FILES = {"traffic.csv", "errors.log", "spec.csv", "results.jsonl"}
 VERSION = "2"
 OUTCOMES = {"PASSED": "passed", "FAILED": "failed", "ERROR": "error", "SKIPPED": "skipped", "UNKNOWN": "error"}
 
@@ -353,6 +354,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(app.runs.report(run))
             if parts[2:] == ["live"]:
                 return self._json(app.live(run, int(q("offset", "0") or 0)))
+            if parts[2:] == ["results"]:
+                return self._json(app.runs.results(run))
             if parts[2:] == ["traffic"]:
                 return self._json(app.runs.tail(run, "traffic", int(q("offset", "0") or 0)))
             if len(parts) == 4 and parts[2] == "file" and parts[3] in RUN_FILES:

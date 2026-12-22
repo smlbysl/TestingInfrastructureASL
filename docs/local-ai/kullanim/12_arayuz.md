@@ -55,6 +55,8 @@ Arayüzün başlattığı koşu `ASL_STATION` ve `ASL_LOG_DIR` verir; fixtures.p
 | Measurement | Seçilen alanın zaman serisi |
 | Report | Koşu sonuçları, spec.csv, gereksinim matrisi, errors.log |
 | Dosya | Yeni proje, Aç (Bağla), Farklı kaydet |
+| Tests & Steps → Adımlar ve Kontroller | Seçili testin `results.jsonl` kaydı (`GET /api/runs/<koşu>/results`): adımlar, doğrulamalar, kural ihlalleri, log; adım dışı olanlar "Adım dışı" |
+| Trace → Adımlar / Log | Aynı kayıtlar paketlerle aynı zaman çizgisinde (test bitince gelir) |
 | Koşu → Test türü | `@spec` `type`'a göre ağacı ve "Tümünü koş"u süzer |
 
 Variant: arayüzden seçilmez (pasif, `variant=—`); istasyon dosyasındaki `variant` satırı kullanılır ([15_variant.md](15_variant.md)). Strict (`--asl-strict`) v2.3'te

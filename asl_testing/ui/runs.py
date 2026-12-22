@@ -128,6 +128,16 @@ class Runs:
                           "duration_s": _seconds(begin, end), "rx": rx, "tx": tx})
         return {"run": self.summary(run), "tests": tests, "errors": errors, "violations": violations(errors)}
 
+    def results(self, run: str) -> dict:
+        """results.jsonl of a run (asl_testing.report.record): the steps, checks, rule violations and log lines of
+        each test that has ended. {"run": {}, "tests": []} while there is none yet."""
+        from asl_testing.report import record
+        path = self._path(run)
+        if not (path / record.FILE).is_file():
+            return {"run": {}, "tests": []}
+        meta, tests = record.read(path)
+        return {"run": meta, "tests": tests}
+
     def tail(self, run: str, kind: str, offset: int = 0, limit: int = 512 * 1024) -> dict:
         """New rows of traffic.csv from offset (complete lines only): kind "live" = the boundary rows,
         kind "traffic" = the RX / TX rows."""

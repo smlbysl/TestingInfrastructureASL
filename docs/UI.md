@@ -136,6 +136,11 @@ Yeni metin eklerken Türkçe metni `t("...")` içine yaz, İngilizcesini `src/i1
   `services/monitor` Recorder ile çözülür (`asl_testing/ui/measure.py`), koşu sürerken 2 s'de bir yenilenir.
 - **Rapor:** koşu seçilir; test başına sonuç, süre, RX/TX sayısı, spec.csv alanları, gereksinim izlenebilirlik
   matrisi (CSV'ye aktarılır), errors.log ve dosya bağlantıları.
+- **Adımlar ve doğrulamalar:** koşunun `results.jsonl` dosyası (`asl_testing/report/record.py`, test bitince bir
+  satır; `GET /api/runs/<run>/results`). Tests & Steps'te seçili testin adımları (`step` / `soft_step`, numara,
+  süre, hata), adım başına doğrulamalar, kural ihlalleri ve log satırları; adıma girmeyenler "Adım dışı".
+  Trace'te aynı kayıtlar paketlerle aynı zaman çizgisinde (Adımlar / Log düğmeleri). Test sürerken değil, test
+  bitince görünür.
 - **Rules:** kurallar koddan okunur, arayüzde yazılmaz. Tablo: varsayılan kurallar (her Bench), ortak kurallar
   (`[tool.asl] rules`, ayrı süreçte `asl_testing/ui/ruleinfo.py`, `GET /api/rules`) ve testlerin `@rules`'ı
   (toplamadaki `rule_info`). İhlaller paneli son koşunun `errors.log` dosyasındaki `RULE` satırlarıdır (kural,

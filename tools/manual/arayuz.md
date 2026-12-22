@@ -322,7 +322,9 @@ Arayüz açıkken testi VS Code'un Test panelinden başlatın. Durum şeridindek
 :::
 
 ::: not
-Koşu dosyaları tek tek doğrulamaları tutmaz. "Adımlar ve Kontroller" alanı bu yüzden yalnızca sonucu ve süreyi gösterir.
+"Adımlar ve Kontroller" testin adımlarını (`with step(...)` / `soft_step`), her adımdaki doğrulamaları (beklenen, gerçekleşen, zaman, sonuç), kural ihlallerini ve log satırlarını gösterir. Adıma girmeyen doğrulamalar "Adım dışı" başlığı altındadır. Kayıtlar koşunun `results.jsonl` dosyasından test bitince gelir; test sürerken boştur. Doğrulamanın zamanına tıklayınca Trace o anı gösterir.
+
+Trace & Messages'ta aynı kayıtlar paketlerin arasında, zamanlarına göre görünür: adım (▶), doğrulama (✔ / ✘) ve kural (⚠) satırları. Araç çubuğundaki **Adımlar** ve **Log** düğmeleri bunları açıp kapatır; RX / TX süzgeci seçiliyken yalnızca paketler görünür.
 :::
 
 ## Test bilgilerini düzenleme
