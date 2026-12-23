@@ -128,7 +128,8 @@ Adapter          çekirdeğin gördüğü sözleşme: send / receive, reads / op
 - `Channel(name, framing, byte_order)`: mantıksal hat, yalnızca ad. Ad serbesttir, yorumlanmaz. Protokol, interface
   numarası, IP, port, baud kanalda yok; adaptörün satırındadır (`lines`, istasyonda `[interfaces]`).
 - `Framing(splitter, envelope)`, ikisi de isteğe bağlı; varsayılanları bir şey yapmaz.
-  - Splitter: akış seviyesi; UTS'ten geleni paketlere böler.
+  - Splitter: akış seviyesi; okunanı paketlere böler (varsayılan: her okuma bir paket). Seri hatta `LengthSplitter`
+    (tabanı `StreamSplitter`): eksik paketin baytlarını saklar; durum kanalındır, iki kanal aynı nesneyi paylaşamaz.
   - Envelope: paket seviyesi; `on_send` ekler, `on_receive` çıkarır, kabul etmezse `None` (paket bilinmeyen olur).
 - Proje kanallarını `ChannelSet` ile tanımlar (`project/channels.py`): isimleri verir, sınıf tanımlanırken aynı
   adın iki kez kullanılmadığını kontrol eder. `Comm`'a verilmez.
@@ -1140,5 +1141,5 @@ INI yazımı `RealUtsAdapter`'da (Faz 9).
 - **Hat adaptörleri:** `adapter/link/`: `LinkAdapter` tabanı, `SerialAdapter` (pyserial), `UdpAdapter`. Kanal başına
   bir port, host zamanı, config / filtre yok.
 
-Açık: seri hatta parçalı gelen paketler için durumlu splitter; filtrenin genelleştirilmesi (yazılımsal süzme);
+Açık: filtrenin genelleştirilmesi (yazılımsal süzme);
 UTS config anahtarlarının denetimi.

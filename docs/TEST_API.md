@@ -135,7 +135,8 @@ Test, mesajın değerlerini ve durumunu bu nesne üzerinden okur ve yazar.
 | `Envelope.on_send(data)` | Gönderimde başlık ekler | Evet (yanıt üretirken) | Evet |
 | `Envelope.on_receive(wire)` | Kabul ederse mesaj baytlarını, etmezse `None` | Evet (kendi envelope'unu test ederken) | Evet |
 | `Envelope.offset` | Başlık boyu (UTS filtresi için) | Evet | Evet |
-| `Splitter.split(data)` | UTS'ten gelen veriyi çerçevelere böler | Evet (akış protokolleri için) | Evet |
+| `Splitter.split(data)` | Okunan veriyi paketlere böler | Evet (akış protokolleri için) | Evet |
+| `LengthSplitter(length_at=...)`, `StreamSplitter` | Seri hatta bölünen paketi birleştirir, yapışanları ayırır | Hayır (kanal tanımında) | Evet |
 
 ## 6. Olaylar (`events`)
 

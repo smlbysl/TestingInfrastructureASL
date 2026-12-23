@@ -142,6 +142,8 @@ class Adapter(ABC):
         try:
             self.connect()
             self.flush()
+            for channel in self.channels:
+                channel.framing.splitter.reset()
         except Exception:
             self.disconnect()
             raise
@@ -183,7 +185,7 @@ class Adapter(ABC):
             except Exception as error:
                 sink.fail(channel, error)
             else:
-                if polled.received or polled.overflow:
+                if polled.received or polled.overflow or channel.framing.splitter.waiting:
                     try:
                         sink.deliver(channel, polled)
                     except Exception:                   # e.g. a splitter error: the reading goes on

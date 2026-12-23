@@ -11,7 +11,8 @@ A subclass says which settings a line takes (line_keys, required) and writes:
     close_port(port)
 
 Config and filters: not supported (AdapterError), like any adapter without them.
-A packet cut in two by the line comes as two reads: the channel's splitter gets each read on its own.
+A serial line has no packets: a read may bring half a packet or two of them. The channel's splitter puts them right
+(LengthSplitter / StreamSplitter, channel/framing.py).
 """
 
 __author__ = "İsmail Baysal"

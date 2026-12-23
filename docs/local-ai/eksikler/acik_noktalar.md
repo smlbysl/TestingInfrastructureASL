@@ -23,7 +23,7 @@
 | No | Ne | Not |
 |---|---|---|
 | A1 | Adım ve doğrulama kayıtları test bitince gelir | `results.jsonl` test sonunda yazılır; arayüz (Tests & Steps, Trace) adımları test sürerken değil, test bitince gösterir |
-| A2 | Durumlu splitter yok | Seri hatta parçalı gelen paket birleştirilmez (`Splitter.split` tek çağrılık) |
+| A2 | `LengthSplitter` gerçek seri hatta denenmedi | pyserial `loop://` ile sınandı; gerçek COM portunda bölünen ve yapışan mesajla dene ([02](../kullanim/02_kanal_istasyon.md)) |
 | A3 | Paket sonundaki fazla bayt kabul ediliyor | `ExtraBytes` kuralı uyarır (KNOWN_ISSUES K2, karar bekliyor) |
 | A4 | `flush(kanal)` yok | `flush()` adaptörün tüm kanallarını boşaltır |
 | A5 | bench-dev'den taşınmayanlar | `--station` seçici, `SerialPort.find` (liste: `/mnt/project-files/review/bench-dev_v23_fark.md`, kullanıcı kararı bekliyor) |

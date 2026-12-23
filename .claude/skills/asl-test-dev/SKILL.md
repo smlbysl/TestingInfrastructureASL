@@ -8,7 +8,7 @@ description: asl_testing (dal v2.3-adapter-impl) ile yeni test yazar (pytest ya 
 Bu skill altyapıyı **kullanır**, değiştirmez. `asl_testing/` altında bir eksik görürsen uydurma yolla tamamlama:
 rapora yaz (altyapı işi `asl-infra-dev`'in). Eski testleri taşımak `asl-test-migration`'ın işidir.
 
-Altyapı sürümü (asl-infra-dev günceller): `v2.3-adapter-impl` 57db202 (Faz 13, rapor / DOORS, `verify_wait`).
+Altyapı sürümü (asl-infra-dev günceller): `v2.3-adapter-impl` 57db202 (Faz 13, rapor / DOORS, `verify_wait`; `LengthSplitter`).
 
 ## 0. Önce oku
 

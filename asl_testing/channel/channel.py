@@ -19,7 +19,7 @@ __author__ = "İsmail Baysal"
 from dataclasses import dataclass, field
 from typing import Iterable, Iterator
 
-from asl_testing.channel.framing import Framing
+from asl_testing.channel.framing import Framing, StreamSplitter
 
 
 @dataclass(eq=False)
@@ -52,9 +52,13 @@ class ChannelSet:
 
 
 def check_channels(channels: Iterable[Channel]) -> None:
-    """One channel per name."""
+    """One channel per name, and a StreamSplitter for each channel (it keeps the bytes of its channel)."""
     seen: dict[str, Channel] = {}
+    splitters: dict[int, Channel] = {}
     for ch in channels:
         if ch.name in seen and seen[ch.name] is not ch:
             raise ValueError(f"two channels are named {ch.name!r}; a name is one channel")
         seen[ch.name] = ch
+        splitter = ch.framing.splitter
+        if isinstance(splitter, StreamSplitter) and splitters.setdefault(id(splitter), ch) is not ch:
+            raise ValueError(f"{splitters[id(splitter)]} and {ch} share one splitter; give each channel its own")

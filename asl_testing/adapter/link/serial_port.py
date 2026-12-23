@@ -4,6 +4,9 @@
 
 Line settings: port (required: "COM5", "/dev/ttyUSB0", or a pyserial URL such as "loop://"), baudrate (9600),
 bytesize (8), parity ("N"), stopbits (1). One port per channel.
+
+Give the channel a LengthSplitter (channel/framing.py): without it every read counts as one packet, although it may
+hold half a message or two of them.
 """
 
 __author__ = "İsmail Baysal"
