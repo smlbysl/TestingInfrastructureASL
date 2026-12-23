@@ -60,6 +60,9 @@ Arayüzün başlattığı koşu `ASL_STATION` ve `ASL_LOG_DIR` verir; fixtures.p
 | Dosya | Yeni proje, Aç (Bağla), Farklı kaydet |
 | Tests & Steps → Adımlar ve Kontroller | Seçili testin `results.jsonl` kaydı (`GET /api/runs/<koşu>/results`): adımlar, doğrulamalar, kural ihlalleri, log; adım dışı olanlar "Adım dışı" |
 | Trace → Adımlar / Log | Aynı kayıtlar paketlerle aynı zaman çizgisinde (test bitince gelir) |
+| Bench → Mesajlar | Mesaj sınıfları (alan, ofset, boy, aile) ve modüllerin kurduğu nesneler (`GET /api/messages`, `messages_probe.py`); `[tool.asl] messages`'ın ulaşmadığı modüller uyarılır, `POST /api/messages/add` ekler |
+| İstasyon dosyası → Yeni adaptör | `adapters/<ad>.py` iskeleti (`adapter_new.py`, `POST /api/adapter/new`; `link` = LinkAdapter, `raw` = Adapter) + `[<ad>] class`; kendi adaptörün ayarları sınıftan (`POST /api/via/describe`; isteğe bağlı `config_keys`) |
+| Sağ tık | Test ağacı, Trace satırları, Mesajlar, istasyon satırları (`ContextMenu.tsx`) |
 | Koşu → Test türü | `@spec` `type`'a göre ağacı ve "Tümünü koş"u süzer |
 
 ## Variant alanı
@@ -106,8 +109,10 @@ Test ve conftest dosyaları her koşuda yeniden okunur, `lib` modülleri okunmaz
 | `inbench.py` | Açık Bench içinde koşu |
 | `decode.py`, `measure.py` | Trace çözme, Measurement serileri |
 | `decorators.py` | Dekoratör düzenleme (ast, fark, sha, yedek `<logs>/.source-backup/`) |
-| `scaffold.py` | Proje sihirbazı |
+| `scaffold.py` | Proje sihirbazı; `add_messages()` (`[tool.asl] messages`'a ekler), `object_modules()` (mesaj nesnesi kuran modüller, ast) |
 | `header_edit.py`, `header_probe.py` | Header düzenleyici ve etki analizi; `layout()` dosyadaki sınıfın gerçek boyu ve ofsetleri |
+| `messages_probe.py` | Mesaj sınıfları ve nesneleri (Mesajlar paneli) |
+| `adapter_new.py` | Yeni adaptör iskeleti, adaptör sınıfının satır / bölüm / config ayarları |
 | `variantinfo.py` | Variant adları, kanalları, `has_signal` (`GET /api/variants`) |
 | `ruleinfo.py` | Kuralların okunur özeti (Rules sekmesi, `GET /api/rules`, toplamadaki `rule_info`) |
 | `static/` | Derlenmiş ön yüz (kaynak `ui/web`, React + Vite) |

@@ -316,7 +316,8 @@ def schema() -> dict:
                       "line_keys": list(getattr(cls, "line_keys", ()) or ()),
                       "required": list(getattr(cls, "required", ()) or ()),
                       "section": _keywords(cls),
-                      "paths": list(getattr(cls, "path_settings", ()) or ())}
+                      "paths": list(getattr(cls, "path_settings", ()) or ()),
+                      "config_keys": dict(getattr(cls, "config_keys", None) or {})}
     protocols = []
     try:
         from asl_testing.adapter.uts import protocols as uts_protocols

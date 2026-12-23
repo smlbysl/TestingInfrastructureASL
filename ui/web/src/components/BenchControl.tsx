@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ChevronDown, ChevronRight, Play, Plus, Power, RotateCw, Send, Square, Trash2 } from 'lucide-react';
 import { fill, useT } from '../i18n';
 
@@ -54,7 +54,7 @@ const btn = 'px-2.5 py-1 rounded border border-slate-200 dark:border-slate-700 t
 const input = 'px-2 py-1 font-mono text-[11px] rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131A27] text-slate-800 dark:text-slate-200';
 
 /** Etkileşimli Bench'in gönderim satırları: mesaj seç, alanlarını değiştir, gönder / periyodik başlat. */
-export const BenchMessages: React.FC<{ state: BenchState; cmd: BenchCmd }> = ({ state, cmd }) => {
+export const BenchMessages: React.FC<{ state: BenchState; cmd: BenchCmd; preset?: { cls: string; n: number } | null }> = ({ state, cmd, preset }) => {
   const t = useT();
   const [open, setOpen] = useState<string | null>(null);
   const [edits, setEdits] = useState<Record<string, string>>({});
@@ -62,6 +62,13 @@ export const BenchMessages: React.FC<{ state: BenchState; cmd: BenchCmd }> = ({ 
   const [args, setArgs] = useState<Record<string, string>>({});
   const [period, setPeriod] = useState('');
   const params = state.classes.find((c) => c.name === cls)?.params ?? [];
+  useEffect(() => {
+    // Mesajlar paneli → sağ tık → gönderim satırı ekle: sınıf seçili gelir
+    if (preset?.cls && state.classes.some((c) => c.name === preset.cls)) {
+      setCls(preset.cls);
+      setArgs({});
+    }
+  }, [preset?.n]);
 
   const apply = async (m: BenchMessage) => {
     const fields: Record<string, unknown> = {};
@@ -191,10 +198,11 @@ interface Props {
   onOpen: () => void;
   onClose: () => void;
   cmd: BenchCmd;
+  preset?: { cls: string; n: number } | null;
 }
 
 /** Bench sekmesi → Etkileşimli: arayüzün kendi Bench'i (ayrı süreçte), CANoe'daki gibi elle sürmek için. */
-export const BenchControl: React.FC<Props> = ({ station, session, locked, onOpen, onClose, cmd }) => {
+export const BenchControl: React.FC<Props> = ({ station, session, locked, onOpen, onClose, cmd, preset }) => {
   const t = useT();
   const tt = (s: string, v: Record<string, string | number>) => fill(t(s), v);
   const b = session?.bench;
@@ -328,7 +336,7 @@ export const BenchControl: React.FC<Props> = ({ station, session, locked, onOpen
 
             <div className={`${card} xl:col-span-2`}>
               <div className="font-semibold text-slate-800 dark:text-slate-200">{t('Mesaj gönderme')}</div>
-              <BenchMessages state={b} cmd={cmd} />
+              <BenchMessages state={b} cmd={cmd} preset={preset} />
             </div>
           </>
         )}

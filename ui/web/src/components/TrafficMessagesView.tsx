@@ -17,6 +17,7 @@ import {
 import { MessageDefinition, RuleViolation, TraceMark, TrafficRecord } from '../types/bench';
 import { ResizableRightPanel } from './ResizableRightPanel';
 import { useT } from '../i18n';
+import { copyText, MenuItem, useContextMenu } from './ContextMenu';
 import type { Decoded } from '../live';
 
 interface TrafficMessagesViewProps {
@@ -39,6 +40,12 @@ interface TrafficMessagesViewProps {
   live?: boolean;
   /** Canlı mod, Bench açık: gönderim satırları (BenchMessages). */
   benchPanel?: React.ReactNode;
+  /** Dışarıdan konan arama (Mesajlar → sağ tık → Trace'te süz); n her istekte artar. */
+  presetQuery?: { text: string; n: number } | null;
+  /** Sağ tık: mesajın sınıfını Mesajlar panelinde göster / Bench'te gönderim satırı ekle (canlı mod). */
+  onShowMessageClass?: (name: string) => void;
+  onCreateInBench?: (name: string) => void;
+  benchOpen?: boolean;
   onChangeFaultInjection: (
     msgId: string,
     fault: MessageDefinition['faultInjection']
@@ -60,8 +67,13 @@ export const TrafficMessagesView: React.FC<TrafficMessagesViewProps> = ({
   onDecode,
   live = false,
   benchPanel,
+  presetQuery,
+  onShowMessageClass,
+  onCreateInBench,
+  benchOpen = false,
   onChangeFaultInjection,
 }) => {
+  const [ctxMenu, openCtx] = useContextMenu();
   const t = useT();
   const [selected, setSelected] = useState<TrafficRecord | null>(null);
   const [decoded, setDecoded] = useState<Decoded | null>(null);
@@ -73,6 +85,12 @@ export const TrafficMessagesView: React.FC<TrafficMessagesViewProps> = ({
   const [channelFilter, setChannelFilter] = useState('ALL');
   const [dirFilter, setDirFilter] = useState('ALL');
   const [query, setQuery] = useState('');
+  useEffect(() => {
+    if (presetQuery) {
+      setQuery(presetQuery.text);
+      setDirFilter('ALL');
+    }
+  }, [presetQuery?.n]);
   const [showSteps, setShowSteps] = useState(true);
   const [showLogs, setShowLogs] = useState(false);
   const [openMenu, setOpenMenu] = useState<'traffic' | 'filter' | null>(null);
@@ -103,7 +121,8 @@ export const TrafficMessagesView: React.FC<TrafficMessagesViewProps> = ({
         q &&
         !row.message.toLowerCase().includes(q) &&
         !row.values.toLowerCase().includes(q) &&
-        !row.channel.toLowerCase().includes(q)
+        !row.channel.toLowerCase().includes(q) &&
+        !(row.test || '').toLowerCase().includes(q)
       ) {
         return false;
       }
@@ -176,8 +195,34 @@ export const TrafficMessagesView: React.FC<TrafficMessagesViewProps> = ({
       ? t("Tümü")
       : `${channelFilter === 'ALL' ? t("Tüm Kanallar") : channelFilter} · ${dirFilter === 'ALL' ? t("Tümü") : dirFilter}`;
 
+  const rowMenu = (row: TrafficRecord): MenuItem[] => [
+    { label: t('Çöz (alanları göster)'), onClick: () => pick(row) },
+    'sep',
+    { label: t('Bu mesajı süz'), onClick: () => { setQuery(row.message); setDirFilter('ALL'); } },
+    { label: t('Bu kanalı süz'), onClick: () => setChannelFilter(row.channel) },
+    { label: t('Yalnızca bu yön'), onClick: () => setDirFilter(row.direction === 'RX' ? 'RX' : 'TX') },
+    { label: t('Süzgeçleri temizle'), disabled: query === '' && channelFilter === 'ALL' && dirFilter === 'ALL', onClick: () => { setQuery(''); setChannelFilter('ALL'); setDirFilter('ALL'); } },
+    ...(onShowMessageClass || onCreateInBench
+      ? (['sep',
+          ...(onShowMessageClass ? [{ label: t('Mesajlar panelinde göster'), onClick: () => onShowMessageClass(row.message) }] : []),
+          ...(onCreateInBench
+            ? [{ label: t("Etkileşimli Bench'te gönderim satırı ekle"), disabled: !benchOpen, hint: benchOpen ? undefined : t('Önce Bench açılmalı'), onClick: () => onCreateInBench(row.message) }]
+            : []),
+        ] as MenuItem[])
+      : []),
+    'sep',
+    { label: t('Baytları kopyala (hex)'), disabled: !(row.raw || row.values), onClick: () => copyText(row.raw || row.values) },
+    { label: t('Satırı kopyala'), onClick: () => copyText([row.timeSec.toFixed(6), row.channel, row.direction, row.message, row.lengthBytes, row.raw || row.values, row.test || ''].join('\t')) },
+  ];
+  const markMenu = (mark: TraceMark): MenuItem[] => [
+    { label: t('Metni kopyala'), onClick: () => copyText(mark.text) },
+    { label: t('Bu testin satırlarını süz'), disabled: !mark.test, onClick: () => setQuery(mark.test || '') },
+    { label: mark.kind === 'log' ? t('Logları gizle') : t('Adımları gizle'), onClick: () => (mark.kind === 'log' ? setShowLogs(false) : setShowSteps(false)) },
+  ];
+
   return (
     <div className="flex flex-1 min-h-0 overflow-hidden bg-slate-50 dark:bg-[#0B0F17]">
+      {ctxMenu}
       {/* Left/Main: Clean IDE Menu Bar + Live Comm Traffic Log */}
       <main className="flex-1 min-w-0 flex flex-col min-h-0 overflow-hidden">
         <div
@@ -389,7 +434,7 @@ export const TrafficMessagesView: React.FC<TrafficMessagesViewProps> = ({
             <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800/70">
               {rows.map(({ row, mark }) =>
                 mark ? (
-                  <tr key={mark.id} className={markStyle(mark)}>
+                  <tr key={mark.id} className={markStyle(mark)} onContextMenu={(e) => openCtx(e, markMenu(mark), `${mark.timeSec.toFixed(3)} s`)}>
                     <td className="py-1.5 px-3 text-right text-slate-500 dark:text-slate-400">{mark.timeSec.toFixed(3)}</td>
                     <td colSpan={5} className={`py-1.5 px-3 font-sans ${mark.kind === 'step' ? 'font-semibold' : ''} ${mark.kind === 'step' ? '' : 'pl-8'}`}>
                       <span className="font-mono mr-2">{markIcon(mark)}</span>
@@ -401,6 +446,7 @@ export const TrafficMessagesView: React.FC<TrafficMessagesViewProps> = ({
                 <tr
                   key={row.id}
                   onClick={() => pick(row)}
+                  onContextMenu={(e) => openCtx(e, rowMenu(row), `${row.timeSec.toFixed(3)} s · ${row.message}`)}
                   title={nearViolation(row.timeSec) ? `${t('Yakın ihlal')}: ${nearViolation(row.timeSec)!.ruleName}` : undefined}
                   className={`cursor-pointer hover:bg-slate-100/70 dark:hover:bg-slate-800/40 ${selected?.id === row.id ? 'bg-sky-500/10' : ''} ${nearViolation(row.timeSec) ? 'bg-rose-500/5 shadow-[inset_2px_0_0_#F43F5E]' : ''}`}
                 >

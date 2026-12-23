@@ -19,6 +19,8 @@ import {
 } from 'lucide-react';
 import * as L from '../live';
 import { fill, useT } from '../i18n';
+import { copyText, MenuItem, useContextMenu } from './ContextMenu';
+import { NewAdapterDialog } from './NewAdapterDialog';
 
 type Data = Record<string, any>;
 
@@ -27,8 +29,19 @@ interface Setting {
   default: any;
 }
 
+interface ViaInfo {
+  class: string;
+  line_keys: string[];
+  required: string[];
+  section: Setting[];
+  paths: string[];
+  /** Adaptörün isteğe bağlı config_keys'i: {protocol ya da "*": [anahtarlar]}; config = {...} için önerilen alanlar. */
+  config_keys?: Record<string, string[]>;
+  error?: string;
+}
+
 interface Schema {
-  vias: Record<string, { class: string; line_keys: string[]; required: string[]; section: Setting[]; paths: string[] }>;
+  vias: Record<string, ViaInfo>;
   protocols: string[];
   power_keys: string[];
   power_types: Record<string, { keys: string[]; outputs: number; transport: string | null; max_voltage: number | null; max_current: number | null }>;
@@ -94,7 +107,7 @@ const askSpec = (question: string, current: string): string | null => {
 const SECTIONS = ['interfaces', 'power', 'nodes', 'dut'];
 
 /** Bir satırın gösterilecek ayarları: via'nın line_keys'i (config ayrı), bilinmeyen via'da dosyadakiler. */
-const lineKeys = (schema: Schema, via: string): string[] => (schema.vias[via]?.line_keys ?? []).filter((k) => k !== 'config');
+const lineKeys = (vias: Record<string, ViaInfo>, via: string): string[] => (vias[via]?.line_keys ?? []).filter((k) => k !== 'config');
 
 // ---------------------------------------------------------------- small parts
 
@@ -225,6 +238,21 @@ export const StationEditor: React.FC<Props> = ({
 
   const lines: Data = data.interfaces ?? {};
   const setLines = (next: Data) => setData((d) => ({ ...d, interfaces: next }));
+  const [ctxMenu, openCtx] = useContextMenu();
+  // [<via>] class = "modül:Sınıf": o sınıfın satır ayarları, bölüm ayarları ve config_keys'i (ayrı süreçte okunur)
+  const [described, setDescribed] = useState<Record<string, ViaInfo>>({});
+  const sectionClasses = Object.keys(data)
+    .map((k) => (data[k] && typeof data[k] === 'object' && typeof data[k].class === 'string' ? (data[k].class as string).trim() : ''))
+    .filter((c) => /^[\w.]+:[\w.]+$/.test(c));
+  const describeKey = sectionClasses.filter((c) => !(c in described)).sort().join('|');
+  useEffect(() => {
+    if (!live || !describeKey) return;
+    L.api<Record<string, ViaInfo>>('via/describe', { classes: describeKey.split('|') })
+      .then((r) => setDescribed((d) => ({ ...d, ...r })))
+      .catch(() => undefined);
+  }, [describeKey]);
+  const refreshDescribed = () => setDescribed({});
+  const [newAdapter, setNewAdapter] = useState(false);
   const setLine = (key: string, line: Data) => setLines({ ...lines, [key]: line });
 
   // project channels + lines of the file (a line without a channel is shown too)
@@ -337,10 +365,71 @@ export const StationEditor: React.FC<Props> = ({
       ...Object.keys(data).filter((k) => !SECTIONS.includes(k) && typeof data[k] === 'object'),
     ])
   );
+  const vias: Record<string, ViaInfo> = { ...schema.vias };
+  usedVias.forEach((v) => {
+    const c = typeof data[v]?.class === 'string' ? data[v].class.trim() : '';
+    if (c && described[c] && !described[c].error) vias[v] = described[c];
+  });
   const viaNames = Array.from(new Set([...Object.keys(schema.vias), ...usedVias]));
+  const tomlLine = (key: string, line: Data) =>
+    `"${key}" = { ${Object.entries(line).map(([k, v]) => `${k} = ${JSON.stringify(v)}`).join(', ')} }`;
+  const lineMenu = (key: string, line: Data | undefined): MenuItem[] => {
+    if (!line)
+      return viaNames.map((v) => ({
+        label: fill(t('{v} ile ekle'), { v }),
+        disabled: readOnly,
+        onClick: () => setLine(key, { via: v, protocol: key.split('.')[0] }),
+      }));
+    const empty = rows.filter((r) => !r.line).map((r) => r.key);
+    return [
+      ...viaNames
+        .filter((v) => v !== line.via)
+        .map((v) => ({
+          label: fill(t('via → {v}'), { v }),
+          disabled: readOnly,
+          onClick: () => setLine(key, { via: v, ...(line.protocol ? { protocol: line.protocol } : {}) }),
+        })),
+      'sep' as const,
+      ...empty.map((k) => ({
+        label: fill(t('Ayarları {k} satırına kopyala'), { k }),
+        disabled: readOnly,
+        onClick: () => setLine(k, { ...JSON.parse(JSON.stringify(line)), ...(line.protocol ? { protocol: k.split('.')[0] } : {}) }),
+      })),
+      { label: t('TOML satırını kopyala'), onClick: () => copyText(tomlLine(key, line)) },
+      'sep' as const,
+      {
+        label: t('Satırı sil'),
+        danger: true,
+        disabled: readOnly,
+        onClick: () => {
+          const next = { ...lines };
+          delete next[key];
+          setLines(next);
+        },
+      },
+    ];
+  };
 
   return (
     <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+      {ctxMenu}
+      {newAdapter && (
+        <NewAdapterDialog
+          channels={rows.map((r) => r.key)}
+          onClose={() => setNewAdapter(false)}
+          onCreated={(r, chosen) => {
+            setNewAdapter(false);
+            setData((d) => {
+              const ifaces: Data = { ...(d.interfaces ?? {}) };
+              chosen.forEach((k) => {
+                ifaces[k] = { via: r.via };
+              });
+              return { ...d, interfaces: ifaces, [r.via]: { ...(d[r.via] ?? {}), class: r.spec } };
+            });
+            setMessage(fill(t('{f} yazıldı ve [{v}] class = "{c}" eklendi. Kodu dosyada doldurup istasyonu kaydedin.'), { f: r.file, v: r.via, c: r.spec }));
+          }}
+        />
+      )}
       {/* toolbar */}
       <div className="px-4 py-2 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101622] flex flex-wrap items-center gap-2 text-xs shrink-0">
         <select
@@ -433,7 +522,7 @@ export const StationEditor: React.FC<Props> = ({
                 if (!line) {
                   const unused = !!variantChannels && !variantChannels.includes(key);
                   return (
-                    <div key={key} className={`flex items-center justify-between gap-2 px-2 py-1.5 rounded border border-dashed text-xs ${unused ? 'border-slate-300 dark:border-slate-700' : 'border-amber-500/50'}`}>
+                    <div key={key} onContextMenu={(e) => openCtx(e, lineMenu(key, undefined), key)} className={`flex items-center justify-between gap-2 px-2 py-1.5 rounded border border-dashed text-xs ${unused ? 'border-slate-300 dark:border-slate-700' : 'border-amber-500/50'}`}>
                       <span className="font-mono">
                         {key} <span className="text-slate-400">{channel?.attr}</span>
                       </span>
@@ -446,13 +535,15 @@ export const StationEditor: React.FC<Props> = ({
                   );
                 }
                 const via: string = line.via ?? '';
-                const keys = lineKeys(schema, via);
+                const keys = lineKeys(vias, via);
                 const extra = Object.keys(line).filter((k) => k !== 'via' && k !== 'config' && !keys.includes(k));
-                const required = schema.vias[via]?.required ?? [];
-                const hasConfig = (schema.vias[via]?.line_keys ?? []).includes('config') || line.config !== undefined;
+                const required = vias[via]?.required ?? [];
+                const cfgKeys = vias[via]?.config_keys ?? {};
+                const suggested = Array.from(new Set([...(cfgKeys[String(line.protocol ?? '')] ?? []), ...(cfgKeys['*'] ?? [])]));
+                const hasConfig = (vias[via]?.line_keys ?? []).includes('config') || line.config !== undefined || suggested.length > 0;
                 const config: Data = line.config ?? {};
                 return (
-                  <div key={key} className={`rounded border px-2 py-2 ${channel ? 'border-slate-200 dark:border-slate-800' : 'border-rose-500/50'}`}>
+                  <div key={key} onContextMenu={(e) => openCtx(e, lineMenu(key, line), `${key} · ${via}`)} className={`rounded border px-2 py-2 ${channel ? 'border-slate-200 dark:border-slate-800' : 'border-rose-500/50'}`}>
                     <div className="flex items-center gap-2 mb-1.5">
                       <span className="font-mono text-xs font-semibold text-slate-800 dark:text-slate-100">{key}</span>
                       <span className="text-[10px] text-slate-400">{channel ? channel.attr : t('projede böyle kanal yok')}</span>
@@ -511,7 +602,7 @@ export const StationEditor: React.FC<Props> = ({
                           <Field key={k} label={k + (required.includes(k) ? ' *' : '')} value={line[k]} disabled={readOnly} onChange={(v) => setLine(key, setKey(line, k, v))} />
                         )
                       )}
-                      {(!schema.vias[via] || extra.length > 0) && (
+                      {(!vias[via] || extra.length > 0) && (
                         <AddSetting disabled={readOnly} onAdd={(k, v) => !(k in line) && setLine(key, { ...line, [k]: v })} />
                       )}
                     </div>
@@ -535,6 +626,27 @@ export const StationEditor: React.FC<Props> = ({
                           ))}
                           <AddSetting disabled={readOnly} onAdd={(k, v) => !(k in config) && setLine(key, { ...line, config: { ...config, [k]: v } })} />
                         </div>
+                        {suggested.some((k) => !(k in config)) && (
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[10px]">
+                            <span className="text-slate-400">{t('adaptörün config alanları:')}</span>
+                            {suggested
+                              .filter((k) => !(k in config))
+                              .map((k) => (
+                                <button
+                                  key={k}
+                                  type="button"
+                                  disabled={readOnly}
+                                  className="px-1.5 py-0.5 rounded border border-dashed border-sky-500/40 font-mono text-sky-600 dark:text-sky-400 disabled:opacity-40"
+                                  onClick={() => {
+                                    const v = window.prompt(fill(t('{k} değeri:'), { k }));
+                                    if (v !== null && v.trim() !== '') setLine(key, { ...line, config: { ...config, [k]: parseValue(v) } });
+                                  }}
+                                >
+                                  + {k}
+                                </button>
+                              ))}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -544,12 +656,24 @@ export const StationEditor: React.FC<Props> = ({
           </Card>
 
           {/* via sections */}
-          <Card title={t('Adaptörler (via bölümleri)')} hint={t('[<via>]: o via\'nın adaptörünün ayarları; class = "modül:ad" kendi adaptörünü verir. Boş alan: varsayılan (gri).')}>
+          <Card
+            right={
+              <div className="flex items-center gap-1">
+                <button type="button" className={btnCls} disabled={!sectionClasses.length} onClick={refreshDescribed} title={t('Adaptör sınıflarını yeniden oku (dosyayı değiştirdikten sonra)')}>
+                  {t('Yeniden oku')}
+                </button>
+                <button type="button" className={btnCls} disabled={readOnly} onClick={() => setNewAdapter(true)}>
+                  <Plus className="w-3 h-3" />
+                  {t('Yeni adaptör')}
+                </button>
+              </div>
+            }
+            title={t('Adaptörler (via bölümleri)')} hint={t('[<via>]: o via\'nın adaptörünün ayarları; class = "modül:ad" kendi adaptörünü verir. Boş alan: varsayılan (gri).')}>
             <div className="space-y-3">
               {usedVias.length === 0 && <p className="text-[11px] text-slate-400">—</p>}
               {usedVias.map((v) => {
                 const section: Data = data[v] ?? {};
-                const known = schema.vias[v];
+                const known = vias[v];
                 const settings: Setting[] = known?.section ?? [];
                 const names = settings.map((s) => s.name);
                 const extra = Object.keys(section).filter((k) => k !== 'class' && !names.includes(k));
@@ -566,6 +690,15 @@ export const StationEditor: React.FC<Props> = ({
                         {fill(t('{n} kanal'), { n: Object.values(lines).filter((l: any) => l?.via === v).length })}
                         {known ? ` · ${known.class}` : ''}
                       </span>
+                      {(() => {
+                        const c = typeof section.class === 'string' ? section.class.trim() : '';
+                        const err = c && described[c]?.error;
+                        return err ? (
+                          <span className="text-[10px] text-rose-500 truncate" title={err}>
+                            {err}
+                          </span>
+                        ) : null;
+                      })()}
                     </div>
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
                       <Field label={`class${known ? '' : ' *'}`} value={section.class} placeholder={known?.class ?? 'modül:ad'} disabled={readOnly} wide onChange={(x) => update(setKey(section, 'class', x))} />

@@ -193,6 +193,43 @@ class Project:
         except (ValueError, IndexError):
             return {"defaults": [], "common": [], "variants": {}, "spec": "", "error": (done.stderr or done.stdout)[-2000:]}
 
+    def messages(self, timeout: float = 60) -> dict:
+        """Message classes and objects of the project (asl_testing.ui.messages_probe) and, in "missing", the modules
+        that define messages or make message objects but that no [tool.asl] setting reaches."""
+        from asl_testing.ui import scaffold                  # noqa: PLC0415
+        done = self._python(["-m", "asl_testing.ui.messages_probe", "--root", str(self.root)], timeout)
+        try:
+            out = json.loads(done.stdout.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            out = {"classes": [], "objects": [], "module_errors": {}, "searched": [], "imported": [],
+                   "error": (done.stderr or done.stdout)[-2000:] or "messages_probe failed"}
+        imported = set(out.get("imported") or [])
+        cand = scaffold.candidates(self.root)
+        found = cand.get("messages", [])
+        names = {c["name"] for c in out.get("classes") or []} | set(cand.get("classes", []))
+        found += [m for m in scaffold.object_modules(self.root, names) if m not in found]
+        # only modules of this project's messages: they import the header module or a module that has its messages
+        known = {str(spec).partition(":")[0] for spec in self.settings.get("projects") or []}
+        known |= {c["module"] for c in out.get("classes") or []}
+        texts = {}
+        for m in found:
+            try:
+                texts[m] = (self.root / (m.replace(".", "/") + ".py")).read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                try:
+                    texts[m] = (self.root / m.replace(".", "/") / "__init__.py").read_text(encoding="utf-8", errors="replace")
+                except OSError:
+                    texts[m] = ""
+        mine, grew = set(), True
+        while grew:
+            grew = False
+            for m in found:
+                if m not in mine and any(k in texts[m] for k in known | mine):
+                    mine.add(m)
+                    grew = True
+        out["missing"] = [m for m in found if m in mine and m not in imported and m not in (out.get("module_errors") or {})]
+        return out
+
     def source(self, rel: str) -> str:
         """A text file of the project (a test file for the code view); only under the root."""
         path = (self.root / rel).resolve()
@@ -207,6 +244,10 @@ class Project:
     def decode(self, rows: list) -> list:
         """Fields of traffic rows ({message, data}) by the project's message classes (asl_testing.ui.decode)."""
         return self._json_tool("asl_testing.ui.decode", [], rows)
+
+    def describe_vias(self, classes: list) -> dict:
+        """What the station editor shows of adapter classes ("module:Class"), imported in a separate process."""
+        return self._json_tool("asl_testing.ui.adapter_new", [], {"classes": [str(c) for c in classes][:20]})
 
     def measure(self, run_dir: Path, signals: list, points: int = 300) -> dict:
         """Signals of a run's traffic.csv on one time grid (asl_testing.ui.measure)."""

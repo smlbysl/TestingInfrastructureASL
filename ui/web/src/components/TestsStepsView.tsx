@@ -22,6 +22,7 @@ import { TestCaseSpec, TestResultStatus, VariantId } from '../types/bench';
 import { ResizableRightPanel } from './ResizableRightPanel';
 import { DefinedConditions, TestProperties } from './TestProperties';
 import { fill, useT } from '../i18n';
+import { copyText, MenuItem, useContextMenu } from './ContextMenu';
 
 interface TestsStepsViewProps {
   /** Canlı modda proje kökü: "VS Code'da aç" vscode://file/<kök>/<dosya>:<satır> açar. */
@@ -84,6 +85,8 @@ export const TestsStepsView: React.FC<TestsStepsViewProps> = ({
   const [centerTab, setCenterTab] = useState<'steps' | 'code'>('steps');
   const [vscodeNotice, setVscodeNotice] = useState<string | null>(null);
   const [openMenu, setOpenMenu] = useState<'run' | null>(null);
+  const [ctxMenu, openCtx] = useContextMenu();
+  const [editRequest, setEditRequest] = useState<{ kind: 'test' | 'suite'; n: number } | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -125,6 +128,43 @@ export const TestsStepsView: React.FC<TestsStepsViewProps> = ({
   };
 
   void onUpdateTestCode; void onUpdateTestMeta;
+  const busy = runOwner !== 'idle';
+  const vscodeAt = (file: string, line?: number) => handleJumpToVsCode(line ? `${file}:${line}` : file);
+  const testMenu = (tc: TestCaseSpec): MenuItem[] => [
+    { label: t('Bu testi koş'), icon: <Play className="w-3 h-3" />, disabled: busy, hint: busy ? t('Bir koşu sürüyor') : undefined, onClick: () => onRunTest(tc.id) },
+    { label: t('Dosyayı koş'), disabled: busy, onClick: () => onRunFile(tc.file) },
+    'sep',
+    {
+      label: t('Testi düzenle'),
+      disabled: !tc.asl || busy,
+      hint: !tc.asl ? t('Yalnızca canlı projede') : busy ? t('Koşu sürerken dosyalar kilitli') : undefined,
+      onClick: () => {
+        setSelectedTestId(tc.id);
+        setEditRequest((p) => ({ kind: 'test', n: (p?.n ?? 0) + 1 }));
+      },
+    },
+    {
+      label: t("Suite'i düzenle"),
+      disabled: !tc.asl || !tc.className || busy,
+      onClick: () => {
+        setSelectedTestId(tc.id);
+        setEditRequest((p) => ({ kind: 'suite', n: (p?.n ?? 0) + 1 }));
+      },
+    },
+    { label: t('Kodu göster'), onClick: () => { setSelectedTestId(tc.id); setCenterTab('code'); } },
+    { label: t("VS Code'da aç"), onClick: () => vscodeAt(tc.file, tc.line) },
+    'sep',
+    { label: t('Test adını kopyala'), onClick: () => copyText(tc.name) },
+    { label: t('pytest kimliğini kopyala'), onClick: () => copyText(tc.id) },
+    { label: t('Gereksinimleri kopyala'), disabled: !tc.requirements.length, onClick: () => copyText(tc.requirements.join(', ')) },
+  ];
+  const fileMenu = (fileName: string): MenuItem[] => [
+    { label: t('Dosyayı koş'), icon: <Play className="w-3 h-3" />, disabled: busy, onClick: () => onRunFile(fileName) },
+    { label: t("VS Code'da aç"), onClick: () => vscodeAt(fileName) },
+    'sep',
+    { label: t('Dosya yolunu kopyala'), onClick: () => copyText(fileName) },
+    { label: t('Hepsini kapat'), onClick: () => setExpandedFiles({}) },
+  ];
   const handleJumpToVsCode = (fileLine: string) => {
     if (projectRoot && fileLine) {
       window.open(`vscode://file/${projectRoot.replace(/\\/g, '/')}/${fileLine}`, '_blank');
@@ -151,6 +191,7 @@ export const TestsStepsView: React.FC<TestsStepsViewProps> = ({
 
   return (
     <div className="flex flex-1 min-h-0 overflow-hidden bg-slate-50 dark:bg-[#0B0F17]">
+      {ctxMenu}
       {/* Left Sidebar: Pytest File -> Class -> Test Case Hierarchy */}
       <aside className="w-[290px] shrink-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101622] flex flex-col min-h-0">
         <div className="px-3.5 h-10 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
@@ -168,7 +209,10 @@ export const TestsStepsView: React.FC<TestsStepsViewProps> = ({
             const expanded = !!expandedFiles[fileName];
             return (
               <div key={fileName} className="select-none">
-                <div className="group flex items-center gap-1.5 px-2 py-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800/60">
+                <div
+                  className="group flex items-center gap-1.5 px-2 py-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800/60"
+                  onContextMenu={(e) => openCtx(e, fileMenu(fileName), fileName)}
+                >
                   <button
                     type="button"
                     onClick={() =>
@@ -211,6 +255,10 @@ export const TestsStepsView: React.FC<TestsStepsViewProps> = ({
                           key={tc.id}
                           type="button"
                           onClick={() => setSelectedTestId(tc.id)}
+                          onContextMenu={(e) => {
+                            setSelectedTestId(tc.id);
+                            openCtx(e, testMenu(tc), tc.id);
+                          }}
                           title={wrongVariant ? fill(t('variant {v}: bu test atlanır (@variant: {w})'), { v: variant, w: tc.variantText ?? tc.variantOnly ?? '' }) : undefined}
                           className={`${wrongVariant ? 'opacity-45 ' : ''}w-full text-left px-2 py-1.5 rounded-md flex items-start gap-2 transition-colors ${
                             isSel
@@ -618,7 +666,7 @@ export const TestsStepsView: React.FC<TestsStepsViewProps> = ({
         defaultWidth={340}
       >
         {activeTest?.asl && (
-          <TestProperties test={activeTest} tests={tests} conditions={conditions} projectRoot={projectRoot} onSelect={setSelectedTestId} locked={runOwner !== 'idle'} onSaved={onTestsChanged} />
+          <TestProperties test={activeTest} tests={tests} conditions={conditions} projectRoot={projectRoot} onSelect={setSelectedTestId} locked={runOwner !== 'idle'} onSaved={onTestsChanged} editRequest={editRequest} />
         )}
         {activeTest && !activeTest.asl && (
           <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs">

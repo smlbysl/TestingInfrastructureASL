@@ -22,6 +22,12 @@ API (JSON):
     GET  /api/source?path=tests/x.py    a text file of the project (read only)
     GET  /api/runs                      run folders of the log folder (Bench(log_dir)), newest first
     GET  /api/runs/<run>/results        results.jsonl: steps, checks, rule violations and log lines per ended test
+    GET  /api/messages                  message classes (fields, offsets) and the objects project modules make; "missing":
+                                        modules with messages that no [tool.asl] setting reaches
+    POST /api/messages/add              {modules}: adds them to [tool.asl] messages of pyproject.toml (.bak first)
+    POST /api/via/describe              {classes: ["module:Class"]}: line_keys, required, [<via>] settings, config_keys
+    POST /api/adapter/new               {name, kind: link|raw, line_keys, required, settings, description}: writes an
+                                        adapter skeleton beside the header (adapters/<name>.py), gives its module:Class
     GET  /api/rules                     default rules + the project's common rules ([tool.asl] rules)
     GET  /api/runs/<run>                summary; /report: results (TEST_END), spec.csv, errors.log, violations
     GET  /api/runs/<run>/live?offset=N  new boundary rows of traffic.csv as events (run/test start and end)
@@ -69,7 +75,7 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import parse_qs, unquote, urlparse
 
-from asl_testing.ui import decorators, header_edit, instance, launcher, scaffold, station_edit
+from asl_testing.ui import adapter_new, decorators, header_edit, instance, launcher, scaffold, station_edit
 from asl_testing.ui.project import Project, StationError, find_root
 from asl_testing.ui.runner import Busy, Runner
 from asl_testing.ui.bench_session import BenchSession
@@ -354,6 +360,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(station_edit.read(app.project.stations_dir, parts[1]))
         if parts == ["variants"]:
             return self._json(app.variants())
+        if parts == ["messages"]:
+            return self._json(app.project.messages())
         if parts == ["rules"]:
             return self._json(app.project.rules((app._tests or {}).get("tests", [])))
         if parts == ["tests"]:
@@ -441,6 +449,21 @@ class Handler(BaseHTTPRequestHandler):
                 result["check"] = {"tests": len(check["tests"]), "code": check["code"], "error": check["error"]}
                 if body.get("open", True):
                     result["project"] = app.switch(result["root"])
+                return self._json(result)
+            if parts[1:] == ["via", "describe"]:
+                return self._json(app.project.describe_vias(body.get("classes") or []))
+            if parts[1:] == ["adapter", "new"]:
+                if app.busy():
+                    raise Busy("a run or the bench is going: project files are locked until it ends")
+                return self._json(adapter_new.create(app.project, str(body.get("name") or ""),
+                                                     str(body.get("kind") or "link"), body.get("line_keys") or [],
+                                                     body.get("required") or [], body.get("settings") or [],
+                                                     str(body.get("description") or "")))
+            if parts[1:] == ["messages", "add"]:
+                if app.busy():
+                    raise Busy("a run or the bench is going: pyproject.toml is locked until it ends")
+                result = scaffold.add_messages(app.project.root, body.get("modules") or [])
+                app._tests = None                       # collected again with the new modules
                 return self._json(result)
             if parts[1:] == ["project", "open"]:
                 return self._json(app.switch(str(body.get("root") or "")))

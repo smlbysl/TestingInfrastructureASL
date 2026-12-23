@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, ExternalLink, Layers, Pencil } from 'lucide-react';
 import { DecoratorEditor } from './DecoratorEditor';
 import { TestCaseSpec } from '../types/bench';
@@ -20,6 +20,8 @@ interface Props {
   locked?: boolean;
   /** Dekoratörler yazıldı: testler yeniden toplanır. */
   onSaved?: () => void;
+  /** Sağ tık → Testi / Suite'i düzenle (n her istekte artar). */
+  editRequest?: { kind: 'test' | 'suite'; n: number } | null;
 }
 
 const SPEC_ORDER = ['id', 'requirements', 'description', 'type', 'priority'];
@@ -48,8 +50,13 @@ const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title
 const Empty: React.FC<{ text: string }> = ({ text }) => <div className="text-[11px] text-slate-400 italic">{text}</div>;
 
 /** Canlı modda bir testin ve suite'inin koddaki özellikleri (salt okunur). */
-export const TestProperties: React.FC<Props> = ({ test, tests, conditions, projectRoot, onSelect, locked = false, onSaved }) => {
+export const TestProperties: React.FC<Props> = ({ test, tests, conditions, projectRoot, onSelect, locked = false, onSaved, editRequest }) => {
   const [editing, setEditing] = useState<null | 'test' | 'suite'>(null);
+  const handled = useRef(editRequest?.n ?? 0);     // yeniden kurulunca eski istek tekrar açmasın
+  useEffect(() => {
+    if (editRequest && editRequest.n !== handled.current && !locked) setEditing(editRequest.kind);
+    handled.current = editRequest?.n ?? 0;
+  }, [editRequest?.n]);
   const t = useT();
   const tt = (x: string, v: Record<string, string | number>) => fill(t(x), v);
   const a = test.asl || {};

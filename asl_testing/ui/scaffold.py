@@ -578,7 +578,7 @@ def inspect(folder: Path) -> dict:
 def candidates(folder: Path, limit: int = 400) -> dict:
     """Classes and folders a link can point at, found with ast (nothing is imported)."""
     import ast                                            # noqa: PLC0415
-    out = {"channels": [], "projects": [], "messages": [], "rules": [], "variants": [], "folders": []}
+    out = {"channels": [], "projects": [], "messages": [], "rules": [], "variants": [], "folders": [], "classes": []}
     seen = 0
     for path in sorted(folder.rglob("*.py")):
         rel = path.relative_to(folder)
@@ -612,6 +612,7 @@ def candidates(folder: Path, limit: int = 400) -> dict:
             if bases and not infrastructure and "_fields_" in {t.id for s in n.body if isinstance(s, ast.Assign)
                                                                for t in s.targets if isinstance(t, ast.Name)}:
                 has_message = True
+                out["classes"].append(n.name)
         if has_message and not rel.name.startswith(("test_", "conftest")):
             out["messages"].append(module)
     for p in sorted(folder.rglob("*")):
@@ -662,4 +663,59 @@ def link(folder: Path, settings: dict) -> dict:
     return {"root": str(folder), "tool_asl": clean}
 
 
-__all__ = ["ScaffoldError", "candidates", "create", "default_channels", "inspect", "link", "render", "save_as"]
+def object_modules(folder: Path, class_names, limit: int = 400) -> list:
+    """Modules whose top level makes objects of these classes (x = comut(...)), found with ast (nothing is imported)."""
+    import ast                                            # noqa: PLC0415
+    names, found, seen = set(class_names), [], 0
+    for path in sorted(Path(folder).rglob("*.py")):
+        rel = path.relative_to(folder)
+        if any(part in COPY_SKIP or part.startswith(".") for part in rel.parts) or rel.name.startswith(("test_", "conftest")):
+            continue
+        seen += 1
+        if seen > limit:
+            break
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+        except (SyntaxError, UnicodeDecodeError, OSError):
+            continue
+        for n in tree.body:
+            value = getattr(n, "value", None)
+            if isinstance(n, (ast.Assign, ast.AnnAssign)) and isinstance(value, ast.Call) and \
+                    getattr(value.func, "id", getattr(value.func, "attr", "")) in names:
+                module = ".".join(rel.with_suffix("").parts)
+                found.append(module[: -len(".__init__")] if module.endswith(".__init__") else module)
+                break
+    return found
+
+
+def add_messages(folder: Path, modules) -> dict:
+    """Adds modules to [tool.asl] messages of pyproject.toml; the rest of the file stays as it is (a copy in .bak)."""
+    from asl_testing.ui.project import read_toml          # noqa: PLC0415
+    folder = Path(folder).expanduser().resolve()
+    py = folder / "pyproject.toml"
+    if not py.is_file():
+        raise ScaffoldError("pyproject.toml not found")
+    tool = read_toml(py).get("tool", {}).get("asl")
+    if tool is None:
+        raise ScaffoldError("pyproject.toml has no [tool.asl]: link the project first (Dosya → Aç)")
+    new = [str(m).strip() for m in modules if re.fullmatch(r"[A-Za-z_][\w.]*", str(m).strip())]
+    if not new:
+        raise ScaffoldError("modules: module names (lib.icd.messages) expected")
+    old = list(tool.get("messages") or [])
+    merged = old + [m for m in new if m not in old]
+    text = py.read_text(encoding="utf-8")
+    line = f"messages = {json.dumps(merged, ensure_ascii=False)}"
+    head = re.search(r"(?m)^\[tool\.asl\][ \t]*\n", text)
+    end = re.search(r"(?m)^\[", text[head.end():]) if head else None
+    stop = head.end() + end.start() if end else len(text)
+    block = text[head.end():stop]
+    if re.search(r"(?m)^messages\s*=", block):
+        block = re.sub(r"(?ms)^messages\s*=\s*\[.*?\][ \t]*$", line, block, count=1)
+    else:
+        block = line + "\n" + block
+    shutil.copy2(py, py.with_suffix(".toml.bak"))
+    py.write_text(text[:head.end()] + block + text[stop:], encoding="utf-8")
+    return {"messages": merged, "added": [m for m in new if m not in old]}
+
+
+__all__ = ["ScaffoldError", "add_messages", "candidates", "create", "default_channels", "inspect", "link", "object_modules", "render", "save_as"]

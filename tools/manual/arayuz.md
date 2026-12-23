@@ -247,6 +247,7 @@ Listede ad yoksa projede variant tanımlı değildir ve `variant=—` görünür
 | Servisler | Koşu dosyalarını yazan servisler. |
 | İstasyon dosyası | Toml dosyasını düzenleme. |
 | Header | [Header düzenleyici](#proje/header-duzenleyici). |
+| Mesajlar | Projenin mesaj sınıfları, alanları ve modüllerin kurduğu mesaj nesneleri. Bench kapalıyken de çalışır. |
 | Etkileşimli | [Etkileşimli Bench](#bench). |
 
 ![Şema görünümü: üç hat, cihaz, node ve test modülü](schema.webp)
@@ -306,6 +307,24 @@ class = "lib.project.dut:MyDut"
 Kanalların hepsine satır verin. Satırı olmayan kanal kontrol sırasında sorun olarak görünür.
 :::
 
+Satırlara sağ tıklayınca via değiştirme, ayarları satırı olmayan bir kanala kopyalama, TOML satırını kopyalama ve silme gelir.
+
+## Yeni adaptör eklemek
+
+Kütüphanedeki via'lar (sim, httpcom, serial, udp, replay) yetmiyorsa Adaptörler kartında **Yeni adaptör** deyin.
+
+| Alan | Ne yazılır |
+|---|---|
+| ad (via) | Küçük harf, rakam ve `_`. Hem dosya hem via adı olur. |
+| Tür | **Kanal başına port**: seri ya da UDP gibi her kanalın kendi portu var. **Serbest**: gönderme ve okumayı kendiniz yazarsınız (servis, kart sürücüsü). |
+| satır ayarları | Her kanal satırına yazılacak ayarlar, örneğin `port, baudrate`. |
+| zorunlu satır ayarları | Satırda bulunması gerekenler. |
+| adaptör ayarları | `[<ad>]` bölümüne bir kez yazılanlar, örneğin `timeout`. |
+
+Oluştur deyince header modülünün yanında `adapters/<ad>.py` yazılır, istasyona `[<ad>] class = "..."` eklenir ve seçtiğiniz kanalların via'sı yeni adaptör olur. Dosyadaki `open_port`, `read_port`, `write_port` (ya da `send`, `receive`) gövdelerini doldurun, sonra istasyonu kaydedin.
+
+Kendi adaptörünüzün satır ayarları ve `[<ad>]` bölüm ayarları sınıftan okunur ve alan olarak çıkar. Sınıfa `config_keys = {"*": ["bufferSize"]}` yazarsanız satırın `config` bölümü bu alanları önerir. Dosyayı değiştirdikten sonra **Yeniden oku** deyin.
+
 ::: ornek Hatalı bir istasyonu bulmak
 Bench menüsünden Kontrol et'i seçin. Sorun yoksa kaç kanalın kurulduğu yazılır (`✓ sim: 3 channels`). Yanlış sınıf adı ya da eksik ayar varsa hatanın metni aynı yerde çıkar.
 :::
@@ -317,6 +336,16 @@ Bench menüsünden Kontrol et'i seçin. Sorun yoksa kaç kanalın kurulduğu yaz
 Soldaki ağaç dosya, sınıf ve test sırasıyla dizilir. `@spec(id=...)` verilmiş testler kimlikleriyle görünür. Bir teste tıklayınca sağ panelde açıklaması, gereksinimleri, ön koşulu, olayı ve kuralları çıkar.
 
 Yeni bir test yazdıysanız Dosya, Projeyi yeniden oku ile ağacı yenileyin.
+
+Bir teste sağ tıklayınca: bu testi ya da dosyayı koşma, testi / suite'i düzenleme, kodu gösterme, VS Code'da açma, adı, pytest kimliğini ya da gereksinimleri kopyalama. Dosya satırına sağ tıklayınca dosyayı koşma ve VS Code'da açma.
+
+## Mesajlar
+
+Bench, Mesajlar görünümü projenin mesaj sınıflarını (alanlar, ofsetler, boy, aile) ve modüllerde kurulan mesaj nesnelerini (kanal, yön, signature) listeler. Bench kapalıyken de çalışır. Arama kutusu sınıf, alan, nesne ya da kanal adıyla süzer.
+
+Arayüz yalnızca header modülünün yanındaki modülleri ve `pyproject.toml` `[tool.asl] messages` satırındakileri okur. Mesajlarınız başka bir paketteyse (örneğin `lib/icd/`) panel sarı bir uyarı gösterir: işaretli modüller **pyproject.toml'a ekle** ile `messages` satırına yazılır.
+
+Satırlara sağ tıklayınca: VS Code'da açma, Trace'te bu mesajı süzme, açık Bench'te o sınıftan gönderim satırı ekleme, adı ya da `import` satırını kopyalama.
 
 ## Koşturma ve durdurma
 

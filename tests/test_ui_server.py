@@ -648,3 +648,63 @@ class RunResultsTests(unittest.TestCase):
             found = Runs(Path(tmp)).results(run.name)
         self.assertEqual(found["run"]["started"], 100.0)
         self.assertEqual([e["kind"] for e in found["tests"][0]["events"]], ["step", "check"])
+
+
+class MessagesAndAdapterTests(Api, unittest.TestCase):
+    """Bench → Mesajlar (classes, objects, a messages module [tool.asl] does not reach, added with one click) and
+    Yeni adaptör (a skeleton beside the header, what the station editor knows of its class)."""
+
+    def setUp(self):
+        from asl_testing.ui import server as server_module
+        self.server_module = server_module
+        self._recent = server_module.RECENT
+        self.start_server()
+        server_module.RECENT = self.tmp / "recent.json"
+
+    def tearDown(self):
+        self.server_module.RECENT = self._recent
+        self.stop_server()
+
+    def test_messages_missing_module_and_new_adapter(self):
+        import re
+        new = self.tmp / "rig"
+        template = self.get("/api/project/template")
+        self.post("/api/project/new", {"root": str(new), "name": "Rig", "channels": template["channels"]})
+        py = new / "pyproject.toml"
+        py.write_text(re.sub(r"(?m)^messages = .*\n", "", py.read_text(encoding="utf-8")), encoding="utf-8")
+
+        found = self.get("/api/messages")                       # lib/icd is not beside lib/project/header.py
+        self.assertEqual(found["classes"], [])
+        self.assertEqual(found["missing"], ["lib.icd.messages", "lib.icd.instances"])
+        added = self.post("/api/messages/add", {"modules": found["missing"]})
+        self.assertEqual(added["added"], ["lib.icd.messages", "lib.icd.instances"])
+        self.assertTrue((new / "pyproject.toml.bak").is_file())
+        found = self.get("/api/messages")
+        self.assertEqual(found["missing"], [])
+        cls = found["classes"][0]
+        self.assertEqual((cls["name"], cls["family"], cls["file"]), ("example_status", "Family1", "lib/icd/messages.py"))
+        self.assertEqual([f["name"] for f in cls["fields"] if f["own"]], ["value", "checksum"])
+        self.assertEqual(cls["fields"][0]["offset"], 0)
+        self.assertEqual([(o["name"], o["cls"], o["direction"]) for o in found["objects"]], [("STATUS", "example_status", "RX")])
+        self.assertEqual(self.error("/api/messages/add", {"modules": ["not a module"]}), 400)
+
+        made = self.post("/api/adapter/new", {"name": "can_box", "kind": "link", "line_keys": ["port", "speed"],
+                                              "required": ["port"], "settings": ["bitrate"]})
+        self.assertEqual(made["spec"], "lib.project.adapters.can_box:CanBoxAdapter")
+        self.assertTrue((new / "lib/project/adapters/__init__.py").is_file())
+        raw = self.post("/api/adapter/new", {"name": "lab_rig", "kind": "raw", "line_keys": ["address"]})
+        self.assertEqual(self.error("/api/adapter/new", {"name": "can_box"}), 400)          # the file is there
+        self.assertEqual(self.error("/api/adapter/new", {"name": "Bad-Name"}), 400)
+        info = self.post("/api/via/describe", {"classes": [made["spec"], raw["spec"], "nowhere:X"]})
+        self.assertEqual(info[made["spec"]]["line_keys"], ["port", "speed"])
+        self.assertEqual(info[made["spec"]]["required"], ["port"])
+        self.assertIn("bitrate", [s["name"] for s in info[made["spec"]]["section"]])
+        self.assertEqual(info[raw["spec"]]["line_keys"], ["address"])
+        self.assertIn("error", info["nowhere:X"])
+
+        data = self.get("/api/stations/sim/file")["data"]       # the station with the new via passes the check
+        first = next(iter(data["interfaces"]))
+        data["interfaces"][first] = {"via": "can_box", "port": "COM9"}
+        data["can_box"] = {"class": made["spec"], "bitrate": 500000}
+        checked = self.post("/api/stations/sim/save", {"data": data, "dry_run": True})
+        self.assertEqual(checked["problems"], [])

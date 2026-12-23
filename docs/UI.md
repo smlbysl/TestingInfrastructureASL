@@ -105,6 +105,39 @@ Bench sekmesi → **İstasyon dosyası**. `stations/<ad>.toml` v2.3 biçiminde d
   `[power.output.N]` çıkış değerleri.
 - **Node'lar (`[nodes]`)** ve **DUT (`[dut] class`)**.
 - **Yeni / Kopyala** yeni istasyon açar, **Varsayılan yap** `[tool.asl] station`'ı yazar.
+- **Yeni adaptör** (Adaptörler kartı): header modülünün yanına `adapters/<ad>.py` iskeleti yazar
+  (`asl_testing/ui/adapter_new.py`; "Kanal başına port" = `LinkAdapter`: `open_port` / `read_port` / `write_port`,
+  "Serbest" = `Adapter`: `send` / `receive`), istasyona `[<ad>] class = "modül:Sınıf"` koyar ve seçilen kanalların
+  via'sını `<ad>` yapar. Kod dosyada doldurulur, istasyon her zamanki kontrolle kaydedilir.
+- `[<via>] class` verilmiş bir adaptörün satır ayarları (`line_keys`, `required`), bölüm ayarları (`__init__`'in
+  anahtar kelimeleri) ve isteğe bağlı `config_keys` (`{protocol ya da "*": [anahtarlar]}`) sınıftan okunur
+  (`POST /api/via/describe`, ayrı süreç); `config_keys` satırın `config = {...}` alanlarını önerir.
+- Satırlarda sağ tık: via değiştir, ayarları satırı olmayan kanala kopyala, TOML satırını kopyala, sil.
+
+## Mesajlar
+
+Bench sekmesi → **Mesajlar** (Bench kapalıyken de): projenin mesaj sınıfları (modül, aile, boy, alanlar ve
+ofsetleri; header'dan gelenler soluk) ve modüllerin üst seviyesinde kurulan mesaj nesneleri (kanal, yön,
+signature). Kaynak `asl_testing/ui/messages_probe.py` (ayrı süreç, `GET /api/messages`): header modülünün
+paketi ve `[tool.asl] messages` modülleri import edilir.
+
+Mesaj sınıfı ya da nesnesi olan ama bu ayarların ulaşmadığı modüller (ör. `lib/icd/` header `lib/project/`
+içindeyken) `missing` olarak döner (ast ile bulunur; header modülünü ya da bulunan mesaj modüllerini import
+edenler). Panel uyarır, **pyproject.toml'a ekle** `[tool.asl] messages` satırını yazar (`POST /api/messages/add`,
+eski dosya `pyproject.toml.bak`). Proje açılınca da bir kez bildirilir.
+
+## Sağ tık menüleri
+
+| Yer | Menü |
+|---|---|
+| Test ağacı, test | Bu testi koş, Dosyayı koş, Testi / Suite'i düzenle, Kodu göster, VS Code'da aç, ad / pytest kimliği / gereksinim kopyala |
+| Test ağacı, dosya | Dosyayı koş, VS Code'da aç, yolu kopyala, hepsini kapat |
+| Trace, paket | Çöz, bu mesajı / kanalı / yönü süz, süzgeçleri temizle, Mesajlar panelinde göster, Etkileşimli Bench'te gönderim satırı ekle, baytları / satırı kopyala |
+| Trace, adım / doğrulama | Metni kopyala, bu testin satırlarını süz, adımları / logları gizle |
+| Mesajlar, sınıf / nesne / alan | Ayrıntı, VS Code'da aç, Trace'te süz, Bench'te gönderim satırı, ad / import satırı kopyala |
+| İstasyon dosyası, satır | via değiştir, ayarları kopyala, TOML satırı, sil |
+
+Menü klavyeyle de kullanılır (↑ ↓ Enter, Esc).
 
 Kaydetmeden önce koşunun yaptığı kontrolün aynısı ayrı süreçte çalışır: istasyon yüklenir, adaptörler,
 güç, node ve DUT sınıfları kurulur. Sorun varsa dosya yazılmaz ("Yine de kaydet" ile yazılabilir). Yazma

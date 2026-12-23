@@ -64,7 +64,7 @@ type InspectorSelection =
   | { kind: 'services_all' }
   | { kind: 'service'; id: 'CommLogger' | 'ErrorLog' | 'MonitorService' };
 
-type MainSubTab = 'modular' | 'canoe' | 'bench' | 'services' | 'file' | 'header' | 'live';
+export type MainSubTab = 'modular' | 'canoe' | 'bench' | 'services' | 'file' | 'header' | 'messages' | 'live';
 
 interface StationBenchViewProps {
   station: StationConfig;
@@ -105,6 +105,10 @@ interface StationBenchViewProps {
   interactive?: React.ReactNode;
   /** Canlı mod: projenin header düzenleyicisi (Bench sekmesi → Header). */
   header?: React.ReactNode;
+  /** Canlı mod: Mesajlar paneli (sınıflar, nesneler, eksik [tool.asl] messages). */
+  messagesPanel?: React.ReactNode;
+  /** Dışarıdan bir alt sekmeye geçmek için (n her istekte artar). */
+  openSubTab?: { tab: MainSubTab; n: number } | null;
   /** İstasyon dosyası düzenleyici (canlı modda sunucuya yazar). */
   editor?: {
     live: boolean;
@@ -150,11 +154,16 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
   editor,
   interactive,
   header,
+  messagesPanel,
+  openSubTab,
 }) => {
   const t = useT();
   const [selection, setSelectionState] = useState<InspectorSelection>({ kind: 'station' });
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [mainSubTab, setMainSubTab] = useState<MainSubTab>('modular');
+  useEffect(() => {
+    if (openSubTab) setMainSubTab(openSubTab.tab);
+  }, [openSubTab?.n]);
   const [busSheet, setBusSheet] = useState<string>('ALL');
   const [checkOutput, setCheckOutput] = useState<string[] | null>(null);
   const [showTomlModal, setShowTomlModal] = useState(false);
@@ -615,6 +624,20 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
               >
                 <FileCode className="w-3.5 h-3.5" />
                 {t("Header")}
+              </button>
+            )}
+            {messagesPanel && (
+              <button
+                type="button"
+                onClick={() => setMainSubTab('messages')}
+                className={`px-2.5 py-1.5 rounded flex items-center gap-1.5 font-medium transition-colors ${
+                  mainSubTab === 'messages'
+                    ? 'bg-sky-500/10 text-sky-600 dark:text-sky-400'
+                    : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                }`}
+              >
+                <FileCode className="w-3.5 h-3.5" />
+                {t("Mesajlar")}
               </button>
             )}
             {interactive && (
@@ -1592,6 +1615,7 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
 
         {mainSubTab === 'live' && interactive}
         {mainSubTab === 'header' && header && <div className="flex-1 overflow-auto">{header}</div>}
+        {mainSubTab === 'messages' && messagesPanel && <div className="flex-1 min-h-0 flex flex-col">{messagesPanel}</div>}
 
         {/* SUB-TAB 2: SERVICE SETUP (Strictly Services & EventBus Loggers — NO RuleEngine) */}
         {mainSubTab === 'file' && (

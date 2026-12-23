@@ -44,6 +44,8 @@ import { MeasurementView } from './components/MeasurementView';
 import { ReportView } from './components/ReportView';
 import { MenuBar, MenuDef, MenuItem } from './components/MenuBar';
 import { HeaderPanel } from './components/HeaderEditor';
+import { MessagesPanel } from './components/MessagesPanel';
+import type { MainSubTab } from './components/StationBenchView';
 import { ProjectWizard, WizardMode } from './components/ProjectWizard';
 import { fill, useLang, useT } from './i18n';
 import * as L from './live';
@@ -145,6 +147,15 @@ export default function App() {
       })
       .catch(() => setRuleInfo(null));
   const [project, setProject] = useState<L.ServerProject | null>(null);
+  // sağ tık menülerinden: Trace'te süz, Bench'te gönderim satırı, alt sekmeye geç
+  const [tracePreset, setTracePreset] = useState<{ text: string; n: number } | null>(null);
+  const [benchPreset, setBenchPreset] = useState<{ cls: string; n: number } | null>(null);
+  const [stationSubTab, setStationSubTab] = useState<{ tab: MainSubTab; n: number } | null>(null);
+  const [messagesFocus, setMessagesFocus] = useState<{ name: string; n: number } | null>(null);
+  const filterTrace = (text: string) => {
+    setTracePreset((p) => ({ text, n: (p?.n ?? 0) + 1 }));
+    setActiveTab('traffic');
+  };
   const [defaultStation, setDefaultStation] = useState('');
   const stationsLoaded = useRef(false);
   const [serverStatus, setServerStatus] = useState<L.ServerStatus | null>(null);
@@ -249,6 +260,13 @@ export default function App() {
         await loadStations();
         await loadVariants();
         await loadTests();
+        // mesaj modülü [tool.asl] messages dışında kaldıysa bir kez söyle (Station & Bench → Mesajlar düzeltir)
+        L.api<{ missing?: string[] }>('messages')
+          .then((m) => {
+            if (m.missing?.length)
+              notify(tt('{n} mesaj modülü okunmuyor ({m}). Station & Bench → Mesajlar ile pyproject.toml\'a ekleyebilirsiniz.', { n: m.missing.length, m: m.missing.slice(0, 2).join(', ') }));
+          })
+          .catch(() => undefined);
       } catch (e) {
         notify(String((e as Error).message));
       }
@@ -1751,6 +1769,24 @@ export default function App() {
                 />
               ) : undefined
             }
+            openSubTab={stationSubTab}
+            messagesPanel={
+              live ? (
+                <MessagesPanel
+                  focus={messagesFocus}
+                  locked={runOwner !== 'idle' || benchOwnsHw}
+                  benchOpen={!!benchSession?.open}
+                  projectRoot={project?.root ?? ''}
+                  notify={notify}
+                  onFilterTrace={filterTrace}
+                  onCreateInBench={(cls) => {
+                    setBenchPreset((p) => ({ cls, n: (p?.n ?? 0) + 1 }));
+                    setStationSubTab((p) => ({ tab: 'live', n: (p?.n ?? 0) + 1 }));
+                  }}
+                  onSettingsChanged={() => loadTests(true)}
+                />
+              ) : undefined
+            }
             interactive={
               live ? (
                 <BenchControl
@@ -1760,6 +1796,7 @@ export default function App() {
                   onOpen={() => benchOpenClose(true)}
                   onClose={() => benchOpenClose(false)}
                   cmd={benchCmd}
+                  preset={benchPreset}
                 />
               ) : undefined
             }
@@ -1845,7 +1882,11 @@ export default function App() {
             messages={live ? liveMessages : messages}
             live={live}
             onDecode={live ? decodeRow : undefined}
-            benchPanel={live && benchSession?.open && benchSession.bench ? <BenchMessages state={benchSession.bench} cmd={benchCmd} /> : undefined}
+            presetQuery={tracePreset}
+            benchOpen={!!benchSession?.open}
+            onShowMessageClass={live ? (name) => { setActiveTab('station'); setStationSubTab((p) => ({ tab: 'messages', n: (p?.n ?? 0) + 1 })); setMessagesFocus((p) => ({ name, n: (p?.n ?? 0) + 1 })); } : undefined}
+            onCreateInBench={live ? (cls) => { setBenchPreset((p) => ({ cls, n: (p?.n ?? 0) + 1 })); setActiveTab('station'); setStationSubTab((p) => ({ tab: 'live', n: (p?.n ?? 0) + 1 })); } : undefined}
+            benchPanel={live && benchSession?.open && benchSession.bench ? <BenchMessages state={benchSession.bench} cmd={benchCmd} preset={benchPreset} /> : undefined}
             channelOrder={station.channels.filter((c) => !c.variantOnly || c.variantOnly === station.variant).map((c) => c.name)}
             violations={violations}
             focusTimeSec={traceFocus}
