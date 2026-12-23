@@ -62,6 +62,11 @@ Arayüzün başlattığı koşu `ASL_STATION` ve `ASL_LOG_DIR` verir; fixtures.p
 | Trace → Adımlar / Log | Aynı kayıtlar paketlerle aynı zaman çizgisinde (test bitince gelir) |
 | Bench → Mesajlar | Mesaj sınıfları (alan, ofset, boy, aile) ve modüllerin kurduğu nesneler (`GET /api/messages`, `messages_probe.py`); `[tool.asl] messages`'ın ulaşmadığı modüller uyarılır, `POST /api/messages/add` ekler |
 | İstasyon dosyası → Yeni adaptör | `adapters/<ad>.py` iskeleti (`adapter_new.py`, `POST /api/adapter/new`; `link` = LinkAdapter, `raw` = Adapter) + `[<ad>] class`; kendi adaptörün ayarları sınıftan (`POST /api/via/describe`; isteğe bağlı `config_keys`) |
+| Ekle menüsü / Yeni Bench | Adaptör, DUT (`POST /api/dut/new`, `adapter_new.create_dut`), güç, node; adaylar `GET /api/parts`; yeni istasyon sihirbazı `BenchParts.tsx` |
+| Trace → Alanlar | Alanlar listede (`decode.py`, toplu); eksik sınıf `missing_class` uyarısı; `send()` = `send_raw` (bench_worker) |
+| Tests & Steps → Kurallar | Testte geçerli kurallar ve ihlaller adım adım (`TestRules.tsx`) |
+| Rules → Kural ekle | `rules_edit.py`, `POST /api/rules/add` (hedef common / suite / test; fark + yedek) |
+| Bench → Services | HttpCom servisi otomatik / elle (`[<via>] start`), Başlat / Durdur, durum (`uts_service.py`, `GET /api/uts`, `POST /api/uts/start|stop`) |
 | Sağ tık | Test ağacı, Trace satırları, Mesajlar, istasyon satırları (`ContextMenu.tsx`) |
 | Koşu → Test türü | `@spec` `type`'a göre ağacı ve "Tümünü koş"u süzer |
 
@@ -114,5 +119,7 @@ Test ve conftest dosyaları her koşuda yeniden okunur, `lib` modülleri okunmaz
 | `messages_probe.py` | Mesaj sınıfları ve nesneleri (Mesajlar paneli) |
 | `adapter_new.py` | Yeni adaptör iskeleti, adaptör sınıfının satır / bölüm / config ayarları |
 | `variantinfo.py` | Variant adları, kanalları, `has_signal` (`GET /api/variants`) |
+| `rules_edit.py` | Kural ekleme (ifade üretme, import, ortak listeye ya da `@rules`'a yazma) |
+| `uts_service.py` | HttpCom (RealUtsAdapter) servisini başlatma / durdurma / durum |
 | `ruleinfo.py` | Kuralların okunur özeti (Rules sekmesi, `GET /api/rules`, toplamadaki `rule_info`) |
 | `static/` | Derlenmiş ön yüz (kaynak `ui/web`, React + Vite) |

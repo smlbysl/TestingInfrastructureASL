@@ -46,6 +46,8 @@ API (JSON):
     POST /api/bench/answer              {yes}: the answer to a manual step
     GET  /api/source/decorators?path=&cls=&func=   @spec / @precondition / @after_event / @rules of a test or class
     POST /api/source/decorators         {path, cls, func, changes, sha, dry_run}: the diff, or written (backup first)
+    GET  /api/uts?station=              the HttpCom (UTS) service of a station: start mode, exe, started here, ready
+    POST /api/uts/start|stop            {station, via}: start the exe by hand / stop the one started here (uts_service)
     POST /api/rules/add                 {target common|suite|test, rule, path, cls, func, sha, dry_run}: a rule written
                                         as code (rules_edit): the diff, or written (backup first)
     POST /api/decode                    {rows: [{message, data}]}: the fields of traffic rows by the message classes
@@ -336,6 +338,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({**status, "version": VERSION, "bench_open": app.bench.is_open})
         if parts == ["bench"]:
             return self._json(app.bench.status())
+        if parts == ["uts"]:
+            return self._json(app.project.uts_service(q("station") or str((app.project.settings or {}).get("station") or ""), "status"))
         if parts == ["source", "decorators"]:
             found = decorators.read(app.project, q("path"), q("cls"), q("func"))
             return self._json({**found, "defined": (app._tests or {}).get("conditions", {})})
@@ -436,6 +440,13 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(rows, list) or len(rows) > 200:
                     raise ValueError("rows: a list of at most 200 {message, data} expected")
                 return self._json({"rows": app.project.decode(rows)})
+            if parts[1:] in (["uts", "start"], ["uts", "stop"]):
+                if app.runner.status()["busy"] or app.bench.is_open:
+                    raise Busy("a run or the bench is going: start / stop the service when it ends")
+                result = app.project.uts_service(str(body.get("station") or ""), parts[2], str(body.get("via") or "httpcom"))
+                if result.get("error"):
+                    raise ValueError(result["error"])
+                return self._json(result)
             if parts[1:] == ["rules", "add"]:
                 args = dict(path=str(body.get("path") or ""), cls=str(body.get("cls") or ""),
                             func=str(body.get("func") or ""))

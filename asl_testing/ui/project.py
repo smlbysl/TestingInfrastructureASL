@@ -245,6 +245,10 @@ class Project:
         """Fields of traffic rows ({message, data}) by the project's message classes (asl_testing.ui.decode)."""
         return self._json_tool("asl_testing.ui.decode", [], rows)
 
+    def uts_service(self, station: str, op: str, via: str = "httpcom") -> dict:
+        """The HttpCom service of a station by hand (asl_testing.ui.uts_service): status, start or stop."""
+        return self._json_tool("asl_testing.ui.uts_service", ["--station", station, op, "--via", via], {})
+
     def describe_vias(self, classes: list) -> dict:
         """What the station editor shows of adapter classes ("module:Class"), imported in a separate process."""
         return self._json_tool("asl_testing.ui.adapter_new", [], {"classes": [str(c) for c in classes][:20]})

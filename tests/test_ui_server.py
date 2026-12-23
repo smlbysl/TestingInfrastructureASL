@@ -772,3 +772,65 @@ class SendFailureTests(unittest.TestCase):
         msg = SimpleNamespace(_channel="rs422.p0")
         with self.assertRaisesRegex(ValueError, "ConnectionError: port closed"):
             BenchWorker._send(stub, msg)
+
+
+class UtsServiceTests(Api, unittest.TestCase):
+    """HttpCom (UTS) service by hand: [httpcom] start = false, the exe started and stopped from the interface."""
+
+    def setUp(self):
+        from asl_testing.ui import server as server_module
+        self.server_module = server_module
+        self._recent = server_module.RECENT
+        self.start_server()
+        server_module.RECENT = self.tmp / "recent.json"
+
+    def tearDown(self):
+        try:
+            self.post("/api/uts/stop", {"station": "lab", "via": "httpcom"})
+        except Exception:                                   # noqa: BLE001
+            pass
+        self.server_module.RECENT = self._recent
+        self.stop_server()
+
+    @unittest.skipIf(os.name == "nt", "the fake service is a shell-less Python script with a shebang")
+    def test_start_status_stop(self):
+        import stat
+        import sys as _sys
+        new = self.tmp / "rig"
+        template = self.get("/api/project/template")
+        self.post("/api/project/new", {"root": str(new), "name": "Rig", "channels": template["channels"]})
+        flag = self.tmp / "uts.ready"
+        (new / "lib/project/fakeuts.py").write_text(
+            "import os\nfrom asl_testing.adapter.uts.real import RealUtsAdapter\n\n\n"
+            "class FakeUts(RealUtsAdapter):\n"
+            "    def make_wrapper(self):\n        return None\n\n"
+            "    def is_ready(self):\n        return os.path.exists(self.client['flag'])\n", encoding="utf-8")
+        exe = new / "stations/fake_uts"
+        exe.write_text(f"#!{_sys.executable}\nimport os, signal, time\nflag = {str(flag)!r}\n"
+                       "def end(*_):\n    os.path.exists(flag) and os.remove(flag)\n    raise SystemExit(0)\n"
+                       "signal.signal(signal.SIGTERM, end)\nopen(flag, 'w').close()\nwhile True:\n    time.sleep(0.1)\n",
+                       encoding="utf-8")
+        exe.chmod(exe.stat().st_mode | stat.S_IEXEC)
+        channel = template["channels"][0]["name"]
+        (new / "stations/lab.toml").write_text(
+            f'[interfaces]\n"{channel}" = {{via = "httpcom", protocol = "rs422", interface = 0}}\n\n'
+            f'[httpcom]\nclass = "lib.project.fakeuts:FakeUts"\nexe = "fake_uts"\nstart = false\nstart_timeout = 5\n\n'
+            f'[httpcom.client]\nflag = {str(flag)!r}\n', encoding="utf-8")
+
+        found = self.get("/api/uts?station=lab")["services"][0]
+        self.assertEqual((found["via"], found["start"], found["ready"], found["started_here"]), ("httpcom", False, False, False))
+        self.assertTrue(found["exe_found"])
+        started = self.post("/api/uts/start", {"station": "lab", "via": "httpcom"})
+        self.assertIn("answers", started["message"])
+        found = started["services"][0]
+        self.assertTrue(found["ready"] and found["started_here"])
+        again = self.post("/api/uts/start", {"station": "lab", "via": "httpcom"})
+        self.assertIn("already", again["message"])
+        stopped = self.post("/api/uts/stop", {"station": "lab", "via": "httpcom"})
+        self.assertEqual(stopped["message"], "stopped")
+        self.assertFalse(stopped["services"][0]["started_here"])
+        self.assertFalse(flag.exists())
+        self.assertEqual(self.post("/api/uts/stop", {"station": "lab"})["message"], "nothing started here to stop")
+        self.assertEqual(self.error("/api/uts/start", {"station": "nope"}), 400)
+        sim = self.get("/api/uts?station=sim")                  # a station without HttpCom
+        self.assertEqual(sim["services"], [])

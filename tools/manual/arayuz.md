@@ -491,6 +491,27 @@ Bench açıkken Çalıştır, yeni bağlantı kurmadan testi açık Bench'in iç
 
 @@ izleme | İzleme | Kuralları ve ihlalleri görün, paketleri okuyun, alanları çözün, değerleri grafikte izleyin.
 
+## Parça ekleme
+
+Bench araç çubuğundaki **Ekle** menüsünden adaptör, DUT, güç kaynağı ya da node eklenir. Seçim istasyon dosyasına yazılır. DUT için projedeki DUT sınıflarından biri seçilir ya da yeni bir DUT dosyası oluşturulur.
+
+İstasyonda DUT ya da güç kaynağı yoksa Bench görünümünde o kartın yerinde kesik çizgili bir "+ ekle" kartı görünür.
+
+**Yeni** düğmesi yeni bir Bench (istasyon) oluşturur: kanallar ve via, adaptör, güç, DUT ve node'ları sırayla seçersiniz.
+
+## HttpCom servisi
+
+Bench → Services sekmesinde istasyondaki her HttpCom bağlantısı için bir satır vardır.
+
+| Alan | Ne yapar |
+|---|---|
+| Başlatma: otomatik | Bench açılırken servis cevap vermiyorsa adaptör onu başlatır. |
+| Başlatma: elle | Adaptör servisi başlatmaz, yalnızca bağlanır. Servis cevap vermiyorsa Bench açılmaz. |
+| Başlat / Durdur | Servisi arayüzden açar ya da kapatır. Durdur yalnızca arayüzün başlattığı servisi kapatır. |
+| Durum | cevap veriyor, cevap vermiyor ya da bilinmiyor |
+
+Seçim istasyon dosyasındaki `start` ayarına yazılır.
+
 ## Rules sekmesi
 
 Tablo projede geçerli kuralları gösterir. Kurallar kodda yazılır; arayüz yalnızca gösterir.
@@ -506,7 +527,9 @@ Tablo seçili variant'a göre değişir. Variant'ta olmayan bir sinyale bağlı 
 
 Sağdaki İhlaller paneli son koşunun ihlallerini gösterir (koşunun `errors.log` dosyasındaki `RULE` satırları): kural, neden, zaman ve o an koşan test. "Trace'te göster" pakete gider. Tablodaki İhlal sütunu aynı kuralın ihlal sayısıdır.
 
-Kurallar menüsündeki "Kural kodu oluştur…" seçtiğiniz kural için yapıştırılacak kodu panoya kopyalar: tek test ya da sınıf için `@rules(...)`, her test için `project_rules()` listesi.
+Kurallar menüsündeki **Kural ekle…** kuralı doğrudan koda yazar: her test için `project_rules()` listesine, bir suite ya da test için `@rules(...)` dekoratörüne. Kaydetmeden önce fark gösterilir, eski dosya yedeklenir. "Kural kodu oluştur…" ise kodu yalnızca panoya kopyalar.
+
+Tests & Steps'te seçili testin altında o testte geçerli kurallar ve son koşudaki ihlalleri, hangi adımda olduklarıyla listelenir.
 
 
 ## Trace & Messages
@@ -521,7 +544,8 @@ Bilerek bozulan paketlerin (`msg.inject`) yönü `TX-FAULT` yazar.
 |---|---|
 | Yön ya da kanal seçme | Filtre menüsü |
 | Mesaj arama | Üstteki arama kutusu |
-| Alanları görme | Satıra tıklayın; değerler sağ panelde çözülür |
+| Alanları görme | "Alanlar" açıkken her satırda yazar; satıra tıklayınca sağ panelde ayrıntılı çözülür. Sınıf bulunamazsa sarı uyarı çıkar. |
+| Mesajı yeniden gönderme | Sağ paneldeki `send()`; Bench açık olmalı |
 | Listeyi durdurma | Duraklat. Kayıt sürer, yalnızca ekran durur. |
 | Dosyaya alma | Trafik menüsünden CSV |
 

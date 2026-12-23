@@ -311,6 +311,30 @@ hesaplanır: `asl_testing/ui/header_probe.py`):
 Kaydı engelleyenler: yeni header'ın yüklenmemesi, mesajları olan bir ailenin silinmesi. Kaydetme sha ile yapılır,
 eski dosya `<logs>/.source-backup/` içine kopyalanır; koşu ya da Bench sürerken kilitli.
 
+## Ekleme, kurallar ve servis (23 Aralık)
+
+- **Ekle menüsü** (Bench araç çubuğu ve İstasyon dosyası → Ekle ▾): Adaptör, DUT, Güç kaynağı, Node. DUT için
+  projedeki `Dut` alt sınıfı seçilir ya da `POST /api/dut/new` yeni iskelet yazar (`adapter_new.create_dut`).
+  Adaylar `GET /api/parts` (`scaffold.candidates`: duts, nodes). İstasyonda DUT ya da `[power]` yoksa Bench
+  görünümünde kesik çizgili "+ ekle" kartı çıkar, başlıktaki DEV alanı gizlenir.
+- **Yeni Bench sihirbazı** (İstasyon dosyası → Yeni): kanallar ve via, adaptör, güç, DUT, node seçilir; yeni
+  `stations/<ad>.toml` yazılır (`BenchParts.tsx`).
+- **Trace alanları:** "Alanlar" düğmesi açıkken her paketin alanları listede yazar (sınıfın kendi alanları önce,
+  header alanları soluk). Sınıf bulunamazsa sarı uyarı hangi sınıfların eksik olduğunu söyler ve Bench →
+  Mesajlar'a götürür (`decode.py` `missing_class`).
+- **Send:** Trace'teki `send()` açık Bench'ten o mesajın son paketini gönderir (`send_raw`). Adaptör gönderimi
+  reddederse hata nedeni görünür.
+- **Testin kuralları** (Tests & Steps, `TestRules.tsx`): testte geçerli kurallar (varsayılan, ortak, variant,
+  `@rules`) ve son koşudaki ihlalleri, hangi adımda olduğuyla.
+- **Kural ekle** (Rules → Kural ekle..., `rules_edit.py`, `POST /api/rules/add`): Range, InList, Counter,
+  Periodic, NotReceived, ReceivedWithin; hedef ortak (`[tool.asl] rules` fonksiyonunun `return [...]` listesi),
+  suite ya da test (`@rules`). Önce fark gösterilir, eski dosya `<logs>/.source-backup` altına yedeklenir.
+- **HttpCom servisi** (Bench → Services, `uts_service.py`): istasyondaki HttpCom via'ları için başlatma
+  otomatik / elle seçimi (`[<via>] start = true|false`), Başlat / Durdur ve durum (`GET /api/uts`,
+  `POST /api/uts/start|stop`). Elle modda adaptör servisi başlatmaz, yalnızca bağlanır; Bench açılmadan önce
+  servisi Başlat ile ya da kendiniz açın. Durdur yalnızca arayüzün başlattığı süreci kapatır. Durum
+  `<logs>/.uts-service.json` içinde tutulur. `is_ready` henüz yazılmadıysa durum "bilinmiyor" görünür.
+
 ## Plan durumu
 
 U1-U8 yapıldı: taşıma, istasyon düzenleyici, koşu ve özellik paneli, Trace, Measurement, etkileşimli Bench, rapor,
