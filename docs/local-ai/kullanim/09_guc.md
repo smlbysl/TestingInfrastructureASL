@@ -16,6 +16,8 @@ current = 3.0
 ovp = 32.0
 ```
 
+Kapsam ve kural: aç / kapa geri alınmaz, `set()` geri alınır ([03](03_bench_kapsamlar.md#kapsamlar)).
+
 `open()` çıkış değerlerini yazar ama çıkışı AÇMAZ; `close()` çıkışları olduğu gibi bırakır.
 
 ## PsuPower

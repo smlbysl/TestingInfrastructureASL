@@ -97,7 +97,6 @@ Test kodu (her variant'ta aynı):
 | `signals.status.history.changes("mode")` | `[0, 1, 2]` |
 | `bench.event_record("powerup").history(signals.status).first(mode=1)` | Aynı sorgular `@after_event` kaydında ([07_onkosul_olay.md](07_onkosul_olay.md)) |
 | `rec.seq`, `rec.timestamp`, `rec.host_time`, `rec.snapshot().temp` | Kayıt (`GroupRecord`, değerler `GroupValues`) |
-
 | `signals.command.send(mode_req=4)` | Değerleri yazar, grubun bütün mesajlarını verilen sırayla bir kez gönderir; `False`: gönderilemedi |
 | `signals.command.start(mode_req=1)`, `.stop()` | Periyodik; periyot mesajın kendisinden (`tx=Timing(0.1)` ya da `_timing`) |
 | `signals.command.mode_req = 2`, `.set(a=1, b=2)` | Göndermeden yazar; birlikte değişmesi gerekenleri tek `set` ile |

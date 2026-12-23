@@ -15,7 +15,8 @@ from asl_testing import Comm, FakeUtsAdapter, Timing, Direction, MessageReceived
 
 Kütüphanenin iç modüllerine (`asl_testing.runtime`, `asl_testing.message.state` ...) test kodunda gerek yoktur. Mesaj tanımları (`comut`, `request` gibi) ve kanallar proje tarafında tanımlanır ve proje modülünden import edilir. Örnek proje `projects/example_project/` altındadır.
 
-Bu belge, sık yapılan işler için ne yazacağını gösterir. Tam isim listesi için `asl_testing/__init__.py` içindeki `__all__` listesine bak.
+Bu belge, sık yapılan işler için ne yazacağını gösterir. Tam isim listesi için `asl_testing/__init__.py` içindeki `__all__` listesine bak. Konu konu kısa başvuru: `docs/local-ai/README.md`.
+Yeni bir test projesini `asl-ui new <klasör>` kurar (klasör yapısı, fixture'lar, örnek test).
 
 ---
 
@@ -534,7 +535,7 @@ class MyChannels(ChannelSet):
 
 ### Satırlar: kanalı hangi adaptör, hangi ayarla taşır
 
-Adaptör kanal başına bir satırla kurulur (`lines`). İleride istasyon dosyası aynı tabloyu verecek.
+Adaptör kanal başına bir satırla kurulur (`lines`). İstasyon dosyası aynı tabloyu verir (aşağıda).
 
 ```python
 UTS_LINES = {
@@ -882,7 +883,8 @@ class ProjectTestCase(BenchTestCase): log_dir = "logs/runs"                     
   `TEST_BEGIN/END`, `EVENT_BEGIN/END`, `RUN_END` (`message` sütununda test / sınıf / olay adı; `TEST_END`
   satırında adın arkasında sonuç: `PASSED`, `FAILED`, `ERROR`, `SKIPPED`). Paketlerle aynı
   sırada yazılır; bir testin paketleri onun `TEST_BEGIN` ile `TEST_END` satırları arasındadır.
-- `errors.log`: hat hataları, tampon taşması, RX zaman aşımı (ErrorLog).
+- `errors.log`: hat hataları, tampon taşması, RX zaman aşımı (ErrorLog) ve kural ihlalleri (`RULE ...`).
+- `results.jsonl`: test başına bir satır; adımlar, doğrulamalar, kural ihlalleri, log satırları. Rapor ve arayüz bunu okur.
 - `log_dir` verilmezse dosya yazılmaz. Sonuç pytest'te eklentiden, unittest'te tearDown anındaki sonuçtan gelir;
   soft hata ya da kural ihlali sonucu `FAILED` / `ERROR` yapar.
 
@@ -905,6 +907,43 @@ class DeviceTests(ProjectTestCase): ...
 - Koşu klasöründe `spec.csv`: test, id, requirements, description, type, priority, result (her test bir satır).
 - Satırların görünüşü tek yerde: `asl_testing/testing/spec.py` `format_lines()`. Değiştirmek için conftest'te
   `from asl_testing.testing import spec as spec_mod; spec_mod.use_format(lambda s: [...])`.
+
+### Rapor ve DOORS aktarımı (`asl-report`)
+
+```
+asl-report                     # son koşu: report.html, test_report.docx, doors/*.csv
+asl-report --procedure         # koşu gerekmez: test_procedure.docx, doors/test_cases.csv
+```
+
+- `report.html`: testler, neden kaldıkları, adımlar, paketlerle log analizi, gereksinimler, kurallar.
+- DOORS dosyaları: adımlar ve beklenen sonuçlar test dosyasından, PASS / FAIL / NOT RUN koşudan. Anahtar `@spec` `id`'dir,
+  sonradan değiştirme.
+- Her pytest koşusunun sonunda kendiliğinden: `pyproject.toml`'da `[tool.asl] report = true`.
+- Word için `pip install -e .[report]`. Ayrıntı: `docs/local-ai/kullanim/16_rapor_doors.md`.
+
+### Variant'lar (`Variant`, `bench.signals`, `bench.values`)
+
+Cihazın farklı sürümleri aynı testlerle koşar. İstasyon dosyası hangisinin takılı olduğunu söyler (`variant = "B"`, ilk
+bölümden önce); farklar tek tabloda durur.
+
+```python
+VARIANTS = {
+    "A": Variant(signals="lib.icd.variant_a:SignalsA", values={"boot_time": 3.0}),
+    "B": Variant(signals="lib.icd.variant_b:SignalsB", values={"boot_time": 5.0}),
+}
+Bench(STATION, Channels, [ProjectBase], variants=VARIANTS)
+
+def test_mode(bench):
+    signals = bench.signals
+    mark = bench.mark()
+    signals.command.send(mode_req=4)                                    # ortak ad; mesajlar variant'a göre
+    verify_wait(signals.status, mode=4, timeout=bench.values.boot_time, after=mark, name="Mode")
+
+@variant(has="status.serial")                                           # yalnızca bu sinyali olan variant'larda
+def test_serial(bench): ...
+```
+
+Çalışan örnek `projects/variant_example/`; ayrıntı `docs/local-ai/kullanim/15_variant.md`.
 
 ### Kayıttan oynatma (`via = "replay"`)
 
@@ -1072,5 +1111,7 @@ assert len(comm.unknown) == 0
 
 - **1553 RX etkinleştirme**: periyodik olmayan 1553 RX mesajı için UTS'e önce bir kez `[rt, subnet, wordCount]` gönderilmesi. Tasarlandı (DESIGN.md, Tasarım 4), henüz eklenmedi.
 - **`comm.unsubscribe`** kısayolu: şimdilik `comm.bus.unsubscribe(sub)`.
-- **Gerçek UTS adaptörü:** `UtsAdapter`'ın alt sınıfı olarak yazılacak (`post` / `get` eldeki `ApiWrapper` ile).
-- **CAN:** kanal sınıfı ve protokol tanımı yok.
+- **Gerçek UTS adaptörü:** `RealUtsAdapter` iskeleti hazır (açılış sırası, INI ve config karşılaştırması); wrapper'a bağlı
+  metotlar `TODO` (`docs/local-ai/uts_adapter.md`).
+- **CAN:** protokol tanımı yok (`adapter/uts/protocols.py`).
+- Güncel tam liste: `docs/local-ai/eksikler/acik_noktalar.md`.

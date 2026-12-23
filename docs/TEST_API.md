@@ -2,7 +2,8 @@
 
 Yazar: İsmail Baysal
 
-Bu belge arayüzlerin referansı ve açık tasarım soruları. Nasıl kullanılacağı için `docs/USAGE.md`'ye bak.
+Bu belge arayüzlerin referansı ve açık tasarım soruları. Nasıl kullanılacağı için `docs/USAGE.md`'ye, Bench ve test
+katmanının (kapsam, kural, DUT, variant, rapor) konu başvurusu için `docs/local-ai/README.md`'ye bak.
 
 Bu belge test yazan kişinin kullanabileceği yüzeyi listeler. Her madde için iki şeye bakıldı:
 - **Test için anlamlı mı?** Test kodu bunu kullanmalı mı?
@@ -18,8 +19,8 @@ Test kodunun başlıca konuştuğu nesne. Tek başına katmanları kurar ve bağ
 
 | Erişim | Ne yapar | Anlamlı mı | Tasarım |
 |---|---|---|---|
-| `Comm(adapter, projects, poll_interval, channels, logger)` | Kurulum | Evet | Evet |
-| `open()` / `close()` / `with Comm(...)` | Thread'leri başlatır / durdurur (kanal başına RX thread'i ve denetçi; periyodik mesajı olan kanal başına TX thread'i); Windows'ta açıkken 1 ms zamanlayıcı | Evet | Evet |
+| `Comm(adapter, projects, poll_interval, logger)` | Kurulum | Evet | Evet |
+| `open()` / `close()` / `with Comm(...)` | Thread'leri başlatır / durdurur (kanal başına okuma thread'i (adaptörde) ve denetçi; periyodik mesajı olan kanal başına TX thread'i); Windows'ta açıkken 1 ms zamanlayıcı | Evet | Evet |
 | `send(msg) -> bool` | Tek gönderim, başarısızsa `False` | Evet | Evet |
 | `start(msg)` / `stop(msg)` | Periyodik gönderim; zamanlar sabit takvim (`önceki planlanan + periyot`), geç kalan telafi edilir | Evet | Evet |
 | `start_all(channel=None)` / `stop_all(channel=None)` | Kanaldaki (ya da hepsindeki) periyodik TX mesajlarını başlatır / durdurur; listelerini döndürür | Evet | Evet |
@@ -92,9 +93,9 @@ Test, mesajın değerlerini ve durumunu bu nesne üzerinden okur ve yazar.
 | Bit alanları | `msg.cmd.startReq` gibi | Evet |
 | Özel tip karşılaştırma | `s.messageCounter == 4`, `int(s.messageCounter)` (`.val` üzerinden); tek değeri olmayan tip sayıya eşit sayılmaz | Evet | Evet |
 | `FieldType.val` | Özel tiplerin değeri | Evet |
-| `LengthType` | Paketlemede otomatik hesaplanır; test yanlış boy üretmek isterse el ile yazamaz | Evet, ama fault için yetersiz |
+| `LengthType` | Paketlemede otomatik hesaplanır; yanlış boy: `msg.inject(Fault.bad_length(+2))` | Evet |
 | `CounterType` | Gönderimde artar; test değeri set edebilir | Evet |
-| `ChecksumType` | Paketlemede hesaplanır | Evet, ama bozuk CRC için fault gerekir |
+| `ChecksumType` | Paketlemede hesaplanır; bozuk CRC: `msg.inject(Fault.bad_checksum())` | Evet |
 | `AsciiType` | Metin alanı | Evet |
 | `CmdByte` (örnek) | `on_init` + `after_send` ile tek seferlik bit | Evet, tasarım örneği |
 | `class X(CounterType, endian=ENDIAN)` / `class P(BaseMessageStructure, endian=ENDIAN)` | Bayt sırası; değer projenin `settings.py`'sinde, varsayılan little; uyuşmazlık `TypeError` | Evet |
@@ -173,7 +174,7 @@ Abonelik: `comm.subscribe(Tip, handler, where=msg)`; `where` belirli bir mesajla
 | Erişim | Ne yapar | Anlamlı mı | Tasarım |
 |---|---|---|---|
 | `CommLogger(comm, path)` | Paketleri CSV'ye yazar | Evet | Evet |
-| `ErrorLog` | Hataları olay olarak toplar | Evet | Evet |
+| `ErrorLog(comm, path)` | Hat hataları, bozuk paket, zaman aşımı ve kural ihlallerini dosyaya yazar | Evet | Evet |
 | `MonitorService(comm, projects, port)` | Tarayıcıda canlı / CSV izleme | Evet | Evet |
 | Simülasyon kalıbı (`examples/simulation.py`) | `comm.on_receive` + `RxTimeout` aboneliği + `msg.on_send` kancası + `comm.start`: hattan gelene göre cevap veren düğüm | Evet | Evet |
 
@@ -183,13 +184,33 @@ Abonelik: `comm.subscribe(Tip, handler, where=msg)`; `where` belirli bir mesajla
 |---|---|---|---|
 | `Timing(period, tolerance)` | Periyot ve tolerans | Evet | Evet |
 | `Direction.RX / TX / BOTH` | Yön | Evet | Evet |
-| `Signature(offset, mask, endian)` | Mesaj imzası | Evet | Evet |
-| `Comm(..., poll_interval=)` | RX yoklama aralığı (varsayılan 0,01 s); UTS tamponu taşıyorsa küçült | Evet | Evet |
+| `Signature(*alanlar)` | Mesaj imzası: paketi tanıtan header alanlarının adları | Evet | Evet |
+| `Comm(..., poll_interval=)` | Zaman aşımı denetiminin aralığı (varsayılan 0,01 s). Okuma aralığı adaptördedir: `Adapter(..., poll_interval=0.005)`; UTS tamponu taşıyorsa onu küçült | Evet | Evet |
 | Windows zamanlayıcısı (`runtime/timer.py`) | `Comm` açıkken 1 ms; TX zamanı `perf_counter` | Hayır (otomatik) | İç |
+
+## 10. Bench ve test katmanı
+
+Yeni testler Bench ile yazılır; ayrıntı yanındaki dosyada (`docs/local-ai/kullanim/`).
+
+| Erişim | Ne yapar | Ayrıntı |
+|---|---|---|
+| `Bench(station, channels, projects, rules, logger, log_dir, variants)` | İstasyonu açar; run / suite / test kapsamları, sonunda geri alma | `03` |
+| `BenchTestCase`, `close_benches()` | unittest'te aynı kapsamlar | `04` |
+| `verify_*`, `soft_verify_*`, `verify_wait`, `log` | Doğrulama ve log | `05` |
+| `@rules`, `bench.rules`, hazır kurallar, `@rule` | Arka planda denetim | `06` |
+| `@precondition_def` / `@precondition`, `@event_def` / `@after_event`, `EventRecord` | Cihazı hazırlama, bir kez olan olay | `07` |
+| `Node`, `on`, `Dut`, `DutNotReady` | Benzetilmiş birim, cihaz durumu | `08` |
+| `bench.power` (`PsuPower`, `ManualPower`) | Güç | `09` |
+| `@spec`, `Spec` | Test kimliği | `10` |
+| `ReplayAdapter` (`via = "replay"`) | Kayıttan oynatma | `11` |
+| `Signals`, `RxGroup`, `TxGroup`, `Convert`, `Variant`, `@variant` | Variant'lar ve ortak sinyal adları | `15` |
+| `asl-report`, `log.step_begin` / `step_end`, `log.Listener` | Koşu raporu, DOORS | `16` |
 
 ---
 
 ## Test tabanı (`tests/base.py`)
+
+Altyapının kendi testlerinin tabanı (Bench'siz, her testte yeni Comm). Proje testleri `BenchTestCase` / `bench` kullanır.
 
 | API | Ne yapar | Bulamazsa | Durum |
 |---|---|---|---|
@@ -206,7 +227,7 @@ Abonelik: `comm.subscribe(Tip, handler, where=msg)`; `where` belirli bir mesajla
 
 ## Açık tasarım soruları
 
-- **Fault enjeksiyonu** henüz yok. Önerilen yapı: mesaja bağlı `msg.fault` ve `Fault.corrupt / resize / flip / raw`. Bozuk CRC ve uzunluk için alan değeri set etmek yetmediği için gerekli.
+- **Fault enjeksiyonu:** Çözüldü (Faz 13): `msg.inject(Fault..., times=1)`.
 - **`CommLogger` ve `Comm.log`** ayrımı: logger seçimi test tarafına bırakıldı.
 - **Frame tipleri:** `RxFrame` iç tip. Testlerin olay (`WireReceived`) üzerinden çalışması önerilir.
 - **Üst düzey dışa aktarım:** Çözüldü. Test kodu ve proje tanımları her şeyi `from asl_testing import ...` ile alır (`asl_testing/__init__.py`, `__all__`). Dahili tipler (`RxFrame`, `Transport`, `Dispatcher`, `RxPoller`, `TxScheduler`) dışa açılmadı.

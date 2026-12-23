@@ -51,7 +51,7 @@ Arayüzsüz kullanım değişmez: `pytest` ve VS Code Test paneli eskisi gibi ç
 ## Arayüz projeyi nasıl bulur
 
 Sabit klasör yapısı yok. `pyproject.toml` içinde yalnızca arayüzün okuduğu bir `[tool.asl]` bölümü yeter
-(altyapı bu bölümü okumaz):
+(testler bu bölüm olmadan da koşar):
 
 ```toml
 [tool.asl]
@@ -61,7 +61,11 @@ rules = "projects.example_project.rules:project_rules"         # her testin orta
 stations = "stations"                                          # istasyon dosyaları klasörü
 logs = "logs/runs"                                             # koşu klasörleri
 station = "sim"                                                # varsayılan istasyon
+# messages = ["lib.icd.messages", "lib.icd.instances"]        # mesaj modülleri (yeni projede yazılır)
+# variants = "lib.project.variants:VARIANTS"                  # cihazın variant'ları varsa
 ```
+
+`report = true` ve `[tool.asl.doors]` arayüzün değil raporun ayarıdır (`docs/local-ai/kullanim/16_rapor_doors.md`).
 
 Arayüzden başlatılan koşu, istasyonu ve log klasörünü ortam değişkeniyle verir. Projenin `conftest.py`'si
 bunları okumalı (yoksa kendi varsayılanını kullanır):
@@ -85,7 +89,7 @@ yine `@rules(...)` ile.
   kendi yazdığı ayrı), `@precondition`, `@after_event`, `@rules` ve marker'ları da toplanır.
 - Koşu `python -m pytest ...` alt sürecidir. Aynı anda tek koşu olur.
 - İzleme koşu klasöründeki dosyalardan yapılır: `traffic.csv` (RX/TX satırları ve RUN/SUITE/TEST_BEGIN,
-  TEST_END, EVENT sınır satırları), `errors.log`, `spec.csv`. VS Code'dan ya da komut satırından başlatılan
+  TEST_END, EVENT sınır satırları), `errors.log`, `spec.csv`, `results.jsonl` (adımlar ve doğrulamalar). VS Code'dan ya da komut satırından başlatılan
   koşu da aynı dosyalardan canlı görünür; o sürerken arayüz yalnızca izler.
 - Arayüzde kod düzenlenmez; kaynak salt okunur gösterilir, dosya:satır VS Code'da açılır.
 
@@ -129,7 +133,8 @@ Yeni metin eklerken Türkçe metni `t("...")` içine yaz, İngilizcesini `src/i1
 
 ## Trace, Measurement ve Rapor
 
-- **Trace & Messages:** koşunun RX/TX satırları; her satır düştüğü testi taşır. Satıra tıklayınca alanları
+- **Trace & Messages:** koşunun RX/TX satırları (`msg.inject` ile bozulan paket `TX-FAULT`; hatanın adı yalnızca
+  `traffic.csv`'nin `note` sütununda); her satır düştüğü testi taşır. Satıra tıklayınca alanları
   projenin mesaj sınıflarıyla ayrı süreçte çözülür (`asl_testing/ui/decode.py`). Sağ panel trafikten mesaj
   listesi (ad · kanal · yön, sayaç, son değer).
 - **Measurement:** "Sinyal ekle" ile koşunun traffic.csv'sindeki bir mesaj akışı ve alanı seçilir; seriler
@@ -146,8 +151,20 @@ Yeni metin eklerken Türkçe metni `t("...")` içine yaz, İngilizcesini `src/i1
   (toplamadaki `rule_info`). İhlaller paneli son koşunun `errors.log` dosyasındaki `RULE` satırlarıdır (kural,
   neden, seviye, zaman, o an koşan test). "Kural kodu oluştur" yalnızca yapıştırılacak kodu panoya kopyalar.
 - **Koşu → Test türü:** `@spec` `type`'a göre test ağacını ve "Tümünü koş"u süzer.
-- **Variant:** yapısı tasarım aşamasında; canlı projede pasif (`variant=—`, seçilemez). Strict (`--asl-strict`)
-  v2.3'te yok, canlı projede gösterilmez.
+- **Variant:** aşağıdaki bölüm. Strict (`--asl-strict`) v2.3'te yok, canlı projede gösterilmez.
+
+## Variant seçimi
+
+Üst şeritteki `variant=` listesi ve Koşu menüsü. Adlar `[tool.asl] variants` tablosundan gelir; tablo yoksa pasiftir
+(`variant=—`). Seçim istasyon dosyasının `variant` satırına yazılır, VS Code'dan koşu da onu kullanır; koşu ya da Bench
+açıkken değiştirilemez.
+
+- O variant'ta atlanacak testler ağaçta soluktur; Rules sekmesi variant'ın kendi kurallarını da gösterir, o variant'ta
+  denetlenmeyen kural soluktur.
+- İstasyon kontrolü variant'ın mesajlarını kurar ve eksik `[interfaces]` satırını bildirir (seçim yine yazılır).
+- Raporda koşunun variant'ı istasyonun yanında yazar (`RUN_BEGIN` satırından).
+
+Yapısı ve kodda kullanımı: `docs/local-ai/kullanim/15_variant.md`.
 
 ## Etkileşimli Bench
 
@@ -214,7 +231,8 @@ Dosya menüsü (yalnızca sunucu varken):
 - **Yeni proje…**: boş ya da olmayan bir klasör, ad, kanallar (ad, koddaki adı, sim için protokol ve arayüz no),
   header (hazır şablon değiştirilebilir ya da sıfırdan), örnek mesaj ve test (varsayılan açık), isteğe bağlı
   `git init`. Dosyalar yazılır, testler toplanır, arayüz yeni projeye geçer. `.venv` kurulmaz. Arayüzsüz yol:
-  `asl-ui new <klasör> [--name AD] [--channel CTRL=rs422.p0:rs422:0 ...] [--no-example]`.
+  `asl-ui new <klasör> [--name AD] [--channel CTRL=rs422.p0:rs422:0 ...] [--variant A --variant B] [--no-example] [--git]`.
+  Variant verilirse `lib/project/variants.py`, `lib/icd/signals.py`, `lib/icd/variant_<ad>/` ve variant başına bir istasyon yazılır.
 - **Aç…**: son projeler (`~/.asl-ui/recent.json`) ya da klasör gezgini. `[tool.asl]` varsa proje doğrudan açılır.
   Yoksa **Bağla**: kanal sınıfı, header sınıfı, mesaj modülleri, istasyon ve koşu klasörü (ast ile bulunan adaylar
   önerilir) seçilir; yalnızca `[tool.asl]` bölümü yazılır (pyproject yoksa oluşturulur), klasör yapısı değişmez.
@@ -264,4 +282,6 @@ eski dosya `<logs>/.source-backup/` içine kopyalanır; koşu ya da Bench sürer
 
 U1-U8 yapıldı: taşıma, istasyon düzenleyici, koşu ve özellik paneli, Trace, Measurement, etkileşimli Bench, rapor,
 dekoratör düzenleme. Sonra: proje sihirbazı (Yeni proje / Aç / Farklı kaydet), header düzenleyici, Bench açıkken
-test koşusu.
+test koşusu, gerçek kurallar ve ihlaller, variant seçimi, test adımları ve doğrulamalar.
+
+Arayüzde olmayanlar: hata enjekte etme, `asl-report` çıktıları (komut satırından), kod düzenleme.

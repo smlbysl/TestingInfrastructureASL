@@ -69,8 +69,10 @@ yoksa soft hatalar tek `AssertionError` (FAILED). `TEST_END` satırı sonucu ta�
 | `traffic.csv` | RX / TX / TX-FAULT (enjekte edilen hata, `note` sütununda adı) / RX-INVALID / RX-UNKNOWN satırları + `RUN_BEGIN` (`sim_b (variant B)`), `SUITE_BEGIN`, `TEST_BEGIN`, `TEST_END <ad> <SONUÇ>`, `EVENT_BEGIN/END`, `SUITE_END`, `RUN_END` |
 | `errors.log` | Bağlantı hataları, bozuk paketler, zaman aşımları |
 | `spec.csv` | Test başına `@spec` alanları ve sonuç ([10_spec.md](10_spec.md)) |
+| `results.jsonl` | Test başına bir satır: adımlar, doğrulamalar, kural ihlalleri, log satırları ([16_rapor_doors.md](16_rapor_doors.md)) |
+| `report.html` | `[tool.asl] report = true` ise pytest koşusu bitince; yoksa `asl-report` yazar |
 
-Arayüz bu dosyaları izler; Replay bu traffic.csv'yi oynatır. Adım ve doğrulama satırları bu dosyalarda yoktur
-(log'dadır).
+Arayüz bu dosyaları izler; Replay bu traffic.csv'yi oynatır. Adım ve doğrulamalar yalnızca `results.jsonl`'dedir ve
+test bitince yazılır.
 
 Bench'siz: `Comm(Station.load(path).adapters(Channels), projects)`.

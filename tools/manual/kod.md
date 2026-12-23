@@ -7,7 +7,7 @@
 
 ```bash
 pip install -e yol/testinginfrastructureasl
-pip install -e "yol/testinginfrastructureasl[test,ui]"     # pytest ve arayüz desteğiyle
+pip install -e "yol/testinginfrastructureasl[test,ui,report]"     # pytest, arayüz ve Word raporu desteğiyle
 ```
 
 Python 3.10 ve üstü gerekir. Yeni bir proje iskeletini tek komutla oluşturabilirsiniz:
@@ -633,6 +633,24 @@ def test_degere_gore_bekle(bench):
     verify_true(kayit is not None, "42 geldi")
     verify_equal(kayit.snapshot().comut[0], 42, "Değer")
 ```
+
+::: ornek Süresi içinde gelen değeri doğrulamak
+`verify_wait` beklemeyi doğrulama olarak kaydeder; raporda süresiyle görünür.
+
+```python run
+import time
+
+from asl_testing import Direction, verify_wait
+from projects.example_project.dut import STATUS
+from projects.example_project.messages import comut
+
+def test_ibit_suresi(bench):
+    bench.dut.ensure()
+    isaret = bench.mark()                                  # komuttan önce
+    bench.comm.send(comut(0x0001, 0x0002, 0x51, direction=Direction.TX, comut=(1, 0)))
+    verify_wait(STATUS, lambda m: m.comut[0] == 3, timeout=1.0, after=isaret, name="IBIT'e girdi")
+```
+:::
 
 ::: ornek İşareti neden göndermeden önce almalı
 Cihaz `send` ile `wait_for` arasında cevap verebilir. `after` ile önceden alınmış işareti verirseniz o paket de sayılır. `wait_new` için aynı işi göndermeden önceki `has_new()` çağrısı yapar.
@@ -1483,8 +1501,10 @@ class AcilisTest(ProjeTest):                             # BenchTestCase'ten tü
 | Dosya | İçinde |
 |---|---|
 | `traffic.csv` | Her RX / TX paketi ve test, sınıf, olay sınırları |
-| `errors.log` | Zaman aşımları, hat hataları, tampon taşması |
+| `errors.log` | Zaman aşımları, bozuk ve tanınmayan paketler, hat hataları, kural ihlalleri (`RULE`) |
 | `spec.csv` | Test kimlikleri ve sonuçları |
+| `results.jsonl` | Test başına bir satır: adımlar, doğrulamalar, ihlaller, log. [Rapor](#kayit/rapor-ve-doors) buradan üretilir |
+| `report.html` | Okunur rapor; `asl-report` yazar |
 
 `traffic.csv` sütunları: `host_time, uts_time, direction, channel, message, signature, length, data, note`. `direction` değeri `RX`, `TX`, `TX-FAULT` (bilerek bozulan paket, hatanın adı `note`'ta), `RX-INVALID`, `RX-UNKNOWN` ya da `TEST_BEGIN` gibi bir sınırdır.
 
@@ -1500,7 +1520,7 @@ def testin_paketleri(yol, test_adi):
                 icinde = satir["message"].endswith(test_adi)
             elif satir["direction"] == "TEST_END":
                 icinde = False
-            elif icinde and satir["direction"] in ("RX", "TX"):
+            elif icinde and satir["direction"] in ("RX", "TX", "TX-FAULT"):
                 yield satir["host_time"], satir["direction"], satir["message"], bytes.fromhex(satir["data"])
 ```
 :::
@@ -1510,6 +1530,45 @@ def testin_paketleri(yol, test_adi):
 def test_isaretli(bench):
     bench.marker("NOTE", "yük bağlandı")                 # traffic.csv'ye bir satır
 ```
+:::
+
+## Rapor ve DOORS
+
+Adımlar, beklenen sonuçlar ve gereksinimler test dosyasından, sonuçlar koşudan okunur.
+
+:: asl-report :: Son koşunun raporu: `report.html`, `test_report.docx`, `doors/*.csv`.
+:: asl-report logs/<koşu> :: Seçtiğiniz koşu.
+:: asl-report --procedure :: Koşu gerekmez: `test_procedure.docx` ve `doors/test_cases.csv`.
+
+`pyproject.toml` içinde `[tool.asl] report = true` yazarsanız `report.html` her pytest koşusunun sonunda kendiliğinden oluşur.
+
+| Dosya | İçinde |
+|---|---|
+| `doors/test_cases.csv` | Test durumu ve adım başına satır: metin, beklenen sonuç, gereksinim |
+| `doors/test_results.csv` | Aynı anahtarlarla PASS, FAIL ya da NOT RUN, gerçekleşen değer |
+| `doors/trace.csv` | Gereksinim ve test durumu |
+
+Anahtar `@spec` içindeki `id` değeridir (`TC-101`, adımı `TC-101.S1`). DOORS'taki satır bununla bulunur, bu yüzden sonradan değiştirmeyin. ERROR ve SKIPPED testler NOT RUN olur, nedeni açıklamada yazar.
+
+::: ornek Testi adımlara bölmek
+`step` ve `soft_step` projenizin kendi araçlarıdır (örneğin pytest-reporter-html), altyapıda yoktur. Adımın metni raporda ve DOORS'ta test adımı, içindeki doğrulamalar beklenen sonuç olur.
+
+```python
+@spec(id="TC-103", requirements=["SRS-104"], description="Kimlik cevabı")
+def test_kimlik(bench, step, soft_step):
+    with step("Kimlik isteğini gönder"):                 # TC-103.S1
+        mark = bench.mark()
+        bench.comm.send(istek)
+        verify_wait(cevap, mode=1, timeout=1.0, after=mark, name="Kimlik cevabı")
+    with soft_step("Alanları denetle"):                  # TC-103.S2
+        verify_equal(cevap.serial, 40, "Seri no")
+```
+
+Elle yazılmış bir `step` için girişte `log.step_begin("metin")`, çıkışta `log.step_end(hata)` çağırın. Çalışan örnek: `examples/report_demo`.
+:::
+
+::: not
+CSV dosyaları gerçek DOORS'a henüz aktarılarak denenmedi. İlk aktarımı boş bir modülde yapın.
 :::
 
 ## Kaydı yeniden oynatma

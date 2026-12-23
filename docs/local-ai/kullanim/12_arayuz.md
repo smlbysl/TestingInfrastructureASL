@@ -19,7 +19,7 @@ Kurulum: `pip install -e .[ui]` (tomlkit ile).
 VS Code: *Tasks: Run Task* → *ASL: Arayüzü aç*; sayfa *Simple Browser: Show* ile VS Code içinde de açılır. Testler
 VS Code Test panelinden koşulursa arayüz koşu klasöründen izler.
 
-## `[tool.asl]` (yalnızca arayüz okur)
+## `[tool.asl]`
 
 ```toml
 [tool.asl]
@@ -33,6 +33,8 @@ logs = "logs"
 station = "sim"                                    # varsayılan istasyon
 ```
 
+Bu anahtarları yalnızca arayüz okur. `report = true` ve `[tool.asl.doors]` ise rapor içindir ([16](16_rapor_doors.md)).
+
 Arayüzün başlattığı koşu `ASL_STATION` ve `ASL_LOG_DIR` verir; fixtures.py / conftest bunları okumalı.
 
 ## Testler arayüzle uyumlu olsun diye
@@ -40,7 +42,7 @@ Arayüzün başlattığı koşu `ASL_STATION` ve `ASL_LOG_DIR` verir; fixtures.p
 1. `bench` fixture'ı önce `current_bench()`'e bakar ([04_pytest_unittest.md](04_pytest_unittest.md)).
 2. İstasyon ve log klasörü `ASL_STATION` / `ASL_LOG_DIR`'den.
 3. Ortak kurallar `project_rules()` fonksiyonunda ve `[tool.asl] rules`'ta.
-4. Bench `log_dir` ile açılır (arayüz traffic.csv / errors.log / spec.csv'yi izler).
+4. Bench `log_dir` ile açılır (arayüz traffic.csv / errors.log / spec.csv / results.jsonl'i izler).
 5. Dekoratörler sabit değerli yazılır (`@spec(id="TC-1", ...)`): arayüz yalnızca sabitleri düzenler.
 
 ## Özellikler (sekmeler)
@@ -52,7 +54,7 @@ Arayüzün başlattığı koşu `ASL_STATION` ve `ASL_LOG_DIR` verir; fixtures.p
 | Bench → Header | Header düzenleyici ([13_proje_yapisi.md](13_proje_yapisi.md#header-düzenleyici)) |
 | Tests & Steps | Test ağacı (`pytest --collect-only`), Run / Stop, testi / suite'i düzenle (`@spec`, `@precondition`, `@after_event`, `@rules`) |
 | Rules | Kurallar: varsayılan (Bench), ortak (`[tool.asl] rules`, `GET /api/rules`), testlerin `@rules`'ı; son koşunun ihlalleri (`errors.log` RULE satırları). Kural kodda yazılır; "Kural kodu oluştur" yalnızca panoya kod kopyalar |
-| Trace & Messages | traffic.csv satırları, tıklayınca alanlar çözülür |
+| Trace & Messages | traffic.csv satırları, tıklayınca alanlar çözülür; enjekte edilen paket `TX-FAULT` (hatanın adı görünmez, `note` sütununa bak) |
 | Measurement | Seçilen alanın zaman serisi |
 | Report | Koşu sonuçları, spec.csv, gereksinim matrisi, errors.log |
 | Dosya | Yeni proje, Aç (Bağla), Farklı kaydet |
@@ -74,8 +76,7 @@ Arayüzün başlattığı koşu `ASL_STATION` ve `ASL_LOG_DIR` verir; fixtures.p
 - Rules sekmesi: ortak kuralların yanında seçili variant'ın `rules=`'u (`GET /api/rules` → `variants`). Kuralın sinyali
   (`signal`) o variant'ın `absent` listesindeyse satır soluk, denetlenmez. Atlanan testlerin `@rules`'ı listelenmez.
 
-Strict (`--asl-strict`) v2.3'te
-yok, canlı projede gösterilmez. Header'ın ofset ve toplam boyu dosyadaki sınıftan (`header_probe`, ctypes) okunur;
+Strict (`--asl-strict`) v2.3'te yok, canlı projede gösterilmez. Header'ın ofset ve toplam boyu dosyadaki sınıftan (`header_probe`, ctypes) okunur;
 tablo değişince ya da sınıf yüklenemezse boş kalır.
 
 Tek sahip kuralı: aynı anda tek koşu; Bench açıkken istasyon ve test dosyaları yazılamaz; ayrı pytest koşusu

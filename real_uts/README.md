@@ -14,7 +14,7 @@ koşmak ve sonuçları kontrol etmek de bu işin parçası (bölüm 5). Hepsi ge
 almaz; UTS olmayan ortam etkilenmez.
 
 Bu not, gerçek UTS servisiyle konuşan adaptörün **ayrı bir oturumda, yerel bir AI tarafından** yazılması için
-hazırlandı. Branch: `v2.2-adapter`. Çekirdek tamam ve testli; yazılacak olan, eldeki `ApiWrapper` modülünün
+hazırlandı. Dal: `v2.3-adapter-impl`; işin sırası ve istasyona bağlanması `docs/local-ai/uts_adapter.md`'de. Çekirdek tamam ve testli; yazılacak olan, eldeki `ApiWrapper` modülünün
 **sunduğu her şeyi** (mesaj gönderme / alma, config, filtre ve wrapper'da olan diğer UTS işlemleri) `UtsAdapter`
 üzerinden kullanılabilir yapan **bir alt sınıf**: `RealUtsAdapter`. Yalnızca `get` / `post` yazıp bırakılmaz.
 
@@ -30,7 +30,7 @@ hazırlandı. Branch: `v2.2-adapter`. Çekirdek tamam ve testli; yazılacak olan
 | `asl_testing/adapter/base.py` | `AdapterError`, `Polled`, `Received` |
 | `tests/test_uts_reading.py`, `tests/test_protocol.py`, `tests/test_mil1553.py` | Adaptörün beklenen davranışı |
 | `real_uts/settings.py`, `real_uts/conftest.py`, `real_uts/test_real_uts.py` | Doldurulacak ayarlar ve hazır kabul testleri |
-| `docs/DESIGN.md` → "Adaptör", "Protokol tanımları", "UTS yönetimi", "Tasarım 7" | Kararlar ve gerekçeler |
+| `docs/DESIGN.md` → "Adaptör", "Protokol tanımları", "UTS yönetimi", "Tasarım 9" | Kararlar ve gerekçeler |
 | Kullanıcının `ApiWrapper` modülü | HTTP isteğini gerçekte yapan mevcut kod (repoda yok, kullanıcı verir) |
 
 Belirsiz bir şey varsa (URL, alan adı, hata biçimi) **tahmin etme**: listeye yaz, kullanıcıya sor.
@@ -72,10 +72,9 @@ comm.adapter.set_config(MyChannels.CONTROL, baudRate=115200)
 comm.adapter.add_filter(status)
 ```
 
-**Yer:** `asl_testing/adapter/uts/real.py`. Adaptör `ApiWrapper`'ı **import etmez**; hazır bir nesne olarak
-constructor'da alır (duck typing). Böylece kütüphane kullanıcının modülüne bağımlı olmaz. Wrapper'ın metot adlarına
-yalnızca bu dosya bağlıdır. `asl_testing/adapter/uts/__init__.py` ve `asl_testing/__init__.py`'ye `RealUtsAdapter`
-dışa aktarımı eklenebilir. Bench yapısı sonraki adım; bu işte yok.
+**Yer:** `asl_testing/adapter/uts/real.py`. `ApiWrapper` `asl_testing/adapter/uts/service/` klasörüne konur ve yalnızca
+`make_wrapper()` içinde import edilir; wrapper'ın metot adlarına yalnızca bu dosya bağlıdır. Bench ve istasyon hazır:
+`via = "httpcom"` bu sınıfı kullanır.
 
 **İlk iş:** `ApiWrapper`'ın bütün public metotlarını listele ve her birini bölüm 2 / 6'daki bir adaptör metoduna eşle
 (tablo halinde, rapora koy). Eşlenemeyenleri de yaz.
@@ -124,7 +123,7 @@ def post(self, path, interface, body, timeout):
   etme.** Bunlar kanal / mesajı `(path, interface)`'e çevirip ham istekleri (`read_*` / `write_*`) çağırır; loglar.
 - Thread açma, okuma döngüsü, kuyruk: yok. Okuma thread'lerini (`Read-<kanal>`) base açar.
 - POST kilidi: base `send` interface başına bir POST'u zaten sıraya koyar. Ek kilit koyma.
-- Çekirdekte değişiklik yok: `asl_testing/` altında yalnızca yeni `adapter/uts/real.py` ve dışa aktarım satırları.
+- Çekirdekte değişiklik yok: `asl_testing/` altında yalnızca `adapter/uts/real.py` ve `adapter/uts/service/`.
   Bir şey eksikse çekirdeği değiştirme, bölüm 7'ye not düş.
 
 ---
@@ -180,7 +179,7 @@ Testlerin sınadığı:
      gerçeğine göre ayarlanabilir; değiştirdiysen nedenini rapora yaz.
 3. Ölçüm satırlarını (`-s` çıktısı) değerlendir: ilk cevap süresi, GET süreleri (ortalama / p95 / en büyük), yük
    testindeki kayıp ve overflow. 5 ms okuma aralığına göre yeterli mi, yorumla.
-4. `python -m pytest -q`: mevcut 158 test de geçmeli.
+4. `python -m pytest -q`: mevcut testlerin hepsi geçmeli.
 
 Takıldığın ve ancak kullanıcının cevaplayabileceği bir şey olursa (ör. hiç loopback yok, UTS'e erişim yok), işi
 durdurma: o testi raporda "koşulamadı" diye işaretle, sebebini yaz, diğerleriyle devam et.
@@ -211,9 +210,8 @@ Wrapper'ın desteklediği her şey yazılır. Base'deki ham istekler (şu an `No
 - Her çağrı INFO loglanır (config / filtre gibi). Dönüş Python tipi olur (dict / list / str), ham HTTP cevabı değil.
 - Her biri için en az bir test: `real_uts/test_real_uts_extra.py` (bölüm 5).
 
-**INI kapsam dışı:** interface sayısı / türü, 1553 periyodik tablosu gibi UTS'in açılışta INI'den okuduğu ayarlar bu
-adaptörde yazılmaz (DESIGN.md "Ertelenen: INI ve config yönetimi"). Wrapper INI okuyabiliyorsa yalnızca **okuma**
-metodu eklenebilir (`read_ini()`), yazma yok.
+**INI:** UTS'in açılışta INI'den okuduğu ayarlar (interface sayısı / türü ...) `ini_text(current)`'te satırlardan üretilir;
+karşılaştırma, yazma ve yeniden başlatma adaptörde hazır (`docs/local-ai/uts_adapter.md` bölüm 2).
 
 ## 7. Gerçek UTS'te ölçülecek ve doğrulanacaklar (rapora yaz)
 
@@ -238,4 +236,4 @@ metodu eklenebilir (`read_ini()`), yazma yok.
   - thread-safety notu
   - ölçümlerin değerlendirmesi (bölüm 5, adım 3) ve bölüm 7'nin cevapları
   - geçmeyen / koşulamayan test varsa sebebi; `settings.py`'de değiştirilen değerler; emin olunmayan her şey
-- `asl_testing/` altında başka değişiklik yok; `test_real_uts.py` ve `conftest.py` değişmedi.
+- `asl_testing/` altında `real.py` ve `service/` dışında değişiklik yok; `test_real_uts.py` ve `conftest.py` değişmedi.

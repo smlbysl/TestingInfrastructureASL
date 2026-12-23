@@ -12,6 +12,7 @@ def test_ibit(bench):
 
 - Test başında log satırları (`log.info`): rapor ilk adımın altında gösterir.
 - Koşu klasörü varsa `spec.csv`'ye test adı, alanlar ve sonuç yazılır.
+- `id` DOORS aktarımının anahtarıdır, sonradan değiştirme ([16_rapor_doors.md](16_rapor_doors.md#anahtar-key)).
 - pytest ve unittest için aynı.
 
 | İmza | Amaç |

@@ -10,6 +10,18 @@ Etiket istenirse bir kez (bu ortamdan etiket gönderilemedi):
 | Faz 1 | `v2.3-faz1` | `ea0747f` | 230 |
 | Faz 2 | `v2.3-faz2` | `5d14bb4` | 237 |
 | Faz 3 | `v2.3-faz3` | `e073bcb` | 248 |
+| Faz 4: kurallar ve kapsamlar | | `3560b82` | |
+| Faz 5: node ve DUT | | `7d6a6a0` | |
+| Faz 6: ön koşul, olay, elle güç | | `6460d8a` | |
+| Faz 7: koşu dosyaları | | `3c798c3` | |
+| Faz 8: `@spec` | | `f5f3229` | |
+| Faz 9: UTS adaptörde, pyproject | | `f81a99b` | |
+| Faz 10: alanlar `.val` olmadan | | `ee0ec46` | |
+| Faz 11: kayıttan oynatma | | `cdad6b6` | |
+| Arayüz (`docs/UI.md`) | | `5833904` | |
+| Faz 12: variant'lar | | `18cca95` | |
+| Faz 13: hata enjeksiyonu | | `c338f06` | |
+| Rapor, DOORS, `verify_wait` | | `57db202` | 462 |
 
 ## Faz 1: değiştirilebilir ve çoklu adaptör, istasyon, Bench, güç kaynağı
 

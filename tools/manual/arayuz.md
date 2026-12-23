@@ -330,15 +330,15 @@ Yeni bir test yazdıysanız Dosya, Projeyi yeniden oku ile ağacı yenileyin.
 
 ![Koşu sürerken ağaç, ilerleme ve canlı çıktı](run_progress.webp)
 
-![Koşu bitince: başarısız test kırmızı simgeyle görünür](run_done.webp)
+![Koşu bitince: başarısız testin adımları, beklenen ve gerçekleşen değerleri](run_done.webp)
 
 Aynı anda tek koşu olur. VS Code'dan ya da terminalden başlattığınız koşu da canlı görünür; o sürerken arayüz yalnızca izler.
 
 ::: ornek Başarısız bir testin nedenini bulmak
-1. Ağaçta kırmızı simgeli testi seçin. Orta alanda sonuç ve süre yazar.
+1. Ağaçta kırmızı simgeli testi seçin. "Adımlar ve Kontroller" kalan doğrulamanın beklenen ve gerçekleşen değerini, varsa kural ihlalini gösterir.
 2. Trace & Messages sekmesinde arama kutusuna mesajın adını yazın. Son sütun paketin hangi teste ait olduğunu gösterir.
 3. Report sekmesinde `errors.log` dosyasını açın. Checksum hataları, zaman aşımları ve hat hataları oradadır.
-4. Beklenen ve gelen değeri görmek için testi VS Code'da ya da terminalde koşturup pytest çıktısına bakın.
+4. Bütün koşuyu tek sayfada görmek için terminalde `asl-report` yazın; koşu klasöründe `report.html` oluşur.
 :::
 
 ::: ornek VS Code'dan koşup arayüzden izlemek
@@ -484,7 +484,9 @@ Kurallar menüsündeki "Kural kodu oluştur…" seçtiğiniz kural için yapış
 
 Koşunun bütün paketleri zaman, kanal, yön, mesaj, boy, baytlar ve test sütunlarıyla listelenir.
 
-![Trace: solda paketler, sağda seçili paketin çözülmüş alanları](trace.webp)
+![Trace: solda paketler, adımlar ve doğrulamalar, sağda seçili paketin çözülmüş alanları](trace.webp)
+
+Bilerek bozulan paketlerin (`msg.inject`) yönü `TX-FAULT` yazar.
 
 | İşlem | Nasıl |
 |---|---|
@@ -540,13 +542,16 @@ Her koşu kendi klasörüne yazılır: `<logs>/<tarih_saat>_<istasyon>/`.
 | Dosya | İçinde |
 |---|---|
 | `traffic.csv` | Her paket ve koşu, sınıf, test, olay sınırları |
-| `errors.log` | Zaman aşımı, bozuk ve tanınmayan paketler, hat hataları |
+| `errors.log` | Zaman aşımı, bozuk ve tanınmayan paketler, hat hataları, kural ihlalleri (`RULE`) |
 | `spec.csv` | Testlerin kimliği, gereksinimleri ve sonucu |
+| `results.jsonl` | Her testin adımları, doğrulamaları ve ihlalleri; "Adımlar ve Kontroller" bunu okur |
+| `report.html`, `doors/*.csv` | Terminalde `asl-report` yazınca oluşur. Ayrıntı kod kılavuzunun "Kayıt ve izleme" sekmesindedir |
 
 ## Dışa aktarma
 
 - **Son koşunun dosyaları:** Dışa aktar menüsünün başındaki `traffic.csv`, `errors.log`, `spec.csv`.
 - **Eski bir koşunun dosyaları:** Report sekmesinde koşuyu seçin, üstteki dosya düğmelerini kullanın.
+- **Test adımları, kural ihlalleri, kural dökümü:** ekrandaki koşunun adımları, ihlalleri ve kuralları. Koşu bitince dolar.
 - **Test case'ler (JSON):** bütün testlerin adları, açıklamaları, gereksinimleri ve ön koşulları.
 
 ::: ornek Hatalı koşuyu bir arkadaşınıza göndermek
@@ -585,7 +590,7 @@ Bu alanlar ekranda görünür ama canlı projede bir şey yapmaz ya da boş kal�
 | HttpCom Servis URL, Yeni Bench Config Tanımla | İstasyon dosyası görünümü |
 | Bench, Uygula | Gerekmez. Adaptörler ayarlarını Bench açılırken yazar. |
 | Dosya, `local.toml` | Yok. Bu makineye özel istasyonu ayrı bir dosya olarak kopyalayın. |
-| Dışa aktar: adımlar, kural ihlalleri, kural dökümü | `traffic.csv`, `errors.log` (`RULE` satırları), pytest raporu |
+| Bozuk paket gönderme | Yok. Kodda: `msg.inject(Fault.bad_checksum())` |
 | İçe aktar, istasyon dosyası | Yalnızca gösterir. Kalıcı olması için dosyayı `stations` klasörüne koyun. |
 
 ## Sorun giderme

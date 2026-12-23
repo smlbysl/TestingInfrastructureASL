@@ -17,7 +17,9 @@ speed = 1.0                                                     # 2.0 iki kat h�
 - Test tam adıyla bulunur; bulunamazsa son parçasıyla (fonksiyon adı, kayıtta tekse). Kaydı olmayan test bir şey
   oynatmaz (uyarı). Test sonunda kalanlar atılır.
 - Testin gönderdiği yalnızca log'a yazılır (`REPLAY TX ...`).
-- RX-INVALID / RX-UNKNOWN satırları da oynatılır.
+- RX-INVALID / RX-UNKNOWN satırları da oynatılır; TX ve TX-FAULT satırları oynatılmaz.
+- Testler arasında bir şey oynatılmaz: ön koşul ve `@after_event` test başlamadan yapıldığı için cihazın hazır olmasını
+  bekleyen testler replay'de ERROR olur.
 
 `ReplayAdapter(lines, *, file, speed=1.0, manual=False, poll_interval=0.002, log=None)` → `find(name)` (kayıttaki test
 adı), `begin_test(name)`, `end_test(name)`, `send`, `receive`, `flush`. `read_recording(path)` → `{test: [(TEST_BEGIN'den saniye,

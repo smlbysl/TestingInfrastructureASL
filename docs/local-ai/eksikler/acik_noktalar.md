@@ -14,9 +14,9 @@
 | L5 | `@spec` satır biçimi | `requirement` / `description` marker satırları | Projede `spec.use_format(...)` | Rapor satırları eskisiyle aynı |
 | L6 | Yeni protokol (CAN, CameraLink ...) | UTS'deki protokol tanımı ve config anahtarları | `adapter/uts/protocols.py` (Protocol + config), satırda `protocol = "can"`, `FakeUtsAdapter` | Fake ile gönder / al testi; gerçek masada bir paket |
 | L7 | PSU modelleri | Gerçek cihazda komutlar | `asl_testing/psu/` (cpx400dp, genesys, n5700, scpi emülatörle denendi) | Gerçek cihazda `on/off/set/measure` |
+| L8 | Operatör penceresi | Şirketteki popup | `manual.use(fn)` fixtures.py'de | Güçsüz masada `ensure()` |
 | L9 | Adım ve doğrulamaların rapora düşmesi | Şirketin `soft_step`'i ve EXPECTED / ACTUAL / RESULT satırları | Gerekirse `log.step_begin` / `step_end`, `report/record.py` `_EXPANDED` | report.html'de adımlar ve doğrulamalar tablo olarak görünür ([16](../kullanim/16_rapor_doors.md)) |
 | L10 | Hata enjeksiyonu gerçek hatta | UTS bozuk boylu / CRC'li paketi olduğu gibi gönderiyor mu, yoksa reddediyor ya da CRC'yi kendisi mi yazıyor (protokol başına) | Gerekirse `adapter/uts/real.py` `post` ya da satır config'i | Gerçek masada `Fault.bad_checksum()`, `resize(5)`, `extra(b"\x00")`: hatta giden baytlar traffic.csv `TX-FAULT` satırıyla aynı |
-| L8 | Operatör penceresi | Şirketteki popup | `manual.use(fn)` fixtures.py'de | Güçsüz masada `ensure()` |
 
 ## A — Kod açıkları
 
@@ -28,6 +28,9 @@
 | A4 | `flush(kanal)` yok | `flush()` adaptörün tüm kanallarını boşaltır |
 | A5 | bench-dev'den taşınmayanlar | `--station` seçici, `SerialPort.find` (liste: `/mnt/project-files/review/bench-dev_v23_fark.md`, kullanıcı kararı bekliyor) |
 | A6 | Arayüzde lib modülleri yeniden yüklenmez | Bench açıkken koşuda mesaj / node değişikliği için Bench kapat-aç |
+| A7 | Arayüzden hata enjekte edilemez | Yalnızca kodda `msg.inject(...)`; Trace `TX-FAULT` gösterir, hatanın adını (`note`) göstermez |
+| A8 | DOORS'a içe aktarma denenmedi | `asl-report` CSV'leri gerçek DOORS Classic'te sınanmadı ([16](../kullanim/16_rapor_doors.md)) |
+| A9 | Variant yapısı gerçek cihazda denenmedi | Yalnızca sim ([15](../kullanim/15_variant.md)) |
 
 ## B — Bilinçli yapılmayanlar
 

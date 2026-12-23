@@ -90,7 +90,7 @@ dialog{border:0;padding:0;background:none;max-width:96vw;max-height:96vh}dialog:
 <main>
 <div class="pane on" role="tabpanel" id="baslangic" aria-labelledby="tab-baslangic"><nav class="side" aria-label="Bölümler"><a href="#baslangic/kurulum">Kurulum</a><a href="#baslangic/parcalar">Parçalar</a><a href="#baslangic/ilk-test">İlk test</a><a href="#baslangic/orneklerde-kullanilan-adlar">Örneklerde kullanılan adlar</a></nav><div class="text"><header class="lead"><h1>Başlangıç</h1><p>Kurulum, parçaların birbirine bağlanışı ve ilk test.</p></header><section id="baslangic/kurulum"><h2>Kurulum</h2>
 <div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code>pip install -e yol/testinginfrastructureasl
-pip install -e "yol/testinginfrastructureasl[test,ui]"     <i class="c"># pytest ve arayüz desteğiyle</i></code></pre></div>
+pip install -e "yol/testinginfrastructureasl[test,ui,report]"     <i class="c"># pytest, arayüz ve Word raporu desteğiyle</i></code></pre></div>
 <p>Python 3.10 ve üstü gerekir. Yeni bir proje iskeletini tek komutla oluşturabilirsiniz:</p>
 <div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code>asl-ui new fan_kontrol --channel CONTROL=rs422.p0:rs422:0
 cd fan_kontrol
@@ -485,6 +485,18 @@ SRC, DEST = <i class="n">0x0001</i>, <i class="n">0x0002</i>
     kayit = bench.comm.wait_for(cevap, <i class="k">lambda</i> m: m.comut[<i class="n">0</i>] == <i class="n">42</i>, timeout=<i class="n">1.0</i>, after=isaret)
     verify_true(kayit <i class="k">is</i> <i class="k">not</i> <i class="k">None</i>, <i class="s">"42 geldi"</i>)
     verify_equal(kayit.snapshot().comut[<i class="n">0</i>], <i class="n">42</i>, <i class="s">"Değer"</i>)</code></pre></div>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Süresi içinde gelen değeri doğrulamak</span></summary><div class="in"><p><code>verify_wait</code> beklemeyi doğrulama olarak kaydeder; raporda süresiyle görünür.</p>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">import</i> time
+
+<i class="k">from</i> asl_testing <i class="k">import</i> Direction, verify_wait
+<i class="k">from</i> projects.example_project.dut <i class="k">import</i> STATUS
+<i class="k">from</i> projects.example_project.messages <i class="k">import</i> comut
+
+<i class="k">def</i> test_ibit_suresi(bench):
+    bench.dut.ensure()
+    isaret = bench.mark()                                  <i class="c"># komuttan önce</i>
+    bench.comm.send(comut(<i class="n">0x0001</i>, <i class="n">0x0002</i>, <i class="n">0x51</i>, direction=Direction.TX, comut=(<i class="n">1</i>, <i class="n">0</i>)))
+    verify_wait(STATUS, <i class="k">lambda</i> m: m.comut[<i class="n">0</i>] == <i class="n">3</i>, timeout=<i class="n">1.0</i>, after=isaret, name=<i class="s">"IBIT'e girdi"</i>)</code></pre></div></div></details>
 <details class="ornek"><summary><span class="tag">Örnek</span> <span>İşareti neden göndermeden önce almalı</span></summary><div class="in"><p>Cihaz <code>send</code> ile <code>wait_for</code> arasında cevap verebilir. <code>after</code> ile önceden alınmış işareti verirseniz o paket de sayılır. <code>wait_new</code> için aynı işi göndermeden önceki <code>has_new()</code> çağrısı yapar.</p></div></details>
 <details class="ornek"><summary><span class="tag">Örnek</span> <span>Mesajın gelmediğini doğrulamak</span></summary><div class="in"><div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">from</i> asl_testing <i class="k">import</i> Direction, verify_equal
 <i class="k">from</i> projects.example_project.messages <i class="k">import</i> comut
@@ -959,9 +971,9 @@ IBIT_KOMUTU = comut(<i class="n">0x0001</i>, <i class="n">0x0002</i>, <i class="
     <i class="k">def</i> test_sure(self):
         verify_less(self.bench.event_record(<i class="s">"powerup"</i>).duration, <i class="n">2.0</i>, <i class="s">"Açılış süresi (s)"</i>)</code></pre></div></div></details></section>
 <div class="turn"></div></div></div>
-<div class="pane" role="tabpanel" id="kayit" aria-labelledby="tab-kayit"><nav class="side" aria-label="Bölümler"><a href="#kayit/kosu-dosyalari">Koşu dosyaları</a><a href="#kayit/kaydi-yeniden-oynatma">Kaydı yeniden oynatma</a><a href="#kayit/canli-izleme-sayfasi">Canlı izleme sayfası</a></nav><div class="text"><header class="lead"><h1>Kayıt ve izleme</h1><p>Koşu dosyaları, kayıttan oynatma ve canlı izleme sayfası.</p></header><section id="kayit/kosu-dosyalari"><h2>Koşu dosyaları</h2>
+<div class="pane" role="tabpanel" id="kayit" aria-labelledby="tab-kayit"><nav class="side" aria-label="Bölümler"><a href="#kayit/kosu-dosyalari">Koşu dosyaları</a><a href="#kayit/rapor-ve-doors">Rapor ve DOORS</a><a href="#kayit/kaydi-yeniden-oynatma">Kaydı yeniden oynatma</a><a href="#kayit/canli-izleme-sayfasi">Canlı izleme sayfası</a></nav><div class="text"><header class="lead"><h1>Kayıt ve izleme</h1><p>Koşu dosyaları, kayıttan oynatma ve canlı izleme sayfası.</p></header><section id="kayit/kosu-dosyalari"><h2>Koşu dosyaları</h2>
 <p><code>log_dir</code> verilince her koşu kendi klasörünü açar: <code>&lt;log_dir&gt;/&lt;tarih_saat&gt;_&lt;istasyon&gt;/</code>.</p>
-<div class="wide"><table><thead><tr><th>Dosya</th><th>İçinde</th></tr></thead><tbody><tr><td><code>traffic.csv</code></td><td>Her RX / TX paketi ve test, sınıf, olay sınırları</td></tr><tr><td><code>errors.log</code></td><td>Zaman aşımları, hat hataları, tampon taşması</td></tr><tr><td><code>spec.csv</code></td><td>Test kimlikleri ve sonuçları</td></tr></tbody></table></div>
+<div class="wide"><table><thead><tr><th>Dosya</th><th>İçinde</th></tr></thead><tbody><tr><td><code>traffic.csv</code></td><td>Her RX / TX paketi ve test, sınıf, olay sınırları</td></tr><tr><td><code>errors.log</code></td><td>Zaman aşımları, bozuk ve tanınmayan paketler, hat hataları, kural ihlalleri (<code>RULE</code>)</td></tr><tr><td><code>spec.csv</code></td><td>Test kimlikleri ve sonuçları</td></tr><tr><td><code>results.jsonl</code></td><td>Test başına bir satır: adımlar, doğrulamalar, ihlaller, log. <a href="#kayit/rapor-ve-doors">Rapor</a> buradan üretilir</td></tr><tr><td><code>report.html</code></td><td>Okunur rapor; <code>asl-report</code> yazar</td></tr></tbody></table></div>
 <p><code>traffic.csv</code> sütunları: <code>host_time, uts_time, direction, channel, message, signature, length, data, note</code>. <code>direction</code> değeri <code>RX</code>, <code>TX</code>, <code>TX-FAULT</code> (bilerek bozulan paket, hatanın adı <code>note</code>'ta), <code>RX-INVALID</code>, <code>RX-UNKNOWN</code> ya da <code>TEST_BEGIN</code> gibi bir sınırdır.</p>
 <details class="ornek"><summary><span class="tag">Örnek</span> <span>Kayıttan bir testin paketlerini okumak</span></summary><div class="in"><div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">import</i> csv
 
@@ -973,10 +985,27 @@ IBIT_KOMUTU = comut(<i class="n">0x0001</i>, <i class="n">0x0002</i>, <i class="
                 icinde = satir[<i class="s">"message"</i>].endswith(test_adi)
             <i class="k">elif</i> satir[<i class="s">"direction"</i>] == <i class="s">"TEST_END"</i>:
                 icinde = <i class="k">False</i>
-            <i class="k">elif</i> icinde <i class="k">and</i> satir[<i class="s">"direction"</i>] <i class="k">in</i> (<i class="s">"RX"</i>, <i class="s">"TX"</i>):
+            <i class="k">elif</i> icinde <i class="k">and</i> satir[<i class="s">"direction"</i>] <i class="k">in</i> (<i class="s">"RX"</i>, <i class="s">"TX"</i>, <i class="s">"TX-FAULT"</i>):
                 <i class="k">yield</i> satir[<i class="s">"host_time"</i>], satir[<i class="s">"direction"</i>], satir[<i class="s">"message"</i>], bytes.fromhex(satir[<i class="s">"data"</i>])</code></pre></div></div></details>
 <details class="ornek"><summary><span class="tag">Örnek</span> <span>Kayda kendi işaretinizi koymak</span></summary><div class="in"><div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">def</i> test_isaretli(bench):
     bench.marker(<i class="s">"NOTE"</i>, <i class="s">"yük bağlandı"</i>)                 <i class="c"># traffic.csv'ye bir satır</i></code></pre></div></div></details></section>
+<section id="kayit/rapor-ve-doors"><h2>Rapor ve DOORS</h2>
+<p>Adımlar, beklenen sonuçlar ve gereksinimler test dosyasından, sonuçlar koşudan okunur.</p>
+<dl><div class="api"><dt><code>asl-report</code></dt><dd>Son koşunun raporu: <code>report.html</code>, <code>test_report.docx</code>, <code>doors/*.csv</code>.</dd></div><div class="api"><dt><code>asl-report logs/&lt;koşu&gt;</code></dt><dd>Seçtiğiniz koşu.</dd></div><div class="api"><dt><code>asl-report --procedure</code></dt><dd>Koşu gerekmez: <code>test_procedure.docx</code> ve <code>doors/test_cases.csv</code>.</dd></div></dl>
+<p><code>pyproject.toml</code> içinde <code>[tool.asl] report = true</code> yazarsanız <code>report.html</code> her pytest koşusunun sonunda kendiliğinden oluşur.</p>
+<div class="wide"><table><thead><tr><th>Dosya</th><th>İçinde</th></tr></thead><tbody><tr><td><code>doors/test_cases.csv</code></td><td>Test durumu ve adım başına satır: metin, beklenen sonuç, gereksinim</td></tr><tr><td><code>doors/test_results.csv</code></td><td>Aynı anahtarlarla PASS, FAIL ya da NOT RUN, gerçekleşen değer</td></tr><tr><td><code>doors/trace.csv</code></td><td>Gereksinim ve test durumu</td></tr></tbody></table></div>
+<p>Anahtar <code>@spec</code> içindeki <code>id</code> değeridir (<code>TC-101</code>, adımı <code>TC-101.S1</code>). DOORS'taki satır bununla bulunur, bu yüzden sonradan değiştirmeyin. ERROR ve SKIPPED testler NOT RUN olur, nedeni açıklamada yazar.</p>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Testi adımlara bölmek</span></summary><div class="in"><p><code>step</code> ve <code>soft_step</code> projenizin kendi araçlarıdır (örneğin pytest-reporter-html), altyapıda yoktur. Adımın metni raporda ve DOORS'ta test adımı, içindeki doğrulamalar beklenen sonuç olur.</p>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="d">@spec</i>(id=<i class="s">"TC-103"</i>, requirements=[<i class="s">"SRS-104"</i>], description=<i class="s">"Kimlik cevabı"</i>)
+<i class="k">def</i> test_kimlik(bench, step, soft_step):
+    <i class="k">with</i> step(<i class="s">"Kimlik isteğini gönder"</i>):                 <i class="c"># TC-103.S1</i>
+        mark = bench.mark()
+        bench.comm.send(istek)
+        verify_wait(cevap, mode=<i class="n">1</i>, timeout=<i class="n">1.0</i>, after=mark, name=<i class="s">"Kimlik cevabı"</i>)
+    <i class="k">with</i> soft_step(<i class="s">"Alanları denetle"</i>):                  <i class="c"># TC-103.S2</i>
+        verify_equal(cevap.serial, <i class="n">40</i>, <i class="s">"Seri no"</i>)</code></pre></div>
+<p>Elle yazılmış bir <code>step</code> için girişte <code>log.step_begin("metin")</code>, çıkışta <code>log.step_end(hata)</code> çağırın. Çalışan örnek: <code>examples/report_demo</code>.</p></div></details>
+<div class="box not"><b class="tag">Not</b><p>CSV dosyaları gerçek DOORS'a henüz aktarılarak denenmedi. İlk aktarımı boş bir modülde yapın.</p></div></section>
 <section id="kayit/kaydi-yeniden-oynatma"><h2>Kaydı yeniden oynatma</h2>
 <p>Kaydedilmiş bir koşunun gelen paketleri aynı testlere verilir. Cihaz olmadan bir hatayı incelemek ya da testi düzeltmek için kullanın.</p>
 <div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="c"># stations/replay_hata.toml</i>

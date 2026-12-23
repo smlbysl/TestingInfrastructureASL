@@ -75,13 +75,13 @@ pytest (unittest sınıflarını da koşar).
 BenchTestCase, aynı Bench'te pytest fixture'ları suite / testi başlatmışsa ikinci kez başlatmaz.
 
 `BenchTestCase` Bench'i açarken kayıtları silmez: `lib/icd/instances.py`'deki nesneler unittest'te de paket alır
-(pytest fixture'ı ile aynı). Nesneyi testte yapmak da olur:
+(pytest fixture'ı ile aynı). Testte aynı mesajdan yeni nesne yaratırsan kayıtta öncekinin yerini alır ve paketler artık
+ona gelir; bu yüzden hazır nesneyi kullan:
 
 ```python
 def test_status(self):
-    status = example_status(*STATUS_ARGS)       # instances.STATUS değil
-    status.has_new()
-    ...
+    STATUS.has_new()                            # lib/icd/instances.py
+    verify_equal(self.bench.comm.wait_new(STATUS, timeout=1.0), 1, "Status count")
 ```
 
 ## Arayüzdeki açık Bench içinde koşu

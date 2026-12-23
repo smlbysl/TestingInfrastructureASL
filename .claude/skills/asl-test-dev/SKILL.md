@@ -8,14 +8,14 @@ description: asl_testing (dal v2.3-adapter-impl) ile yeni test yazar (pytest ya 
 Bu skill altyapıyı **kullanır**, değiştirmez. `asl_testing/` altında bir eksik görürsen uydurma yolla tamamlama:
 rapora yaz (altyapı işi `asl-infra-dev`'in). Eski testleri taşımak `asl-test-migration`'ın işidir.
 
-Altyapı sürümü (asl-infra-dev günceller): `v2.3-adapter-impl` Faz 13 (hata enjeksiyonu).
+Altyapı sürümü (asl-infra-dev günceller): `v2.3-adapter-impl` 57db202 (Faz 13, rapor / DOORS, `verify_wait`).
 
 ## 0. Önce oku
 
 | Ne | Nerede |
 |---|---|
 | Konu dosyaları | `docs/local-ai/kullanim/` (liste `docs/local-ai/README.md`) |
-| Hangi konu nerede | mesaj, alanlar, history, Comm `01`; kanal, istasyon, filtre `02`; Bench ve kapsamlar `03`; fixtures, BenchTestCase `04`; verify, log `05`; kurallar `06`; ön koşul / olay `07`; node, DUT `08`; güç `09`; @spec `10`; replay `11`; arayüz `12`; proje yapısı `13`; olaylar `14`; variant `15` |
+| Hangi konu nerede | mesaj, alanlar, history, Comm `01`; kanal, istasyon, filtre `02`; Bench ve kapsamlar `03`; fixtures, BenchTestCase `04`; verify, log `05`; kurallar `06`; ön koşul / olay `07`; node, DUT `08`; güç `09`; @spec `10`; replay `11`; arayüz `12`; proje yapısı `13`; olaylar `14`; variant `15`; adımlar, rapor, DOORS `16` |
 | Eksikler | `docs/local-ai/eksikler/acik_noktalar.md` (desteklenmeyen şeye test yazma) |
 | Projenin tanımları | `lib/project/` (channels, header, conditions, rules, fixtures, nodes, dut), `lib/icd/` (messages, instances) |
 | İstasyonlar | `stations/*.toml`; varsayılan `[tool.asl] station`, koşuda `ASL_STATION` |
@@ -84,10 +84,9 @@ class TestStatusUnittest(BenchTestCase):
     from lib.project.rules import project_rules as rules
 
     def test_status_value(self):
-        status = example_status(*STATUS_ARGS)               # ya da instances.STATUS (kayıtlar silinmez)
-        status.has_new()
+        STATUS.has_new()
         device_sends(self.bench, example_status(*STATUS_ARGS, direction=Direction.TX, value=9))
-        verify_equal(self.bench.comm.wait_new(status, timeout=1.0), 1, "Status count")
+        verify_equal(self.bench.comm.wait_new(STATUS, timeout=1.0), 1, "Status count")
 ```
 
 Kurallar:
@@ -96,14 +95,15 @@ Kurallar:
   Güç aç / kapa ve DUT durumu geri alınmaz; mesaj geçmişi koşu boyunca kalır: bu testin paketleri
   `msg.rx_history.since(bench.test_mark)`.
 - Her test `@spec(id=..., requirements=[...], description=..., type=..., priority=...)` alır; değerleri sabit yaz
-  (arayüz yalnızca sabitleri düzenler).
+  (arayüz yalnızca sabitleri düzenler). `id` DOORS'taki anahtardır: verildikten sonra değiştirme.
 - Doğrulama `verify_*` (hata → test durur) ya da `soft_verify_*` (devam, sonda FAILED); her birinin `name`'i
   raporda görünen addır. Çıplak `assert` yerine `verify_*`.
-- Adımlar (`step` / `soft_step`) altyapıda yok: projenin conftest'inde varsa onu kullan; yoksa adım yazma, testi
-  küçük tut.
+- Adımlar (`with step("...")` / `soft_step`) altyapıda yok: projenin conftest'inde varsa onu kullan; yoksa adım yazma,
+  testi küçük tut. Adım metni ve içindeki doğrulamalar raporda ve DOORS'ta test adımı olur: metni ne yapıldığını
+  anlatsın, doğrulama yardımcı fonksiyonda değil testin gövdesinde dursun (`16`).
 - Gereksinimin süreli istediği cevap ("1 s içinde mode 4") doğrulamadır: `mark = bench.mark()`, komutu gönder,
-  `verify_wait(status, mode=4, timeout=1.0, after=mark, name="...")`. Hazırlık beklemesi doğrulama değildir:
-- Bekleme `bench.comm.wait_new` / `wait_for(after=mark)` / `wait_sent` / `bench.dut.wait_state` ile; önce
+  `verify_wait(status, mode=4, timeout=1.0, after=mark, name="...")`.
+- Hazırlık beklemesi doğrulama değildir: `bench.comm.wait_new` / `wait_for(after=mark)` / `wait_sent` / `bench.dut.wait_state` ile; önce
   `msg.has_new()` ile sayacı sıfırla ya da `mark = msg.rx_history.mark()` al. `time.sleep` yalnızca "bu süre
   boyunca olmasın" için ve kısa.
 - Alanlar `.val`'siz: `status.messageCounter == 4`, `cmd.messageCounter = 7`. Birden fazla alanı birlikte okumak
@@ -111,7 +111,8 @@ Kurallar:
 - DUT: `bench.dut.ensure()` (olmazsa ERROR), `bench.dut.request("IBIT", timeout=...)`, negatif test
   `reached=False`. Node davranışı `bench.node("device").scenario = "..."`; geri almaya gerek yok.
 - Kural ihlali testi durdurmaz; seviyesi sonucu belirler (fail → FAILED, error → ERROR, warn → yalnızca satır).
-- unittest'te RX nesnesini test içinde yap (`BenchTestCase` kayıt defterini temizler, açık nokta A8).
+- Mesaj nesnesini `lib/icd/instances.py`'den al (pytest ve unittest); testte aynı mesajdan yeni RX nesnesi yaratma,
+  paketler ona gider.
 - Arayüzle uyum: projenin `bench` fixture'ı `current_bench()`'e bakıyor olmalı (sihirbaz öyle yazar); bozma.
 - Python 3.10 uyumlu yaz; projeye özgü cihaz / firma adı yazma.
 
@@ -122,7 +123,8 @@ Kurallar:
 2. Kalan testte sebep: test mi, sim node mu, altyapı mı. Altyapıysa düzeltme, rapora yaz. Yeniden koşarken
    yalnızca kalan testleri koş.
 3. Koşu klasörü `logs/<tarih_saat>_<istasyon>/`: `traffic.csv`'de `TEST_END <test> PASSED`, `spec.csv`'de id ve
-   gereksinimler, `errors.log` boş mu.
+   gereksinimler, `errors.log` boş mu, kalan testte `results.jsonl` (adım, beklenen, gerçekleşen).
+   Okunur rapor ve DOORS dosyaları: `asl-report`; koşmadan prosedür: `asl-report --procedure`.
 4. Gerçek istasyon kullanıcıdadır: komutu ver, koşma. Arayüzden izlemek / koşmak isterse `asl-ui --open`
    (ya da `asl-ui.bat`).
 

@@ -7,13 +7,13 @@ description: asl_testing altyapısını (dal v2.3-adapter-impl) analiz eder, tas
 
 Altyapı: `asl_testing/` (repo `smlbysl/testinginfrastructureasl`, dal `v2.3-adapter-impl`).
 Bu skill altyapının kendisini değiştirir. Altyapıyla test yazmak `asl-test-dev`'in işidir; bu skill her
-değişiklikten sonra onu güncel tutar (adım 5). Eski testleri taşımak `asl-test-migration`'ın işidir (dokunma).
+değişiklikten sonra onu güncel tutar (adım 5). Eski testleri taşımak `asl-test-migration`'ın işidir.
 
 ## 0. Önce oku (her oturumda)
 
 | Ne | Nerede | Neden |
 |---|---|---|
-| Konu dosyaları | `docs/local-ai/README.md` → `kullanim/01..15`, `eksikler/acik_noktalar.md` | Güncel kullanım, bilinen eksikler |
+| Konu dosyaları | `docs/local-ai/README.md` → `kullanim/01..16`, `eksikler/acik_noktalar.md` | Güncel kullanım, bilinen eksikler |
 | Faz geçmişi | `docs/FAZLAR.md` | Her faz: ne geldi, hangi commit, ne bilerek dışarıda |
 | Kullanım ve arayüz | `docs/USAGE.md`, `docs/UI.md`, `docs/TEST_API.md` | Kullanıcı kılavuzları |
 | Bilinen hatalar | `docs/KNOWN_ISSUES.md` | K / B numaraları |
@@ -26,20 +26,22 @@ Kod ile doküman çelişirse kod doğrudur; farkı düzelt.
 
 | Katman | Dosyalar | Not |
 |---|---|---|
-| Mesaj | `message/` (base, fields, signature, history, timing, endian) | ctypes; alanlar `.val`'siz |
+| Mesaj | `message/` (base, fields, signature, history, timing, endian, fault) | ctypes; alanlar `.val`'siz |
 | Kanal | `channel/` (channel, framing) | Kanal yalnızca ad; neyin taşıdığı istasyonda |
 | Runtime, olaylar | `runtime/`, `events/` | TX thread'leri, EventBus |
 | Comm | `comm.py` | **Değişmez** (kullanıcı ilkesi) |
 | Adaptör | `adapter/` (base: okuma tabanı; set: AdapterSet; uts/: UtsAdapter, Fake, Real, protocols, service/; link/: Serial, Udp; replay) | Yeni adaptör = `send` + `receive`; istasyonda `[via] class = "modül:Sınıf"` |
-| Bench | `bench/` (bench, station, power, manual, node, dut, signals), `psu/` | Kapsam: run / suite / test; güç aç-kapa ve DUT durumu geri alınmaz, history silinmez |
+| Bench | `bench/` (bench, station, power, manual, node, dut, signals, group, variants), `psu/` | Kapsam: run / suite / test; güç aç-kapa ve DUT durumu geri alınmaz, history silinmez |
 | Test katmanı | `testing/` (verify, log, rules, conditions, spec, variant, unittest_case, pytest_plugin) | step / soft_step YOK (projenin conftest'i) |
+| Rapor | `report/` (record, procedure, match, html, doors, docx; komut `asl-report`) | Sonuç `results.jsonl`'den, adım metni test dosyasından; `kullanim/16` |
 | Servisler | `services/` (comm_logger, errors, monitor) | Koşu dosyaları |
 | Arayüz | `ui/` (sunucu, scaffold, header_edit, inbench, ...), `ui/web/` (React), `ui/static/` | `docs/UI.md`, `kullanim/12`, `13`; variant seçimi `ui/variantinfo.py` |
 
 ## 1. Analiz
 
-1. Taban çizgisi: `python -m pytest -q` (2026-12-22 @ 2f52b68: 353 geçer; `tomlkit` ve `pyserial` kurulu olmalı:
-   `pip install -e .[test,ui] pyserial`). Sayıyı not et.
+1. Taban çizgisi: `python -m pytest -q` (2026-12-23 @ 601086f: 462 test; önce
+   `pip install -e .[test,ui,report]`). Sayıyı not et. `test_manual.py::test_examples_run` zamana bağlıdır,
+   yüklü makinede seyrek olarak kalır: tek başına yeniden koş, yine kalıyorsa gerçek hatadır.
 2. İstenen konunun kodunu, testlerini, FAZLAR bölümünü oku; çağıranları bul (`grep -rn`).
 3. Raporla: bugün ne var (imza + dosya:satır), ne eksik, riskler (thread, donanımda doğrulanmamış). UTS /
    donanım davranışını bilmiyorsan uydurma, soru listesi çıkar.
@@ -71,7 +73,7 @@ Kullanıcının ilkeleri:
 ## 3a. Local AI işleri
 
 `eksikler/acik_noktalar.md` bölüm L (L1 gerçek UTS adaptörü, L2 INI, L3 UTS dosyaları, L4 assertion sink'i, L5
-spec biçimi, L6 yeni protokol, L7 PSU, L8 operatör penceresi). Her iş üç adım:
+spec biçimi, L6 yeni protokol, L7 PSU, L8 operatör penceresi, L9 raporda adımlar, L10 gerçek hatta hata enjeksiyonu). Her iş üç adım:
 
 1. **Bul:** bilgiyi gerçek kaynaktan çıkar (wrapper kaynağı, INI, servis cevabı); kaynağıyla not et; bulamadığını sor.
 2. **Kodla:** maddede adı geçen yere (`adapter/uts/real.py` TODO'ları, `service/`, projede Sink). Fake tarafı da aynı davranışa getir.
@@ -88,7 +90,12 @@ sınıfı (+ config anahtarları) → `UtsAdapter` eşlemesi → `FakeUtsAdapter
 | Her faz / özellik | `docs/FAZLAR.md`: yeni `## Faz N` (commit'ler, ne geldi, bilerek dışarıda) |
 | Kullanım değişti | `docs/local-ai/kullanim/<konu>.md` (imza → tek satır amaç → kısa örnek; tekrar yok), `docs/USAGE.md` |
 | Genel API eklendi / değişti | `python docs/local-ai/araclar/kapsam_kontrolu.py` **iki bölümü de "yok"** çıkana kadar md'ye ekle; yeni modülü betiğin `MODULES`'ına ekle; yalnızca gerçekten iç olanı `INTERNAL`'a |
-| Arayüz değişti | `docs/UI.md` + `kullanim/12_arayuz.md` / `13_proje_yapisi.md` |
+| Arayüz değişti | `docs/UI.md` + `kullanim/12_arayuz.md` / `13_proje_yapisi.md` + `tools/manual/arayuz.md` (görünüm değiştiyse `tools/manual/img/`) |
+| Test yazarının gördüğü API değişti | `docs/TEST_API.md` + `tools/manual/kod.md` |
+| `tools/manual/*` değişti | `python tools/manual/build.py` (HTML kılavuzlar `docs/kilavuz/`), sonra `python -m pytest tests/test_manual.py` |
+| Katman, thread ya da akış değişti | `docs/DESIGN.md` + `tools/build_architecture.py` → `python tools/build_architecture.py` (`docs/architecture.html`) |
+| Rapor / DOORS çıktısı değişti | `kullanim/16_rapor_doors.md` |
+| Proje dosyaları klasörü varsa (`/mnt/project-files/`) | Aynaları yenile: `local-ai-v23/` + `.zip` (docs/local-ai, skill'ler), `guide/v23/` (kılavuzlar) |
 | Sihirbaz şablonu (`ui/scaffold.py`) değişti | `kullanim/13` klasör tablosu, `kullanim/04` fixtures örneği |
 | Eksik kapandı / yeni eksik | `docs/local-ai/eksikler/acik_noktalar.md` |
 | Bilinen hata | `docs/KNOWN_ISSUES.md` |
@@ -104,6 +111,9 @@ Test yazarın gördüğü bir şey değiştiyse `.claude/skills/asl-test-dev/SKI
 2. İmza / ad değişti mi? → örnek kodu düzelt; örnek gerçekten koşmalı.
 3. Kaldırılan / yasaklanan → çıkar, "yapma" olarak ekle.
 4. "Altyapı sürümü" satırını yeni commit'e çek.
+
+Eski testleri taşıma biçimi de değiştiyse (`Channel`, `BenchTestCase`, `verify_*`, proje düzeni)
+`asl-test-migration/SKILL.md`'deki eşleme tablosunu ve şablonları düzelt, şablonları sihirbaz projesinde koş.
 
 Repo dosyasını düzenle, aynı commit'e koy. Claude.ai'da kayıtlı skill ise `propose_skills` ile öner.
 

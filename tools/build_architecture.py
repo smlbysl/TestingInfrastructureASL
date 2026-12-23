@@ -98,59 +98,64 @@ def sequence(lifelines: list[tuple[str, str]], steps: list[tuple], label: str, c
 
 def context_diagram() -> str:
     b = [
-        box(20, 40, 190, 92, "Test kodu", ["tests/, HardwareTestCase", "projects/ (mesaj tanımı)"], "test"),
-        box(260, 40, 230, 92, "asl_testing", ["mesaj modeli, kanal,", "protokol, RX/TX thread'leri"], "core"),
-        box(560, 40, 190, 92, "UTS", ["Windows HTTP servisi", "POST / GET, config"], "uts"),
+        box(20, 40, 190, 92, "Test kodu", ["pytest, BenchTestCase", "projects/ (mesaj tanımı)"], "test"),
+        box(260, 40, 230, 92, "asl_testing", ["Bench, test katmanı,", "mesaj, kanal, adaptör, Comm"], "core"),
+        box(560, 40, 190, 92, "UTS / COM / UDP", ["UTS: Windows HTTP servisi", "ya da doğrudan seri, UDP"], "uts"),
         box(800, 40, 180, 92, "Hedef donanım", ["test edilen yazılım", "(gömülü)"], "test"),
         arrow(210, 86, 258, 86, "çağrı", ly=78, lx=214),
-        arrow(490, 76, 558, 76, "POST JSON", ly=68, lx=496),
-        arrow(558, 100, 492, 100, "GET JSON", dashed=True, ly=118, lx=496),
+        arrow(490, 76, 558, 76, "gönder", ly=68, lx=496),
+        arrow(558, 100, 492, 100, "al", dashed=True, ly=118, lx=496),
         arrow(750, 76, 798, 76),
         arrow(798, 100, 752, 100, dashed=True),
         f'<text class="al" x="757" y="150">Ethernet, RS422,</text><text class="al" x="757" y="166">MIL-STD-1553</text>',
     ]
-    return svg(1000, 180, "".join(b), "Bağlam: test kodu donanıma UTS üzerinden ulaşır")
+    return svg(1000, 180, "".join(b), "Bağlam: test kodu donanıma istasyonun seçtiği adaptörle ulaşır")
 
 
 def layer_diagram() -> str:
     W = 960
     b = [band(20, 10, W, 64, "Test tarafı", "test"),
-         chip(150, 30, 210, "tests/ , examples/", "CommTestCase, HardwareTestCase"),
-         chip(380, 30, 250, "projects/<proje>/", "kanallar, aileler, mesajlar, tipler"),
+         chip(150, 30, 210, "test_cases/", "pytest ya da BenchTestCase"),
+         chip(380, 30, 250, "lib/project, lib/icd", "kanallar, mesajlar, kurallar, DUT"),
          chip(650, 30, 300, "from asl_testing import ...", "tek giriş: asl_testing/__init__.py"),
 
-         band(20, 90, W, 64, "Giriş ve|servisler", "svc"),
-         chip(150, 110, 220, "comm.py  Comm", "katmanları kurar, open / close"),
-         chip(390, 110, 260, "services/", "CommLogger, ErrorLog, MonitorService"),
-         chip(670, 110, 280, "comm.adapter", "config ve filtre, doğrudan çağrı"),
+         band(20, 90, W, 64, "Bench ve|test", "svc"),
+         chip(150, 110, 250, "bench/  Bench, Station", "kapsamlar, node, DUT, güç, signals"),
+         chip(420, 110, 250, "testing/", "verify, rules, conditions, spec, log"),
+         chip(690, 110, 260, "report/ , ui/", "results.jsonl, asl-report, asl-ui"),
 
-         band(20, 170, W, 64, "Çalışma|zamanı", "run"),
-         chip(150, 190, 150, "TxScheduler", "kanal başına periyot"),
-         chip(310, 190, 150, "RxWatchdog", "RX zaman aşımı"),
-         chip(470, 190, 150, "Dispatcher", "tanıma, decode"),
-         chip(630, 190, 150, "Transport", "kanal ↔ UTS"),
-         chip(790, 190, 160, "UtsClock", "UTS saati tahmini"),
+         band(20, 170, W, 64, "İletişim|girişi", "svc"),
+         chip(150, 190, 220, "comm.py  Comm", "katmanları kurar, open / close"),
+         chip(390, 190, 260, "services/", "CommLogger, ErrorLog, MonitorService"),
+         chip(670, 190, 280, "comm.adapter", "config ve filtre, doğrudan çağrı"),
 
-         band(20, 250, W, 64, "Olaylar", "evt"),
-         chip(150, 270, 260, "EventBus", "publish / subscribe, abone başına thread"),
-         chip(430, 270, 520, "MessageReceived, MessageSent, InvalidReceived, UnknownReceived,",
+         band(20, 250, W, 64, "Çalışma|zamanı", "run"),
+         chip(150, 270, 150, "TxScheduler", "kanal başına periyot"),
+         chip(310, 270, 150, "RxWatchdog", "RX zaman aşımı"),
+         chip(470, 270, 150, "Dispatcher", "tanıma, decode"),
+         chip(630, 270, 150, "Transport", "kanal ↔ adaptör"),
+         chip(790, 270, 160, "UtsClock", "UTS saati tahmini"),
+
+         band(20, 330, W, 64, "Olaylar", "evt"),
+         chip(150, 350, 260, "EventBus", "publish / subscribe, abone başına thread"),
+         chip(430, 350, 520, "MessageReceived, MessageSent, InvalidReceived, UnknownReceived,",
               "WireReceived, WireSent, RxTimeout, RxRestored, RxOverflow, LinkError"),
 
-         band(20, 330, W, 64, "Adaptör", "uts"),
-         chip(150, 350, 400, "adapter/uts/  UtsAdapter: send / receive, config, filtre",
-              "UTS istekleri post / get, read_ / write_; FakeUtsAdapter"),
-         chip(570, 350, 380, "adapter/uts/protocols  Protocol tanımları",
-              "Ethernet, RS422, MIL-1553: encode / decode / simulate"),
+         band(20, 410, W, 64, "Adaptör", "uts"),
+         chip(150, 430, 400, "Adapter: send / receive, okuma thread'leri",
+              "AdapterSet, link/ (Serial, Udp), ReplayAdapter"),
+         chip(570, 430, 380, "uts/  UtsAdapter: Fake, Real; protocols",
+              "UTS: Ethernet, RS422, MIL-1553; config, filtre"),
 
-         band(20, 410, W, 64, "Model", "msg"),
-         chip(150, 430, 300, "channel/  Channel, ChannelSet, Framing",
-              "kanal = interface + protokol adı + framing"),
-         chip(470, 430, 480, "message/  BaseMessageStructure, FieldType, Signature, Registry",
-              "RxState / TxState, MessageHistory, Timing, Direction"),
-         arrow(990, 30, 990, 470, ""),
+         band(20, 490, W, 64, "Model", "msg"),
+         chip(150, 510, 300, "channel/  Channel, ChannelSet, Framing",
+              "kanal = ad + framing"),
+         chip(470, 510, 480, "message/  BaseMessageStructure, FieldType, Signature, Registry",
+              "RxState / TxState, MessageHistory, Fault, Timing, Direction"),
+         arrow(990, 30, 990, 550, ""),
          ]
-    text = '<text class="al" x="993" y="250" transform="rotate(90 993 250)" text-anchor="middle">kullanır</text>'
-    return svg(1010, 490, "".join(b) + text,
+    text = '<text class="al" x="993" y="290" transform="rotate(90 993 290)" text-anchor="middle">kullanır</text>'
+    return svg(1010, 570, "".join(b) + text,
                "Katmanlar: her katman sadece altındakileri kullanır; model katmanı hiçbir şeye bağlı değildir")
 
 
@@ -224,6 +229,7 @@ def tx_sequence() -> str:
         ("Mesaj", "Mesaj", "kopyada: uzunluk, sayaç, CRC", "self"),
         ("Mesaj", "TxScheduler", "raw, image", "ret"),
         ("TxScheduler", "Transport", "send(channel, raw)", "call"),
+        ("TxScheduler", "TxScheduler", "varsa Fault", "note"),
         ("Transport", "Transport", "envelope.on_send", "self"),
         ("Transport", "UtsAdapter", "send(kanal, wire)", "call"),
         ("UtsAdapter", "Protocol", "encode(kanal, wire)", "call"),
@@ -242,7 +248,7 @@ def rx_sequence() -> str:
     lifelines = [("UtsAdapter", "uts"), ("Protocol", "uts"), ("RxSink", "run"), ("Framing", "core"),
                  ("Dispatcher", "run"), ("Mesaj", "msg"), ("EventBus", "evt")]
     steps = [
-        ("UtsAdapter", "UtsAdapter", "kanalın okuma thread'i (UtsRead-<kanal>), her poll_interval", "note"),
+        ("UtsAdapter", "UtsAdapter", "kanalın okuma thread'i (Read-<kanal>), her poll_interval", "note"),
         ("UtsAdapter", "UtsAdapter", "get(path, if, timeout)", "self"),
         ("UtsAdapter", "Protocol", "decode(kanal, öğe)", "call"),
         ("Protocol", "UtsAdapter", "bayt + zaman", "ret"),
@@ -269,7 +275,7 @@ def thread_diagram() -> str:
                                                 "snapshot, rx_history"], "test"),
         box(265, 20, 225, 150, "TX thread'leri", ["kanal başına bir (Tx-<kanal>)", "periyodik mesajlar, _pack, send",
                                                         "_sent, olay yayını"], "run"),
-        box(510, 20, 225, 150, "RX thread'leri", ["adaptör: UtsRead-<kanal>", "(frame okumaz)",
+        box(510, 20, 225, 150, "RX thread'leri", ["adaptör: Read-<kanal>", "(frame okumaz)",
                                                   "get, RxSink, dispatch", "denetçi: zaman aşımı"], "run"),
         box(755, 20, 225, 150, "Abone thread'leri", ["her subscribe için bir", "kendi kuyruğu", "CommLogger, ErrorLog,",
                                                      "Monitor, comm.on_receive"], "evt"),
@@ -392,17 +398,19 @@ def page() -> str:
          "BaseMessageStructure, Dispatcher, RxWatchdog"],
         ["<code>RxState</code> / <code>TxState</code>", "Sayaçlar ve zamanlar (has_new, has_sent, rx_age).", "Mesaj içeriği", "BaseMessageStructure"],
         ["<code>MessageHistory</code>", "Son N alınan paketin kaydı; mark / since / wait_for.", "Kanal, UTS", "BaseMessageStructure, Comm"],
-        ["<code>Channel</code> / <code>ChannelSet</code>", "Bir UTS interface'i: numara, protokol adı, framing; "
-         "bir interface bir kanal kuralı.", "Mesajlar, UTS biçimi", "Proje, Transport, UtsAdapter"],
+        ["<code>Channel</code> / <code>ChannelSet</code>", "Mantıksal hat: yalnızca ad ve framing; aynı ad iki kez kullanılamaz.", "Mesajlar, protokol, interface", "Proje, Transport, UtsAdapter"],
         ["<code>Envelope</code> / <code>Splitter</code>", "Başlık ekleme / çıkarma; akıştan paket ayırma.", "Mesaj, UTS JSON'u", "Transport"],
+        ["<code>Adapter</code> / <code>AdapterSet</code>", "Kanal başına bir satırla (<code>lines</code>) kurulur; okuma thread'leri, manual, flush. Alt sınıf <code>send</code> ve <code>receive</code> yazar. AdapterSet kanalı adaptörüne yollar.", "Mesaj, framing", "Transport, Station"],
+        ["<code>Station</code> / <code>Bench</code>", "İstasyon dosyasından adaptörleri, gücü, node'ları ve DUT'u kurar; run / suite / test kapsamlarını yürütür, sonunda geri alır.", "pytest / unittest", "Test (bench fixture'ı, BenchTestCase)"],
+        ["<code>RuleEngine</code>, <code>verify</code>, <code>log</code>", "Arka plan denetimi, doğrulama, tek log noktası.", "Rapor biçimi", "Bench, test"],
         ["<code>Protocol</code> tanımları", "Bir protokolün UTS biçimi: yol, hattaki baytlar ↔ UTS gövdesi / öğesi (encode, decode, simulate).",
          "Mesaj, signature, envelope, zamanlama", "UtsAdapter"],
-        ["<code>UtsAdapter</code>", "UTS'e ait her şey: protokol tanımları; kanalın protokol adına göre gönderir / alır (send, receive); config ve filtre (kanal ya da mesajla); UTS istekleri (post, get, read_ / write_).", "Mesaj, framing", "Transport, test (comm.adapter)"],
+        ["<code>UtsAdapter</code>", "UTS'e ait her şey: protokol tanımları; kanalın satırındaki protokole göre gönderir / alır (send, receive); config ve filtre (kanal ya da mesajla); UTS istekleri (post, get, read_ / write_).", "Mesaj, framing", "Transport, test (comm.adapter)"],
         ["<code>FakeUtsAdapter</code>", "UTS yerine geçer: gönderilenleri tutar; inject(kanal, ...) ile cihazı oynar, aynı protokol tanımlarını kullanır.", "Gerçek zaman davranışı",
          "Testler, örnekler"],
-        ["<code>Transport</code>", "Kanal ↔ UTS: envelope, kanalın protokolü, splitter.", "Mesaj, signature, zamanlama",
+        ["<code>Transport</code>", "Kanal ↔ adaptör: envelope, splitter.", "Mesaj, signature, zamanlama",
          "TxScheduler"],
-        ["<code>TxScheduler</code>", "Tek seferlik ve periyodik gönderim; kanal başına TX thread'i; mesaj kilidi altında paketleme ve gönderim; sabit takvim (perf_counter); TX olayları.", "UTS JSON'u", "Comm"],
+        ["<code>TxScheduler</code>", "Tek seferlik ve periyodik gönderim; kanal başına TX thread'i; mesaj kilidi altında paketleme ve gönderim; hata enjeksiyonu; sabit takvim (perf_counter); TX olayları.", "UTS JSON'u", "Comm"],
         ["<code>RxWatchdog</code>", "RX zaman aşımı; RX mesajı olup adaptörün okumadığı kanal için bir kez hata. Okuma yapmaz.", "Mesaj tanıma kuralı, okuma", "Comm"],
         ["<code>RxSink</code>", "Okunan paketi işler: RxOverflow, split / envelope, WireReceived, dispatch; kanal başına kilit. Adaptörün okuma thread'inden ve comm.receive'den çağrılır.", "Okuma", "RxWatchdog, UtsAdapter, Comm"],
         ["<code>Dispatcher</code>", "Paketin mesajını bulur, decode eder, sonuç olayını yayınlar; bilinmeyenleri tutar.",
@@ -424,29 +432,44 @@ def page() -> str:
         ["<code>RxOverflow</code>", "RxSink", "UTS GET cevabında isBufferOverflow"],
     ])
     extend = table(["Ne eklenir", "Nerede", "Ne yazılır"], [
-        ["Yeni hat tipi (ör. CAN)", "<code>adapter/uts/protocols.py</code>, <code>adapter/uts/adapter.py</code>, <code>channel/channel.py</code>",
-         "<code>Protocol</code> alt sınıfı (path; gerekirse to_list, to_bytes), <code>UtsAdapter.protocols</code>'a kayıt ve <code>protocol</code> adı o olan kanal sınıfı"],
+        ["UTS'de yeni protokol (ör. CAN)", "<code>adapter/uts/protocols.py</code>, <code>adapter/uts/adapter.py</code>",
+         "<code>Protocol</code> alt sınıfı (path; gerekirse to_list, to_bytes) ve <code>UtsAdapter</code>'a kayıt; istasyonda <code>protocol = \"can\"</code>"],
+        ["Yeni adaptör", "Projede, istasyonda <code>class = \"modül:Sınıf\"</code>", "<code>Adapter</code> alt sınıfı: <code>send</code>, <code>receive</code>"],
+        ["Yeni kural", "Projenin <code>rules.py</code>'si", "<code>@rule</code> fonksiyonu ya da <code>Rule</code> alt sınıfı"],
         ["Yeni özel alan (ör. farklı CRC)", "Projenin <code>types.py</code>'si", "<code>ChecksumType</code> / <code>FieldType</code> alt sınıfı"],
         ["Proje başlığı", "Projenin <code>framing.py</code>'si", "<code>Envelope</code> alt sınıfı (on_send, on_receive, offset)"],
         ["Akış ayırma", "Projenin <code>framing.py</code>'si", "<code>Splitter</code> alt sınıfı (split)"],
-        ["Yeni servis (ör. simülasyon düğümü)", "<code>services/</code>", "<code>comm.subscribe(...)</code> ile olay dinleyen sınıf"],
-        ["Gerçek UTS", "<code>UtsAdapter</code> alt sınıfı", "<code>post</code>, <code>get</code> (eldeki <code>ApiWrapper</code> ile); gerektiğinde <code>read_</code> / <code>write_</code> config ve filtre"],
+        ["Simülasyon düğümü", "Projenin <code>nodes.py</code>'si, istasyonda <code>[nodes]</code>", "<code>Node</code> alt sınıfı"],
+        ["Gerçek UTS", "<code>adapter/uts/real.py</code>", "<code>RealUtsAdapter</code>'ın <code>TODO</code> metotları (<code>docs/local-ai/uts_adapter.md</code>)"],
     ])
     tree = """asl_testing/
   __init__.py        tek import yüzeyi
   comm.py            Comm
-  message/           base, fields, endian (EndianMeta), signature, registry, state, history, timing
-  channel/           channel (Channel, ChannelSet, kanal tipleri), framing (Envelope, Splitter)
-  adapter/           base (Adapter, AdapterError, Received)
-  adapter/uts/       adapter (UtsAdapter), protocols (Protocol tanımları), filters, fake (FakeUtsAdapter)
+  message/           base, fields, endian (EndianMeta), signature, registry, state, history, fault, timing
+  channel/           channel (Channel, ChannelSet), framing (Envelope, Splitter)
+  adapter/           base (Adapter), set (AdapterSet), replay (ReplayAdapter), link/ (Serial, Udp)
+  adapter/uts/       adapter (UtsAdapter), protocols, filters, fake, real (RealUtsAdapter), service/
   runtime/           transport, rx (RxWatchdog), sink (RxSink), tx (TxScheduler), dispatcher, clock, timer (Windows 1 ms)
   events/            bus (EventBus), types
   services/          comm_logger (CommLogger), errors (ErrorLog), monitor/
-projects/example_project/   channels, header (proje, aileler), messages, types, framing
-tests/               base (CommTestCase, HardwareTestCase), test_*.py, conftest.py
-examples/            example, example_send_receive, monitor_demo
-docs/                USAGE, kilavuz/ (arayüz + kod), TEST_API, DESIGN, KNOWN_ISSUES, architecture.html
-tools/               build_architecture.py (bu sayfa)"""
+  bench/             station, bench, node, dut, power, manual, signals, group, variants
+  psu/               cpx400dp, genesys, n5700, scpi, sim
+  testing/           verify, log, rules, conditions, spec, variant, unittest_case, pytest_plugin
+  report/            record, html, doors, docx, procedure, match (asl-report)
+  ui/                asl-ui: sunucu, sihirbaz, header düzenleyici
+projects/            example_project/, variant_example/
+stations/            sim.toml, lab1.toml
+tests/               altyapının testleri
+examples/            example, simulation, bench_example, monitor_demo, report_demo/
+docs/                USAGE, UI, kilavuz/ (arayüz + kod), local-ai/, FAZLAR, TEST_API, DESIGN, KNOWN_ISSUES
+tools/               manual/ (kılavuzların kaynağı), build_architecture.py (bu sayfa)"""
+
+    protocols = table(["Protokol tanımı", "UTS'e giden / gelen", "Not"], [
+        ["<code>EthernetProtocol</code>", "<code>{\"message\": [b0, b1, ...], \"timestamp\": t}</code>", ""],
+        ["<code>Rs422Protocol</code> (<code>/serials</code>)", "<code>{\"message\": [b0, b1, ...], \"timestamp\": t}</code>", "Öğe akış parçası olabilir; splitter böler"],
+        ["<code>Mil1553Protocol</code>", "<code>{\"message\": [rt, subnet, word_count, word, ...]}</code>",
+         "16 bitlik değerler; kanalın <code>byte_order</code>'ı yapının endian'ıyla aynı olmalı"],
+    ])
 
     nav = "".join(f'<a href="#{i}">{t}</a>' for i, t in NAV)
     return f"""<!doctype html>
@@ -454,21 +477,21 @@ tools/               build_architecture.py (bu sayfa)"""
 <meta name="author" content="İsmail Baysal">
 <title>asl_testing Mimarisi</title><style>{CSS}</style></head>
 <body><div class="layout">
-<nav aria-label="İçindekiler"><p class="brand">asl_testing</p><p class="sub">Mimari, v2.1 · İsmail Baysal</p>{nav}</nav>
+<nav aria-label="İçindekiler"><p class="brand">asl_testing</p><p class="sub">Mimari, v2.3 · İsmail Baysal</p>{nav}</nav>
 <main>
 <h1>asl_testing mimarisi</h1>
-<p class="lead">Modüller, aralarındaki ilişkiler ve her birinin sorumluluğu. Kod dalı <code>v2.1-base</code>. Kullanım için
+<p class="lead">Modüller, aralarındaki ilişkiler ve her birinin sorumluluğu. Kod dalı <code>v2.3-adapter-impl</code>. Kullanım için
 <code>docs/USAGE.md</code> ve <code>docs/kilavuz/</code> (kod_kilavuzu.html, arayuz_kilavuzu.html), bilinen sorunlar için <code>docs/KNOWN_ISSUES.md</code>.</p>
 
 <h2 id="genel">Genel bakış</h2>
-<p>asl_testing, donanımda çalışan yazılımı test etmek için mesaj gönderip alan bir Python altyapısıdır. Donanıma doğrudan değil,
-UTS adlı Windows HTTP servisi üzerinden ulaşır. Mesajlar ctypes yapılarıyla tanımlanır; altyapı paketleme, CRC, uzunluk, sayaç,
+<p>asl_testing, donanımda çalışan yazılımı test etmek için mesaj gönderip alan bir Python altyapısıdır. Donanıma
+istasyon dosyasının seçtiği adaptörle ulaşır: UTS adlı Windows HTTP servisi, COM portu, UDP, kayıt ya da simülasyon. Mesajlar ctypes yapılarıyla tanımlanır; altyapı paketleme, CRC, uzunluk, sayaç,
 periyodik gönderim, alım, tanıma ve zaman aşımı işlerini test kodundan alır.</p>
 {context_diagram()}
 <ul>
-<li><b>Test kodu</b> mesaj nesneleriyle ve <code>Comm</code> ile konuşur; her şeyi <code>from asl_testing import ...</code> ile alır.</li>
-<li><b>Proje</b> (<code>projects/</code>) kanalları, mesaj ailelerini, mesajları ve özel alan tiplerini tanımlar.</li>
-<li><b>Altyapı</b> kanal başına thread'ler çalıştırır: periyodik gönderim (TxScheduler, <code>Tx-&lt;kanal&gt;</code>), UTS okuma (adaptörün <code>UtsRead-&lt;kanal&gt;</code> thread'i; kanalları verilmemiş adaptörde RxPoller, <code>Rx-&lt;kanal&gt;</code>) ve zaman aşımı denetçisi (<code>RxWatchdog</code>). Sonuçlar olay olarak yayınlanır.</li>
+<li><b>Test kodu</b> <code>bench</code>, <code>bench.comm</code> ve mesaj nesneleriyle konuşur; her şeyi <code>from asl_testing import ...</code> ile alır.</li>
+<li><b>Proje</b> (<code>lib/project</code>, <code>lib/icd</code>) kanalları, mesaj ailelerini, mesajları ve özel alan tiplerini tanımlar.</li>
+<li><b>Altyapı</b> kanal başına thread'ler çalıştırır: periyodik gönderim (TxScheduler, <code>Tx-&lt;kanal&gt;</code>), okuma (adaptörün <code>Read-&lt;kanal&gt;</code> thread'i) ve zaman aşımı denetçisi (<code>RxWatchdog</code>). Sonuçlar olay olarak yayınlanır.</li>
 </ul>
 {LEGEND}
 
@@ -482,8 +505,7 @@ periyodik gönderim, alım, tanıma ve zaman aşımı işlerini test kodundan al
 <h2 id="model">Mesaj modeli</h2>
 {model_diagram()}
 <ul>
-<li><b>Proje</b> doğrudan <code>BaseMessageStructure</code>'dan türer: bayt sırası (<code>LittleEndianStructure</code> /
-<code>BigEndianStructure</code>), başlık alanları, varsayılan kanal ve zamanlama.</li>
+<li><b>Proje</b> doğrudan <code>BaseMessageStructure</code>'dan türer: bayt sırası (<code>endian=ENDIAN</code>), başlık alanları, varsayılan kanal ve zamanlama.</li>
 <li><b>Aile</b> kendi <code>_signature</code>'ını tanımlar ve kendi <code>Registry</code>'sini açar. <code>_signature = None</code>
 yazan aile kanalıyla tanınır (kanal başına bir RX mesajı).</li>
 <li><b>Mesaj sınıfı</b> yük alanlarını ekler, son alan checksum'dır. Değişken boyda <code>_variable_size = True</code> ve <code>body_size()</code>.</li>
@@ -493,12 +515,7 @@ yazan aile kanalıyla tanınır (kanal başına bir RX mesajı).</li>
 
 <h2 id="bayt">Baytların yolu</h2>
 {bytes_diagram()}
-{table(["Protokol tanımı", "UTS'e giden / gelen", "Not"], [
-        ["<code>EthernetProtocol</code>", "<code>{{\"message\": [b0, b1, ...], \"timestamp\": t}}</code>", ""],
-        ["<code>Rs422Protocol</code> (<code>/serials</code>)", "<code>{{\"message\": [b0, b1, ...], \"timestamp\": t}}</code>", "Öğe akış parçası olabilir; splitter böler"],
-        ["<code>Mil1553Protocol</code>", "<code>{{\"message\": [rt, subnet, word_count, word, ...]}}</code>",
-         "16 bitlik değerler; kanalın <code>byte_order</code>'ı yapının endian'ıyla aynı olmalı"],
-    ])}
+{protocols}
 
 <h2 id="tx">Gönderim akışı</h2>
 {tx_sequence()}
@@ -509,7 +526,7 @@ Test <code>with msg.locked_update():</code> ile birden fazla alanı yazarken gö
 
 <h2 id="rx">Alım akışı</h2>
 {rx_sequence()}
-<p>Paketin kanalı geldiği interface'tir. Envelope kabul etmezse paket o kanalda bilinmeyen olur. Tanıma sırası: önce bütün projelerde signature eşleşmesi, sonra kanalıyla tanınan aile. Eşleşme yoksa paket
+<p>Paketin kanalı, okunduğu satırın kanalıdır. Envelope kabul etmezse paket o kanalda bilinmeyen olur. Tanıma sırası: önce bütün projelerde signature eşleşmesi, sonra kanalıyla tanınan aile. Eşleşme yoksa paket
 <code>comm.unknown</code> listesine ve <code>UnknownReceived</code> olayına gider. Bir paketin işlenmesinde hata olursa
 loglanır, döngü sıradaki pakete geçer.</p>
 
@@ -529,10 +546,9 @@ yayınlayanı ya da diğer aboneleri bekletmez. Sıra: önce hat olayı (<code>W
 
 <h2 id="acik">Açık noktalar</h2>
 <ul>
-<li><b>Gerçek UTS:</b> adaptör henüz yazılmadı (<code>UtsAdapter</code> alt sınıfı, <code>ApiWrapper</code> ile); JSON alan adları, zaman birimi, config / filtre gövdeleri UTS API'sine bağlı.</li>
-<li><b>CAN ve diğer hatlar:</b> protokol ve kanal sınıfı yok; eklemek için bkz. Genişletme noktaları.</li>
-<li><b>K3:</b> özel alan tipleri big-endian mesajda little-endian kalıyor (1553 big-endian projeyi etkiler).</li>
-<li>Diğerleri: <code>docs/KNOWN_ISSUES.md</code>.</li>
+<li><b>Gerçek UTS:</b> <code>RealUtsAdapter</code>'ın wrapper'a bağlı metotları yazılacak (<code>ApiWrapper</code> ile); JSON alan adları, zaman birimi, config / filtre gövdeleri UTS API'sine bağlı.</li>
+<li><b>CAN ve diğer hatlar:</b> UTS protokol tanımı yok; eklemek için bkz. Genişletme noktaları.</li>
+<li>Diğerleri: <code>docs/KNOWN_ISSUES.md</code>, <code>docs/local-ai/eksikler/acik_noktalar.md</code>.</li>
 </ul>
 </main></div></body></html>
 """

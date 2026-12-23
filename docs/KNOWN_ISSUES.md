@@ -2,6 +2,9 @@
 
 Yazar: İsmail Baysal
 
+Son gözden geçirme: 2026-12-23, dal `v2.3-adapter-impl`. Yerel AI'ın yapacağı işler ve arayüz / rapor eksikleri:
+`docs/local-ai/eksikler/acik_noktalar.md`.
+
 Bütün bilinen açıklar tek listede. Her madde: önem, durum, nerede, ne oluyor, önerilen düzeltme.
 Ayrıntılı analiz için kaynak belgeler:
 - `docs/RX_HISTORY_HANDOFF.md` (B1–B15: thread güvenliği, mesaj geçmişi, TX tutarlılığı)
@@ -28,7 +31,7 @@ Durum: **Açık**, **Karar bekliyor**, **Doğrulandı** (ölçümle ya da testle
 ### K1 — Değişken boyda küçük uzunluk değeri RX thread'ini öldürüyordu
 - **Önem:** Kritik — **Durum:** Çözüldü
 - **Nerede:** `LengthType.on_receive` (`asl_testing/message/fields.py`), `validate()` (`message/base.py`),
-  `RxPoller.poll_once()` (`runtime/rx.py`)
+  `RxPoller.poll_once()` (`runtime/rx.py`; bugün okuma adaptörde, işleme `runtime/sink.py` `RxSink`)
 - **Ne oluyordu:** Uzunluk alanı checksum boyundan küçükse (0 veya 1) `_rx_body` negatif dönüyordu,
   `from_buffer_copy(raw, negatif)` `ValueError` fırlatıyordu. İstisna yakalanmadığı için RxPoller thread'i ölüyordu.
 - **Düzeltme:**
@@ -46,6 +49,7 @@ Durum: **Açık**, **Karar bekliyor**, **Doğrulandı** (ölçümle ya da testle
 - **Nerede:** `validate()` yalnızca `len(raw) < beklenen` kontrol ediyor.
 - **Ne oluyor:** Sabit boylu mesajda paketin sonuna eklenen baytlar, değişken boylu mesajda uzunluk alanından
   uzun paket kabul ediliyor.
+- **Bugün:** Fazla bayt `MessageReceived.extra`'dadır; her Bench'teki `ExtraBytes` kuralı uyarı (warn) yazar.
 - **Karar:** Reddedilsin mi? Ethernet'te her paket tek mesaj olduğu için reddetmek mantıklı; akış protokollerinde
   splitter ayırıyor.
 
@@ -134,11 +138,11 @@ Durum: **Açık**, **Karar bekliyor**, **Doğrulandı** (ölçümle ya da testle
 | Konu | Önem | Durum | Not |
 |---|---|---|---|
 | ~~Gerçek UTS adaptörü yok~~ | Yüksek | Çözüldü | Kullanıcı projesinde `UtsAdapter` alt sınıfı olarak HTTP adaptörü yazıldı (`post` / `get` mevcut script nesnesine bağlı). Not: `post` / `get` TX ve RX thread'lerinden aynı anda çağrılır. |
-| Hata enjeksiyonu yok | Özellik | Tasarlandı | `msg.fault` + `Fault.corrupt / resize / flip / raw`; gönderim sırası `pack()` → fault → envelope → UTS. |
+| ~~Hata enjeksiyonu yok~~ | Özellik | Çözüldü (Faz 13) | `msg.inject(Fault...)`; sıra `pack()` → hata → envelope → adaptör. Gerçek hatta denenmedi. |
 | `comm.unsubscribe` kısayolu yok | Düşük | Açık | Şimdilik `comm.bus.unsubscribe(sub)`. |
 | Monitor kayıtları bellekte sınırsız | Orta | Açık | Uzun koşularda üst sınır gerekir. |
 | Monitor zaman ekseni host saati | Düşük | Açık | UTS zamanı değil. |
 | ~~Aynı adreste birden fazla envelope'lu kanalın sırası~~ | Orta | Geçersiz | Her kanal tek bir UTS interface'i (karar); her kanalın kendi RX thread'i var. Aynı interface'e iki kanal tanımlanmıyor. |
-| UTS alım tamponu taşması (yüksek hızlı RX) | Orta | Açık | Varsayılan 10 paket; 200 Hz'de ~50 ms pay. `poll_interval` küçültülür ya da tampon büyütülür; kalıcı çözüm Tasarım 7 (yoklama adaptörde). |
+| UTS alım tamponu taşması (yüksek hızlı RX) | Orta | Açık | Varsayılan 10 paket; 200 Hz'de ~50 ms pay. Okuma artık adaptörde (`Read-<kanal>`, varsayılan 5 ms): adaptörün `poll_interval`'ı küçültülür ya da UTS tamponu büyütülür. |
 | Pure-Python CRC yavaş | Düşük | Açık | 46 bayt ~33 µs; `binascii.crc_hqx` ~0,18 µs. |
-| `tests/conftest.py` pytest ile koşulmadı | Düşük | Açık | Ortamda pytest kurulamıyor; ilk pytest koşusunda doğrulanmalı. |
+| ~~`tests/conftest.py` pytest ile koşulmadı~~ | Düşük | Çözüldü | Bütün testler pytest ile koşuyor. |

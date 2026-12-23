@@ -1,5 +1,8 @@
 # Mesaj Geçmişi (Ring Buffer), Snapshot ve Thread Güvenliği — Devir Notu
 
+> **Tarihsel belge.** `v2.1-base` üzerindeki analiz ve öneridir; anlattığı yapı (`RxPoller`, tek thread) artık yok, öneriler uygulandı.
+> Güncel kullanım: `docs/local-ai/kullanim/01_mesajlar.md` (Geçmiş), sorunların durumu: `docs/KNOWN_ISSUES.md`.
+
 Yazar: İsmail Baysal
 
 > Bu dosya başka bir session'a aktarılmak için hazırlandı. Yeni session bu dosyayı okuyarak konuşmanın

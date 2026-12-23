@@ -13,7 +13,6 @@ Hepsi `(actual, expected, name)` alır, bir `Check` kaydı yazar.
 | `verify_between(a, low, high, name)` | `low <= a <= high` |
 | `verify_less(a, e, name)` / `verify_greater` | `a < e` / `a > e` |
 | `verify_true(a, name)` / `verify_false` | `bool(a)` / `not a` |
-
 | `verify_wait(kaynak, mode=4, timeout=1.0, after=None, name="")` | değer süresinde gelir (aşağıda) |
 
 `verify_*` hata olunca hemen `AssertionError` atar (test durur).
@@ -52,7 +51,8 @@ Alt düzey (altyapı ve eklenti kullanır): `record(name, expected, actual, pass
 
 Altyapıda `step` YOK. Adımlar projenin kendi conftest'inden gelir (şirketteki assertion modülü: `step` hata olunca
 durur, `soft_step` devam eder). `verify_*` ve kural satırları o an açık adımın altına düşer, çünkü standart
-`logging` ile yazılır. Bağlama işi: [assertion_prompt.md](../assertion_prompt.md).
+`logging` ile yazılır. Bağlama işi: [assertion_prompt.md](../assertion_prompt.md). Adımların rapora ve arayüze düşmesi
+(`log.step_begin` / `log.step_end`): [16_rapor_doors.md](16_rapor_doors.md#adımların-kayda-düşmesi).
 
 ## log
 

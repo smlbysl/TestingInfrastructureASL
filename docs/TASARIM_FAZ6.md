@@ -1,5 +1,7 @@
 # Faz 6: sınırlar, ön koşul, olay, kayıt, elle güç
 
+> **Tarihsel belge.** Faz 6'nın tasarım kararlarıdır. Güncel kullanım: `docs/local-ai/kullanim/07_onkosul_olay.md`, `03`, `08`, `09`.
+
 Durum: **uygulandı** (bu belge son tasarımdır; önceki taslaktaki `@transition` / `phase` / `rec` kalktı).
 
 İlke: anlaşılırlık. İşlevler azaltılmadı; her işin tek bir sahibi, her kavramın tek bir adı var.

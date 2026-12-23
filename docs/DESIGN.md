@@ -8,62 +8,66 @@ ICD'ye bağlı mesaj nesneleri oluşturulur; haberleşme UTS (HTTP servisi) üze
 Ayrıntılı tasarım ve yol haritası: "UTS Haberleşme Katmanı – Tasarım ve Yol Haritası" belgesi.
 Kod içindeki yorumlar İngilizce.
 
+Kapsam: bu belgenin üst bölümleri haberleşme çekirdeğini (mesaj, kanal, adaptör, runtime, olaylar) bugünkü haliyle
+anlatır; "Tasarım N" bölümleri o günkü tasarım notlarıdır, durumu başlığında yazar. Bench ve test katmanı:
+`docs/FAZLAR.md` (ne, neden) ve `docs/local-ai/kullanim/` (kullanım).
+
 ## Dosya yapısı
 ```
 asl_testing/                 ÇERÇEVE (projeden bağımsız)
-  __init__.py                kısa erişim: from asl_testing import Comm, EthernetChannel, Timing ...
-  comm.py                    Comm: test tarafının tek giriş noktası
+  __init__.py                tek import yüzeyi: from asl_testing import Comm, Bench, Channel, Timing ...
+  comm.py                    Comm: iletişimin tek giriş noktası
   message/                   1. Mesaj modeli: ne gönderilir
-    base.py                  BaseMessageStructure: init, validate/decode, pack, callout, varsayılanlar
+    base.py                  BaseMessageStructure: init, validate/decode, pack, callout, varsayılanlar, inject
     fields.py                FieldType hook'ları, Length/Counter/Checksum/Ascii
     endian.py                EndianMeta: endian="big" / "little" (mesaj ve özel tipler)
     signature.py             Signature: alan listesinden offset+mask, tek ID
     registry.py              Registry: aile başına kayıtlar, lookup, yer değiştirme kuralı
+    history.py               MessageHistory, Record: son N geçerli paket
+    fault.py                 Fault: bir gönderimi bilerek bozma
     timing.py                Timing(period, tolerance), Direction
     state.py                 RxState (UTS zamanı, yeni paket), TxState
-  channel/                   2. Kanal: nereden gider
-    channel.py               Channel (interface + protokol adı + framing), kanal tipleri, ChannelSet
+  channel/                   2. Kanal: yalnızca ad
+    channel.py               Channel (ad + framing + 1553 byte_order), ChannelSet
     framing.py               Splitter, Envelope, Framing
-  adapter/                   3. Adapter: baytlar cihaza nasıl taşınır
-    base.py                  Adapter (send, receive; config / filtre isteğe bağlı), AdapterError, Received
-  adapter/uts/               UTS'e ait her şey
-    adapter.py               UtsAdapter: mesaj akışı (send, receive), config ve filtre (kanal ya da mesajla),
-                             UTS istekleri (post, get, read_config, write_config, read_filter, write_filter)
-    protocols.py             Protocol (path, timeout, encode, decode, simulate); Ethernet / RS422 / 1553 tanımları
-    filters.py               filtre hesapları (mesaj -> hattaki byte konumu, değer)
-    fake.py                  FakeUtsAdapter: UTS yerine bellekte (posted, inject)
+  adapter/                   3. Adaptör: baytlar cihaza nasıl taşınır
+    base.py                  Adapter(lines): okuma thread'leri, manual, flush; alt sınıf send + receive yazar
+    set.py                   AdapterSet: birden fazla adaptör, kanal -> adaptör
+    replay.py                ReplayAdapter: kayıttan oynatma
+    link/                    LinkAdapter tabanı, SerialAdapter, UdpAdapter
+    uts/                     UtsAdapter, protocols, filters, fake (FakeUtsAdapter), real (RealUtsAdapter, TODO'lu),
+                             service/ (UTS exe, INI, script object)
   runtime/                   4. Çalışma zamanı: ne zaman ve nasıl taşınır
     transport.py             TX: envelope → adaptör; RX: `frames_of` (splitter, envelope)
     sink.py                  RxSink: adaptörün okuduğu paket → WireReceived → dispatch (adaptörün thread'inde)
     rx.py                    RxWatchdog: zaman aşımı, adaptörün okumadığı kanal uyarısı
-    tx.py                    TxScheduler: send (kilit), periyodik gönderim, WireSent
+    tx.py                    TxScheduler: send (kilit), hata enjeksiyonu, periyodik gönderim, WireSent
     dispatcher.py            lookup + decode + olay, unknown listesi
     clock.py                 UtsClock: tahmini UTS "şimdi"si
-  events/                    5. Olaylar
-    types.py                 mesaj ve hat seviyesi olaylar
-    bus.py                   EventBus: abone başına kuyruk + thread
-  services/                  6. Olay aboneleri
-    comm_logger.py           CommLogger: gönderilen ve alınan paketlerin CSV kaydı
-    errors.py                ErrorLog: UTS hataları, RX zaman aşımı, abone hataları (ayrı dosya)
-    monitor/                 MonitorService: mesaj değerlerini zamanla izleme sayfası (canlı / CSV)
-projects/
-  example_project/           PROJEYE ÖZEL (ICD)
-    header.py                ProjectBase (header, varsayılan kanal) ve aileler
-    types.py                 Length16, Counter8, CRC16 ...
-    settings.py              ENDIAN (projenin bayt sırası)
-    channels.py              MyChannels
-    framing.py               örnek EthHeader
-    messages.py              mesaj sınıfları
-examples/                    python -m examples.example (depo kökünden)
-docs/DESIGN.md
+    timer.py                 Windows'ta 1 ms zamanlayıcı
+  events/                    5. Olaylar: types.py, bus.py (EventBus: abone başına kuyruk + thread)
+  services/                  6. Olay aboneleri: comm_logger (traffic.csv), errors (errors.log), monitor/
+  bench/                     7. Masa: station (toml), bench (kapsamlar), node, dut, power, manual,
+                             signals + group + variants (ortak sinyal adları, variant tablosu)
+  psu/                       güç kaynağı sürücüleri: cpx400dp, genesys, n5700, scpi, sim
+  testing/                   8. Test katmanı: verify, log, rules, conditions, spec, variant, unittest_case, pytest_plugin
+  report/                    koşu kaydı (results.jsonl), report.html, DOORS CSV, Word, asl-report
+  ui/                        asl-ui sunucusu, proje sihirbazı, header düzenleyici (ön yüz kaynağı ui/web)
+projects/                    örnekler: example_project/, variant_example/ (A, B, C)
+stations/                    sim.toml, lab1.toml
+examples/                    python -m examples.example (depo kökünden); report_demo/
+docs/, tools/                belgeler; tools/manual (HTML kılavuzlar), tools/build_architecture.py
 ```
 
-Bağımlılık yukarıdan aşağıya: `comm.py` → `services` / `runtime` → `events`, `adapter` → `message`, `channel`.
-`projects/` sadece `message` ve `channel`'ı kullanır.
+Bağımlılık yukarıdan aşağıya: `ui`, `report` → `testing`, `bench` → `comm.py` → `services` / `runtime` → `events`,
+`adapter` → `message`, `channel`. Comm, Bench'i ve test katmanını bilmez. Projenin mesaj tanımları sadece `message` ve
+`channel`'ı kullanır.
 
 ## Katmanlar
 ```
-Test kodu        mesaj nesneleri + Comm (send, start/stop, on_receive, unknown)
+Test kodu        verify, kurallar, mesaj nesneleri
+Bench            istasyondan kurar: adaptörler, Comm, güç, node, DUT; run / suite / test kapsamları
+Comm API         send, start/stop, wait_*, on_receive, unknown
 Comm             katmanları kurar, open/close
 TxScheduler      ne zaman gönderilir        RxSink     adaptörün okuduğunu işler; RxWatchdog: zaman aşımı
                                             Dispatcher registry ile eşleme, decode, olay
@@ -83,15 +87,14 @@ Adapter          çekirdeğin gördüğü sözleşme: send / receive, reads / op
   `add_filter(msg)`, `remove_filter(msg)`; test `comm.adapter` üzerinden kullanır), UTS istekleri (`post`, `get`,
   `read_config`, `write_config`, `read_filter`, `write_filter`; gerçek adaptörde yazılır). `get_` / `set_` kanal ya da
   mesaj alır; `read_` / `write_` UTS'e giden ham istektir (yol, interface).
-- Gerçek UTS için `UtsAdapter`'ın alt sınıfı yazılır: `super().__init__()`, `post`, `get` (eldeki `ApiWrapper` ile),
-  gerektiğinde `read_` / `write_`. `FakeUtsAdapter` aynı sınıftan türer, istekleri bellekte yapar.
+- Gerçek UTS: `RealUtsAdapter` (`adapter/uts/real.py`). Açılış sırası hazır; `ApiWrapper`'a bağlı metotlar `TODO`
+  (`docs/local-ai/uts_adapter.md`). `FakeUtsAdapter` aynı sınıftan türer, istekleri bellekte yapar.
 - Önceki adlar: `UtsClient` + `UtsControl` + `FakeUtsClient` -> `UtsAdapter` + `FakeUtsAdapter`; `comm.control` ->
   `comm.adapter`; `UtsError` -> `AdapterError`; `uts/` -> `adapter/uts/`. `UtsClock` aynı (UTS saatini anlatıyor).
 
 ## Protokol tanımları (`UtsAdapter`)
-- Kanal sadece protokolünün adını taşır (`Channel.protocol`: "ethernet", "rs422", "mil1553"; UTS yolları
-  `ethernet`, `serials`, `mil1553`); UTS'e ait hiçbir şeyi
-  import etmez. Tanımlar `UtsAdapter`'dadır (`adapter/uts/protocols.py`, `UtsAdapter.protocols`): yol, `encode`, `decode`,
+- Kanal protokolünü bilmez; adaptörün satırı söyler (`protocol`: "ethernet", "rs422", "mil1553"; UTS yolları
+  `ethernet`, `serials`, `mil1553`). Tanımlar `UtsAdapter`'dadır (`adapter/uts/protocols.py`, `UtsAdapter.protocols`): yol, `encode`, `decode`,
   `simulate`. Ortak kod `Protocol` temel sınıfında bir kez; 1553 sadece 16 bitlik çeviriyi (`to_list`, `to_bytes`) ekler.
 - `UtsAdapter.send(kanal, bayt)`: tanımı seçer, `encode`, `post(yol, interface, gövde)`, cevaptan gönderim zamanı
   (`sent_time`). `receive(kanal)`: `get`, cevabın `messages` öğelerine `decode`, `isBufferOverflow` → `Polled(received,
@@ -103,7 +106,7 @@ Adapter          çekirdeğin gördüğü sözleşme: send / receive, reads / op
 - Taşma: UTS tamponu ring olarak tutar, GET boşaltır, taşınca sadece bayrak verir (silme isteği yok). RX thread'i uyarı
   loglar, `RxOverflow(kanal)` yayınlar (ErrorLog yazar), paketleri işlemeye devam eder.
 - Gönderim zamanı: `Transport.send` → `(tel, zaman)`, `MessageSent.timestamp` (CSV log'da `uts_time`).
-- Ayarın yeri: 1553 kelime sırası mesaj yapısına bağlı, kanalda (`Mil1553Channel(byte_order=...)`); UTS zaman birimi
+- Ayarın yeri: 1553 kelime sırası mesaj yapısına bağlı, kanalda (`Channel(..., byte_order=...)`); UTS zaman birimi
   UTS'e bağlı, adaptörde (`UtsAdapter(time_unit=...)`, varsayılan 1e-6: mikrosaniye).
 - Protokol mesajı, signature'ı, envelope'u, splitter'ı ve zamanlamayı bilmez. Envelope TX'te `encode`'dan önce
   eklenir; splitter ve envelope RX'te `decode`'dan sonra çalışır (bugünkü gibi).
@@ -112,7 +115,7 @@ Adapter          çekirdeğin gördüğü sözleşme: send / receive, reads / op
   süre içinde cevap yoksa `AdapterError` fırlatır. İstek tekrar denenmez. RS422 süresi baud'dan hesaplanmıyor (sabit).
 - Ethernet ve RS422'nin UTS biçimi bugün aynı (`{"message": [baytlar]}`) ama ayrı sınıflar:
   biri değişirse diğeri etkilenmez.
-- MIL-STD-1553 (`Mil1553Protocol`, `Mil1553Channel`): UTS paketi `[rt, subnet, word_count, word, word, ...]` listesi
+- MIL-STD-1553 (`Mil1553Protocol`): UTS paketi `[rt, subnet, word_count, word, word, ...]` listesi
   olarak taşır, ör. `[30, 1, 3, 0x0001, 0x3344, 0x1122]`. `rt`, `subnet`, `word_count` mesajın ilk alanlarıdır
   (projede `c_uint16`); protokol sadece mesaj baytlarını 16 bitlik değer listesine çevirir ve geri. Değerler
   kontrol edilmez. Tanıma bugünkü signature ile: `Signature("rt", "subnet")`.
@@ -122,22 +125,21 @@ Adapter          çekirdeğin gördüğü sözleşme: send / receive, reads / op
 - Açık: Ethernet ve 1553 cevaplarının seri port ile aynı biçimde olduğu (belgelenmiş olan seri port).
 
 ## Kanal ve framing
-- `Channel`: bir interface = interface numarası + protokol adı + `Framing`
-  (alt sınıflar: `EthernetChannel`, `Rs422Channel`, `Mil1553Channel`; protokol adını belirler, 1553 `byte_order` ekler).
-  IP, port, baud gibi fiziksel ayarlar kanalda yok. Eşitlik kimliğe göre: her kanal bir kez tanımlanır.
+- `Channel(name, framing, byte_order)`: mantıksal hat, yalnızca ad. Ad serbesttir, yorumlanmaz. Protokol, interface
+  numarası, IP, port, baud kanalda yok; adaptörün satırındadır (`lines`, istasyonda `[interfaces]`).
 - `Framing(splitter, envelope)`, ikisi de isteğe bağlı; varsayılanları bir şey yapmaz.
   - Splitter: akış seviyesi; UTS'ten geleni paketlere böler.
   - Envelope: paket seviyesi; `on_send` ekler, `on_receive` çıkarır, kabul etmezse `None` (paket bilinmeyen olur).
-- Proje kanallarını `ChannelSet` ile tanımlar (`project/channels.py`): isimleri verir, sınıf tanımlanırken bir
-  interface'in iki kez kullanılmadığını kontrol eder. `Comm`'a verilmez.
-- Kanal mesaja sınıf varsayılanı olarak verilir (`_channel = MyChannels.CONTROL`); nesne oluştururken verilmez.
-- Bir interface'in tek kanalı var; gelen paketin kanalı her zaman bellidir. Envelope'u kabul etmeyen paket o kanalda
+- Proje kanallarını `ChannelSet` ile tanımlar (`project/channels.py`): isimleri verir, sınıf tanımlanırken aynı
+  adın iki kez kullanılmadığını kontrol eder. `Comm`'a verilmez.
+- Kanal mesaja sınıf varsayılanı olarak (`_channel = MyChannels.CONTROL`) ya da nesne oluştururken (`channel=`) verilir.
+- Bir satır tek kanalındır; gelen paketin kanalı her zaman bellidir. Envelope'u kabul etmeyen paket o kanalda
   unknown olur.
-- Okunan kanallar: adaptöre `channels=` ile verilenler (RX mesajı olmasa da okunur, paketleri unknown olur); her
+- Okunan kanallar: adaptörün satırlarındakiler (`lines`) (RX mesajı olmasa da okunur, paketleri unknown olur); her
   kanal adaptörün kendi okuma thread'inde. Kanal içi paket sırası korunur; farklı kanalların olayları arasında sıra yok.
 ```
-TX:  msg.pack() -> envelope.on_send -> adapter.send(kanal) [protocol.encode -> post(path, interface, timeout) -> sent_time]
-RX:  UtsRead-<kanal>: adapter.receive(kanal) [get(path, interface, timeout) -> items -> protocol.decode, overflow] -> RxSink: splitter -> envelope.on_receive -> Dispatcher
+TX:  msg.pack() -> (varsa Fault) -> envelope.on_send -> adapter.send(kanal) [protocol.encode -> post(path, interface, timeout) -> sent_time]
+RX:  Read-<kanal>: adapter.receive(kanal) [get(path, interface, timeout) -> items -> protocol.decode, overflow] -> RxSink: splitter -> envelope.on_receive -> Dispatcher
 ```
 
 ## Monitor (services/monitor)
@@ -232,7 +234,7 @@ RX:  UtsRead-<kanal>: adapter.receive(kanal) [get(path, interface, timeout) -> i
   (o durumda abone hataları o logger'a gider, bu dosyaya değil).
 
 ## Thread modeli
-- RX: adaptörün kanal başına 1 okuma thread'i (`UtsRead-<kanal>`: GET, `RxSink` ile `WireReceived` ve dispatch,
+- RX: adaptörün kanal başına 1 okuma thread'i (`Read-<kanal>`: GET, `RxSink` ile `WireReceived` ve dispatch,
   adaptörün `poll_interval`'i kadar bekle; `manual=True` ise yok) ve frame'de 1 denetçi (`RxWatchdog`: RX zaman
   aşımları, adaptörün okumadığı kanal için bir kez hata). Frame'in kendi RX thread'i yok (tasarım 7, adım 5).
   Cevap vermeyen bir kanal diğerlerini ve zaman aşımı kontrolünü bekletmez. `UtsClock` bütün okuma thread'lerinden
@@ -257,7 +259,7 @@ RX:  UtsRead-<kanal>: adapter.receive(kanal) [get(path, interface, timeout) -> i
   çağırır, `close` geri verir (birden fazla Comm sayılır). 15,6 ms adımlı saatle `due + period` her uyanışta 3
   gönderimi peş peşe yapıyordu; yüksek çözünürlüklü saatle bu kalktı.
 - UTS alım tamponu: iki GET arasında gelen paketler tampona sığmazsa UTS `isBufferOverflow` verir (`RxOverflow`).
-  Yüksek hızlı RX'te `Comm(poll_interval=...)` küçültülür ya da UTS tampon boyutu büyütülür.
+  Yüksek hızlı RX'te adaptörün `poll_interval`'ı küçültülür ya da UTS tampon boyutu büyütülür.
 - ctypes nesneleri hash'lenemez: scheduler tablosu ve zaman aşımı kümesi `id(msg)` ile tutulur.
 
 ## Mesaj katmanı (özet)
@@ -325,7 +327,6 @@ RX:  UtsRead-<kanal>: adapter.receive(kanal) [get(path, interface, timeout) -> i
   gelince RxPoller thread'i ölüyordu. Artık `LengthType.on_receive` alt sınırı (`min_length`) kontrol ediyor,
   `validate()` hook istisnasında `False` dönüyor, RX döngüsü tek paketteki hatayı loglayıp devam ediyor.
   Ayrıntı: `KNOWN_ISSUES.md` → K1. Paketin sonundaki fazla baytlar (K2) hâlâ karar bekliyor.
-- Sonraki fazlar: sinyal geçmişi + UI köprüsü, CAPL benzeri SimulationNode (on_message, on_timer).
 
 ## Yapılabilecekler (olası iyileştirmeler)
 Zorunlu değil; ihtiyaç olursa ele alınacak fikirler.
@@ -704,7 +705,9 @@ test altyapısının sınıflarını bu kaynaktan üretmek ve tanımı baştan d
   endian gerekiyor mu, kod üretimi mi çalışırken yükleme mi, kaynağın sahibi kim.
 - Kaynak, ortak tek dosya veri tabanı olursa (araçtan bağımsız) bu üretim onun üzerinden yapılır.
 
-## Tasarım 7: Adaptörden bağımsız haberleşme (branch `v2.2-adapter`; adım 1, 2 ve 5 uygulandı)
+## Tasarım 7: Adaptörden bağımsız haberleşme (branch `v2.2-adapter`; devamı Tasarım 9'da uygulandı)
+
+Buradaki adlar o güne aittir (`UtsRead-<kanal>` bugün `Read-<kanal>`; okuma `Adapter` tabanında).
 
 **Amaç:** test altyapısı adaptörden bağımsız olsun; UTS, doğrudan Ethernet, seri (Moxa), CAN aynı yapıyla ve birlikte
 kullanılabilsin. Mevcut yapı en az değişsin; her adımda mevcut testler çalışsın. Gelen paketin işlenmesi için tek davranış
@@ -993,9 +996,10 @@ UTS'te interface başına bir poller (bugün kanal başına bir RX thread'i; bir
 
 **Açık (UTS'den):** REST config anahtarları ve config okunabiliyor mu; INI içeriği (hangi ayarlar INI'de, hangileri REST'te).
 
-## Tasarım 8: Test altyapısı katmanları (not, uygulanmadı)
+## Tasarım 8: Test altyapısı katmanları (tarihsel not; yerini Faz 1-13 aldı)
 
-**Durum:** şimdilik sadece not. Bugünkü yapı güçlü bir haberleşme çekirdeği (`Comm`, mesajlar, adaptör, olaylar) ve
+**Durum:** ihtiyaç karşılandı, yapı buradakinden farklı: `bench/`, `testing/`, `psu/`, `report/` (`docs/FAZLAR.md`).
+Aşağısı o günkü nottur; "bugün" 2026 Aralık başıdır. O günkü yapı güçlü bir haberleşme çekirdeği (`Comm`, mesajlar, adaptör, olaylar) ve
 üstünde ince bir test katmanı (`CommTestCase` / pytest fixture'ları, `expect_*`, `CommLogger`, `ErrorLog`, Monitor).
 Bir test altyapısında bunun yanında aşağıdaki katmanlar gerekebilir. `Comm` genişletilmez; yanına katman eklenir.
 
@@ -1030,7 +1034,7 @@ Test (CommTestCase / pytest)
 Önce bench iskeleti (rapor ve cihazlar ona bağlanır), sonra trace ve rapor, sonra cihazlar ve DUT. Ayrıntı: aşağıda
 "Uygulama sırası".
 
-### pytest ile bütünsel mimari (tasarım, uygulanmadı)
+### pytest ile bütünsel mimari (tarihsel tasarım, bu haliyle uygulanmadı)
 
 Mimari belge: `docs/bench_architecture.html`.
 
@@ -1119,14 +1123,15 @@ Test kodu `with step` yazmak zorunda değildir. Altyapının çağrıları zaman
 
 ## Tasarım 9 (v2.3): Değiştirilebilir ve çoklu adaptör (dal `v2.3-adapter-impl`, uygulandı)
 
-Kapsam yalnızca Comm ve adaptör seçimi. Bench, istasyon dosyası, `via` tablosu ve INI yazımı sonraya kaldı.
+Kapsam yalnızca Comm ve adaptör seçimi. Bench, istasyon dosyası ve `via` tablosu aynı fazda eklendi (`docs/FAZLAR.md` Faz 1),
+INI yazımı `RealUtsAdapter`'da (Faz 9).
 
 - **Kanal yalnızca ad:** `Channel(name, framing, byte_order)`. Ad serbesttir, altyapı yorumlamaz. `Rs422Channel` /
   `EthernetChannel` / `Mil1553Channel`, kanaldaki `protocol` ve `interface` kalktı. `ChannelSet` aynı adın iki kez
   kullanılmasına izin vermez.
 - **Adaptör satırlarla kurulur:** `Adapter(lines)`, `lines = {kanal: {ayarlar}}`. Kanalın hangi adaptörden ve hangi
   ayarla geçtiği kanalda değil, adaptörün satırındadır. UTS satırı: `protocol`, `interface`, isteğe bağlı `config`
-  (açılışta yazılır). İleride istasyon dosyası aynı tabloyu üretir (`"rs422.p0" = {protocol = "rs422", interface = 0}`).
+  (açılışta yazılır). İstasyon dosyası aynı tabloyu üretir (`"rs422.p0" = {protocol = "rs422", interface = 0}`).
 - **Okuma tabanda:** kanal başına `Read-<kanal>` thread'i, `manual`, `poll_interval`, `flush`, `connect` / `disconnect`
   kancaları ve `host_clock` `Adapter`'dadır. Yeni bir adaptör yalnızca `send` ve `receive` yazar.
 - **AdapterSet:** `Comm(AdapterSet([uts, serial]), projects)`. Kanal → adaptör tablosu satırlardan kurulur; bir kanal
