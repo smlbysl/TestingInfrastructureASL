@@ -768,4 +768,8 @@ export const EN: Record<string, string> = {
   "çıkış 1 akım (A)": "output 1 current (A)",
   "çıkış 1 gerilim (V)": "output 1 voltage (V)",
   "İstasyon adı: harf, rakam, _ . -": "Station name: letters, digits, _ . -",
+  "Listede alan adları ve değerleri (projenin mesaj sınıflarıyla çözülür); kapalıyken ham baytlar": "Field names and values in the list (decoded with the project's message classes); off: raw bytes",
+  "Alanlar": "Fields",
+  "{n} mesajın alanları çözülemedi: sınıfları arayüzün okuduğu modüllerde yok (header paketi ve [tool.asl] messages).": "The fields of {n} messages could not be decoded: their classes are not in the modules the interface reads (the header package and [tool.asl] messages).",
+  "Bench → Mesajlar (modülü ekle)": "Bench → Messages (add the module)",
 };

@@ -505,4 +505,8 @@ export interface Decoded {
   valid?: boolean;
   fields?: [string, unknown][];
   error?: string;
+  /** Satırdaki mesaj sınıfı arayüzün okuduğu modüllerde yok ([tool.asl] messages eksik olabilir). */
+  missing_class?: boolean;
+  /** Mesaj sınıfının kendi alanları (header'dan gelmeyenler). */
+  own?: string[];
 }

@@ -199,7 +199,8 @@ class UiTests(Api, unittest.TestCase):
                                                          {"message": "no_such", "data": ""}]})["rows"]
             self.assertEqual(decoded[0]["message"], named[0][4])
             self.assertIn("fields", decoded[0])
-            self.assertEqual(decoded[1]["error"], "unknown message")
+            self.assertIn("no class", decoded[1]["error"])
+            self.assertTrue(decoded[1]["missing_class"])
         m = self.post("/api/measure", {"run": run["id"], "signals": [], "points": 10})
         self.assertTrue(m["streams"])
         stream = m["streams"][0]

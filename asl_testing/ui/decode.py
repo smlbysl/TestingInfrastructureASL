@@ -93,7 +93,8 @@ def decode(cls, raw: bytes) -> dict:
         image = (raw + bytes(ctypes.sizeof(cls)))[:ctypes.sizeof(cls)]
     msg = cls.from_buffer_copy(image)
     return {"message": cls.__name__, "valid": bool(valid),
-            "fields": [[n, _value(getattr(msg, n))] for n in field_names(cls)]}
+            "fields": [[n, _value(getattr(msg, n))] for n in field_names(cls)],
+            "own": [f[0] for f in cls.__dict__.get("_fields_", [])]}
 
 
 def main(argv=None) -> int:
@@ -113,7 +114,9 @@ def main(argv=None) -> int:
         name = row.get("message", "")
         cls = classes.get(name)
         if cls is None:
-            out.append({"message": name, "error": "unknown message"})
+            out.append({"message": name, "error": (
+                f"no class {name!r} in the modules the interface reads (the header package and [tool.asl] messages)"
+                if name and name != "?" else "the row names no message class"), "missing_class": True})
             continue
         try:
             out.append(decode(cls, bytes.fromhex(row.get("data", ""))))

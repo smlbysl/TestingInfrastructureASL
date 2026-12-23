@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { MessageDefinition, RuleViolation, TraceMark, TrafficRecord } from '../types/bench';
 import { ResizableRightPanel } from './ResizableRightPanel';
-import { useT } from '../i18n';
+import { fill, useT } from '../i18n';
 import { copyText, MenuItem, useContextMenu } from './ContextMenu';
 import type { Decoded } from '../live';
 
@@ -37,6 +37,8 @@ interface TrafficMessagesViewProps {
   onSendMessageOnce: (msgId: string) => void;
   /** Canlı mod: satırın alanlarını projenin mesaj sınıflarıyla çözer. */
   onDecode?: (row: TrafficRecord) => Promise<Decoded>;
+  /** Canlı mod: listedeki satırların alanlarını toplu çözer (listede ad=değer gösterilir). */
+  onDecodeMany?: (rows: TrafficRecord[]) => Promise<Decoded[]>;
   live?: boolean;
   /** Canlı mod, Bench açık: gönderim satırları (BenchMessages). */
   benchPanel?: React.ReactNode;
@@ -65,6 +67,7 @@ export const TrafficMessagesView: React.FC<TrafficMessagesViewProps> = ({
   onClearTraffic,
   onSendMessageOnce,
   onDecode,
+  onDecodeMany,
   live = false,
   benchPanel,
   presetQuery,
@@ -93,6 +96,19 @@ export const TrafficMessagesView: React.FC<TrafficMessagesViewProps> = ({
   }, [presetQuery?.n]);
   const [showSteps, setShowSteps] = useState(true);
   const [showLogs, setShowLogs] = useState(false);
+  // Listede alan adları ve değerleri: aynı mesaj + aynı baytlar bir kez çözülür (önbellek)
+  const [showFields, setShowFields] = useState(true);
+  const decodedCache = useRef(new Map<string, Decoded>());
+  const [decodedVersion, setDecodedVersion] = useState(0);
+  const decodeKey = (row: TrafficRecord) => `${row.message}|${row.raw || ''}`;
+  const decodingRef = useRef(false);
+  // mesajın kendi alanları önce, header alanları sonra (gri)
+  const ownFirst = (d: Decoded): [string, unknown][] => {
+    const own = new Set(d.own || []);
+    const f = d.fields || [];
+    return own.size ? [...f.filter(([k]) => own.has(k)), ...f.filter(([k]) => !own.has(k))] : f;
+  };
+  const fieldText = (d: Decoded) => (d.fields || []).map(([k, v]) => `${k}=${typeof v === 'object' ? JSON.stringify(v) : String(v)}`).join('  ');
   const [openMenu, setOpenMenu] = useState<'traffic' | 'filter' | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
@@ -122,13 +138,44 @@ export const TrafficMessagesView: React.FC<TrafficMessagesViewProps> = ({
         !row.message.toLowerCase().includes(q) &&
         !row.values.toLowerCase().includes(q) &&
         !row.channel.toLowerCase().includes(q) &&
-        !(row.test || '').toLowerCase().includes(q)
+        !(row.test || '').toLowerCase().includes(q) &&
+        !(() => {
+          const d = decodedCache.current.get(decodeKey(row));
+          return !!d?.fields && fieldText(d).toLowerCase().includes(q);
+        })()
       ) {
         return false;
       }
       return true;
     });
-  }, [traffic, channelFilter, dirFilter, query, focusTimeSec]);
+  }, [traffic, channelFilter, dirFilter, query, focusTimeSec, query ? decodedVersion : 0]);
+
+  useEffect(() => {
+    if (!showFields || !onDecodeMany || decodingRef.current) return;
+    const seen = new Set<string>();
+    const todo: TrafficRecord[] = [];
+    for (const row of [...filteredTraffic.slice(0, 400), ...traffic.slice(0, 400)]) {
+      const k = decodeKey(row);
+      if (!row.raw || decodedCache.current.has(k) || seen.has(k)) continue;
+      seen.add(k);
+      todo.push(row);
+      if (todo.length >= 200) break;
+    }
+    if (!todo.length) return;
+    decodingRef.current = true;
+    onDecodeMany(todo)
+      .then((out) => todo.forEach((row, i) => decodedCache.current.set(decodeKey(row), out[i] ?? { message: row.message, error: '?' })))
+      .catch((e) => todo.forEach((row) => decodedCache.current.set(decodeKey(row), { message: row.message, error: String(e?.message || e) })))
+      .finally(() => {
+        decodingRef.current = false;
+        setDecodedVersion((v) => v + 1);
+      });
+  }, [filteredTraffic, traffic, showFields, onDecodeMany, decodedVersion]);
+  const missingClasses = useMemo(() => {
+    const names = new Set<string>();
+    decodedCache.current.forEach((d) => d.missing_class && d.message && d.message !== '?' && names.add(d.message));
+    return Array.from(names).sort();
+  }, [decodedVersion]);
 
   // Paketler + adım / doğrulama / kural / log satırları, zamana göre (filtre RX / TX seçiliyse yalnızca paketler)
   type Row = { mark: TraceMark; row?: undefined } | { row: TrafficRecord; mark?: undefined };
@@ -380,6 +427,16 @@ export const TrafficMessagesView: React.FC<TrafficMessagesViewProps> = ({
                 t={focusTimeSec.toFixed(2)} s ±0.5 s ✕
               </button>
             )}
+            {onDecodeMany && (
+              <button
+                type="button"
+                onClick={() => setShowFields((v) => !v)}
+                title={t('Listede alan adları ve değerleri (projenin mesaj sınıflarıyla çözülür); kapalıyken ham baytlar')}
+                className={`px-2 py-0.5 rounded border text-[11px] ${showFields ? 'border-sky-500/50 bg-sky-500/10 text-sky-500' : 'border-slate-200 dark:border-slate-700 text-slate-500'}`}
+              >
+                {t('Alanlar')}
+              </button>
+            )}
             {live && marks.length > 0 && (
               <>
                 <button
@@ -418,6 +475,19 @@ export const TrafficMessagesView: React.FC<TrafficMessagesViewProps> = ({
           </div>
         </div>
 
+        {showFields && missingClasses.length > 0 && (
+          <div className="px-3 py-1.5 border-b border-amber-500/30 bg-amber-500/10 text-[11px] text-amber-700 dark:text-amber-300 flex flex-wrap items-center gap-2 shrink-0">
+            <span>
+              {fill(t('{n} mesajın alanları çözülemedi: sınıfları arayüzün okuduğu modüllerde yok (header paketi ve [tool.asl] messages).'), { n: missingClasses.length })}{' '}
+              <span className="font-mono">{missingClasses.slice(0, 6).join(', ')}{missingClasses.length > 6 ? '…' : ''}</span>
+            </span>
+            {onShowMessageClass && (
+              <button type="button" className="underline" onClick={() => onShowMessageClass(missingClasses[0])}>
+                {t('Bench → Mesajlar (modülü ekle)')}
+              </button>
+            )}
+          </div>
+        )}
         <div className="flex-1 overflow-auto">
           <table className="w-full min-w-[700px] text-left border-collapse font-mono text-xs tabular-nums">
             <thead className="sticky top-0 z-10 bg-slate-100 dark:bg-[#131A27] border-b border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
@@ -480,7 +550,29 @@ export const TrafficMessagesView: React.FC<TrafficMessagesViewProps> = ({
                   <td className="py-2 px-3 text-right text-slate-500 dark:text-slate-400">
                     {row.lengthBytes}
                   </td>
-                  <td className="py-2 px-3 text-slate-700 dark:text-slate-200">{row.values}</td>
+                  {(() => {
+                    const d = showFields && onDecodeMany ? decodedCache.current.get(decodeKey(row)) : undefined;
+                    if (d?.fields)
+                      return (
+                        <td className="py-2 px-3 text-slate-700 dark:text-slate-200 max-w-0 w-full" title={`${fieldText(d)}\n${row.raw || row.values}`}>
+                          <div className="truncate">
+                            {d.valid === false && <span className="text-rose-500 mr-1" title={t('Paket geçersiz (uzunluk ya da checksum).')}>✘</span>}
+                            {ownFirst(d).map(([k, v]) => (
+                              <span key={k} className={`mr-2.5 ${d.own && !d.own.includes(k) ? 'text-slate-400 dark:text-slate-500' : ''}`}>
+                                <span className="text-slate-400">{k}=</span>
+                                {typeof v === 'object' ? JSON.stringify(v) : String(v)}
+                              </span>
+                            ))}
+                          </div>
+                        </td>
+                      );
+                    return (
+                      <td className="py-2 px-3 text-slate-700 dark:text-slate-200" title={d?.error ? `${t('Çözülemedi')}: ${d.error}` : undefined}>
+                        {d?.error && <span className="text-amber-500 mr-1.5">⚠</span>}
+                        {row.values}
+                      </td>
+                    );
+                  })()}
                   <td className="py-2 px-3 text-slate-400 font-sans truncate max-w-[220px]" title={row.test || row.origin}>[{row.origin}]</td>
                 </tr>
                 )

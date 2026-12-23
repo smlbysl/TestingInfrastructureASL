@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Moon,
@@ -387,6 +387,11 @@ export default function App() {
     const r = await L.api<{ rows: L.Decoded[] }>('decode', { rows: [{ message: row.message, data: row.raw || '' }] });
     return r.rows[0];
   };
+
+  const decodeRows = useCallback(async (rows: TrafficRecord[]): Promise<L.Decoded[]> => {
+    const r = await L.api<{ rows: L.Decoded[] }>('decode', { rows: rows.map((row) => ({ message: row.message, data: row.raw || '' })) });
+    return r.rows;
+  }, []);
 
   const relTime = (ts: number) => (runT0Ref.current ? Math.max(0, ts - runT0Ref.current) : 0);
 
@@ -1904,6 +1909,7 @@ export default function App() {
             messages={live ? liveMessages : messages}
             live={live}
             onDecode={live ? decodeRow : undefined}
+            onDecodeMany={live ? decodeRows : undefined}
             presetQuery={tracePreset}
             benchOpen={!!benchSession?.open}
             onShowMessageClass={live ? (name) => { setActiveTab('station'); setStationSubTab((p) => ({ tab: 'messages', n: (p?.n ?? 0) + 1 })); setMessagesFocus((p) => ({ name, n: (p?.n ?? 0) + 1 })); } : undefined}
