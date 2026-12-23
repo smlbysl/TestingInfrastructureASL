@@ -22,6 +22,8 @@ export interface BenchState {
   messages: BenchMessage[];
   classes: { name: string; params: string[] }[];
   question: string;
+  channels?: { channel: string; adapter: string; connected: boolean }[];
+  services?: { name: string; on: boolean }[];
 }
 export interface BenchSessionStatus {
   open: boolean;
@@ -61,6 +63,13 @@ export const BenchMessages: React.FC<{ state: BenchState; cmd: BenchCmd; preset?
   const [cls, setCls] = useState('');
   const [args, setArgs] = useState<Record<string, string>>({});
   const [period, setPeriod] = useState('');
+  // son gönderimin sonucu (mesaj başına): ✓ saat ya da ✗ (neden bildirimde ve Komut geçmişinde)
+  const [sent, setSent] = useState<Record<string, { ok: boolean; at: Date }>>({});
+  const send = async (m: BenchMessage) => {
+    await apply(m);
+    const r: any = await cmd('send', { key: m.key });
+    setSent((x) => ({ ...x, [m.key]: { ok: !!r && r.sent !== false, at: new Date() } }));
+  };
   const params = state.classes.find((c) => c.name === cls)?.params ?? [];
   useEffect(() => {
     // Mesajlar paneli → sağ tık → gönderim satırı ekle: sınıf seçili gelir
@@ -100,8 +109,15 @@ export const BenchMessages: React.FC<{ state: BenchState; cmd: BenchCmd; preset?
                   {m.owner ? ` · ${m.owner === 'ui' ? t('arayüz') : m.owner}` : ''}
                   {m.running ? ` · ${t('gönderiliyor')}` : ''}
                 </div>
+                {sent[m.key] && (
+                  <div className={`font-mono text-[10px] ${sent[m.key].ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500'}`}>
+                    {sent[m.key].ok
+                      ? fill(t('✓ gönderildi {t}'), { t: sent[m.key].at.toLocaleTimeString() })
+                      : fill(t('✗ gönderilemedi {t} (neden: Komut geçmişi)'), { t: sent[m.key].at.toLocaleTimeString() })}
+                  </div>
+                )}
               </div>
-              <button type="button" className={btn} title="comm.send()" onClick={async () => { await apply(m); await cmd('send', { key: m.key }); }}>
+              <button type="button" className={btn} title="comm.send()" onClick={() => void send(m)}>
                 <Send className="w-3 h-3" />
               </button>
               {m.period ? (

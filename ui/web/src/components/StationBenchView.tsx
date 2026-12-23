@@ -124,20 +124,6 @@ interface StationBenchViewProps {
 }
 
 /** Canlı: istasyonda olmayan bir parçanın yeri (DUT, güç kaynağı): kesik çizgili "+ ekle" kartı. */
-const AddCard: React.FC<{ label: string; hint: string; onClick: () => void }> = ({ label, hint, onClick }) => (
-  <button
-    type="button"
-    title={hint}
-    onClick={(e) => {
-      e.stopPropagation();
-      onClick();
-    }}
-    className="flex-1 rounded-md border border-dashed border-slate-300 dark:border-slate-700 hover:border-sky-400 p-3.5 text-left bg-white/60 dark:bg-[#161F30]/60 flex flex-col justify-center gap-1"
-  >
-    <span className="text-xs font-bold text-sky-600 dark:text-sky-400">{label}</span>
-    <span className="text-[10px] text-slate-500 dark:text-slate-400">{hint}</span>
-  </button>
-);
 
 export const StationBenchView: React.FC<StationBenchViewProps> = ({
   station,
@@ -484,8 +470,9 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      setSelection({ kind: 'station' });
                       setOpenMenu(null);
+                      if (liveEditor) return setMainSubTab('file');
+                      setSelection({ kind: 'station' });
                     }}
                     className="w-full px-3 py-1.5 text-left text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2"
                   >
@@ -1075,9 +1062,12 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
                         {/* RIGHT INSIDE BENCH: DUT + PS */}
                         <div className="col-span-5 flex flex-col gap-3">
                           {/* DUT BLOCK */}
-                          {noDut ? (
-                            <AddCard label={t('+ DUT ekle')} hint={t('Bu istasyonda DUT yok ([dut] class). Var olan bir Dut sınıfını seçin ya da yeni DUT yazın.')} onClick={() => quickAdd('dut')} />
-                          ) : (
+                          {noDut && noPower ? (
+                            <div className="rounded-md border border-slate-200 dark:border-slate-800 p-3 text-[10px] text-slate-400 dark:text-slate-500">
+                              {t('Bu istasyonda DUT ve güç kaynağı yok. Eklemek için: Ekle menüsü ya da sağ tık.')}
+                            </div>
+                          ) : null}
+                          {noDut ? null : (
                           <button
                             type="button"
                             onClick={(e) => {
@@ -1109,13 +1099,7 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
                           )}
 
                           {/* PS (POWER SUPPLY) BLOCK */}
-                          {noPower ? (
-                            <AddCard
-                              label={t('+ Güç kaynağı ekle')}
-                              hint={t('Bu istasyonda [power] yok: güç operatöre sorulur (ManualPower). Güç kaynağı eklemek için tıklayın.')}
-                              onClick={() => quickAdd('power')}
-                            />
-                          ) : (
+                          {noPower ? null : (
                           <button
                             type="button"
                             onClick={(e) => {
@@ -1373,7 +1357,7 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
                     >
                       {displayedChannels.map((ch) => {
                         const attachedNodes = station.nodes.filter((n) => n.channel === ch.name);
-                        const devOnBus = ch.attached.some((a) => a.startsWith('DEV'));
+                        const devOnBus = !noDut && ch.attached.some((a) => a.startsWith('DEV'));
                         const splitIdx = Math.ceil(attachedNodes.length / 2) || 1;
                         const topNodes = attachedNodes.slice(0, splitIdx);
                         const bottomNodes = attachedNodes.slice(splitIdx);
@@ -1577,6 +1561,7 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
                   </div>
 
                   {/* Power Supply Line */}
+                  {!noPower && (
                   <div className="pt-4 border-t border-slate-200/80 dark:border-slate-800/80 flex items-center gap-0">
                     <button
                       type="button"
@@ -1639,6 +1624,7 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
                       </div>
                     </button>
                   </div>
+                  )}
                 </div>
               </div>
 
@@ -1941,8 +1927,8 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
             <option value="comm">Comm ({visibleChannels.length} kanal)</option>
             <option value="messages">{t("Comm Mesajları")} ({messages.length})</option>
             <option value="rules_summary">{t("RuleEngine (varsayılan / run / suite / test)")}</option>
-            <option value="dev">DUT (DEV): {dev.state}</option>
-            <option value="psu">PS (Power Supply): {station.power.model}</option>
+            {!noDut && <option value="dev">DUT (DEV): {dev.state}</option>}
+            {!noPower && <option value="psu">PS (Power Supply): {station.power.model}</option>}
             <option value="services_all">{t("Servisler (Tümü)")}</option>
             {visibleChannels.map((c) => (
               <option key={`ch-${c.id}`} value={`channel:${c.id}`}>
@@ -1968,6 +1954,17 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
         }
       >
         <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs">
+          {liveEditor && (
+            <button
+              type="button"
+              onClick={() => setMainSubTab('file')}
+              className="w-full px-2.5 py-1.5 rounded border border-sky-300 dark:border-sky-700 text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/40 text-[11px] font-semibold flex items-center justify-center gap-1.5"
+              title={t('Kalıcı değişiklikler istasyon dosyasına yazılır')}
+            >
+              <Sliders className="w-3.5 h-3.5" />
+              {t('İstasyon dosyasında düzenle')}
+            </button>
+          )}
           {/* 1. Station / Bench Config */}
           {selection.kind === 'station' && (
             <div className="space-y-3.5">

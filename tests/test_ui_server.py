@@ -218,6 +218,22 @@ class UiTests(Api, unittest.TestCase):
         self.assertIn(b"RUN_BEGIN", self.get(f"/api/runs/{run['id']}/file/traffic.csv"))
         with self.assertRaises(urllib.error.HTTPError):
             self.get(f"/api/runs/{run['id']}/file/..%2F..%2Fpyproject.toml")
+        # Report → Rapor oluştur: asl-report for that run, then Raporu aç serves its report.html
+        listed = next(r for r in self.get("/api/runs")["runs"] if r["id"] == run["id"])
+        if listed["has_results"]:
+            made = self.post(f"/api/runs/{run['id']}/make_report")
+            self.assertTrue(made["report"], made)
+            self.assertIn("report.html", made["files"])
+            self.assertTrue(next(r for r in self.get("/api/runs")["runs"] if r["id"] == run["id"])["has_report"])
+            self.assertIn(b"<html", self.get(f"/api/runs/{run['id']}/file/report.html").lower())
+
+    def test_help_guides(self):
+        """Yardım → Arayüz kılavuzu / Kod kılavuzu open docs/kilavuz/*.html; anything else is 404."""
+        self.assertIn(b"<html", self.get("/api/docs/arayuz_kilavuzu").lower())
+        for bad in ("nope", "..%2Fpyproject"):
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.get(f"/api/docs/{bad}")
+            self.assertEqual(caught.exception.code, 404)
 
 
 @unittest.skipUnless(importlib.util.find_spec("tomlkit"), "tomlkit is not installed")
@@ -279,6 +295,36 @@ class InteractiveBenchTests(Api, unittest.TestCase):
         self.post("/api/bench/close")
         traffic = self.get(f"/api/runs/{opened['run']}/traffic?offset=0")["lines"]
         self.assertTrue(any(r[2] == "TX" and r[5] == "0x3300000002" for r in traffic))
+
+    def test_link_and_services_from_the_page(self):
+        """Bench → kanal Kes / Bağlan and servis Kapat / Aç work on the open bench (no more "open the bench" notes)."""
+        opened = self.post("/api/bench/open", {"station": "sim"})
+        bench = self.get("/api/bench")["bench"]
+        channel = bench["channels"][0]["channel"]
+        self.assertTrue(all(c["connected"] for c in bench["channels"]))
+        self.assertEqual([s["name"] for s in bench["services"]], ["CommLogger", "ErrorLog", "MonitorService"])
+        key = self.post("/api/bench/cmd", {"cmd": "create", "class": "comut", "args": [1, 2, 0x33],
+                                           "period": 0.05})["key"]
+        self.post("/api/bench/cmd", {"cmd": "start", "key": key})
+        self.assertEqual(self.post("/api/bench/cmd", {"cmd": "link", "channel": channel, "connect": False}),
+                         {"connected": False})
+        bench = self.get("/api/bench")["bench"]
+        self.assertFalse(next(c for c in bench["channels"] if c["channel"] == channel)["connected"])
+        self.assertFalse(next(m for m in bench["messages"] if m["key"] == key)["running"])      # paused with it
+        self.assertEqual(self.post("/api/bench/cmd", {"cmd": "link", "channel": channel, "connect": True}),
+                         {"connected": True})
+        self.assertTrue(next(m for m in self.get("/api/bench")["bench"]["messages"] if m["key"] == key)["running"])
+        self.assertEqual(self.error("/api/bench/cmd", {"cmd": "link", "channel": "nope", "connect": False}), 400)
+        self.assertEqual(self.post("/api/bench/cmd", {"cmd": "service", "name": "MonitorService", "on": False}),
+                         {"on": False})
+        self.assertFalse(next(s for s in self.get("/api/bench")["bench"]["services"]
+                              if s["name"] == "MonitorService")["on"])
+        self.post("/api/bench/cmd", {"cmd": "service", "name": "CommLogger", "on": False})
+        self.post("/api/bench/cmd", {"cmd": "service", "name": "CommLogger", "on": True})
+        self.post("/api/bench/close")
+        csv_text = self.get(f"/api/runs/{opened['run']}/file/traffic.csv").decode()
+        for kind in ("ADAPTER_DOWN", "ADAPTER_UP", "SERVICE_OFF", "SERVICE_ON"):
+            self.assertIn(f",{kind},", csv_text)
 
     def wait_run(self, timeout=120):
         end = time.time() + timeout

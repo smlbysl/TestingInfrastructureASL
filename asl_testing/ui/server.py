@@ -42,7 +42,10 @@ API (JSON):
     POST /api/bench/open                {station}: opens a Bench in a process of its own (no run may go)
     POST /api/bench/close               closes it
     POST /api/bench/cmd                 {cmd, ...}: power, power_cycle, dut_request, node_set, node_close, node_open,
-                                        create, set, send, start, stop, remove (asl_testing.ui.bench_worker)
+                                        link, service, create, set, send, send_raw, start, stop, remove
+                                        (asl_testing.ui.bench_worker)
+    POST /api/runs/<run>/make_report    asl-report for that run (report.html, doors/*.csv, test_report.docx)
+    GET  /api/docs/<name>               docs/kilavuz/<name>.html (arayuz_kilavuzu, kod_kilavuzu)
     POST /api/bench/answer              {yes}: the answer to a manual step
     GET  /api/source/decorators?path=&cls=&func=   @spec / @precondition / @after_event / @rules of a test or class
     POST /api/source/decorators         {path, cls, func, changes, sha, dry_run}: the diff, or written (backup first)
@@ -88,7 +91,7 @@ from asl_testing.ui.bench_session import BenchSession
 from asl_testing.ui.runs import Runs, split_result, split_station
 
 STATIC = Path(__file__).resolve().parent / "static"
-RUN_FILES = {"traffic.csv", "errors.log", "spec.csv", "results.jsonl"}
+RUN_FILES = {"traffic.csv", "errors.log", "spec.csv", "results.jsonl", "report.html", "test_report.docx"}
 VERSION = "2"
 OUTCOMES = {"PASSED": "passed", "FAILED": "failed", "ERROR": "error", "SKIPPED": "skipped", "UNKNOWN": "error"}
 
@@ -380,6 +383,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(app.tests(refresh=q("refresh") == "1"))
         if parts == ["source"]:
             return self._json({"path": q("path"), "text": app.project.source(q("path"))})
+        if len(parts) == 2 and parts[0] == "docs":            # the HTML guides (Yardım menüsü)
+            return self._send(200, app.project.doc(parts[1]).read_bytes(), "text/html; charset=utf-8")
         if parts == ["runs"]:
             return self._json({"runs": app.runs.list(), "results": str(app.project.results)})
         if len(parts) >= 2 and parts[0] == "runs":
@@ -425,6 +430,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(app.bench.close())
             if parts[1:] == ["bench", "answer"]:
                 return self._json(app.bench.answer(bool(body.get("yes"))))
+            if len(parts) == 4 and parts[1] == "runs" and parts[3] == "make_report":
+                return self._json(app.project.make_report(app.runs._path(parts[2])))
             if parts[1:] == ["bench", "cmd"]:
                 args = {k: v for k, v in body.items() if k != "cmd"}
                 return self._json(app.bench.request(str(body.get("cmd") or ""), **args))

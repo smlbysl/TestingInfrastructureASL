@@ -62,6 +62,8 @@ export async function detectServer(): Promise<boolean> {
   }
 }
 
+export const docUrl = (name: string) => `api/docs/${name}${token ? `?token=${encodeURIComponent(token)}` : ''}`;
+
 export const fileUrl = (run: string, name: string) =>
   `api/runs/${encodeURIComponent(run)}/file/${name}${token ? `?token=${encodeURIComponent(token)}` : ''}`;
 

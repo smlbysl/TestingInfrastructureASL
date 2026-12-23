@@ -61,7 +61,9 @@ class Runs:
 
     def summary(self, run: str) -> dict:
         state = self.state(run)
-        return {"id": run, **{k: v for k, v in state.items() if k not in ("tests", "times", "packets")}}
+        folder = self._path(run)
+        return {"id": run, **{k: v for k, v in state.items() if k not in ("tests", "times", "packets")},
+                "has_report": (folder / "report.html").is_file(), "has_results": (folder / "results.jsonl").is_file()}
 
     def state(self, run: str) -> dict:
         """What the boundary rows of traffic.csv say: station, started, ended, tests and their results."""

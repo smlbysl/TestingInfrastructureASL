@@ -335,10 +335,32 @@ eski dosya `<logs>/.source-backup/` içine kopyalanır; koşu ya da Bench sürer
   servisi Başlat ile ya da kendiniz açın. Durdur yalnızca arayüzün başlattığı süreci kapatır. Durum
   `<logs>/.uts-service.json` içinde tutulur. `is_ready` henüz yazılmadıysa durum "bilinmiyor" görünür.
 
+## Düğmelerin çalışması (23 Aralık akşam)
+
+Kullanıcı isteği: düzen aynı kalsın, ekrandaki düğmeler gerçekten çalışsın.
+
+- **Açık Bench'te Bench sekmesi** gerçek durumu gösterir (`status()` → `channels`, `services`): kanal Kes / Bağlan
+  (`link`: adaptörü kapatır / `adapter.open(comm.rx.sink)` ile yeniden açar, periyodikleri durdurur / sürdürür,
+  `LinkOk` + `RxTimeoutWarning` `rules.suspended` ile susar, `ADAPTER_DOWN` / `ADAPTER_UP` sınır satırı), PSU ON /
+  OFF (`power`), node aç / kapat ve senaryo (`node_set scenario`), servis aç / kapat (`service`: CommLogger /
+  ErrorLog aboneliği, MonitorService spec.csv yazıcısı; `SERVICE_OFF` / `SERVICE_ON`).
+- DUT ve güç kaynağı istasyonda yoksa Bench'te görünmez ("+ ekle" kartları kalktı). Sağ panelde "İstasyon
+  dosyasında düzenle"; panelin ayar alanları canlıda yerel kopyayı değiştirmez, not gösterir.
+- **Menüler:** Bench (aç / kapat, denetle, güç, cycle, `DUT → <durum>`), Araçlar (kural ekle, mesaj gönder,
+  mesaj sınıfları, header, rapor oluştur, testleri topla), Yardım (`GET /api/docs/<ad>` → docs/kilavuz/*.html).
+  Karşılığı olmayan demo maddeleri canlıda yok (Durum / Uygula, IBIT, reset, manual-step denemesi).
+- **Tests & Steps:** renkli kod (`lib/pycode.tsx`), yalnızca seçili testin satırları (dekoratörler dahil) ya da
+  tüm dosya; Run ve Run all ayrı düğmeler.
+- **Trace:** sağ panelde Ayrıntı / Gönder sekmeleri. Etkileşimli gönderimde son sonucun satırı (✓ / ✗).
+- **Üst şerit:** kapalıyken yalnızca istasyon; açılır ve sabitlenir (`localStorage asl-strip-pinned`).
+- **Report:** `POST /api/runs/<koşu>/make_report` (`asl-report <koşu klasörü>`), koşu listesinde `has_report`,
+  `has_results`; `report.html` ve `test_report.docx` koşu dosyası olarak açılır.
+- **İstasyon dosyası:** bölüm kartları açılır kapanır, başlıkta sağ tık ekleme menüsü.
+
 ## Plan durumu
 
 U1-U8 yapıldı: taşıma, istasyon düzenleyici, koşu ve özellik paneli, Trace, Measurement, etkileşimli Bench, rapor,
 dekoratör düzenleme. Sonra: proje sihirbazı (Yeni proje / Aç / Farklı kaydet), header düzenleyici, Bench açıkken
 test koşusu, gerçek kurallar ve ihlaller, variant seçimi, test adımları ve doğrulamalar.
 
-Arayüzde olmayanlar: hata enjekte etme, `asl-report` çıktıları (komut satırından), kod düzenleme.
+Arayüzde olmayanlar: hata enjekte etme, kod düzenleme.

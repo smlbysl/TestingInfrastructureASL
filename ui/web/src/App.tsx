@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
+  ChevronDown,
+  ChevronUp,
+  Pin,
+  PinOff,
   Moon,
   Play,
   RotateCcw,
@@ -150,6 +154,11 @@ export default function App() {
   // sağ tık menülerinden: Trace'te süz, Bench'te gönderim satırı, alt sekmeye geç
   const [tracePreset, setTracePreset] = useState<{ text: string; n: number } | null>(null);
   const [benchPreset, setBenchPreset] = useState<{ cls: string; n: number } | null>(null);
+  // üst şerit: kapalıyken yalnızca istasyon (ve koşu ilerlemesi); açılınca variant/DEV/PSU/Donanım; sabitlenebilir
+  const [stripPinned, setStripPinned] = useState(() => localStorage.getItem('asl-strip-pinned') === '1');
+  const [stripOpen, setStripOpen] = useState(false);
+  useEffect(() => localStorage.setItem('asl-strip-pinned', stripPinned ? '1' : '0'), [stripPinned]);
+  const stripShown = stripPinned || stripOpen;
   const [stationSubTab, setStationSubTab] = useState<{ tab: MainSubTab; n: number } | null>(null);
   const [messagesFocus, setMessagesFocus] = useState<{ name: string; n: number } | null>(null);
   const filterTrace = (text: string) => {
@@ -646,6 +655,34 @@ export default function App() {
 
   const liveBench = live && benchSession?.open ? benchSession.bench : undefined;
   const devState = liveBench?.dut?.state ?? dev.state;
+  // Canlı ve Bench açıkken Bench sekmesi açık Bench'in gerçek durumunu gösterir: kanal bağlantısı, güç çıkışı,
+  // node açık/kapalı ve senaryo, servisler. Kaydedilen istasyon verisi değişmez.
+  const shownStation = useMemo(() => {
+    if (!liveBench) return station;
+    const conn = new Map((liveBench.channels || []).map((c) => [c.channel, c.connected]));
+    const svc = new Map((liveBench.services || []).map((x) => [x.name, x.on]));
+    const nodes = new Map(liveBench.nodes.map((n) => [n.name, n]));
+    return {
+      ...station,
+      channels: station.channels.map((c) => ({ ...c, connected: conn.get(c.name) ?? c.connected })),
+      power: { ...station.power, outputOn: !!liveBench.power.is_on },
+      nodes: station.nodes.map((n) => {
+        const ln = nodes.get(n.name);
+        if (!ln) return n;
+        const sc = ln.attrs.scenario;
+        const list = Array.isArray(ln.attrs.scenarios) ? (ln.attrs.scenarios as string[]) : null;
+        const active = sc === undefined || sc === null ? n.activeScenario : String(sc);
+        return {
+          ...n,
+          enabled: ln.open,
+          activeScenario: active,
+          scenarios: list ?? Array.from(new Set([active, ...n.scenarios])),
+        };
+      }),
+      services: station.services.map((x) => ({ ...x, enabled: svc.get(x.id) ?? x.enabled })),
+    };
+  }, [station, liveBench]);
+  const liveNode = (nodeId: string) => liveBench?.nodes.find((n) => n.name === nodeId);
 
   // Canlı: Trace'teki send() satırın son baytlarını açık Bench'ten gönderir; Bench kapalıysa ya da gönderim
   // başarısızsa nedeni söylenir (eskiden hiçbir şey yapmıyordu).
@@ -663,6 +700,29 @@ export default function App() {
     if (msg.faultInjection !== 'none') notify(t('Fault seçimi bu düğmede uygulanmaz; paket hatasız gönderiliyor.'));
     const r: any = await benchCmd('send_raw', { class: msg.name, data: msg.lastRaw });
     if (r?.sent) notify(tt('{m} gönderildi ({c})', { m: msg.name, c: msg.channel }));
+  };
+
+  const openDoc = async (name: string) => {
+    const w = window.open(L.docUrl(name), '_blank');
+    if (!w) notify(tt('Tarayıcı yeni sekmeyi engelledi: {u}', { u: L.docUrl(name) }));
+  };
+  // Report: seçili koşu için asl-report (report.html, doors/*.csv, python-docx varsa test_report.docx)
+  const makeReport = async (run: string) => {
+    if (!run) return null;
+    notify(tt('{r}: rapor oluşturuluyor (asl-report)…', { r: run }));
+    try {
+      const r = await L.api<{ code: number; files: string[]; report: boolean; notes: string[] }>(`runs/${encodeURIComponent(run)}/make_report`, {});
+      const docx = r.files.some((f) => f.endsWith('.docx'));
+      notify(
+        r.report
+          ? tt('Rapor hazır: {f}', { f: r.files.join(', ') }) + (docx ? '' : ' · ' + t('Word için: pip install python-docx'))
+          : r.notes.slice(-2).join(' · ') || tt('asl-report çıkış kodu {c}', { c: r.code })
+      );
+      return r;
+    } catch (e) {
+      notify(tt('Rapor oluşturulamadı: {e}', { e: (e as Error).message }));
+      return null;
+    }
   };
 
   const notInLive = () => {
@@ -1388,7 +1448,23 @@ export default function App() {
     {
       id: 'bench',
       label: 'Bench',
-      items: [
+      items: live
+        ? [
+            { label: benchSession?.open ? "Bench'i kapat" : "Bench'i aç", hint: `station=${station.id}`, disabled: runOwner !== 'idle', onClick: () => void benchOpenClose(!benchSession?.open) },
+            { label: 'Etkileşimli Bench…', hint: 'Bench → Etkileşimli', onClick: () => { setActiveTab('station'); setStationSubTab((p) => ({ tab: 'live', n: (p?.n ?? 0) + 1 })); } },
+            { separator: true },
+            { heading: 'İstasyon' },
+            { label: 'İstasyonu denetle', hint: `stations/${station.id}.toml`, disabled: runOwner !== 'idle', onClick: () => void stationTool('check') },
+            { label: 'İstasyon dosyası…', hint: 'Bench → İstasyon dosyası', onClick: () => { setActiveTab('station'); setStationSubTab((p) => ({ tab: 'file', n: (p?.n ?? 0) + 1 })); } },
+            { separator: true },
+            { heading: 'Donanım (açık Bench)' },
+            { label: liveBench?.power.is_on ? 'Güç kapat' : 'Güç aç', hint: liveBench?.power.kind === 'manual' ? t('operatöre sorulur') : 'power.on()/off()', disabled: !benchSession?.open, onClick: () => void benchCmd('power', { on: !liveBench?.power.is_on }) },
+            { label: 'Güç kes-aç (power cycle)', hint: liveBench?.dut ? 'dut.restart()' : 'power.cycle()', disabled: !benchSession?.open, onClick: () => void benchCmd('power_cycle') },
+            ...(liveBench?.dut
+              ? liveBench.dut.requests.map((r) => ({ label: tt('DUT → {s}', { s: r }), hint: `dut.request("${r}")`, onClick: () => void benchCmd('dut_request', { state: r }) }))
+              : []),
+          ]
+        : [
         { label: benchOpen ? "Bench'i kapat" : "Bench'i aç", hint: 'Bench.open()/close()', disabled: busy || live, onClick: handleToggleOpenBench },
         { separator: true },
         { heading: 'asl-station' },
@@ -1429,7 +1505,7 @@ export default function App() {
         { heading: 'Bench parçaları' },
         { label: 'Comm, node, güç, servisler…', hint: 'Bench', onClick: () => setActiveTab('station') },
         { label: 'Test bağlamını sıfırla', hint: 'bench.reset()', disabled: busy || live, onClick: () => notify(t('reset: son resetten sonra eklenen aboneler ve kurallar kaldırıldı; run/suite kapsamı korunur.')) },
-      ],
+          ],
     },
     {
       id: 'run',
@@ -1477,10 +1553,20 @@ export default function App() {
     {
       id: 'tools',
       label: 'Araçlar',
-      items: [
+      items: live
+        ? [
+            { label: 'Kural ekle…', hint: 'Rules · @rules', onClick: () => setActiveTab('rules') },
+            { label: 'Mesaj gönder…', hint: 'Bench → Etkileşimli', disabled: !benchSession?.open, onClick: () => { setActiveTab('station'); setStationSubTab((p) => ({ tab: 'live', n: (p?.n ?? 0) + 1 })); } },
+            { label: 'Mesaj sınıfları…', hint: '[tool.asl] messages', onClick: () => { setActiveTab('station'); setStationSubTab((p) => ({ tab: 'messages', n: (p?.n ?? 0) + 1 })); } },
+            { label: 'Header…', hint: 'header.py', onClick: () => { setActiveTab('station'); setStationSubTab((p) => ({ tab: 'header', n: (p?.n ?? 0) + 1 })); } },
+            { separator: true },
+            { label: 'Son koşunun raporunu oluştur', hint: 'asl-report', disabled: !(lastRun || reportRuns[0]?.id) || runOwner !== 'idle', onClick: () => void makeReport(lastRun || reportRuns[0]?.id || '') },
+            { label: 'Testleri yeniden topla', hint: 'pytest --collect-only', disabled: runOwner !== 'idle', onClick: () => loadTests(true).then((n) => notify(tt('{n} test toplandı', { n }))) },
+          ]
+        : [
         { label: 'Kural kodu oluştur…', hint: 'Rules', onClick: () => { setActiveTab('rules'); notify(t('Rules sekmesinde Kurallar → "Kural kodu oluştur…"')); } },
-        { label: 'Manual-step penceresini dene', hint: 'Manual.ask()', disabled: busy || live, onClick: () => { promptManualStep('DEMO', t('Operatör penceresi deneme: devam edilsin mi?')).then((ok) => notify(tt('Operatör cevabı: {a}', { a: ok ? t('Evet') : t('Hayır') }))); } },
-        { label: 'Mesaj gönder (tek sefer)…', hint: 'comm.send()', disabled: !benchOpen || live, onClick: () => setActiveTab('traffic') },
+        { label: 'Manual-step penceresini dene', hint: 'Manual.ask()', disabled: busy, onClick: () => { promptManualStep('DEMO', t('Operatör penceresi deneme: devam edilsin mi?')).then((ok) => notify(tt('Operatör cevabı: {a}', { a: ok ? t('Evet') : t('Hayır') }))); } },
+        { label: 'Mesaj gönder (tek sefer)…', hint: 'comm.send()', disabled: !benchOpen, onClick: () => setActiveTab('traffic') },
         { label: 'İhlalleri temizle', hint: `${violations.length}`, onClick: () => { setViolations([]); setRules((p) => p.map((r) => ({ ...r, violationCount: 0 }))); } },
       ],
     },
@@ -1488,9 +1574,11 @@ export default function App() {
       id: 'help',
       label: 'Yardım',
       items: [
-        { label: 'Kullanım kılavuzu', hint: 'docs/UI.md', onClick: () => notify(t('Kurulum ve kullanım: repoda docs/UI.md (asl-ui).')) },
-        { label: 'Tek donanım sahibi kuralı', onClick: () => notify(t('Koşu sürerken donanım pytest\'tedir; arayüz yalnızca izler. Bench aç/kapat, güç ve istasyon değişikliği kapalıdır.')) },
-        { label: 'Hakkında', hint: live ? `asl-ui · ${project?.name ?? ''}` : 'demo', onClick: () => notify(live ? tt('asl-ui · proje: {r}', { r: project?.root ?? '' }) : t('ASLTestSuite örnek arayüz. Sunucu yok: demo veri gösteriliyor. Gerçek proje için: asl-ui')) },
+        { label: 'Arayüz kılavuzu', hint: 'docs/kilavuz/arayuz_kilavuzu.html', onClick: () => (live ? openDoc('arayuz_kilavuzu') : notify(t('Kurulum ve kullanım: repoda docs/kilavuz/arayuz_kilavuzu.html (asl-ui).'))) },
+        { label: 'Kod kılavuzu', hint: 'docs/kilavuz/kod_kilavuzu.html', onClick: () => (live ? openDoc('kod_kilavuzu') : notify(t('Kod kılavuzu: repoda docs/kilavuz/kod_kilavuzu.html.'))) },
+        { separator: true },
+        { label: 'Tek donanım sahibi kuralı', onClick: () => notify(t("Donanımı aynı anda tek sahip kullanır: bir koşu (VS Code ya da arayüz) ya da arayüzde açık Bench. Bench açıkken Run testleri o Bench'in içinde koşar.")) },
+        { label: 'Hakkında', hint: live ? `asl-ui · ${project?.name ?? ''}` : 'demo', onClick: () => notify(live ? tt('asl-ui · proje: {n} · {r} · Python: {p}', { n: project?.name ?? '', r: project?.root ?? '', p: (project as any)?.python ?? '' }) : t('ASLTestSuite örnek arayüz. Sunucu yok: demo veri gösteriliyor. Gerçek proje için: asl-ui')) },
       ],
     },
   ];
@@ -1611,6 +1699,8 @@ export default function App() {
           <span className="text-slate-500 dark:text-slate-400 shrink-0">
             station=<strong className="text-slate-900 dark:text-white">{station.id}</strong>
           </span>
+          {stripShown && (<>
+          {(!live || variantNames.length > 0) && (<>
           <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
           <span className="text-slate-500 dark:text-slate-400 shrink-0" title={!variantNames.length ? t('Bu projede variant yok ([tool.asl] variants).') : variantLocked ? t('Koşu ya da Bench sürerken variant değişmez.') : t('İstasyon dosyasındaki variant satırı')}>
             variant=
@@ -1633,9 +1723,10 @@ export default function App() {
               <strong className={live ? 'text-slate-400' : 'text-sky-600 dark:text-sky-400'}>{station.variant}</strong>
             )}
           </span>
-          <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
+          </>)}
           {!(live && station.dutClass === '') && (
             <>
+          <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
           <span
             className={
               devState === 'OPERATIONAL'
@@ -1647,9 +1738,10 @@ export default function App() {
           >
             DEV: {devState}
           </span>
-          <span aria-hidden="true" className="text-slate-300 dark:text-slate-700 hidden md:inline">·</span>
             </>
           )}
+          {!(live && station.hasPower === false) && (<>
+          <span aria-hidden="true" className="text-slate-300 dark:text-slate-700 hidden md:inline">·</span>
           <span className="hidden md:inline text-slate-600 dark:text-slate-300">
             PSU:{' '}
             {liveBench
@@ -1658,10 +1750,12 @@ export default function App() {
                 ? `${station.power.measuredVoltageV.toFixed(2)}V / ${station.power.measuredCurrentA.toFixed(2)}A`
                 : 'OFF'}
           </span>
+          </>)}
           <span aria-hidden="true" className="text-slate-300 dark:text-slate-700 hidden lg:inline">·</span>
           <span className="hidden lg:inline text-slate-500 dark:text-slate-400">
             {t('Donanım')}: {liveBench ? t('etkileşimli Bench') : runOwner === 'idle' ? (benchOpen && !live ? t('arayüz') : t('boş')) : runOwner === 'vscode' ? t('pytest (VS Code / terminal)') : t('pytest (arayüzden başlatıldı)')}
           </span>
+          </>)}
           {runProgress && (
             <>
               <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
@@ -1680,6 +1774,24 @@ export default function App() {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          {!stripPinned && (
+            <button
+              type="button"
+              onClick={() => setStripOpen((o) => !o)}
+              title={stripOpen ? t('Ayrıntıyı gizle') : t('Variant, DEV, PSU ve donanım sahibini göster')}
+              className="px-1.5 py-1 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+            >
+              {stripOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setStripPinned((v) => !v)}
+            title={stripPinned ? t('Sabitlemeyi kaldır') : t('Ayrıntıyı hep göster (sabitle)')}
+            className={`px-1.5 py-1 hover:text-slate-800 dark:hover:text-slate-200 ${stripPinned ? 'text-sky-500' : 'text-slate-500 dark:text-slate-400'}`}
+          >
+            {stripPinned ? <PinOff className="w-3.5 h-3.5" /> : <Pin className="w-3.5 h-3.5" />}
+          </button>
           <button
             type="button"
             onClick={handleResetAll}
@@ -1703,7 +1815,7 @@ export default function App() {
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
         {activeTab === 'station' && (
           <StationBenchView
-            station={station}
+            station={shownStation}
             allStations={Object.values(stations)}
             benchOpen={live ? !!benchSession?.open : benchOpen}
             dev={dev}
@@ -1733,10 +1845,17 @@ export default function App() {
             variants={variantNames}
             variantLocked={variantLocked}
             onSelectVariant={(variant: VariantId) => void selectVariant(variant)}
-            onUpdateStation={updateActiveStation}
+            onUpdateStation={live ? () => notify(t('Kalıcı ayarlar istasyon dosyasında değişir: sağ paneldeki "İstasyon dosyasında düzenle" ya da Bench → İstasyon dosyası.')) : updateActiveStation}
             onUpdateDev={(patch) => setDev((prev) => ({ ...prev, ...patch }))}
             onToggleChannelConnection={(chId) => {
-              if (live) return notInLive();
+              if (live) {
+                if (!benchSession?.open) return notInLive();
+                const ch = shownStation.channels.find((c) => c.id === chId);
+                if (!ch) return;
+                return void benchCmd('link', { channel: ch.name, connect: !ch.connected }).then((r: any) => {
+                  if (r) notify(tt(r.connected ? '{c}: adaptör bağlandı' : '{c}: adaptör bağlantısı kesildi (aynı adaptördeki kanallar da)', { c: ch.name }));
+                });
+              }
               updateActiveStation({
                 ...station,
                 channels: station.channels.map((c) =>
@@ -1746,20 +1865,30 @@ export default function App() {
             }}
             onDevAction={handleDevAction}
             onTogglePsuOutput={() => {
-              if (live) return notInLive();
+              if (live) {
+                if (!benchSession?.open) return notInLive();
+                return void benchCmd('power', { on: !liveBench?.power.is_on });
+              }
               updateActiveStation({
                 ...station,
                 power: { ...station.power, outputOn: !station.power.outputOn },
               });
             }}
             onChangePsuTarget={(v, i) => {
+              if (live) return notify(t('Güç kaynağı çıkış değerleri istasyon dosyasında ([power.output.N]) değişir; Bench açılırken yazılır.'));
               updateActiveStation({
                 ...station,
                 power: { ...station.power, setVoltageV: v, setCurrentA: i },
               });
             }}
             onChangeNodeScenario={(nodeId, scenario) => {
-              if (live) return notInLive();
+              if (live) {
+                if (!benchSession?.open) return notInLive();
+                const ln = liveNode(nodeId);
+                if (!ln || !('scenario' in ln.attrs))
+                  return notify(tt('{n}: node sınıfında "scenario" özelliği yok; senaryo seçilemez', { n: nodeId }));
+                return void benchCmd('node_set', { name: nodeId, attr: 'scenario', value: scenario });
+              }
               updateActiveStation({
                 ...station,
                 nodes: station.nodes.map((n) =>
@@ -1768,7 +1897,12 @@ export default function App() {
               });
             }}
             onToggleNodeEnabled={(nodeId) => {
-              if (live) return notInLive();
+              if (live) {
+                if (!benchSession?.open) return notInLive();
+                const ln = liveNode(nodeId);
+                if (!ln) return;
+                return void benchCmd(ln.open ? 'node_close' : 'node_open', { name: nodeId });
+              }
               updateActiveStation({
                 ...station,
                 nodes: station.nodes.map((n) =>
@@ -1777,7 +1911,13 @@ export default function App() {
               });
             }}
             onToggleService={(srvId) => {
-              if (live) return notInLive();
+              if (live) {
+                if (!benchSession?.open) return notInLive();
+                const on = !(liveBench?.services || []).find((x) => x.name === srvId)?.on;
+                return void benchCmd('service', { name: srvId, on }).then((r: any) => {
+                  if (r) notify(tt(on ? '{s} açıldı' : '{s} kapatıldı (koşu dosyasına yazmıyor)', { s: srvId }));
+                });
+              }
               updateActiveStation({
                 ...station,
                 services: station.services.map((s) =>
@@ -1990,6 +2130,11 @@ export default function App() {
                 loadReport(id);
               }}
               fileUrl={(name) => L.fileUrl(reportRun, name)}
+              onMakeReport={async () => {
+                const r = await makeReport(reportRun);
+                await loadReport(reportRun);
+                if (r?.report) window.open(L.fileUrl(reportRun, 'report.html'), '_blank');
+              }}
             />
           ) : <ReportView
             tests={tests}

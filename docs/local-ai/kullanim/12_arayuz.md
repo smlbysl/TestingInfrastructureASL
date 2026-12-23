@@ -121,5 +121,13 @@ Test ve conftest dosyaları her koşuda yeniden okunur, `lib` modülleri okunmaz
 | `variantinfo.py` | Variant adları, kanalları, `has_signal` (`GET /api/variants`) |
 | `rules_edit.py` | Kural ekleme (ifade üretme, import, ortak listeye ya da `@rules`'a yazma) |
 | `uts_service.py` | HttpCom (RealUtsAdapter) servisini başlatma / durdurma / durum |
+| `lib/pycode.tsx` (ui/web) | Tests & Steps kod görünümü: renklendirme, `testRange()` yalnızca seçili test |
 | `ruleinfo.py` | Kuralların okunur özeti (Rules sekmesi, `GET /api/rules`, toplamadaki `rule_info`) |
 | `static/` | Derlenmiş ön yüz (kaynak `ui/web`, React + Vite) |
+
+## Açık Bench komutları (bench_worker)
+
+`link {channel, connect}` (adaptörü kes / bağla, periyodikler durur / sürer, LinkOk ve RX timeout susar,
+`ADAPTER_DOWN/UP`), `service {name, on}` (CommLogger / ErrorLog / MonitorService, `SERVICE_OFF/ON`), `power`,
+`power_cycle`, `dut_request`, `node_set`, `node_close`, `node_open`. `status` artık `channels` ve `services`
+döndürür. Rapor: `POST /api/runs/<koşu>/make_report`; kılavuzlar: `GET /api/docs/arayuz_kilavuzu|kod_kilavuzu`.

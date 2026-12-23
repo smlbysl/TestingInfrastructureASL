@@ -619,9 +619,11 @@ Report'ta koşuyu seçip üç dosyayı indirin. Karşı taraf trafiği `replay` 
 |---|---|
 | Dosya | Yeni proje, Aç, Farklı kaydet, istasyon seçimi, Projeyi yeniden oku, Projeyi VS Code'da aç |
 | Dışa aktar | Son koşunun dosyaları, Test case'ler (JSON), pytest komutunu kopyala |
-| Bench | Durum, Kontrol et |
+| Bench | Bench'i aç / kapat, Etkileşimli Bench, İstasyonu denetle, İstasyon dosyası, Güç aç / kapat, Güç kes-aç, DUT → `<durum>` (DUT'un `go_` istekleri) |
 | Koşu | Tümünü koş, Koşuyu durdur, Seçili test / dosya, Test türü (@spec type) |
 | Görünüm | Sekmeler, dil, tema, trafiği ve ölçümü duraklatma |
+| Araçlar | Kural ekle, Mesaj gönder, Mesaj sınıfları, Header, Son koşunun raporunu oluştur, Testleri yeniden topla |
+| Yardım | Arayüz kılavuzu, Kod kılavuzu (bu sayfalar), Tek donanım sahibi kuralı, Hakkında |
 
 ::: ornek Arayüzde seçtiğiniz koşuyu terminalde yapmak
 Dışa aktar, "pytest komutunu kopyala" seçin ve terminale yapıştırın. Windows PowerShell'de değişkeni ayrı yazın:
@@ -632,6 +634,28 @@ pytest
 ```
 :::
 
+## Açık Bench'te düğmeler
+
+Bench açıkken (Open Bench ya da Bench → Etkileşimli) şu düğmeler gerçek Bench'e komut gönderir:
+
+| Düğme | Ne yapar |
+|---|---|
+| Kanal / adaptör kartı, sağ panelde Connected / Disconnected | O kanalın adaptörünü kapatır ya da yeniden açar. Aynı adaptördeki bütün kanallar birlikte gider. O kanallardaki periyodikler durur ve bağlanınca yeniden başlar. Kopukken `LinkOk` ve RX timeout kuralı susar. `traffic.csv`'ye `ADAPTER_DOWN` / `ADAPTER_UP` satırı yazılır. |
+| PS kartında ON / OFF | `power.on()` / `power.off()` (PSU yoksa operatöre sorulur) |
+| Node aç / kapat, senaryo | `node.close()` / yeniden bağlama; senaryo node sınıfında `scenario` özelliği varsa değişir |
+| Servisler: CommLogger, ErrorLog, MonitorService | Kapatınca o dosyaya (traffic.csv, errors.log, spec.csv) yazmayı bırakır; `SERVICE_OFF` / `SERVICE_ON` satırı yazılır |
+
+Koşu sürerken bu düğmeler kilitlidir. DUT ya da güç kaynağı istasyonda yoksa kartları görünmez; eklemek için Ekle menüsü ya da İstasyon dosyasında sağ tık.
+
+## Ekran ayrıntıları
+
+- **Tests & Steps → Python kodu:** renkli ve yalnızca seçili testin satırları. "Tüm dosya" düğmesi bütün dosyayı gösterir. **Run** seçili testi hemen koşar, **Run all** bütün testleri.
+- **Trace & Messages:** sağ panelde iki sekme var. **Ayrıntı** tıkladığınız paketin alanlarını, **Gönder** etkileşimli Bench'in gönderim listesini gösterir.
+- **Etkileşimli Bench:** her mesajın altında son gönderimin sonucu yazar: `✓ gönderildi <saat>` ya da `✗ gönderilemedi` (neden bildirimde ve Komut geçmişinde).
+- **Üst şerit:** kapalıyken yalnızca `station=` yazar. Ok düğmesi variant, DEV, PSU ve donanım sahibini açar; raptiye bunları hep açık tutar. DUT, PSU ya da variant istasyonda yoksa görünmez.
+- **Report:** "Rapor oluştur" seçili koşu için `asl-report` çalıştırır (report.html, doors/*.csv, python-docx kuruluysa test_report.docx). Rapor varsa "Raporu aç" yeni sekmede açar.
+- **İstasyon dosyası:** her bölüm başlığına tıklayınca açılır / kapanır. Bölüm başlığında sağ tık ekleme menüsünü açar (arayüz, adaptör, güç kaynağı, node, DUT).
+
 ## Henüz çalışmayan alanlar
 
 Bu alanlar ekranda görünür ama canlı projede bir şey yapmaz ya da boş kalır.
@@ -640,8 +664,7 @@ Bu alanlar ekranda görünür ama canlı projede bir şey yapmaz ya da boş kal�
 |---|---|
 | Rules sekmesinde askıya alma / izin düğmeleri | Kodda: `bench.rules.suspended(...)`, `bench.rules.allow(...)` |
 | Signals | Yok |
-| HttpCom Servis URL, Yeni Bench Config Tanımla | İstasyon dosyası görünümü |
-| Bench, Uygula | Gerekmez. Adaptörler ayarlarını Bench açılırken yazar. |
+| Bench'in sağ panelindeki ayar alanları (etiket, URL, adaptör tipi, splitter, filtre, PSU hedefi) | Değiştirince bir not çıkar: kalıcı ayarlar istasyon dosyasındadır. "İstasyon dosyasında düzenle" düğmesi oraya götürür. |
 | Dosya, `local.toml` | Yok. Bu makineye özel istasyonu ayrı bir dosya olarak kopyalayın. |
 | Bozuk paket gönderme | Yok. Kodda: `msg.inject(Fault.bad_checksum())` |
 | İçe aktar, istasyon dosyası | Yalnızca gösterir. Kalıcı olması için dosyayı `stations` klasörüne koyun. |

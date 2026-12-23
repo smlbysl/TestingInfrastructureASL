@@ -257,6 +257,27 @@ class Project:
         """Signals of a run's traffic.csv on one time grid (asl_testing.ui.measure)."""
         return self._json_tool("asl_testing.ui.measure", ["--run", str(run_dir)], {"signals": signals, "points": points})
 
+    def make_report(self, run_dir: Path) -> dict:
+        """asl-report for one run: report.html, doors/*.csv and (with python-docx) test_report.docx in its folder."""
+        if not (run_dir / "results.jsonl").is_file():
+            raise ValueError("this run has no results.jsonl (made before the report records, or no test ended)")
+        proc = subprocess.run([self.python, "-m", "asl_testing.report", str(run_dir), "--root", str(self.root)],
+                              cwd=self.root, env=self.env(), capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=300)
+        files = [Path(line).name for line in proc.stdout.splitlines() if line.strip()]
+        return {"code": proc.returncode, "files": files, "report": (run_dir / "report.html").is_file(),
+                "notes": [line for line in proc.stderr.splitlines() if line.strip()][-20:]}
+
+    def doc(self, name: str) -> Path:
+        """An HTML guide (docs/kilavuz/<name>.html) of the project, else of the asl_testing checkout."""
+        if not name.replace("_", "").isalnum():
+            raise FileNotFoundError(name)
+        for base in (self.root, Path(__file__).resolve().parents[2]):
+            file = base / "docs" / "kilavuz" / f"{name}.html"
+            if file.is_file():
+                return file
+        raise FileNotFoundError(f"docs/kilavuz/{name}.html (not in the project nor in the asl_testing checkout)")
+
     def _json_tool(self, module: str, args: list, request) -> object:
         proc = subprocess.run([self.python, "-m", module, "--root", str(self.root), *args], cwd=self.root,
                               env=self.env(), input=json.dumps(request), capture_output=True, text=True,

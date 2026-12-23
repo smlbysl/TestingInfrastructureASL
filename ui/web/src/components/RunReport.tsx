@@ -12,6 +12,8 @@ export interface RunInfo {
   finished: string | null;
   summary: Record<string, number>;
   running: boolean;
+  has_report?: boolean;
+  has_results?: boolean;
 }
 /** GET /api/runs/<koşu>/report. */
 export interface RunReportData {
@@ -35,6 +37,8 @@ interface Props {
   report: RunReportData | null;
   onSelectRun: (id: string) => void;
   fileUrl: (name: string) => string;
+  /** asl-report ile report.html (+ doors/*.csv, test_report.docx) oluşturur */
+  onMakeReport?: () => Promise<unknown>;
 }
 
 const RESULT_CLASS: Record<string, string> = {
@@ -52,12 +56,14 @@ const reqs = (spec: null | Record<string, string>) =>
     .filter(Boolean);
 
 /** Rapor sekmesi (canlı mod): bir koşunun klasöründen (traffic.csv sınır satırları, spec.csv, errors.log). */
-export const RunReport: React.FC<Props> = ({ runs, run, report, onSelectRun, fileUrl }) => {
+export const RunReport: React.FC<Props> = ({ runs, run, report, onSelectRun, fileUrl, onMakeReport }) => {
   const t = useT();
   const tt = (s: string, v: Record<string, string | number>) => fill(t(s), v);
   const [filter, setFilter] = useState('ALL');
   const [selected, setSelected] = useState('');
   const [showErrors, setShowErrors] = useState(false);
+  const [making, setMaking] = useState(false);
+  const info = runs.find((r) => r.id === run);
   const tests = report?.tests ?? [];
   const count = (r: string) => tests.filter((x) => x.result === r).length;
 
@@ -122,6 +128,29 @@ export const RunReport: React.FC<Props> = ({ runs, run, report, onSelectRun, fil
             </select>
           </div>
           <div className="flex items-center gap-2 shrink-0">
+            {run && info?.has_report && (
+              <a href={fileUrl('report.html')} target="_blank" rel="noreferrer" className="px-2 py-1 rounded border border-sky-300 dark:border-sky-700 font-semibold text-[11px] text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/40 flex items-center gap-1">
+                <FileText className="w-3 h-3" /> {t('Raporu aç')}
+              </a>
+            )}
+            {run && onMakeReport && (
+              <button
+                type="button"
+                disabled={making || !!info?.running || info?.has_results === false}
+                title={info?.has_results === false ? t('Bu koşuda results.jsonl yok: rapor oluşturulamaz') : 'asl-report'}
+                onClick={async () => {
+                  setMaking(true);
+                  try {
+                    await onMakeReport();
+                  } finally {
+                    setMaking(false);
+                  }
+                }}
+                className="px-2 py-1 rounded border border-slate-200 dark:border-slate-700 text-[11px] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 flex items-center gap-1"
+              >
+                <FileText className="w-3 h-3" /> {making ? t('Oluşturuluyor…') : info?.has_report ? t('Raporu yenile') : t('Rapor oluştur')}
+              </button>
+            )}
             {run &&
               ['traffic.csv', 'errors.log', 'spec.csv'].map((f) => (
                 <a key={f} href={fileUrl(f)} target="_blank" rel="noreferrer" className="px-2 py-1 rounded border border-slate-200 dark:border-slate-700 font-mono text-[11px] text-sky-600 dark:text-sky-400 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1">

@@ -24,6 +24,7 @@ import { DefinedConditions, TestProperties } from './TestProperties';
 import { fill, useT } from '../i18n';
 import { copyText, MenuItem, useContextMenu } from './ContextMenu';
 import { TestRules } from './TestRules';
+import { PyCode, testRange } from '../lib/pycode';
 import type { ServerRules } from '../live';
 
 interface TestsStepsViewProps {
@@ -88,6 +89,7 @@ export const TestsStepsView: React.FC<TestsStepsViewProps> = ({
     return map;
   });
   const [centerTab, setCenterTab] = useState<'steps' | 'code'>('steps');
+  const [wholeFile, setWholeFile] = useState(false);
   const [vscodeNotice, setVscodeNotice] = useState<string | null>(null);
   const [openMenu, setOpenMenu] = useState<'run' | null>(null);
   const [ctxMenu, openCtx] = useContextMenu();
@@ -443,11 +445,22 @@ export const TestsStepsView: React.FC<TestsStepsViewProps> = ({
                 <button
                   type="button"
                   disabled={runOwner !== 'idle'}
+                  onClick={() => onRunAll()}
+                  title={t('Tüm Testleri Koş')}
+                  className="px-2.5 py-1 text-xs font-medium rounded border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors flex items-center gap-1 whitespace-nowrap shrink-0"
+                >
+                  <Play className="w-3 h-3 text-sky-500" />
+                  Run all
+                </button>
+                <button
+                  type="button"
+                  disabled={runOwner !== 'idle'}
                   onClick={() => onRunTest(activeTest.id)}
+                  title={t('Seçili Testi Çalıştır')}
                   className="px-2.5 py-1 text-xs font-medium rounded bg-sky-600 hover:bg-sky-500 disabled:opacity-40 text-white transition-colors flex items-center gap-1 whitespace-nowrap shrink-0"
                 >
                   <Play className="w-3 h-3" />
-                  {runOwner === 'vscode' ? 'VS Code' : t("Çalıştır")}
+                  {runOwner === 'vscode' ? 'VS Code' : 'Run'}
                 </button>
               </div>
             </div>
@@ -601,6 +614,14 @@ export const TestsStepsView: React.FC<TestsStepsViewProps> = ({
               <div className="flex-1 min-h-0 flex flex-col bg-[#0D1117] text-slate-100 overflow-hidden">
                 <div className="px-4 py-1.5 border-b border-slate-800 bg-[#0A0E14] flex items-center justify-between text-[11px] shrink-0">
                   <span className="text-slate-400">{t("Salt okunur: kod VS Code'da düzenlenir, arayüz dosyayı yalnızca gösterir.")}</span>
+                  <span className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setWholeFile((w) => !w)}
+                    className="px-2 py-0.5 rounded border border-slate-600 text-slate-300 hover:bg-slate-700/40"
+                  >
+                    {wholeFile ? t('Yalnızca bu test') : t('Tüm dosya')}
+                  </button>
                   <button
                     type="button"
                     onClick={() => handleJumpToVsCode(`${activeTest.file}:${activeTest.line ?? 1}`)}
@@ -608,23 +629,19 @@ export const TestsStepsView: React.FC<TestsStepsViewProps> = ({
                   >
                     {t("VS Code'da aç ↗")}
                   </button>
+                  </span>
                 </div>
-                <div className="flex-1 min-h-0 flex overflow-hidden">
-                <div
-                  aria-hidden="true"
-                  className="w-12 py-4 pr-3 text-right select-none font-mono text-xs leading-6 text-slate-500 bg-[#0A0E14] border-r border-slate-800/80 tabular-nums shrink-0"
-                >
-                  {activeTest.pythonCode.split('\n').map((_, idx) => (
-                    <div key={idx}>{idx + 1}</div>
-                  ))}
-                </div>
-                <textarea
-                  value={activeTest.pythonCode}
-                  readOnly
-                  spellCheck={false}
-                  className="flex-1 w-full h-full p-4 bg-transparent font-mono text-xs leading-6 text-slate-100 resize-none focus:outline-none overflow-auto"
-                />
-                </div>
+                {(() => {
+                  const range = wholeFile ? null : testRange(activeTest.pythonCode, activeTest.line);
+                  const code = range
+                    ? activeTest.pythonCode.split('\n').slice(range.start - 1, range.end).join('\n')
+                    : activeTest.pythonCode;
+                  return code ? (
+                    <PyCode code={code} first={range ? range.start : 1} />
+                  ) : (
+                    <div className="p-4 text-xs text-slate-500">{t('Kaynak okunamadı.')}</div>
+                  );
+                })()}
               </div>
             )}
 

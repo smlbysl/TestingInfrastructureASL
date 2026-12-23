@@ -43,6 +43,7 @@ SIMPLE = (int, float, str, bool, type(None))
 _proto = None                                           # the protocol stream (a copy of the first stdout)
 _proto_in = None                                        # the commands (a copy of the first stdin)
 READ_ONLY = {"status", "answer", "run_stop"}
+SERVICES = ("CommLogger", "ErrorLog", "MonitorService")
 
 
 def _protocol_stream():
@@ -182,6 +183,9 @@ class Worker:
         self.bench.open()
         self.mine: dict = {}                            # key -> message made from the page
         self.closed_nodes: set = set()
+        self.down: dict = {}                            # id(adapter) -> (adapter, the periodics stopped with it)
+        self.services_off: set = set()                  # "CommLogger", "ErrorLog", "MonitorService"
+        self._quiet = None                              # rules.suspended(...) while an adapter is down
         self.testing = False
         self._run_lock = threading.Lock()
 
@@ -232,6 +236,95 @@ class Worker:
                     })
         return rows
 
+    def _channels(self) -> list:
+        """Each channel with its adapter and whether that adapter is connected (Bench → Kanal bağlan / kes)."""
+        out = []
+        for ch in self.bench.adapters.channels:
+            ad = self.bench.adapters.adapter_of(ch)
+            out.append({"channel": str(ch), "adapter": type(ad).__name__, "connected": id(ad) not in self.down})
+        return out
+
+    # ---------------------------------------------------------------- adapter link and services
+
+    def _quiet_rules(self, on: bool) -> None:
+        """While an adapter the user disconnected is down, LinkOk and the RX timeout warning stay quiet."""
+        if on and self._quiet is None:
+            from asl_testing.testing.rules import LinkOk, RxTimeoutWarning
+            keys = [r.key for r in self.bench.rules.all if isinstance(r, (LinkOk, RxTimeoutWarning))]
+            self._quiet = self.bench.rules.suspended(*keys)
+            self._quiet.__enter__()
+        elif not on and self._quiet is not None:
+            self._quiet.__exit__(None, None, None)
+            self._quiet = None
+
+    def link(self, channel_name: str, connect: bool) -> dict:
+        """Disconnects / connects the adapter of a channel (all its channels); the bench stays open.
+
+        Disconnect: the periodics on its channels stop (they start again on connect), the adapter's reading stops
+        and disconnect() is called; the boundary line ADAPTER_DOWN goes to traffic.csv. Connect: open() again.
+        """
+        from asl_testing.adapter.set import _HostTimeSink
+        b = self.bench
+        ch = next((c for c in b.adapters.channels if str(c) == channel_name), None)
+        if ch is None:
+            raise ValueError(f"no channel {channel_name!r} in this station")
+        ad = b.adapters.adapter_of(ch)
+        mine = set(map(str, ad.channels))
+        name = type(ad).__name__
+        if not connect:
+            if id(ad) in self.down:
+                return {"connected": False}
+            stopped = [m for m in self._all_tx() if str(m._channel) in mine and b.comm.tx.is_running(m)]
+            for m in stopped:
+                b.comm.stop(m)
+            self._quiet_rules(True)
+            ad.close()
+            if ad in b.adapters._opened:
+                b.adapters._opened.remove(ad)
+            self.down[id(ad)] = (ad, stopped)
+            b.marker("ADAPTER_DOWN", f"{name}: {', '.join(sorted(mine))}")
+            return {"connected": False}
+        if id(ad) not in self.down:
+            return {"connected": True}
+        _, stopped = self.down[id(ad)]
+        clock = b.adapters._clocks.get(id(ad))
+        sink = b.comm.rx.sink
+        ad.open(sink if clock is None else _HostTimeSink(sink, clock))      # an error here: stays down, says why
+        b.adapters._opened.append(ad)
+        del self.down[id(ad)]
+        for m in stopped:
+            b.comm.start(m)
+        b.marker("ADAPTER_UP", f"{name}: {', '.join(sorted(mine))}")
+        if not self.down:
+            self._quiet_rules(False)
+        return {"connected": True}
+
+    def service(self, name: str, on: bool) -> dict:
+        """CommLogger / ErrorLog: their subscription off / on; MonitorService: spec.csv lines off / on."""
+        b = self.bench
+        if name not in SERVICES:
+            raise ValueError(f"no service {name!r}")
+        if on == (name not in self.services_off):
+            return {"on": on}
+        if name == "MonitorService":
+            if on:
+                b._spec_csv, self._spec_off = getattr(self, "_spec_off", None), None
+            else:
+                self._spec_off, b._spec_csv = b._spec_csv, None
+        else:
+            logger = next((x for x in b._loggers if type(x).__name__ == name), None)
+            if logger is None:
+                raise ValueError(f"{name} does not run in this bench (no log folder)")
+            if on:
+                logger._sub = b.comm.subscribe(object, logger._on_event)
+            else:
+                b.marker("SERVICE_OFF", name)          # written before CommLogger stops
+                b.comm.bus.unsubscribe(logger._sub)
+        (self.services_off.discard if on else self.services_off.add)(name)
+        if on:
+            b.marker("SERVICE_ON", name)
+        return {"on": on}
+
     def _classes(self) -> list:
         out, seen = [], set()
         for base in self.bases:
@@ -268,6 +361,8 @@ class Worker:
                       "is_on": power.is_on, "outputs": getattr(power, "outputs", None)},
             "dut": dut, "nodes": nodes, "messages": self._messages(), "classes": self._classes(),
             "question": self.question,
+            "channels": self._channels(),
+            "services": [{"name": n, "on": n not in self.services_off} for n in SERVICES],
             "rules": [{"key": r.key, "severity": r.severity} for r in b.rules.all],
         }
 
@@ -360,6 +455,10 @@ class Worker:
                 raise ValueError("the station has no [dut]")
             b.dut.request(str(req["state"]), timeout=req.get("timeout"))
             return {"state": b.dut.state}
+        if cmd == "link":
+            return self.link(str(req["channel"]), bool(req.get("connect")))
+        if cmd == "service":
+            return self.service(str(req["name"]), bool(req.get("on")))
         if cmd == "node_set":
             node = b.node(str(req["name"]))
             setattr(node, str(req["attr"]), req.get("value"))
@@ -423,6 +522,9 @@ class Worker:
         raise ValueError(f"unknown command {cmd!r}")
 
     def close(self) -> None:
+        if getattr(self, "_spec_off", None) is not None:      # spec.csv turned off: closed with the others
+            self.bench._spec_csv, self._spec_off = self._spec_off, None
+        self._quiet_rules(False)
         self.bench.close()
 
 

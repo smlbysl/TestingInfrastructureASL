@@ -5,6 +5,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Check,
+  ChevronDown,
+  ChevronRight,
   Copy,
   FileCode,
   Lock,
@@ -134,18 +136,35 @@ const Field: React.FC<{ label: string; value: any; placeholder?: string; disable
   </label>
 );
 
-const Card: React.FC<{ title: string; hint?: string; right?: React.ReactNode; children: React.ReactNode }> = ({ title, hint, right, children }) => (
-  <section className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101622]">
-    <header className="px-3 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-      <div>
-        <h3 className="text-xs font-semibold text-slate-800 dark:text-slate-100">{title}</h3>
-        {hint && <p className="text-[10px] text-slate-400 mt-0.5">{hint}</p>}
-      </div>
-      {right}
-    </header>
-    <div className="p-3">{children}</div>
-  </section>
-);
+/** Bölüm kartı: başlığa tıklayınca açılır / kapanır; başlıkta sağ tık `menu` (ör. ekleme) açar. */
+const Card: React.FC<{
+  title: string;
+  hint?: string;
+  right?: React.ReactNode;
+  count?: number;
+  onMenu?: (e: React.MouseEvent) => void;
+  children: React.ReactNode;
+}> = ({ title, hint, right, count, onMenu, children }) => {
+  const [open, setOpen] = useState(true);
+  return (
+    <section className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101622]" onContextMenu={onMenu}>
+      <header className={`px-3 py-2 ${open ? 'border-b border-slate-200 dark:border-slate-800' : ''} flex items-center justify-between gap-2`}>
+        <button type="button" onClick={() => setOpen((o) => !o)} className="flex items-start gap-1.5 text-left min-w-0">
+          {open ? <ChevronDown className="w-3.5 h-3.5 mt-px text-slate-400 shrink-0" /> : <ChevronRight className="w-3.5 h-3.5 mt-px text-slate-400 shrink-0" />}
+          <span className="min-w-0">
+            <h3 className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+              {title}
+              {count !== undefined && <span className="ml-1.5 font-mono font-normal text-slate-400">({count})</span>}
+            </h3>
+            {hint && open && <p className="text-[10px] text-slate-400 mt-0.5">{hint}</p>}
+          </span>
+        </button>
+        {open && right}
+      </header>
+      {open && <div className="p-3">{children}</div>}
+    </section>
+  );
+};
 
 const AddSetting: React.FC<{ disabled?: boolean; onAdd: (key: string, value: any) => void }> = ({ disabled, onAdd }) => {
   const t = useT();
@@ -580,6 +599,8 @@ export const StationEditor: React.FC<Props> = ({
         <div className="space-y-4 min-w-0">
           {/* interfaces */}
           <Card
+            count={rows.filter((r) => r.line).length}
+            onMenu={readOnly || !schema ? undefined : (e) => openCtx(e, [{ label: t('Adaptör / kanal bağlantısı ekle'), hint: '[interfaces]', onClick: () => setParts('adapter') }], t('Arayüzler'))}
             title={t('Arayüzler (kanal → via)')}
             hint={t('Her satır projenin bir kanalı; via onu neyin taşıdığını söyler: sim, udp, serial, httpcom ya da kendi adaptörün ([<via>] class).')}
           >
@@ -735,6 +756,7 @@ export const StationEditor: React.FC<Props> = ({
                 </button>
               </div>
             }
+            onMenu={readOnly ? undefined : (e) => openCtx(e, [{ label: t('Yeni adaptör…'), hint: 'adapters/<ad>.py', onClick: () => setNewAdapter(true) }, { label: t('Adaptör / kanal bağlantısı ekle'), hint: '[interfaces]', disabled: !schema, onClick: () => setParts('adapter') }], t('Adaptörler'))}
             title={t('Adaptörler (via bölümleri)')} hint={t('[<via>]: o via\'nın adaptörünün ayarları; class = "modül:ad" kendi adaptörünü verir. Boş alan: varsayılan (gri).')}>
             <div className="space-y-3">
               {usedVias.length === 0 && <p className="text-[11px] text-slate-400">—</p>}
@@ -792,6 +814,7 @@ export const StationEditor: React.FC<Props> = ({
 
           {/* power */}
           <Card
+            onMenu={readOnly || !schema ? undefined : (e) => openCtx(e, [{ label: power ? t('Güç kaynağını değiştir…') : t('Güç kaynağı ekle…'), hint: '[power]', onClick: () => setParts('power') }], t('Güç kaynağı'))}
             title={t('Güç kaynağı')}
             hint={t('bench.power: DUT beslemesi. Çıkış değerleri Bench açılırken yazılır.')}
             right={
@@ -948,6 +971,8 @@ export const StationEditor: React.FC<Props> = ({
 
           {/* nodes */}
           <Card
+            count={Object.keys(nodes).length}
+            onMenu={readOnly || !schema ? undefined : (e) => openCtx(e, [{ label: t('Node ekle…'), hint: '[nodes]', onClick: () => setParts('node') }], t("Node'lar"))}
             title={t('Node\'lar (simüle birimler)')}
             hint={t('[nodes] ad = "modül:Sınıf". Gerçek masada node olmaz (gerçek birimler cevap verir). Satırı silmek node\'u kapatır.')}
             right={
@@ -1002,7 +1027,7 @@ export const StationEditor: React.FC<Props> = ({
           </Card>
 
           {/* dut */}
-          <Card title="DUT" hint={t('[dut] class = "modül:Sınıf": cihazın durumunu izleyen sınıf (bench.dut). Boş: DUT yok.')}>
+          <Card onMenu={readOnly || !schema ? undefined : (e) => openCtx(e, [{ label: t('DUT ekle / değiştir…'), hint: '[dut]', onClick: () => setParts('dut') }], 'DUT')} title="DUT" hint={t('[dut] class = "modül:Sınıf": cihazın durumunu izleyen sınıf (bench.dut). Boş: DUT yok.')}>
             <Field
               label="class"
               value={data.dut?.class}

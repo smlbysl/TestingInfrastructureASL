@@ -79,9 +79,12 @@ export const TrafficMessagesView: React.FC<TrafficMessagesViewProps> = ({
   const [ctxMenu, openCtx] = useContextMenu();
   const t = useT();
   const [selected, setSelected] = useState<TrafficRecord | null>(null);
+  // sağ panel: Ayrıntı (seçili paket + mesaj listesi) | Gönder (etkileşimli Bench) — ikisi üst üste binmesin
+  const [rightTab, setRightTab] = useState<'detail' | 'send'>('detail');
   const [decoded, setDecoded] = useState<Decoded | null>(null);
   const pick = (row: TrafficRecord) => {
     setSelected(row);
+    setRightTab('detail');
     setDecoded(null);
     if (onDecode) onDecode(row).then(setDecoded).catch((e) => setDecoded({ message: row.message, error: String(e?.message || e) }));
   };
@@ -590,11 +593,25 @@ export const TrafficMessagesView: React.FC<TrafficMessagesViewProps> = ({
       >
         <div className="flex-1 overflow-y-auto p-3 space-y-3">
           {benchPanel && (
-            <div className="space-y-2">
-              <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">{t('Gönderim (etkileşimli Bench)')}</div>
-              {benchPanel}
+            <div className="flex items-center gap-1 border-b border-slate-200 dark:border-slate-800 -mx-3 -mt-3 px-3 pb-0 mb-1 sticky -top-3 z-10 bg-white dark:bg-[#0E131D]">
+              {(['detail', 'send'] as const).map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setRightTab(tab)}
+                  className={`px-3 py-2 text-xs font-semibold border-b-2 -mb-px ${
+                    rightTab === tab
+                      ? 'border-sky-500 text-sky-600 dark:text-sky-400'
+                      : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  {tab === 'detail' ? t('Ayrıntı') : t('Gönder')}
+                </button>
+              ))}
             </div>
           )}
+          {benchPanel && rightTab === 'send' && <div className="space-y-2">{benchPanel}</div>}
+          {(!benchPanel || rightTab === 'detail') && (<>
           {selected && (
             <div className="p-3.5 rounded-lg border border-sky-500/40 bg-sky-500/5 space-y-2 text-xs">
               <div className="flex items-center justify-between gap-2">
@@ -684,6 +701,7 @@ export const TrafficMessagesView: React.FC<TrafficMessagesViewProps> = ({
               )}
             </div>
           ))}
+          </>)}
         </div>
       </ResizableRightPanel>
     </div>
