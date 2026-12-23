@@ -642,6 +642,24 @@ export default function App() {
   const liveBench = live && benchSession?.open ? benchSession.bench : undefined;
   const devState = liveBench?.dut?.state ?? dev.state;
 
+  // Canlı: Trace'teki send() satırın son baytlarını açık Bench'ten gönderir; Bench kapalıysa ya da gönderim
+  // başarısızsa nedeni söylenir (eskiden hiçbir şey yapmıyordu).
+  const liveSendOnce = async (msgId: string) => {
+    const msg = liveMessages.find((m) => m.id === msgId);
+    if (!msg) return;
+    if (!benchSession?.open) {
+      notify(t("Göndermek için önce Bench'i açın: Bench → Etkileşimli → Bench'i aç. Bench kapalıyken arayüz yalnızca izler."));
+      return;
+    }
+    if (!msg.lastRaw) {
+      notify(tt('{m}: gönderilecek bayt yok (trafikte bu mesajın paketi yok)', { m: msg.name }));
+      return;
+    }
+    if (msg.faultInjection !== 'none') notify(t('Fault seçimi bu düğmede uygulanmaz; paket hatasız gönderiliyor.'));
+    const r: any = await benchCmd('send_raw', { class: msg.name, data: msg.lastRaw });
+    if (r?.sent) notify(tt('{m} gönderildi ({c})', { m: msg.name, c: msg.channel }));
+  };
+
   const notInLive = () => {
     notify(t("Önce Bench'i açın (Open Bench ya da Bench → Etkileşimli)."));
   };
@@ -1154,7 +1172,7 @@ export default function App() {
       : runSequence(tests.filter((x) => phaseFilter === 'hepsi' || (live ? x.level : x.phase) === phaseFilter).map((x) => x.id), owner);
 
   const handleSendMessageOnce = (msgId: string) => {
-    if (live) return notInLive();
+    if (live) return void liveSendOnce(msgId);
     const msg = messages.find((m) => m.id === msgId);
     if (!msg) return;
     const isFault = msg.faultInjection !== 'none';

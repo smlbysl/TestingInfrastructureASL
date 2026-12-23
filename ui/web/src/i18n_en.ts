@@ -721,4 +721,8 @@ export const EN: Record<string, string> = {
   "boy": "size",
   "alan": "field",
   "tip": "type",
+  "Göndermek için önce Bench'i açın: Bench → Etkileşimli → Bench'i aç. Bench kapalıyken arayüz yalnızca izler.": "Open the bench first to send: Bench → Interactive → Open bench. While the bench is closed the interface only watches.",
+  "{m}: gönderilecek bayt yok (trafikte bu mesajın paketi yok)": "{m}: nothing to send (no packet of this message in the traffic)",
+  "Fault seçimi bu düğmede uygulanmaz; paket hatasız gönderiliyor.": "The fault choice is not applied by this button; the packet is sent without a fault.",
+  "{m} gönderildi ({c})": "{m} sent ({c})",
 };

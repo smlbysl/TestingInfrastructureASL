@@ -122,6 +122,8 @@ export interface MessageDefinition {
   rxCount: number;
   txCount: number;
   lastValues: string;
+  /** Canlı: son paketin tam baytları (hex), Trace → send() bunu açık Bench'ten yeniden gönderir. */
+  lastRaw?: string;
   faultInjection: 'none' | 'bad_checksum' | 'bad_length(+4)' | 'flip(bit0)';
 }
 

@@ -100,6 +100,28 @@ class _Lines:
             self._buf = ""
 
 
+def _from_bytes(cls, raw: bytes):
+    """A TX object of cls with the bytes of a received / sent packet: the header values of its constructor are
+    taken from the bytes (parameter name = header field name, case ignored), then every byte is copied."""
+    import ctypes
+    from asl_testing import Direction
+    from asl_testing.ui.decode import _value
+    size = ctypes.sizeof(cls)
+    image = cls.from_buffer_copy(raw[:size].ljust(size, b"\0"))
+    fields = {f.lower(): f for klass in cls.__mro__ for f, *_ in klass.__dict__.get("_fields_", []) or []}
+    args = []
+    for p in list(inspect.signature(cls.__init__).parameters.values())[1:]:
+        if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD) and p.default is p.empty:
+            name = fields.get(p.name.lower())
+            if name is None:
+                raise ValueError(f"{cls.__name__}({p.name}): no header field of that name to take it from")
+            args.append(_value(getattr(image, name)))
+    msg = cls(*args, direction=Direction.TX)
+    with msg._lock:
+        ctypes.memmove(ctypes.addressof(msg), raw, min(len(raw), size))
+    return msg
+
+
 def _load(spec: str):
     module, _, attr = spec.partition(":")
     return getattr(importlib.import_module(module), attr)
@@ -289,6 +311,31 @@ class Worker:
             self.testing = False
             self._run_lock.release()
 
+    def _send(self, msg) -> dict:
+        """comm.send(msg); a failed send (adapter error) is an error with its reason, not a silent False."""
+        import logging
+        caught: list = []
+
+        class Catch(logging.Handler):
+            def emit(self, record):
+                caught.append(record)
+
+        log = self.bench.comm.tx.log
+        handler = Catch(logging.ERROR)
+        log.addHandler(handler)
+        try:
+            sent = bool(self.bench.comm.send(msg))
+        finally:
+            log.removeHandler(handler)
+        if not sent:
+            why = ""
+            for record in caught:
+                if record.exc_info and record.exc_info[1] is not None:
+                    why = f"{type(record.exc_info[1]).__name__}: {record.exc_info[1]}"
+            raise ValueError(f"{type(msg).__name__} could not be sent on {msg._channel}"
+                             + (f": {why}" if why else " (the adapter refused it; see the log)"))
+        return {"sent": True}
+
     def handle(self, cmd: str, req: dict):
         b = self.bench
         if self.testing and cmd not in READ_ONLY:
@@ -350,7 +397,14 @@ class Worker:
                     set_path(msg, path, value)
             return {}
         if cmd == "send":
-            return {"sent": bool(b.comm.send(self._msg(str(req["key"]))))}
+            return self._send(self._msg(str(req["key"])))
+        if cmd == "send_raw":                           # Trace → send(): the bytes of a row, again
+            cls = next((c for base in self.bases for c in _subclasses(base) if c.__name__ == req.get("class")), None)
+            if cls is None:
+                raise ValueError(f"no message class {req.get('class')!r}")
+            msg = _from_bytes(cls, bytes.fromhex(str(req.get("data") or "").replace(" ", "")))
+            self.mine[str(id(msg))] = msg
+            return {**self._send(msg), "key": str(id(msg))}
         if cmd == "start":
             b.comm.start(self._msg(str(req["key"])))
             return {}

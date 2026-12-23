@@ -268,6 +268,17 @@ class InteractiveBenchTests(Api, unittest.TestCase):
         self.assertGreaterEqual(len(sent), 2)                                               # send + periodic
         self.assertEqual(self.get("/api/status")["owner"], "idle")
 
+    def test_send_raw_and_why_a_send_failed(self):
+        """Trace → send(): a row's bytes are sent again from the open bench; a failed send says why."""
+        opened = self.post("/api/bench/open", {"station": "sim"})
+        raw = "01 00 00 00 02 00 00 00 33 00 00 00 00 00 00 00"
+        got = self.post("/api/bench/cmd", {"cmd": "send_raw", "class": "comut", "data": raw})
+        self.assertTrue(got["sent"])
+        self.assertEqual(self.error("/api/bench/cmd", {"cmd": "send_raw", "class": "nope", "data": raw}), 400)
+        self.post("/api/bench/close")
+        traffic = self.get(f"/api/runs/{opened['run']}/traffic?offset=0")["lines"]
+        self.assertTrue(any(r[2] == "TX" and r[5] == "0x3300000002" for r in traffic))
+
     def wait_run(self, timeout=120):
         end = time.time() + timeout
         while time.time() < end and self.get("/api/bench")["testing"]:
@@ -708,3 +719,23 @@ class MessagesAndAdapterTests(Api, unittest.TestCase):
         data["can_box"] = {"class": made["spec"], "bitrate": 500000}
         checked = self.post("/api/stations/sim/save", {"data": data, "dry_run": True})
         self.assertEqual(checked["problems"], [])
+
+
+class SendFailureTests(unittest.TestCase):
+    def test_failed_send_names_the_adapter_error(self):
+        import logging
+        from types import SimpleNamespace
+        from asl_testing.ui.bench_worker import Worker as BenchWorker
+        log = logging.getLogger("test.ui.tx")
+
+        def send(msg):
+            try:
+                raise ConnectionError("port closed")
+            except ConnectionError:
+                log.exception("send failed")
+            return False
+
+        stub = SimpleNamespace(bench=SimpleNamespace(comm=SimpleNamespace(send=send, tx=SimpleNamespace(log=log))))
+        msg = SimpleNamespace(_channel="rs422.p0")
+        with self.assertRaisesRegex(ValueError, "ConnectionError: port closed"):
+            BenchWorker._send(stub, msg)

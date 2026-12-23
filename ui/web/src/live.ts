@@ -484,13 +484,14 @@ export function messagesFromTraffic(rows: TrafficRecord[]): MessageDefinition[] 
       if (r.direction === 'RX') m.rxCount++;
       else m.txCount++;
       m.lastValues = r.values;
+      m.lastRaw = r.raw;
     } else {
       by.set(key, {
         id: key, name: r.message, family: r.signature || '—', channel: r.channel,
         direction: r.direction === 'RX' ? 'RX' : 'TX', periodSec: null, tolerance: 0,
         lengthBytes: r.lengthBytes, signature: r.signature || '', fields: [],
         rxCount: r.direction === 'RX' ? 1 : 0, txCount: r.direction === 'RX' ? 0 : 1,
-        lastValues: r.values, faultInjection: 'none',
+        lastValues: r.values, lastRaw: r.raw, faultInjection: 'none',
       });
     }
   }
