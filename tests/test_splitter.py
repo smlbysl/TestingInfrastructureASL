@@ -107,8 +107,7 @@ class ThroughCommTests(unittest.TestCase):
         for project in PROJECTS:
             project.clear_registry()
         length = ser_report.messageLength
-        self.channel = Channel("ser", Framing(splitter=LengthSplitter(length_at=length.offset, max_length=64,
-                                                                      timeout=0.05)))
+        self.channel = Channel("ser", Framing(splitter=LengthSplitter(length_at=length.offset, max_length=64)))
 
     def open(self, adapter) -> Comm:
         comm = Comm(adapter, PROJECTS)
@@ -149,6 +148,7 @@ class ThroughCommTests(unittest.TestCase):
 
     def test_a_packet_that_never_ends_is_reported(self):
         adapter = FakeUtsAdapter({self.channel: {"protocol": "rs422", "interface": 0}}, poll_interval=0.002)
+        self.channel.framing.splitter.timeout = 0.05
         self.open(adapter)
         half = self.report(1)[:9]
         adapter.inject(self.channel, half)

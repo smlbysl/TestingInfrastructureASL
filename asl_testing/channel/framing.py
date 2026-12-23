@@ -39,7 +39,8 @@ class StreamSplitter(Splitter):
             def length(self, buffer):
                 return 26
 
-    sync         first bytes of every packet (b"": none). Bytes in front of it are skipped
+    sync         first bytes of every packet (b"": none). Bytes in front of it are skipped. Without it nothing marks
+                 the next packet: after an impossible length everything read so far comes out as one packet
     max_length   a longer packet is not possible: the length was read from a wrong place
     timeout      seconds without a new byte after which an unfinished packet is given up
 
