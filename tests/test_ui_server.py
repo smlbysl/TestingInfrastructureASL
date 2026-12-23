@@ -721,6 +721,25 @@ class MessagesAndAdapterTests(Api, unittest.TestCase):
         checked = self.post("/api/stations/sim/save", {"data": data, "dry_run": True})
         self.assertEqual(checked["problems"], [])
 
+        # Rules → Kural ekle: written as code into [tool.asl] rules and into a test's @rules
+        rule = {"kind": "Range", "message": {"cls": "example_status", "module": "lib.icd.messages"}, "field": "value",
+                "low": "0", "high": "100", "severity": "warn"}
+        planned = self.post("/api/rules/add", {"target": "common", "rule": rule})
+        self.assertIn("+    return [Range(example_status, 'value', 0, 100, severity='warn')]", planned["diff"])
+        self.post("/api/rules/add", {"target": "common", "rule": rule, "dry_run": False, "sha": planned["sha"]})
+        self.assertIn("value", [r["condition"] for r in self.get("/api/rules")["common"]][0])
+        listed = {"kind": "InList", "message": {"cls": "example_status", "module": "lib.icd.messages"},
+                  "field": "value", "values": "0, 1, 2"}
+        added = self.post("/api/rules/add", {"target": "test", "rule": listed, "path": "test_cases/test_example.py",
+                                             "func": "test_status_arrives", "dry_run": False})
+        self.assertTrue(added["written"])
+        text = (new / "test_cases/test_example.py").read_text(encoding="utf-8")
+        self.assertIn("@rules(InList(example_status, 'value', [0, 1, 2]))", text)
+        self.assertIn("from lib.icd.messages import example_status", text)
+        self.assertEqual(self.error("/api/rules/add", {"target": "common", "rule": {**rule, "field": "no field"}}), 400)
+        test = next(t for t in self.get("/api/tests")["tests"] if t["name"] == "test_status_arrives")
+        self.assertEqual([r["kind"] for r in test["rule_info"]], ["InList"])
+
         # Ekle → DUT / güç kaynağı / node: a new DUT skeleton, the parts the project has, the station still passes
         dut = self.post("/api/dut/new", {"class": "RigDut", "heartbeat": "lib.icd.instances:STATUS", "ready": "OPERATIONAL"})
         self.assertEqual(dut["spec"], "lib.project.dut:RigDut")

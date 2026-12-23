@@ -21,6 +21,8 @@ import {
 } from '../types/bench';
 import { ResizableRightPanel } from './ResizableRightPanel';
 import { fill, useT } from '../i18n';
+import { AddRuleDialog } from './AddRuleDialog';
+import type { TestCaseSpec } from '../types/bench';
 
 interface RulesViewProps {
   rules: RuleDefinition[];
@@ -32,6 +34,8 @@ interface RulesViewProps {
   /** Seçili variant (canlı projede variant varsa). */
   variant?: string;
   variantError?: string;
+  /** Canlı: kural kod olarak dosyaya yazılır (ortak kurallar, suite ya da test @rules). */
+  liveAdd?: { tests: TestCaseSpec[]; commonSpec?: string; onWritten: (path: string) => void };
 }
 
 export const RulesView: React.FC<RulesViewProps> = ({
@@ -43,6 +47,7 @@ export const RulesView: React.FC<RulesViewProps> = ({
   onShowInTrace,
   variant,
   variantError,
+  liveAdd,
 }) => {
   const t = useT();
   const [name, setName] = useState('');
@@ -52,6 +57,7 @@ export const RulesView: React.FC<RulesViewProps> = ({
   const [source, setSource] = useState<RuleSource>('test');
   const [scopeFilter, setScopeFilter] = useState<'ALL' | RuleSource>('ALL');
   const [showAddModal, setShowAddModal] = useState(false);
+  const [showLiveAdd, setShowLiveAdd] = useState(false);
   const [life, setLife] = useState<'test' | 'suite' | 'run'>('test');
   const [copied, setCopied] = useState(false);
   const [openMenu, setOpenMenu] = useState<'rules' | 'scope' | null>(null);
@@ -150,16 +156,17 @@ export const RulesView: React.FC<RulesViewProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      setShowAddModal(true);
+                      if (liveAdd) setShowLiveAdd(true);
+                      else setShowAddModal(true);
                       setOpenMenu(null);
                     }}
                     className="w-full px-3 py-1.5 text-left text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-between"
                   >
                     <span className="flex items-center gap-2">
                       <Plus className="w-3.5 h-3.5 text-sky-500" />
-                      {t("Kural kodu oluştur...")}
+                      {liveAdd ? t('Kural ekle...') : t("Kural kodu oluştur...")}
                     </span>
-                    <span className="font-mono text-[10px] text-slate-400">{t("→ panoya")}</span>
+                    <span className="font-mono text-[10px] text-slate-400">{liveAdd ? t('→ koda yazar') : t("→ panoya")}</span>
                   </button>
 
                   <div className="my-1 border-t border-slate-200 dark:border-slate-800" />
@@ -384,6 +391,17 @@ export const RulesView: React.FC<RulesViewProps> = ({
         </div>
       </ResizableRightPanel>
 
+      {showLiveAdd && liveAdd && (
+        <AddRuleDialog
+          tests={liveAdd.tests}
+          commonSpec={liveAdd.commonSpec}
+          onClose={() => setShowLiveAdd(false)}
+          onWritten={(path) => {
+            setShowLiveAdd(false);
+            liveAdd.onWritten(path);
+          }}
+        />
+      )}
       {/* Clean Modal for Adding Custom Rule */}
       {showAddModal && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">

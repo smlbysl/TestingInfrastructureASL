@@ -1883,6 +1883,18 @@ export default function App() {
             variantError={live ? ruleInfo?.variants?.[station.variant]?.error : undefined}
             rules={live ? L.liveRules(ruleInfo, tests, violations, station.variant) : rules}
             violations={violations}
+            liveAdd={
+              live
+                ? {
+                    tests,
+                    commonSpec: ruleInfo?.spec || undefined,
+                    onWritten: (path) => {
+                      notify(tt('Kural yazıldı: {p}. Testler ve kurallar yeniden okunuyor…', { p: path }));
+                      loadTests(true);
+                    },
+                  }
+                : undefined
+            }
             onShowInTrace={(t) => {
               setTraceFocus(t);
               setActiveTab('traffic');

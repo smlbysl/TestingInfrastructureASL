@@ -46,6 +46,8 @@ API (JSON):
     POST /api/bench/answer              {yes}: the answer to a manual step
     GET  /api/source/decorators?path=&cls=&func=   @spec / @precondition / @after_event / @rules of a test or class
     POST /api/source/decorators         {path, cls, func, changes, sha, dry_run}: the diff, or written (backup first)
+    POST /api/rules/add                 {target common|suite|test, rule, path, cls, func, sha, dry_run}: a rule written
+                                        as code (rules_edit): the diff, or written (backup first)
     POST /api/decode                    {rows: [{message, data}]}: the fields of traffic rows by the message classes
     GET  /api/fs/list?path=             folders of a folder (the folder picker of the project wizard)
     GET  /api/project/inspect?path=     what a folder holds: pyproject, [tool.asl], what a link can point at
@@ -77,7 +79,7 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import parse_qs, unquote, urlparse
 
-from asl_testing.ui import adapter_new, decorators, header_edit, instance, launcher, scaffold, station_edit
+from asl_testing.ui import adapter_new, decorators, header_edit, instance, launcher, rules_edit, scaffold, station_edit
 from asl_testing.ui.project import Project, StationError, find_root
 from asl_testing.ui.runner import Busy, Runner
 from asl_testing.ui.bench_session import BenchSession
@@ -434,6 +436,19 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(rows, list) or len(rows) > 200:
                     raise ValueError("rows: a list of at most 200 {message, data} expected")
                 return self._json({"rows": app.project.decode(rows)})
+            if parts[1:] == ["rules", "add"]:
+                args = dict(path=str(body.get("path") or ""), cls=str(body.get("cls") or ""),
+                            func=str(body.get("func") or ""))
+                target, rule = str(body.get("target") or ""), body.get("rule") or {}
+                if body.get("dry_run", True):
+                    result = rules_edit.plan(app.project, target, rule, **args)
+                    return self._json({k: v for k, v in result.items() if k not in ("text", "file")})
+                if app.runner.status()["busy"] or app.bench.is_open:
+                    raise Busy("a run or the bench is going: the files are locked until it ends")
+                result = rules_edit.apply(app.project, target, rule, sha=str(body.get("sha") or ""),
+                                          backup_dir=app.project.results / ".source-backup", **args)
+                app._tests = None                       # collected again with the new @rules
+                return self._json(result)
             if parts[1:] == ["source", "decorators"]:
                 args = (app.project, str(body.get("path") or ""), str(body.get("cls") or ""),
                         str(body.get("func") or ""), body.get("changes") or {})
