@@ -106,6 +106,10 @@ export interface StationConfig {
   power: PowerSupplyState;
   nodes: SimNodeConfig[];
   services: BenchServiceToggle[];
+  /** Canlı: istasyonun [dut] class değeri; boşsa istasyonda DUT yok. Örnek veride tanımsız (DUT var sayılır). */
+  dutClass?: string;
+  /** Canlı: istasyonda [power] var mı (yoksa güç operatörden, ManualPower). */
+  hasPower?: boolean;
 }
 
 export interface MessageDefinition {

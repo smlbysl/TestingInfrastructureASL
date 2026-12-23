@@ -1,10 +1,15 @@
-"""New adapter from asl-ui (Bench → İstasyon dosyası → Yeni adaptör), and what the page knows of an adapter class.
+"""New adapter / DUT from asl-ui (Bench → İstasyon dosyası, Ekle menüsü), and what the page knows of an adapter class.
 
     create(project, name, kind, line_keys, required, settings, description)
         writes <header package>/adapters/<name>.py: a skeleton of a LinkAdapter (kind "link": a port per channel,
         open_port / read_port / write_port, like serial and UDP) or of an Adapter (kind "raw": send / receive)
         and returns its "module:Class". The page then puts [<via>] class = "module:Class" in the station and
         sets the via of the lines; the station is saved with its usual check.
+
+    create_dut(project, cls, heartbeat, ready)
+        writes <header package>/dut.py (or <snake of cls>.py if dut.py is there): a Dut subclass with its heartbeat
+        (a message object "module:NAME" of the project, optional), the ready state and an @on reader to fill in;
+        returns its "module:Class" for [dut] class.
 
     python -m asl_testing.ui.adapter_new --root R < {"classes": ["module:Class", ...]}
         in a separate process (the project code never runs inside the server): per class what the station editor
@@ -164,6 +169,63 @@ def create(project, name: str, kind: str = "link", line_keys=(), required=(), se
     module = ".".join([*(package.split(".") if package else []), "adapters", name])
     return {"file": path.relative_to(project.root).as_posix(), "module": module, "class": _camel(name),
             "spec": f"{module}:{_camel(name)}", "via": name}
+
+
+def _snake(name: str) -> str:
+    return re.sub(r"(?<!^)(?=[A-Z])", "_", name).lower()
+
+
+def render_dut(cls: str, heartbeat: str = "", ready: str = "OPERATIONAL") -> str:
+    module, _, obj = heartbeat.partition(":")
+    head = f'from {module} import {obj}\n' if obj else ""
+    beat = obj or "None"
+    reader = (f"""
+    @on({obj})
+    def read_status(self, values):
+        \"\"\"Sets the state from the fields of the heartbeat (values: the received message).\"\"\"
+        self.state = {json.dumps(ready)}         # e.g. STATES.get(values.mode, "UNKNOWN")
+""" if obj else """
+    # @on(STATUS)
+    # def read_status(self, values):
+    #     self.state = STATES.get(values.mode, "UNKNOWN")
+""")
+    return f'''"""{cls}: the device under test of this project, given in [dut] class of a station (bench.dut).
+
+The heartbeat message sets the state; without it for lost_after seconds the state is LOST. bench.dut.ensure(ready)
+waits until the device is ready (boot_timeout); a request go_<STATE>() is written as a method.
+"""
+
+from asl_testing import Dut, on
+{head}
+
+class {cls}(Dut):
+    heartbeat = {beat}
+    lost_after = 1.0                    # seconds without the heartbeat: LOST
+    boot_timeout = 10.0                 # seconds from power on to {ready}
+    ready = {json.dumps(ready)}
+    # transitions = {{"OFF": {{"BOOTING"}}, "BOOTING": {{{json.dumps(ready)}, "LOST"}}}}    # optional: checked as rules
+{reader}'''
+
+
+def create_dut(project, cls: str, heartbeat: str = "", ready: str = "OPERATIONAL") -> dict:
+    """Writes the DUT skeleton beside the header; refuses a class name that is not a Python name."""
+    cls, heartbeat, ready = str(cls).strip(), str(heartbeat or "").strip(), (str(ready or "").strip() or "OPERATIONAL")
+    if not cls.isidentifier() or keyword.iskeyword(cls) or not cls[0].isupper():
+        raise AdapterSkeletonError("class: a Python class name starting with a capital (MyDut)")
+    if heartbeat and not re.fullmatch(r"[A-Za-z_][\w.]*:[A-Za-z_]\w*", heartbeat):
+        raise AdapterSkeletonError('heartbeat: "module:NAME" of a message object, or empty')
+    if not re.fullmatch(r"[A-Za-z_][\w]*", ready):
+        raise AdapterSkeletonError("ready: a state name (OPERATIONAL)")
+    package, folder = _package(project)
+    path = folder / "dut.py"
+    if path.exists():
+        path = folder / f"{_snake(cls)}.py"
+    if path.exists():
+        raise AdapterSkeletonError(f"{path.relative_to(project.root)} is there already")
+    folder.mkdir(parents=True, exist_ok=True)
+    path.write_text(render_dut(cls, heartbeat, ready), encoding="utf-8")
+    module = ".".join([*(package.split(".") if package else []), path.stem])
+    return {"file": path.relative_to(project.root).as_posix(), "module": module, "class": cls, "spec": f"{module}:{cls}"}
 
 
 # ------------------------------------------------------------------------ what the editor shows of a class

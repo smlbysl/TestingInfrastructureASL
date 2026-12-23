@@ -1629,6 +1629,8 @@ export default function App() {
             )}
           </span>
           <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
+          {!(live && station.dutClass === '') && (
+            <>
           <span
             className={
               devState === 'OPERATIONAL'
@@ -1641,6 +1643,8 @@ export default function App() {
             DEV: {devState}
           </span>
           <span aria-hidden="true" className="text-slate-300 dark:text-slate-700 hidden md:inline">·</span>
+            </>
+          )}
           <span className="hidden md:inline text-slate-600 dark:text-slate-300">
             PSU:{' '}
             {liveBench

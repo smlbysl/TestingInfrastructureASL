@@ -21,6 +21,7 @@ import * as L from '../live';
 import { fill, useT } from '../i18n';
 import { copyText, MenuItem, useContextMenu } from './ContextMenu';
 import { NewAdapterDialog } from './NewAdapterDialog';
+import { BenchPartsDialog, PartsMode } from './BenchParts';
 
 type Data = Record<string, any>;
 
@@ -74,6 +75,8 @@ interface Props {
   onApply: () => Promise<unknown> | void;
   variant?: string; // the variant line of the file, as the Variant field shows it
   variantChannels?: string[]; // channels its messages are on
+  /** Bench görünümünün Ekle menüsünden: bu parçanın penceresini aç (n her istekte artar). */
+  action?: { kind: PartsMode; n: number } | null;
 }
 
 // ---------------------------------------------------------------- values
@@ -177,6 +180,7 @@ export const StationEditor: React.FC<Props> = ({
   onApply,
   variant,
   variantChannels,
+  action,
 }) => {
   const t = useT();
   const [schema, setSchema] = useState<Schema | null>(null);
@@ -262,12 +266,13 @@ export const StationEditor: React.FC<Props> = ({
     return keys.map((key) => ({ key, channel: known.get(key), line: lines[key] as Data | undefined }));
   }, [channels, lines]);
 
-  const save = async (opts: { force?: boolean; dryRun?: boolean; apply?: boolean } = {}) => {
+  const save = async (opts: { force?: boolean; dryRun?: boolean; apply?: boolean } = {}, override?: Data) => {
+    const body = override ?? data;
     setBusy(true);
     setMessage('');
     try {
       const r = await L.api<SaveResult>(`stations/${encodeURIComponent(name)}/save`, {
-        data,
+        data: body,
         force: !!opts.force,
         dry_run: !!opts.dryRun,
       });
@@ -282,7 +287,7 @@ export const StationEditor: React.FC<Props> = ({
         return;
       }
       setCanForce(false);
-      setOrig(JSON.stringify(data));
+      setOrig(JSON.stringify(body));
       setMessage(fill(t('Kaydedildi: {p}'), { p: r.path }) + (r.backup ? ` · ${t('yedek')}: ${r.backup}` : ''));
       await onStationsChanged();
       if (opts.apply) await onApply();
@@ -291,6 +296,37 @@ export const StationEditor: React.FC<Props> = ({
     } finally {
       setBusy(false);
     }
+  };
+
+  // Bench parçaları penceresi: yeni istasyon sihirbazı ya da açık istasyona tek parça (adaptör, DUT, güç, node)
+  const [parts, setParts] = useState<PartsMode | null>(null);
+  // the file must be read first: the window starts from the station's data
+  const [pendingParts, setPendingParts] = useState<PartsMode | null>(null);
+  useEffect(() => {
+    if (action && live) setPendingParts(action.kind);
+  }, [action?.n]);
+  useEffect(() => {
+    if (pendingParts && path && !busy && schema) {
+      setParts(pendingParts);
+      setPendingParts(null);
+    }
+  }, [pendingParts, path, busy, schema]);
+  const partsDone = async (next: Data, create?: { name: string; copyFrom: string }) => {
+    if (!create) {
+      // tek parça: editöre alınır ve her zamanki kontrolle kaydedilir; sorun varsa kaydedilmez, liste görünür
+      setData(next);
+      setParts(null);
+      await save({}, next);
+      return;
+    }
+    await L.api(`stations`, { name: create.name, copy_from: create.copyFrom });
+    const r = await L.api<SaveResult>(`stations/${encodeURIComponent(create.name)}/save`, { data: next, force: false, dry_run: false });
+    await onStationsChanged();
+    setParts(null);
+    setTarget('file');
+    onSelectStation(create.name);
+    if (!r.saved) setMessage(fill(t('{n} oluşturuldu ama parçalar kaydedilmedi: kontrol sorun buldu ({p})'), { n: create.name, p: r.problems.join('; ') }));
+    else setMessage(fill(t('Kaydedildi: {p}'), { p: r.path }));
   };
 
   const createStation = async () => {
@@ -413,6 +449,17 @@ export const StationEditor: React.FC<Props> = ({
   return (
     <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
       {ctxMenu}
+      {parts && schema && (
+        <BenchPartsDialog
+          mode={parts}
+          schema={schema}
+          channels={channels}
+          stationNames={stationNames}
+          base={data}
+          onClose={() => setParts(null)}
+          onDone={partsDone}
+        />
+      )}
       {newAdapter && (
         <NewAdapterDialog
           channels={rows.map((r) => r.key)}
@@ -448,9 +495,29 @@ export const StationEditor: React.FC<Props> = ({
             </option>
           ))}
         </select>
-        <button type="button" className={btnCls} disabled={readOnly} onClick={() => setCreating({ name: '', from: '' })}>
+        <button type="button" className={btnCls} disabled={readOnly || !schema} onClick={() => setParts('new')} title={t('Yeni Bench: kanallar ve via, adaptör, güç kaynağı, DUT, node seçerek')}>
           <Plus className="w-3.5 h-3.5" />
           {t('Yeni')}
+        </button>
+        <button
+          type="button"
+          className={btnCls}
+          disabled={readOnly || !schema}
+          onClick={(e) =>
+            openCtx(
+              e,
+              [
+                { label: t('Adaptör / kanal bağlantısı'), hint: '[interfaces]', onClick: () => setParts('adapter') },
+                { label: t('DUT'), hint: '[dut]', onClick: () => setParts('dut') },
+                { label: t('Güç kaynağı'), hint: '[power]', onClick: () => setParts('power') },
+                { label: t('Node'), hint: '[nodes]', onClick: () => setParts('node') },
+              ],
+              t('Ekle')
+            )
+          }
+        >
+          <Plus className="w-3.5 h-3.5" />
+          {t('Ekle')} ▾
         </button>
         <button type="button" className={btnCls} disabled={readOnly} onClick={() => setCreating({ name: `${stationName}_copy`, from: stationName })}>
           <Copy className="w-3.5 h-3.5" />

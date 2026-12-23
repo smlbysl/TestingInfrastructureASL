@@ -210,6 +210,8 @@ export function toStation(s: ServerStation): StationConfig {
       ovpLimitV: num(out1.ovp, 0),
       outputOn: false,
     },
+    dutClass: s.dut || '',
+    hasPower: Object.keys(power).length > 0,
     nodes: Object.entries(s.nodes || {}).map(([name, cls]) => ({
       id: name,
       name,

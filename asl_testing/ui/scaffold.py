@@ -578,7 +578,8 @@ def inspect(folder: Path) -> dict:
 def candidates(folder: Path, limit: int = 400) -> dict:
     """Classes and folders a link can point at, found with ast (nothing is imported)."""
     import ast                                            # noqa: PLC0415
-    out = {"channels": [], "projects": [], "messages": [], "rules": [], "variants": [], "folders": [], "classes": []}
+    out = {"channels": [], "projects": [], "messages": [], "rules": [], "variants": [], "folders": [], "classes": [],
+           "duts": [], "nodes": []}
     seen = 0
     for path in sorted(folder.rglob("*.py")):
         rel = path.relative_to(folder)
@@ -608,6 +609,10 @@ def candidates(folder: Path, limit: int = 400) -> dict:
                 out["channels"].append(f"{module}:{n.name}")
             if "BaseMessageStructure" in bases:
                 out["projects"].append(f"{module}:{n.name}")
+            if "Dut" in bases and not rel.name.startswith(("test_", "conftest")):
+                out["duts"].append(f"{module}:{n.name}")        # a class that follows the device ([dut] class)
+            if "Node" in bases and not rel.name.startswith(("test_", "conftest")):
+                out["nodes"].append(f"{module}:{n.name}")       # a simulated unit ([nodes] name = class)
             infrastructure = "BaseMessageStructure" in bases or any(b.endswith("Type") for b in bases)
             if bases and not infrastructure and "_fields_" in {t.id for s in n.body if isinstance(s, ast.Assign)
                                                                for t in s.targets if isinstance(t, ast.Name)}:

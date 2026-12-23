@@ -48,6 +48,7 @@ import {
 import { ResizableRightPanel } from './ResizableRightPanel';
 import { SimulationSetup } from './SimulationSetup';
 import { StationEditor } from './StationEditor';
+import { PartsMode } from './BenchParts';
 import { useT } from '../i18n';
 
 type InspectorSelection =
@@ -121,6 +122,22 @@ interface StationBenchViewProps {
   };
 }
 
+/** Canlı: istasyonda olmayan bir parçanın yeri (DUT, güç kaynağı): kesik çizgili "+ ekle" kartı. */
+const AddCard: React.FC<{ label: string; hint: string; onClick: () => void }> = ({ label, hint, onClick }) => (
+  <button
+    type="button"
+    title={hint}
+    onClick={(e) => {
+      e.stopPropagation();
+      onClick();
+    }}
+    className="flex-1 rounded-md border border-dashed border-slate-300 dark:border-slate-700 hover:border-sky-400 p-3.5 text-left bg-white/60 dark:bg-[#161F30]/60 flex flex-col justify-center gap-1"
+  >
+    <span className="text-xs font-bold text-sky-600 dark:text-sky-400">{label}</span>
+    <span className="text-[10px] text-slate-500 dark:text-slate-400">{hint}</span>
+  </button>
+);
+
 export const StationBenchView: React.FC<StationBenchViewProps> = ({
   station,
   allStations,
@@ -164,6 +181,16 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
   useEffect(() => {
     if (openSubTab) setMainSubTab(openSubTab.tab);
   }, [openSubTab?.n]);
+  // canlı: Ekle menüsü ve "+ ekle" kartları istasyon dosyası görünümünde parça penceresini açar
+  const liveEditor = !!editor?.live;
+  const [partsAction, setPartsAction] = useState<{ kind: PartsMode; n: number } | null>(null);
+  const quickAdd = (kind: PartsMode) => {
+    setMainSubTab('file');
+    setPartsAction((a) => ({ kind, n: (a?.n ?? 0) + 1 }));
+    setOpenMenu(null);
+  };
+  const noDut = liveEditor && station.dutClass === '';
+  const noPower = liveEditor && station.hasPower === false;
   const [busSheet, setBusSheet] = useState<string>('ALL');
   const [checkOutput, setCheckOutput] = useState<string[] | null>(null);
   const [showTomlModal, setShowTomlModal] = useState(false);
@@ -523,7 +550,30 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
                 <ChevronDown className="w-3 h-3 text-slate-400" />
               </button>
 
-              {openMenu === 'add' && (
+              {openMenu === 'add' && liveEditor && (
+                <div className="absolute left-0 top-full mt-1 w-56 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131A27] shadow-xl py-1.5 z-50 text-xs">
+                  {(
+                    [
+                      ['adapter', t('Adaptör / kanal bağlantısı'), Cable, 'text-sky-500'],
+                      ['dut', station.dutClass ? t('DUT değiştir') : t('DUT ekle'), CircuitBoard, 'text-emerald-500'],
+                      ['power', station.hasPower ? t('Güç kaynağı değiştir') : t('Güç kaynağı ekle'), Zap, 'text-amber-500'],
+                      ['node', t('Node ekle'), Boxes, 'text-sky-500'],
+                      ['new', t('Yeni Bench (istasyon)…'), Cpu, 'text-emerald-500'],
+                    ] as [PartsMode, string, React.ComponentType<{ className?: string }>, string][]
+                  ).map(([kind, label, Icon, tone]) => (
+                    <button
+                      key={kind}
+                      type="button"
+                      onClick={() => quickAdd(kind)}
+                      className="w-full px-3 py-1.5 text-left text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2"
+                    >
+                      <Icon className={`w-3.5 h-3.5 ${tone}`} />
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {openMenu === 'add' && !liveEditor && (
                 <div className="absolute left-0 top-full mt-1 w-52 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131A27] shadow-xl py-1.5 z-50 text-xs">
                   <button
                     type="button"
@@ -1024,6 +1074,9 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
                         {/* RIGHT INSIDE BENCH: DUT + PS */}
                         <div className="col-span-5 flex flex-col gap-3">
                           {/* DUT BLOCK */}
+                          {noDut ? (
+                            <AddCard label={t('+ DUT ekle')} hint={t('Bu istasyonda DUT yok ([dut] class). Var olan bir Dut sınıfını seçin ya da yeni DUT yazın.')} onClick={() => quickAdd('dut')} />
+                          ) : (
                           <button
                             type="button"
                             onClick={(e) => {
@@ -1052,8 +1105,16 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
                               </div>
                             </div>
                           </button>
+                          )}
 
                           {/* PS (POWER SUPPLY) BLOCK */}
+                          {noPower ? (
+                            <AddCard
+                              label={t('+ Güç kaynağı ekle')}
+                              hint={t('Bu istasyonda [power] yok: güç operatöre sorulur (ManualPower). Güç kaynağı eklemek için tıklayın.')}
+                              onClick={() => quickAdd('power')}
+                            />
+                          ) : (
                           <button
                             type="button"
                             onClick={(e) => {
@@ -1090,6 +1151,7 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
                               </div>
                             </div>
                           </button>
+                          )}
 
                           {/* RULEENGINE: Bench'in parçası (bench.rules), olay yolunu dinler */}
                           <button
@@ -1631,6 +1693,7 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
             onSelectStation={onSelectStation}
             onStationsChanged={editor?.onStationsChanged ?? (() => {})}
             onApply={editor?.onApply ?? onApplyStation}
+            action={partsAction}
           />
         )}
 

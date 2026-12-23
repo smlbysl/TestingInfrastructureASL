@@ -28,6 +28,8 @@ API (JSON):
     POST /api/via/describe              {classes: ["module:Class"]}: line_keys, required, [<via>] settings, config_keys
     POST /api/adapter/new               {name, kind: link|raw, line_keys, required, settings, description}: writes an
                                         adapter skeleton beside the header (adapters/<name>.py), gives its module:Class
+    GET  /api/parts                     Dut and Node subclasses of the project (ast): [dut] class, [nodes] name = class
+    POST /api/dut/new                   {class, heartbeat: "module:NAME", ready}: writes a Dut skeleton beside the header
     GET  /api/rules                     default rules + the project's common rules ([tool.asl] rules)
     GET  /api/runs/<run>                summary; /report: results (TEST_END), spec.csv, errors.log, violations
     GET  /api/runs/<run>/live?offset=N  new boundary rows of traffic.csv as events (run/test start and end)
@@ -360,6 +362,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(station_edit.read(app.project.stations_dir, parts[1]))
         if parts == ["variants"]:
             return self._json(app.variants())
+        if parts == ["parts"]:
+            found = scaffold.candidates(app.project.root)
+            mine = lambda xs: [x for x in xs if not x.startswith("asl_testing.")]       # noqa: E731
+            return self._json({"duts": mine(found.get("duts", [])), "nodes": mine(found.get("nodes", []))})
         if parts == ["messages"]:
             return self._json(app.project.messages())
         if parts == ["rules"]:
@@ -459,6 +465,11 @@ class Handler(BaseHTTPRequestHandler):
                                                      str(body.get("kind") or "link"), body.get("line_keys") or [],
                                                      body.get("required") or [], body.get("settings") or [],
                                                      str(body.get("description") or "")))
+            if parts[1:] == ["dut", "new"]:
+                if app.busy():
+                    raise Busy("a run or the bench is going: project files are locked until it ends")
+                return self._json(adapter_new.create_dut(app.project, str(body.get("class") or ""),
+                                                         str(body.get("heartbeat") or ""), str(body.get("ready") or "")))
             if parts[1:] == ["messages", "add"]:
                 if app.busy():
                     raise Busy("a run or the bench is going: pyproject.toml is locked until it ends")

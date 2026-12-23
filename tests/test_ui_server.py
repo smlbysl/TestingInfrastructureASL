@@ -720,6 +720,19 @@ class MessagesAndAdapterTests(Api, unittest.TestCase):
         checked = self.post("/api/stations/sim/save", {"data": data, "dry_run": True})
         self.assertEqual(checked["problems"], [])
 
+        # Ekle → DUT / güç kaynağı / node: a new DUT skeleton, the parts the project has, the station still passes
+        dut = self.post("/api/dut/new", {"class": "RigDut", "heartbeat": "lib.icd.instances:STATUS", "ready": "OPERATIONAL"})
+        self.assertEqual(dut["spec"], "lib.project.dut:RigDut")
+        self.assertEqual(self.error("/api/dut/new", {"class": "rig dut"}), 400)
+        parts = self.get("/api/parts")
+        self.assertIn(dut["spec"], parts["duts"])
+        self.assertFalse([d for d in parts["duts"] + parts["nodes"] if d.startswith("asl_testing.")])
+        data = self.get("/api/stations/sim/file")["data"]
+        data["dut"] = {"class": dut["spec"]}
+        data["power"] = {"type": "sim", "switch": [1], "output": {"1": {"voltage": 28, "current": 3}}}
+        checked = self.post("/api/stations/sim/save", {"data": data, "dry_run": True})
+        self.assertEqual(checked["problems"], [])
+
 
 class SendFailureTests(unittest.TestCase):
     def test_failed_send_names_the_adapter_error(self):
