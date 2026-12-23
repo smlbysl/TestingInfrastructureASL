@@ -23,6 +23,8 @@ import { ResizableRightPanel } from './ResizableRightPanel';
 import { DefinedConditions, TestProperties } from './TestProperties';
 import { fill, useT } from '../i18n';
 import { copyText, MenuItem, useContextMenu } from './ContextMenu';
+import { TestRules } from './TestRules';
+import type { ServerRules } from '../live';
 
 interface TestsStepsViewProps {
   /** Canlı modda proje kökü: "VS Code'da aç" vscode://file/<kök>/<dosya>:<satır> açar. */
@@ -46,6 +48,8 @@ interface TestsStepsViewProps {
   onUpdateTestCode: (testId: string, code: string) => void;
   onUpdateTestMeta: (testId: string, patch: Partial<TestCaseSpec>) => void;
   onShowInTrace?: (timeSec: number) => void;
+  /** Canlı: projenin kuralları (GET /api/rules); seçili testte geçerli olanlar ve sonuçları gösterilir. */
+  ruleInfo?: ServerRules | null;
 }
 
 export const TestsStepsView: React.FC<TestsStepsViewProps> = ({
@@ -66,6 +70,7 @@ export const TestsStepsView: React.FC<TestsStepsViewProps> = ({
   onSimulateVsCodeRun,
   onUpdateTestCode,
   onUpdateTestMeta,
+  ruleInfo,
 }) => {
   const t = useT();
   // canlı çıktı: yeni satır gelince en alta kaydır
@@ -471,6 +476,7 @@ export const TestsStepsView: React.FC<TestsStepsViewProps> = ({
                     </div>
                   )}
 
+                  {activeTest.asl && <TestRules test={activeTest} info={ruleInfo ?? null} variant={String(variant)} onShowInTrace={onShowInTrace} />}
                   {activeTest.asl && activeTest.steps.length === 0 && (
                     <div className="p-4 rounded-md border border-dashed border-slate-300 dark:border-slate-700 text-xs text-slate-500 dark:text-slate-400 space-y-1">
                       <div>

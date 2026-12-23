@@ -1857,6 +1857,7 @@ export default function App() {
               setTraceFocus(t);
               setActiveTab('traffic');
             }}
+            ruleInfo={live ? ruleInfo : undefined}
             variant={station.variant}
             runOwner={runOwner}
             strictMode={strictMode}
