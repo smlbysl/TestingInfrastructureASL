@@ -632,4 +632,10 @@ export const EN: Record<string, string> = {
   "Variant tablosu (isteğe bağlı)": "Table of the variants (optional)",
   "Toplam {n} bayt (sınıftan)": "Total {n} bytes (from the class)",
   "Kayıtlı sınıf {n} bayt; yeni boy \"Farkı ve etkiyi göster\" ile": "Saved class {n} bytes; the new size with \"Show diff and impact\"",
+  "Adımlar": "Steps",
+  "Adımlar, doğrulamalar ve kural ihlalleri paketlerin arasında (results.jsonl; test bitince gelir)": "Steps, checks and rule violations between the packets (results.jsonl; they come when the test ends)",
+  "Testin log satırları (DUT geçişleri vb.)": "The test's log lines (DUT transitions etc.)",
+  "Adım dışı": "Outside a step",
+  "Bu test için adım ya da doğrulama kaydı yok. Adımlar, doğrulamalar ve kural ihlalleri test bitince koşunun results.jsonl dosyasından gelir; testin mesajları Trace & Messages sekmesinde.": "No step or check record for this test. Steps, checks and rule violations come from the run's results.jsonl when the test ends; the test's messages are in Trace & Messages.",
+  "Log": "Log",
 };

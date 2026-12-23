@@ -14,13 +14,15 @@ import {
   ShieldAlert,
   Trash2,
 } from 'lucide-react';
-import { MessageDefinition, RuleViolation, TrafficRecord } from '../types/bench';
+import { MessageDefinition, RuleViolation, TraceMark, TrafficRecord } from '../types/bench';
 import { ResizableRightPanel } from './ResizableRightPanel';
 import { useT } from '../i18n';
 import type { Decoded } from '../live';
 
 interface TrafficMessagesViewProps {
   traffic: TrafficRecord[];
+  /** Canlı: koşunun adım, doğrulama, kural ve log kayıtları; paketlerle aynı zaman çizgisinde gösterilir. */
+  marks?: TraceMark[];
   messages: MessageDefinition[];
   isPaused: boolean;
   onTogglePause: () => void;
@@ -45,6 +47,7 @@ interface TrafficMessagesViewProps {
 
 export const TrafficMessagesView: React.FC<TrafficMessagesViewProps> = ({
   traffic,
+  marks = [],
   messages,
   channelOrder = [],
   violations = [],
@@ -70,6 +73,8 @@ export const TrafficMessagesView: React.FC<TrafficMessagesViewProps> = ({
   const [channelFilter, setChannelFilter] = useState('ALL');
   const [dirFilter, setDirFilter] = useState('ALL');
   const [query, setQuery] = useState('');
+  const [showSteps, setShowSteps] = useState(true);
+  const [showLogs, setShowLogs] = useState(false);
   const [openMenu, setOpenMenu] = useState<'traffic' | 'filter' | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
@@ -105,6 +110,41 @@ export const TrafficMessagesView: React.FC<TrafficMessagesViewProps> = ({
       return true;
     });
   }, [traffic, channelFilter, dirFilter, query, focusTimeSec]);
+
+  // Paketler + adım / doğrulama / kural / log satırları, zamana göre (filtre RX / TX seçiliyse yalnızca paketler)
+  type Row = { mark: TraceMark; row?: undefined } | { row: TrafficRecord; mark?: undefined };
+  const rows: Row[] = useMemo(() => {
+    const q = query.toLowerCase();
+    const shown = marks.filter((m) => {
+      if (dirFilter !== 'ALL') return false;
+      if (m.kind === 'log' ? !showLogs : !showSteps) return false;
+      if (focusTimeSec != null && Math.abs(m.timeSec - focusTimeSec) > 0.5) return false;
+      return !q || m.text.toLowerCase().includes(q) || m.test.toLowerCase().includes(q);
+    });
+    if (!shown.length) return filteredTraffic.map((row) => ({ row }));
+    // Liste en yeni üstte de olabilir: kayıtlar paketlerin sırasına göre yerleşir
+    const n = filteredTraffic.length;
+    const desc = n > 1 && filteredTraffic[0].timeSec > filteredTraffic[n - 1].timeSec;
+    const ordered = desc ? [...shown].reverse() : shown;
+    const before = (m: TraceMark, row: TrafficRecord) => (desc ? m.timeSec >= row.timeSec : m.timeSec <= row.timeSec);
+    const out: Row[] = [];
+    let i = 0;
+    for (const row of filteredTraffic) {
+      while (i < ordered.length && before(ordered[i], row)) out.push({ mark: ordered[i++] });
+      out.push({ row });
+    }
+    while (i < ordered.length) out.push({ mark: ordered[i++] });
+    return out;
+  }, [filteredTraffic, marks, showSteps, showLogs, dirFilter, query, focusTimeSec]);
+
+  const markStyle = (m: TraceMark) => {
+    if (m.kind === 'step') return m.result === 'FAILED' ? 'text-rose-500 bg-rose-500/5' : 'text-sky-600 dark:text-sky-300 bg-sky-500/5';
+    if (m.kind === 'check') return m.result === 'PASSED' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400 bg-rose-500/5';
+    if (m.kind === 'rule') return m.result === 'warn' || m.result === 'expected' ? 'text-amber-500' : 'text-rose-600 dark:text-rose-400 bg-rose-500/5';
+    return 'text-slate-400';
+  };
+  const markIcon = (m: TraceMark) =>
+    m.kind === 'step' ? '▶' : m.kind === 'check' ? (m.result === 'PASSED' ? '✔' : '✘') : m.kind === 'rule' ? '⚠' : '·';
 
   const BUS_COLORS = ['#38BDF8', '#FB923C', '#2DD4BF', '#A78BFA'];
   const chColor = (ch: string) => {
@@ -295,6 +335,26 @@ export const TrafficMessagesView: React.FC<TrafficMessagesViewProps> = ({
                 t={focusTimeSec.toFixed(2)} s ±0.5 s ✕
               </button>
             )}
+            {live && marks.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowSteps((v) => !v)}
+                  title={t('Adımlar, doğrulamalar ve kural ihlalleri paketlerin arasında (results.jsonl; test bitince gelir)')}
+                  className={`px-2 py-0.5 rounded border text-[11px] ${showSteps ? 'border-sky-500/50 bg-sky-500/10 text-sky-500' : 'border-slate-200 dark:border-slate-700 text-slate-500'}`}
+                >
+                  {t('Adımlar')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowLogs((v) => !v)}
+                  title={t('Testin log satırları (DUT geçişleri vb.)')}
+                  className={`px-2 py-0.5 rounded border text-[11px] ${showLogs ? 'border-sky-500/50 bg-sky-500/10 text-sky-500' : 'border-slate-200 dark:border-slate-700 text-slate-500'}`}
+                >
+                  Log
+                </button>
+              </>
+            )}
             <span className="text-[11px] font-mono text-slate-400 tabular-nums hidden md:inline">
               {filteredTraffic.length} {t('kayıt')}
             </span>
@@ -327,7 +387,17 @@ export const TrafficMessagesView: React.FC<TrafficMessagesViewProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800/70">
-              {filteredTraffic.map((row) => (
+              {rows.map(({ row, mark }) =>
+                mark ? (
+                  <tr key={mark.id} className={markStyle(mark)}>
+                    <td className="py-1.5 px-3 text-right text-slate-500 dark:text-slate-400">{mark.timeSec.toFixed(3)}</td>
+                    <td colSpan={5} className={`py-1.5 px-3 font-sans ${mark.kind === 'step' ? 'font-semibold' : ''} ${mark.kind === 'step' ? '' : 'pl-8'}`}>
+                      <span className="font-mono mr-2">{markIcon(mark)}</span>
+                      {mark.text}
+                    </td>
+                    <td className="py-1.5 px-3 text-slate-400 font-sans truncate max-w-[220px]" title={mark.test}>[{mark.test}]</td>
+                  </tr>
+                ) : (
                 <tr
                   key={row.id}
                   onClick={() => pick(row)}
@@ -367,7 +437,8 @@ export const TrafficMessagesView: React.FC<TrafficMessagesViewProps> = ({
                   <td className="py-2 px-3 text-slate-700 dark:text-slate-200">{row.values}</td>
                   <td className="py-2 px-3 text-slate-400 font-sans truncate max-w-[220px]" title={row.test || row.origin}>[{row.origin}]</td>
                 </tr>
-              ))}
+                )
+              )}
             </tbody>
           </table>
         </div>

@@ -22,7 +22,7 @@
 
 | No | Ne | Not |
 |---|---|---|
-| A1 | Adım (step) ve doğrulama satırları koşu dosyalarında yok | `results.jsonl` ve report.html'de var ([16](../kullanim/16_rapor_doors.md)); arayüzün Trace'i henüz okumuyor |
+| A1 | Adım ve doğrulama kayıtları test bitince gelir | `results.jsonl` test sonunda yazılır; arayüz (Tests & Steps, Trace) adımları test sürerken değil, test bitince gösterir |
 | A2 | Durumlu splitter yok | Seri hatta parçalı gelen paket birleştirilmez (`Splitter.split` tek çağrılık) |
 | A3 | Paket sonundaki fazla bayt kabul ediliyor | `ExtraBytes` kuralı uyarır (KNOWN_ISSUES K2, karar bekliyor) |
 | A4 | `flush(kanal)` yok | `flush()` adaptörün tüm kanallarını boşaltır |

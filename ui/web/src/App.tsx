@@ -31,6 +31,7 @@ import {
   StationConfig,
   StationId,
   TestCaseSpec,
+  TraceMark,
   TrafficRecord,
   VariantId,
   WorkspaceTab,
@@ -133,6 +134,9 @@ export default function App() {
   const [mode, setMode] = useState<'detecting' | 'demo' | 'live'>('detecting');
   const live = mode === 'live';
   const [ruleInfo, setRuleInfo] = useState<L.ServerRules | null>(null);
+  // Koşunun adım / doğrulama / kural / log kayıtları (results.jsonl): Trace'te paketlerin arasında
+  const [traceMarks, setTraceMarks] = useState<TraceMark[]>([]);
+  const resultsTimer = useRef<number | null>(null);
   const loadRules = () =>
     L.api<L.ServerRules>('rules')
       .then((r) => {
@@ -180,6 +184,12 @@ export default function App() {
         trafficCountRef.current = 0;
         setTraffic([]);
         setLiveRun(last.id);
+      }
+      const results = await L.api<L.ServerResults>(`runs/${encodeURIComponent(last.id)}/results`).catch(() => null);
+      if (results && liveRunRef.current === last.id) {
+        const t0 = runT0Ref.current || results.run.started || 0;
+        mapped = L.applyResults(mapped, results, t0);
+        setTraceMarks(L.marksFromResults(results, t0));
       }
       if (report) {
         mapped = L.applyReport(mapped, report);
@@ -288,6 +298,7 @@ export default function App() {
           trafficCountRef.current = 0;
           setLiveRun(s.run);
           setTraffic([]);
+          setTraceMarks([]);
           setViolations([]);
           setLiveStreamLines([]);
         }
@@ -361,8 +372,22 @@ export default function App() {
 
   const relTime = (ts: number) => (runT0Ref.current ? Math.max(0, ts - runT0Ref.current) : 0);
 
+  // Biten testlerin adımları results.jsonl'e yazılır: test bitince (biraz bekleyip, toplu) okunur
+  const loadResults = (run: string | null) => {
+    if (!run) return;
+    if (resultsTimer.current) window.clearTimeout(resultsTimer.current);
+    resultsTimer.current = window.setTimeout(async () => {
+      const r = await L.api<L.ServerResults>(`runs/${encodeURIComponent(run)}/results`).catch(() => null);
+      if (!r || run !== liveRunRef.current) return;
+      const t0 = runT0Ref.current || r.run.started || 0;
+      setTests((ts) => L.applyResults(ts, r, t0));
+      setTraceMarks(L.marksFromResults(r, t0));
+    }, 400);
+  };
+
   const applyLive = (lines: L.LiveLine[]) => {
     if (!lines.length) return;
+    if (lines.some((ln) => ln.type === 'test_end' || ln.type === 'run_end')) loadResults(liveRunRef.current);
     const stream: string[] = [];
     let testsNext = testsRef.current;
     const patch = (id: string, fn: (x: TestCaseSpec) => TestCaseSpec) => {
@@ -1816,6 +1841,7 @@ export default function App() {
         {activeTab === 'traffic' && (
           <TrafficMessagesView
             traffic={traffic}
+            marks={live ? traceMarks : []}
             messages={live ? liveMessages : messages}
             live={live}
             onDecode={live ? decodeRow : undefined}

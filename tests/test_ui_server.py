@@ -628,3 +628,23 @@ class ViolationTests(unittest.TestCase):
         self.assertEqual(found[0]["reason"], "motor_cmd.speed = 20, expected 0..10")
         self.assertAlmostEqual(found[1]["t"] - found[0]["t"], 2.25)
 
+
+
+class RunResultsTests(unittest.TestCase):
+    def test_results_of_a_run(self):
+        """GET runs/<run>/results: results.jsonl as {run, tests} (the steps and checks the page shows)."""
+        from asl_testing.ui.runs import Runs
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Path(tmp) / "2026-12-22_10-00-00_sim"
+            run.mkdir()
+            self.assertEqual(Runs(Path(tmp)).results(run.name), {"run": {}, "tests": []})       # none yet
+            lines = [{"kind": "run", "started": 100.0, "station": "sim"},
+                     {"kind": "test", "name": "t.py::test_a", "key": "t.test_a", "result": "PASSED", "begin": 100.1,
+                      "end": 100.5, "error": "", "events": [
+                          {"t": 100.2, "kind": "step", "id": "1", "title": "Send", "end": 100.4, "error": ""},
+                          {"t": 100.3, "kind": "check", "step": "1", "name": "Answer count", "op": "==",
+                           "expected": "1", "actual": "1", "result": "PASSED", "soft": False}]}]
+            (run / "results.jsonl").write_text("\n".join(json.dumps(x) for x in lines) + "\n{cut", encoding="utf-8")
+            found = Runs(Path(tmp)).results(run.name)
+        self.assertEqual(found["run"]["started"], 100.0)
+        self.assertEqual([e["kind"] for e in found["tests"][0]["events"]], ["step", "check"])

@@ -140,6 +140,16 @@ export interface TrafficRecord {
   signature?: string;
 }
 
+/** Trace'te paketlerin arasında: koşunun adım, doğrulama, kural ve log kayıtları (results.jsonl). */
+export interface TraceMark {
+  id: string;
+  timeSec: number;
+  kind: 'step' | 'check' | 'rule' | 'log';
+  text: string;
+  result?: string;
+  test: string;
+}
+
 export interface RuleDefinition {
   id: string;
   name: string;
@@ -167,7 +177,7 @@ export interface CheckRecord {
   logic: string;
   expected: string;
   actual: string;
-  result: 'passed' | 'FAILED' | 'ERROR';
+  result: 'passed' | 'FAILED' | 'ERROR' | 'WARN';
   timeSec: number;
   fileLine: string;
 }
@@ -175,6 +185,11 @@ export interface CheckRecord {
 export interface TestStepRecord {
   id: string;
   index: number;
+  /** Canlı: adım numarası ("1.2"), süre ve hata; adımın log satırları. */
+  label?: string;
+  durationSec?: number;
+  error?: string;
+  logs?: { timeSec: number; level: string; text: string }[];
   title: string;
   requirements: string[];
   status: TestResultStatus;

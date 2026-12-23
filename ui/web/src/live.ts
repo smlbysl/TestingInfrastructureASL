@@ -9,6 +9,7 @@ import {
   TestCaseSpec,
   TestResultStatus,
   TestStepRecord,
+  TraceMark,
   TrafficRecord,
 } from './types/bench';
 
@@ -354,6 +355,102 @@ export function liveRules(info: ServerRules | null, tests: TestCaseSpec[], viola
     out.push(row(r, 'test', names.length === 1 ? ` · @rules: ${names[0]}` : ` · @rules: ${names.length} test`))
   );
   return out;
+}
+
+/** results.jsonl (GET runs/<koşu>/results) */
+export interface ServerResults {
+  run: { started?: number; finished?: number; station?: string; variant?: string | null };
+  tests: { name: string; key: string; result: string; begin: number; end: number | null; error: string; events: any[] }[];
+}
+
+const checkResult = (r: string): CheckRecord['result'] => (r === 'PASSED' ? 'passed' : r === 'ERROR' ? 'ERROR' : 'FAILED');
+const short = (name: string) => name.split('::').pop()!.split('.').pop() || name;
+
+/** Biten testlerin adımları ve doğrulamaları (koşunun results.jsonl'i) -> testlerin steps alanı. */
+export function applyResults(tests: TestCaseSpec[], results: ServerResults, t0: number): TestCaseSpec[] {
+  const byName = new Map(results.tests.map((r) => [r.name, r]));
+  const rel = (t: number) => (t0 ? Math.max(0, t - t0) : 0);
+  return tests.map((t) => {
+    const r = byName.get(t.id) || byName.get((t as any).asl?.dotted);
+    if (!r) return t;
+    const steps: TestStepRecord[] = [];
+    const byId = new Map<string, TestStepRecord>();
+    const outside = (): TestStepRecord => {
+      let s = byId.get('');
+      if (!s) {
+        s = { id: `${t.id}#-`, index: 0, label: '—', title: 'Adım dışı', requirements: [], status: 'passed', fileLine: '', checks: [], logs: [] };
+        byId.set('', s);
+        steps.push(s);
+      }
+      return s;
+    };
+    r.events.forEach((e: any, i: number) => {
+      if (e.kind === 'step') {
+        const s: TestStepRecord = {
+          id: `${t.id}#${e.id}`,
+          index: steps.length + 1,
+          label: e.id,
+          title: e.title,
+          requirements: [],
+          status: e.error ? 'FAILED' : e.end == null ? 'running' : 'passed',
+          fileLine: '',
+          checks: [],
+          logs: [],
+          durationSec: e.end != null ? e.end - e.t : undefined,
+          error: e.error || '',
+        };
+        byId.set(e.id, s);
+        steps.push(s);
+        return;
+      }
+      const s = (e.step != null && byId.get(String(e.step))) || outside();
+      if (e.kind === 'check') {
+        s.checks.push({
+          id: `${s.id}:c${i}`,
+          what: e.name,
+          logic: e.op,
+          expected: `${e.op} ${e.expected}`,
+          actual: e.actual,
+          result: checkResult(e.result),
+          timeSec: rel(e.t),
+          fileLine: '',
+        });
+        if (e.result !== 'PASSED' && s.status === 'passed') s.status = e.result === 'ERROR' ? 'ERROR' : 'FAILED';
+      } else if (e.kind === 'rule') {
+        const warn = e.severity === 'warn' || e.severity === 'expected';
+        s.checks.push({
+          id: `${s.id}:r${i}`,
+          what: `RULE ${e.key}`,
+          logic: 'rule',
+          expected: e.severity,
+          actual: e.reason,
+          result: warn ? 'WARN' : e.severity === 'error' ? 'ERROR' : 'FAILED',
+          timeSec: rel(e.t),
+          fileLine: '',
+        });
+      } else if (e.kind === 'log') {
+        s.logs!.push({ timeSec: rel(e.t), level: e.level, text: e.text });
+      }
+    });
+    return { ...t, steps };
+  });
+}
+
+/** Trace'te paketlerin arasına girecek adım, doğrulama, kural ve log kayıtları. */
+export function marksFromResults(results: ServerResults, t0: number): TraceMark[] {
+  const rel = (t: number) => (t0 ? Math.max(0, t - t0) : 0);
+  const out: TraceMark[] = [];
+  for (const r of results.tests) {
+    const test = short(r.name);
+    r.events.forEach((e: any, i: number) => {
+      const id = `${r.key}:${i}`;
+      if (e.kind === 'step') out.push({ id, timeSec: rel(e.t), kind: 'step', text: `STEP ${e.id} ${e.title}${e.error ? ` — ${e.error}` : ''}`, result: e.error ? 'FAILED' : 'PASSED', test });
+      else if (e.kind === 'check') out.push({ id, timeSec: rel(e.t), kind: 'check', text: `${e.name}: ${e.actual} (${e.op} ${e.expected})`, result: e.result, test });
+      else if (e.kind === 'rule') out.push({ id, timeSec: rel(e.t), kind: 'rule', text: `RULE ${e.key}: ${e.reason}`, result: e.severity, test });
+      else if (e.kind === 'log') out.push({ id, timeSec: rel(e.t), kind: 'log', text: e.text, result: e.level, test });
+    });
+  }
+  return out.sort((a, b) => a.timeSec - b.timeSec);
 }
 
 /** traffic.csv satırı -> trafik kaydı (zaman: koşu başlangıcından saniye). */
