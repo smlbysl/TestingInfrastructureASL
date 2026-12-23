@@ -131,3 +131,6 @@ Test ve conftest dosyaları her koşuda yeniden okunur, `lib` modülleri okunmaz
 `ADAPTER_DOWN/UP`), `service {name, on}` (CommLogger / ErrorLog / MonitorService, `SERVICE_OFF/ON`), `power`,
 `power_cycle`, `dut_request`, `node_set`, `node_close`, `node_open`. `status` artık `channels` ve `services`
 döndürür. Rapor: `POST /api/runs/<koşu>/make_report`; kılavuzlar: `GET /api/docs/arayuz_kilavuzu|kod_kilavuzu`.
+`rule_state {key, suspended?, allowed?}` kuralı açık Bench'te askıya alır / izin verir (`RuleEngine.disallow` izni
+geri alır); `status()` → `rule_state`. Sağ paneldeki ayarlar `LiveStationFields` ile `stations/<ad>/save`'e gider
+(Bench açıkken kilitli). İçe aktar: `POST /api/stations/import {name, text, force}`.

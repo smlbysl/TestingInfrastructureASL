@@ -186,6 +186,8 @@ class Worker:
         self.down: dict = {}                            # id(adapter) -> (adapter, the periodics stopped with it)
         self.services_off: set = set()                  # "CommLogger", "ErrorLog", "MonitorService"
         self._quiet = None                              # rules.suspended(...) while an adapter is down
+        self.rules_off: dict = {}                       # key -> rules.suspended(key) the user turned off on the page
+        self.rules_allowed: set = set()                 # keys the user allowed on the page (they only warn)
         self.testing = False
         self._run_lock = threading.Lock()
 
@@ -256,6 +258,28 @@ class Worker:
         elif not on and self._quiet is not None:
             self._quiet.__exit__(None, None, None)
             self._quiet = None
+
+    def rule_state(self, key: str, suspended=None, allowed=None) -> dict:
+        """Suspends / allows a rule (its name, group or key) on the open bench until the page takes it back or the
+        bench closes. Tests run in this bench start with this state: a suspended rule stays off in them too."""
+        rules = self.bench.rules
+        if suspended is not None:
+            if suspended and key not in self.rules_off:
+                ctx = rules.suspended(key)
+                ctx.__enter__()
+                self.rules_off[key] = ctx
+            elif not suspended and key in self.rules_off:
+                self.rules_off.pop(key).__exit__(None, None, None)
+            self.bench.marker("RULE_SUSPENDED" if suspended else "RULE_RESUMED", key)
+        if allowed is not None:
+            if allowed:
+                rules.allow(key)
+                self.rules_allowed.add(key)
+            else:
+                rules.disallow(key)
+                self.rules_allowed.discard(key)
+            self.bench.marker("RULE_ALLOWED" if allowed else "RULE_DISALLOWED", key)
+        return self.status()
 
     def link(self, channel_name: str, connect: bool) -> dict:
         """Disconnects / connects the adapter of a channel (all its channels); the bench stays open.
@@ -363,6 +387,7 @@ class Worker:
             "question": self.question,
             "channels": self._channels(),
             "services": [{"name": n, "on": n not in self.services_off} for n in SERVICES],
+            "rule_state": {"suspended": sorted(self.rules_off), "allowed": sorted(self.rules_allowed)},
             "rules": [{"key": r.key, "severity": r.severity} for r in b.rules.all],
         }
 
@@ -459,6 +484,8 @@ class Worker:
             return self.link(str(req["channel"]), bool(req.get("connect")))
         if cmd == "service":
             return self.service(str(req["name"]), bool(req.get("on")))
+        if cmd == "rule_state":
+            return self.rule_state(str(req["key"]), req.get("suspended"), req.get("allowed"))
         if cmd == "node_set":
             node = b.node(str(req["name"]))
             setattr(node, str(req["attr"]), req.get("value"))
@@ -525,6 +552,9 @@ class Worker:
         if getattr(self, "_spec_off", None) is not None:      # spec.csv turned off: closed with the others
             self.bench._spec_csv, self._spec_off = self._spec_off, None
         self._quiet_rules(False)
+        for ctx in self.rules_off.values():
+            ctx.__exit__(None, None, None)
+        self.rules_off.clear()
         self.bench.close()
 
 

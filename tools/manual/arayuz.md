@@ -656,18 +656,25 @@ Koşu sürerken bu düğmeler kilitlidir. DUT ya da güç kaynağı istasyonda y
 - **Report:** "Rapor oluştur" seçili koşu için `asl-report` çalıştırır (report.html, doors/*.csv, python-docx kuruluysa test_report.docx). Rapor varsa "Raporu aç" yeni sekmede açar.
 - **İstasyon dosyası:** her bölüm başlığına tıklayınca açılır / kapanır. Bölüm başlığında sağ tık ekleme menüsünü açar (arayüz, adaptör, güç kaynağı, node, DUT).
 
-## Henüz çalışmayan alanlar
+## Sağ paneldeki ayarlar ve kurallar (23 Aralık gece)
 
-Bu alanlar ekranda görünür ama canlı projede bir şey yapmaz ya da boş kalır.
+Arayüzde artık yalnızca gösteren ya da hiçbir şey yapmayan bir düğme yok. Karşılığı olmayan alanlar canlı projede gösterilmiyor.
 
-| Alan | Bunun yerine |
+| Nerede | Ne yapar |
 |---|---|
-| Rules sekmesinde askıya alma / izin düğmeleri | Kodda: `bench.rules.suspended(...)`, `bench.rules.allow(...)` |
-| Signals | Yok |
-| Bench'in sağ panelindeki ayar alanları (etiket, URL, adaptör tipi, splitter, filtre, PSU hedefi) | Değiştirince bir not çıkar: kalıcı ayarlar istasyon dosyasındadır. "İstasyon dosyasında düzenle" düğmesi oraya götürür. |
-| Dosya, `local.toml` | Yok. Bu makineye özel istasyonu ayrı bir dosya olarak kopyalayın. |
-| Bozuk paket gönderme | Yok. Kodda: `msg.inject(Fault.bad_checksum())` |
-| İçe aktar, istasyon dosyası | Yalnızca gösterir. Kalıcı olması için dosyayı `stations` klasörüne koyun. |
+| Bench, sağ panel, kanal | `[interfaces]` içindeki satırı (via, protocol, interface, config ...) ve o via'nın `[<via>]` bölümünü (ör. `manual`, `poll_interval`) düzenler. |
+| Bench, sağ panel, güç kaynağı | `[power]` (type, host, switch ...) ve `[power.output.1]` (voltage, current, ovp). |
+| Bench, sağ panel, DUT | `[dut] class`. Altında açık Bench'te DUT'un `go_<DURUM>` istekleri düğme olarak durur. |
+| Bench, sağ panel, node | `[nodes]` tablosu: ad = "modül:Sınıf". Satırı silmek node'u kaldırır. |
+| Bench, sağ panel, istasyon | Kanalların kullandığı her via için `[<via>]` bölümü. |
+| Rules, askıya al / allow | Açık Bench'te kuralı kapatır ya da yalnızca uyarı yapar; Bench kapanınca kalkar. traffic.csv'ye RULE_SUSPENDED / RULE_ALLOWED satırı yazılır. |
+| İçe aktar, istasyon dosyası | Dosyayı kontrol eder ve `stations/<ad>.toml` olarak yazar. Var olan dosyanın üstüne yazmaz. |
+
+Alanları değiştirince **Kaydet** düğmesi çıkar. Kayıt istasyon dosyası düzenleyicisinin yolundan geçer: önce koşunun kontrolü, sorun varsa dosya yazılmaz (istenirse "Yine de kaydet"), eski dosya `stations/.backup` altına kopyalanır. Bench açıkken ya da koşu sürerken dosya kilitlidir; Bench'i kapatıp kaydedin, yeni ayarlar Bench bir sonraki açılışta geçerli olur.
+
+İstasyonda DUT, güç kaynağı ya da node yoksa Bench'in kartlarında, şemasında ve sağ panelinde görünmez. Variant yoksa variant seçimi ve Signals kartı da görünmez. Güç kaynağı yoksa "Operatör" kartı çıkar: aç / kapa operatöre sorulur.
+
+Demo veriye özgü olup canlı projede gösterilmeyenler: Bench etiketi ve açıklaması, splitter, adaptör filtresi, Reset kartı, DUT'un heartbeat / boot süresi alanları (bunlar DUT sınıfının kodunda), bozuk paket gönderme (kodda `msg.inject(Fault...)`), geçmiş rapor ve trafik kaydını içe aktarma (koşular Report ve Trace'te seçilir).
 
 ## Sorun giderme
 

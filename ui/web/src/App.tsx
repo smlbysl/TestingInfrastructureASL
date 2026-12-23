@@ -1311,6 +1311,18 @@ export default function App() {
         setTraffic(rows);
         setActiveTab('traffic');
         notify(tt('{f}: {n} trafik kaydı yüklendi; canlı akış duraklatıldı.', { f: file.name, n: rows.length }));
+      } else if (kind === 'station' && live) {
+        const name = file.name.replace(/\.toml$/i, '').replace(/[^a-zA-Z0-9_.-]/g, '_') || 'imported';
+        let r = await L.api<{ saved: boolean; problems: string[]; name: string }>('stations/import', { name, text });
+        if (!r.saved && r.problems.length) {
+          const ok = window.confirm(tt('{f} kontrolde sorun verdi:\n{p}\n\nYine de stations/{n}.toml olarak kaydedilsin mi?', { f: file.name, p: r.problems.slice(0, 8).join('\n'), n: name }));
+          if (!ok) return notify(tt('{f} içe aktarılmadı.', { f: file.name }));
+          r = await L.api('stations/import', { name, text, force: true });
+        }
+        await loadStations();
+        setActiveStationId(name);
+        setActiveTab('station');
+        notify(tt('{f} → stations/{n}.toml olarak kaydedildi.', { f: file.name, n: name }));
       } else if (kind === 'station') {
         const st = F.parseStationToml(text);
         const id = file.name.replace(/\.toml$/i, '').replace(/[^a-zA-Z0-9_-]/g, '_') || 'imported';
@@ -1390,7 +1402,6 @@ export default function App() {
           disabled: busy,
           onClick: () => setActiveStationId(s.id),
         })),
-        { label: 'local.toml (yerel ezmeler)', hint: 'stations/local.toml', onClick: () => notify(t('stations/local.toml repoya girmez; bu makineye özel ayarlar burada tutulur.')) },
         { separator: true },
         { label: live ? 'Projeyi yeniden oku' : 'Her şeyi sıfırla', hint: live ? project?.name ?? '' : 'demo', onClick: handleResetAll },
       ],
@@ -1400,8 +1411,12 @@ export default function App() {
       label: 'İçe aktar',
       items: [
         { label: 'İstasyon dosyası…', hint: 'stations/<ad>.toml', disabled: busy, onClick: () => openImport('station', '.toml,text/plain') },
-        { label: 'Geçmiş koşu raporu…', hint: 'results/<koşu>/report.json', onClick: () => openImport('report', '.json,application/json') },
-        { label: 'Trafik kaydı…', hint: 'traffic.csv', onClick: () => openImport('traffic', '.csv,text/csv') },
+        ...(live
+          ? []
+          : ([
+              { label: 'Geçmiş koşu raporu…', hint: 'results/<koşu>/report.json', onClick: () => openImport('report', '.json,application/json') },
+              { label: 'Trafik kaydı…', hint: 'traffic.csv', onClick: () => openImport('traffic', '.csv,text/csv') },
+            ] as MenuItem[])),
         { label: 'Gereksinim listesi…', hint: '--asl-requirements', onClick: () => openImport('requirements', '.csv,.txt,text/csv') },
         { separator: true },
         { heading: 'Koddan okunur (arayüzde düzenlenmez)' },
@@ -1795,10 +1810,11 @@ export default function App() {
           <button
             type="button"
             onClick={handleResetAll}
+            title={live ? t('İstasyonları ve testleri projeden yeniden okur') : undefined}
             className="px-2 py-1 text-xs text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 flex items-center gap-1 whitespace-nowrap"
           >
             <RotateCcw className="w-3 h-3" />
-            {t("Sıfırla")}
+            {live ? t('Yeniden oku') : t("Sıfırla")}
           </button>
           <button
             type="button"
@@ -1818,10 +1834,20 @@ export default function App() {
             station={shownStation}
             allStations={Object.values(stations)}
             benchOpen={live ? !!benchSession?.open : benchOpen}
-            dev={dev}
+            dev={
+              live
+                ? {
+                    ...dev,
+                    state: (liveBench?.dut?.state ?? (liveBench ? '—' : t('Bench kapalı'))) as DevUnitState['state'],
+                    heartbeatMsg: (station.dutClass || '').split(':').pop() || '—',
+                  }
+                : dev
+            }
             messages={messages}
             traffic={traffic}
             runOwner={runOwner}
+            dutRequests={liveBench?.dut?.requests ?? []}
+            onDutRequest={(r) => void benchCmd('dut_request', { state: r })}
             rules={rules}
             violations={violations}
             tests={tests}
@@ -2032,6 +2058,17 @@ export default function App() {
                       notify(tt('Kural yazıldı: {p}. Testler ve kurallar yeniden okunuyor…', { p: path }));
                       loadTests(true);
                     },
+                  }
+                : undefined
+            }
+            liveControl={
+              live
+                ? {
+                    open: !!liveBench,
+                    suspended: liveBench?.rule_state?.suspended ?? [],
+                    allowed: liveBench?.rule_state?.allowed ?? [],
+                    onSuspend: (key, on) => void benchCmd('rule_state', { key, suspended: on }),
+                    onAllow: (key, on) => void benchCmd('rule_state', { key, allowed: on }),
                   }
                 : undefined
             }

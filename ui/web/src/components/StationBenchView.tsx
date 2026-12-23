@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { LiveStationFields } from './LiveStationFields';
+import * as L from '../live';
 import {
   Activity,
   ArrowDown,
@@ -76,6 +78,9 @@ interface StationBenchViewProps {
   messages: MessageDefinition[];
   traffic?: TrafficRecord[];
   runOwner?: 'idle' | 'ui' | 'vscode';
+  /** Canlı: açık Bench'teki DUT'un go_<DURUM> istekleri. */
+  dutRequests?: string[];
+  onDutRequest?: (state: string) => void;
   rules: RuleDefinition[];
   violations: RuleViolation[];
   tests: TestCaseSpec[];
@@ -133,6 +138,8 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
   messages,
   traffic = [],
   runOwner = 'idle',
+  dutRequests = [],
+  onDutRequest = () => {},
   rules,
   violations,
   tests,
@@ -170,6 +177,12 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
   }, [openSubTab?.n]);
   // canlı: Ekle menüsü ve "+ ekle" kartları istasyon dosyası görünümünde parça penceresini açar
   const liveEditor = !!editor?.live;
+  const [liveSchema, setLiveSchema] = useState<any>(null);
+  useEffect(() => {
+    if (liveEditor && !liveSchema) L.api('schema').then(setLiveSchema).catch(() => {});
+  }, [liveEditor, liveSchema]);
+  const liveVia = (name: string) => station.channels.find((c) => c.name === name)?.role || '';
+  const liveSectionNames = Array.from(new Set(station.channels.map((c) => c.role).filter(Boolean)));
   const [partsAction, setPartsAction] = useState<{ kind: PartsMode; n: number } | null>(null);
   const quickAdd = (kind: PartsMode) => {
     setMainSubTab('file');
@@ -754,6 +767,7 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
               rules={rules}
               violations={violations}
               onOpen={(t) => setSelection(t)}
+              live={liveEditor ? { hasDut: !noDut, hasPower: !noPower } : undefined}
             />
           </div>
         )}
@@ -881,6 +895,7 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
 
                         <div className="flex items-center gap-2.5">
                           {/* Variant belongs inside Bench */}
+                          {(!liveEditor || variants.length > 0) && (
                           <div
                             onClick={(e) => e.stopPropagation()}
                             className="flex items-center gap-0.5 p-0.5 bg-slate-200/80 dark:bg-[#0B0F17] rounded border border-slate-300 dark:border-slate-700"
@@ -901,6 +916,7 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
                               </button>
                             ))}
                           </div>
+                          )}
 
                           <span
                             className={`text-[11px] font-mono font-semibold ${
@@ -1090,10 +1106,16 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
                               </span>
                             </div>
                             <div className="mt-2 space-y-1 text-[10px] font-mono text-slate-500 dark:text-slate-400">
-                              <div>Heartbeat: {dev.heartbeatMsg}</div>
-                              <div>
-                                PBIT: {dev.pbitResult} · IBIT: {dev.ibitResult}
-                              </div>
+                              {liveEditor ? (
+                                <div className="truncate" title={dev.heartbeatMsg}>{dev.heartbeatMsg}</div>
+                              ) : (
+                                <>
+                                  <div>Heartbeat: {dev.heartbeatMsg}</div>
+                                  <div>
+                                    PBIT: {dev.pbitResult} · IBIT: {dev.ibitResult}
+                                  </div>
+                                </>
+                              )}
                             </div>
                           </button>
                           )}
@@ -1163,8 +1185,10 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
                             <div className="mt-1 text-[10px] font-mono text-slate-400">{t("varsayılan · run · suite · test")}</div>
                           </button>
 
-                          {/* SIGNALS + OPERATÖR (YAPI_ANLATIMI: Bench parçaları) */}
+                          {/* SIGNALS + OPERATÖR (YAPI_ANLATIMI: Bench parçaları); canlıda yalnızca varsa */}
+                          {(!liveEditor || variants.length > 0 || noPower) && (
                           <div className="grid grid-cols-2 gap-3">
+                            {(!liveEditor || variants.length > 0) && (
                             <button
                               type="button"
                               onClick={(e) => {
@@ -1180,6 +1204,8 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
                               </div>
                               <div className="mt-1 text-[10px] font-mono text-slate-400">variant {station.variant} · {t('eşleme')}me</div>
                             </button>
+                            )}
+                            {(!liveEditor || noPower) && (
                             <div
                               title={t("ManualPower / Manual: PSU yoksa ya da elle adım gerekiyorsa operatöre sorulur (manual-step penceresi)")}
                               className="rounded-md border border-slate-300 dark:border-slate-700 p-2.5 text-left bg-white dark:bg-[#161F30]"
@@ -1188,9 +1214,11 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
                                 <User className="w-3.5 h-3.5 text-slate-400" />
                                 {t("Operatör")}
                               </div>
-                              <div className="mt-1 text-[10px] font-mono text-slate-400">{t("manual-step · bekleyen yok")}</div>
+                              <div className="mt-1 text-[10px] font-mono text-slate-400">{liveEditor ? t('güç kaynağı yok: aç / kapa operatöre sorulur') : t("manual-step · bekleyen yok")}</div>
                             </div>
+                            )}
                           </div>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -1548,7 +1576,7 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
                                       {dev.state}
                                     </div>
                                     <div className="mt-0.5 text-[10px] font-mono text-slate-400">
-                                      PBIT: {dev.pbitResult} · {dev.heartbeatMsg}
+                                      {liveEditor ? dev.heartbeatMsg : `PBIT: ${dev.pbitResult} · ${dev.heartbeatMsg}`}
                                     </div>
                                   </button>
                                 </div>
@@ -1968,7 +1996,8 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
           {/* 1. Station / Bench Config */}
           {selection.kind === 'station' && (
             <div className="space-y-3.5">
-              <div>
+              {!liveEditor && (<>
+<div>
                 <label className="block text-slate-500 dark:text-slate-400 mb-1">
                   {t("Bench Etiketi (Label)")}
                 </label>
@@ -2005,6 +2034,19 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
                 />
               </div>
 
+              </>)}
+              {liveEditor && (
+                <div className="space-y-2">
+                  <div className="p-2.5 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0F17] font-mono text-[11px] space-y-1">
+                    <div><span className="text-slate-400">{t("İstasyon")}: </span><span className="text-slate-900 dark:text-white">{station.id}</span></div>
+                    <div className="break-all text-slate-500">{station.description}</div>
+                  </div>
+                  {liveSectionNames.map((via) => (
+                    <LiveStationFields station={station.id} locked={runOwner !== 'idle' || benchOpen} onSaved={editor?.onStationsChanged} path={[via]} title={`[${via}]`} suggest={(liveSchema?.vias?.[via]?.section ?? []).map((k: any) => k.name)} />
+                  ))}
+                </div>
+              )}
+{(!liveEditor || variants.length > 0) && (
               <div>
                 <label className="block text-slate-500 dark:text-slate-400 mb-1">
                   {t("Bench Varyantı")}
@@ -2027,11 +2069,13 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
                   ))}
                 </div>
               </div>
+              )}
 
               <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
                 <button
                   type="button"
                   onClick={() => {
+                    if (liveEditor) return setMainSubTab('file');
                     setNewBaseId(station.id);
                     setShowNewStationModal(true);
                   }}
@@ -2120,7 +2164,8 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
                 </button>
               </div>
 
-              <div>
+              {!liveEditor && (
+<div>
                 <label className="block text-slate-500 dark:text-slate-400 mb-1">
                   {t("HttpCom Köprü URL")}
                 </label>
@@ -2132,6 +2177,7 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
                   className="w-full px-2.5 py-1.5 font-mono rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F17] text-slate-900 dark:text-white"
                 />
               </div>
+              )}
 
               <div>
                 <div className="text-slate-500 dark:text-slate-400 mb-1.5">
@@ -2335,7 +2381,8 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
                 <span className={`font-bold ${devStateTone}`}>{dev.state}</span>
               </div>
 
-              <div>
+              {!liveEditor && (<>
+<div>
                 <label className="block text-slate-500 dark:text-slate-400 mb-1">
                   {t("Heartbeat Mesajı")}
                 </label>
@@ -2374,6 +2421,8 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
                 </div>
               </div>
 
+              </>)}
+              {liveEditor && <LiveStationFields station={station.id} locked={runOwner !== 'idle' || benchOpen} onSaved={editor?.onStationsChanged} path={['dut']} title={t('DUT sınıfı')} suggest={['class']} />}
               <div className="pt-3 border-t border-slate-200 dark:border-slate-800 grid grid-cols-2 gap-2">
                 <button
                   type="button"
@@ -2389,6 +2438,7 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
                 >
                   <RefreshCw className="w-3 h-3" /> Cycle
                 </button>
+{!liveEditor && (
                 <button
                   type="button"
                   onClick={() => onDevAction('run_ibit')}
@@ -2396,6 +2446,7 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
                 >
                   run_ibit()
                 </button>
+                )}
                 <button
                   type="button"
                   onClick={() => onDevAction('power_off')}
@@ -2404,6 +2455,23 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
                   Power OFF
                 </button>
               </div>
+              {liveEditor && (
+                <div className="space-y-1.5">
+                  <div className="text-slate-500 dark:text-slate-400">{t('DUT istekleri (Bench açıkken)')}</div>
+                  {dutRequests.length ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {dutRequests.map((r) => (
+                        <button key={r} type="button" disabled={!benchOpen} onClick={() => onDutRequest(r)}
+                          className="px-2 py-1 rounded border border-slate-200 dark:border-slate-700 font-mono text-[11px] hover:border-sky-500 disabled:opacity-50">
+                          request("{r}")
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="text-slate-400">{benchOpen ? t('DUT sınıfında go_<DURUM> metodu yok.') : t('Bench açılınca DUT istekleri burada listelenir.')}</div>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
@@ -2426,7 +2494,8 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
                 </button>
               </div>
 
-              <div>
+              {!liveEditor && (<>
+<div>
                 <label className="block text-slate-500 dark:text-slate-400 mb-1">
                   {t("Güç Uygulaması (Type)")}
                 </label>
@@ -2507,6 +2576,11 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
                   />
                 </div>
               </div>
+</>)}
+              {liveEditor && (<>
+                <LiveStationFields station={station.id} locked={runOwner !== 'idle' || benchOpen} onSaved={editor?.onStationsChanged} path={['power']} title='[power]' hide={['output']} choices={{ type: Object.keys(liveSchema?.power_types ?? {}) }} suggest={[...(liveSchema?.power_keys ?? []), ...Object.values(liveSchema?.transports ?? {}).flatMap((x: any) => x.keys)].filter((k: string) => k !== 'output')} />
+                <LiveStationFields station={station.id} locked={runOwner !== 'idle' || benchOpen} onSaved={editor?.onStationsChanged} path={['power', 'output', '1']} title={t('Çıkış 1 değerleri')} suggest={liveSchema?.output_keys ?? ['voltage', 'current', 'ovp']} />
+              </>)}
             </div>
           )}
 
@@ -2536,7 +2610,8 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
                 </button>
               </div>
 
-              <div>
+              {!liveEditor && (<>
+<div>
                 <label className="block text-slate-500 dark:text-slate-400 mb-1">
                   {t("Adapter Türü")}
                 </label>
@@ -2659,6 +2734,11 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
                   </div>
                 )}
               </div>
+</>)}
+              {liveEditor && (<>
+                <LiveStationFields station={station.id} locked={runOwner !== 'idle' || benchOpen} onSaved={editor?.onStationsChanged} path={['interfaces', selectedChannel.name]} title={t('Kanal satırı')} choices={{ via: Object.keys(liveSchema?.vias ?? {}) }} suggest={[...(liveSchema?.vias?.[liveVia(selectedChannel.name)]?.line_keys ?? []), 'config']} />
+                {liveVia(selectedChannel.name) && <LiveStationFields station={station.id} locked={runOwner !== 'idle' || benchOpen} onSaved={editor?.onStationsChanged} path={[liveVia(selectedChannel.name)]} title={`[${liveVia(selectedChannel.name)}]`} suggest={(liveSchema?.vias?.[liveVia(selectedChannel.name)]?.section ?? []).map((k: any) => k.name)} />}
+              </>)}
             </div>
           )}
 
@@ -2680,7 +2760,8 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
                 </button>
               </div>
 
-              <div>
+              {!liveEditor && (<>
+<div>
                 <label className="block text-slate-500 dark:text-slate-400 mb-1">{t("Düğüm Adı")}</label>
                 <input
                   type="text"
@@ -2707,6 +2788,7 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
                 </select>
               </div>
 
+              </>)}
               <div>
                 <label className="block text-slate-500 dark:text-slate-400 mb-1">
                   {t("Aktif Senaryo")}
@@ -2724,7 +2806,8 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
                 </select>
               </div>
 
-              <div>
+              {!liveEditor && (<>
+<div>
                 <label className="block text-slate-500 dark:text-slate-400 mb-1">
                   {t("Periyot (sn)")}
                 </label>
@@ -2748,6 +2831,8 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
                 <Trash2 className="w-3.5 h-3.5" />
                 {t("Düğümü Kaldır")}
               </button>
+</>)}
+              {liveEditor && <LiveStationFields station={station.id} locked={runOwner !== 'idle' || benchOpen} onSaved={editor?.onStationsChanged} path={['nodes']} title='[nodes]' />}
             </div>
           )}
 
@@ -2818,6 +2903,9 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
                 <label className="block text-slate-500 dark:text-slate-400 mb-1">
                   {t("Çıktı Yolu / Endpoint")}
                 </label>
+{liveEditor ? (
+                  <div className="px-2.5 py-1.5 font-mono rounded bg-slate-50 dark:bg-[#0B0F17] text-slate-600 dark:text-slate-300">{selectedService.endpointOrPath}</div>
+                ) : (
                 <input
                   type="text"
                   value={selectedService.endpointOrPath}
@@ -2833,6 +2921,7 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
                   }
                   className="w-full px-2.5 py-1.5 font-mono rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F17] text-slate-900 dark:text-white"
                 />
+                )}
               </div>
             </div>
           )}

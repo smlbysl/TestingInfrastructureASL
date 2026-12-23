@@ -326,6 +326,40 @@ class InteractiveBenchTests(Api, unittest.TestCase):
         for kind in ("ADAPTER_DOWN", "ADAPTER_UP", "SERVICE_OFF", "SERVICE_ON"):
             self.assertIn(f",{kind},", csv_text)
 
+    def test_rule_suspend_and_allow_from_the_page(self):
+        """Rules → suspended / allow on the open bench: the RuleEngine state changes, the page sees it, close ends it."""
+        opened = self.post("/api/bench/open", {"station": "sim"})
+        key = "integrity/crc"
+        state = self.post("/api/bench/cmd", {"cmd": "rule_state", "key": key, "suspended": True})
+        self.assertEqual(state["rule_state"], {"suspended": [key], "allowed": []})
+        state = self.post("/api/bench/cmd", {"cmd": "rule_state", "key": key, "allowed": True})
+        self.assertEqual(state["rule_state"], {"suspended": [key], "allowed": [key]})
+        self.assertEqual(self.get("/api/bench")["bench"]["rule_state"]["allowed"], [key])
+        state = self.post("/api/bench/cmd", {"cmd": "rule_state", "key": key, "suspended": False, "allowed": False})
+        self.assertEqual(state["rule_state"], {"suspended": [], "allowed": []})
+        self.post("/api/bench/close")
+        csv_text = self.get(f"/api/runs/{opened['run']}/file/traffic.csv").decode()
+        for kind in ("RULE_SUSPENDED", "RULE_RESUMED", "RULE_ALLOWED", "RULE_DISALLOWED"):
+            self.assertIn(f",{kind},", csv_text)
+
+    def test_station_fields_save_and_import(self):
+        """The right panel's fields save into the station file (locked while the bench is open); İçe aktar writes
+        a station file into stations/ after the check, never over an existing one."""
+        data = self.get("/api/stations/sim/file")["data"]
+        data["power"]["output"]["1"]["voltage"] = 24.5
+        self.post("/api/bench/open", {"station": "sim"})
+        self.assertEqual(self.error("/api/stations/sim/save", {"data": data}), 409)
+        self.post("/api/bench/close")
+        self.assertTrue(self.post("/api/stations/sim/save", {"data": data})["saved"])
+        self.assertIn("voltage = 24.5", (self.root / "stations" / "sim.toml").read_text(encoding="utf-8"))
+        text = (self.root / "stations" / "sim.toml").read_text(encoding="utf-8")
+        made = self.post("/api/stations/import", {"name": "brought", "text": text})
+        self.assertTrue(made["saved"], made)
+        self.assertTrue((self.root / "stations" / "brought.toml").is_file())
+        self.assertEqual(self.error("/api/stations/import", {"name": "brought", "text": text}), 400)
+        self.assertEqual(self.error("/api/stations/import", {"name": "bad", "text": "[interfaces"}), 400)
+        self.assertFalse((self.root / "stations" / "bad.toml").exists())
+
     def wait_run(self, timeout=120):
         end = time.time() + timeout
         while time.time() < end and self.get("/api/bench")["testing"]:

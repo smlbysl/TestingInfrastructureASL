@@ -217,6 +217,33 @@ def create(project, name: str, copy_from: str = "") -> dict:
     return read(folder, name)
 
 
+def import_text(project, name: str, text: str, force: bool = False) -> dict:
+    """A station file brought in from elsewhere (İçe aktar): checked like a save, then written as
+    stations/<name>.toml. An existing file is not overwritten. Returns {"saved", "problems", "path"}."""
+    try:
+        import tomllib
+    except ModuleNotFoundError:                          # Python 3.10
+        import tomli as tomllib
+    path = path_of(project.stations_dir, name)
+    if path.exists():
+        raise ValueError(f"station {name} exists: choose another name")
+    try:
+        data = normalized(tomllib.loads(text))
+    except tomllib.TOMLDecodeError as error:
+        raise ValueError(f"not a TOML file: {error}") from None
+    problems = check_data(data)
+    if not problems:
+        project.stations_dir.mkdir(parents=True, exist_ok=True)
+        problems = validate(project, name, text)["problems"]
+    out = {"saved": False, "problems": problems, "path": str(path), "name": name}
+    if problems and not force:
+        return out
+    project.stations_dir.mkdir(parents=True, exist_ok=True)
+    _write(path, text)
+    out["saved"] = True
+    return out
+
+
 def set_default(project, name: str) -> dict:
     tk = _tomlkit()
     if name and name not in project.station_names():

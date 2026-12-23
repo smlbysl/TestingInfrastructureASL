@@ -31,6 +31,8 @@ interface SimulationSetupProps {
   rules: RuleDefinition[];
   violations: RuleViolation[];
   onOpen: (target: SetupTarget) => void;
+  /** Canlı: istasyonda olmayan parça (DUT, güç kaynağı, node) çizilmez. */
+  live?: { hasDut: boolean; hasPower: boolean };
 }
 
 export const SimulationSetup: React.FC<SimulationSetupProps> = ({
@@ -42,11 +44,16 @@ export const SimulationSetup: React.FC<SimulationSetupProps> = ({
   rules,
   violations,
   onOpen,
+  live,
 }) => {
   const t = useT();
+  const showDut = !live || live.hasDut;
+  const showPower = !live || live.hasPower;
+  const showNodes = !live || station.nodes.length > 0;
   const channels = station.channels.filter((c) => !c.variantOnly || c.variantOnly === station.variant);
   const devOk = dev.state === 'OPERATIONAL';
   const columns = [
+    ...(showDut ? [
     {
       key: 'DEV',
       title: 'DEV',
@@ -57,7 +64,8 @@ export const SimulationSetup: React.FC<SimulationSetupProps> = ({
       buses: channels.filter((c) => c.attached.some((a) => a.startsWith('DEV'))).map((c) => c.name),
       kind: 'dev' as const,
       target: { kind: 'dev' } as SetupTarget,
-    },
+    }
+    ] : []),
     ...station.nodes.map((n) => ({
       key: n.id,
       title: n.name,
@@ -250,7 +258,7 @@ export const SimulationSetup: React.FC<SimulationSetupProps> = ({
             undefined,
             channels.map((c, i) => (c.connected ? BUS_COLORS[i % 4] : '#F43F5E'))
           )}
-          {tile('Signals', 'Σ', '#2DD4BF', `variant ${station.variant} ${t("eşlemesi")}`, { kind: 'station' }, { text: station.variant, tone: 'idle' })}
+          {(!live || station.variant !== '—') && tile('Signals', 'Σ', '#2DD4BF', `variant ${station.variant} ${t("eşlemesi")}`, { kind: 'station' }, { text: station.variant, tone: 'idle' })}
           {tile(
             'Kurallar',
             'R',
@@ -260,8 +268,8 @@ export const SimulationSetup: React.FC<SimulationSetupProps> = ({
             totalViolations ? { text: `${totalViolations} ihlal`, tone: 'bad' } : { text: '0', tone: 'ok' },
             rules.map((r) => (r.violationCount ? '#F87171' : r.state === 'suspended' ? '#64748B' : '#10B981'))
           )}
-          {tile('Dut', 'D', '#E2E8F0', `PBIT ${dev.pbitResult} · ${dev.heartbeatMsg}`, { kind: 'dev' }, { text: dev.state === 'OPERATIONAL' ? 'OPER.' : dev.state, tone: devOk ? 'ok' : 'bad' })}
-          {tile(
+          {showDut && tile('Dut', 'D', '#E2E8F0', live ? dev.heartbeatMsg : `PBIT ${dev.pbitResult} · ${dev.heartbeatMsg}`, { kind: 'dev' }, { text: dev.state === 'OPERATIONAL' ? 'OPER.' : dev.state, tone: devOk ? 'ok' : 'bad' })}
+          {showPower && tile(
             'Power',
             'P',
             '#FBBF24',
@@ -269,7 +277,7 @@ export const SimulationSetup: React.FC<SimulationSetupProps> = ({
             { kind: 'psu' },
             { text: station.power.type === 'ManualPower' ? 'manual' : station.power.outputOn ? t("açık") : t("kapalı"), tone: station.power.outputOn ? 'ok' : 'idle' }
           )}
-          {tile(
+          {showNodes && tile(
             'Nodes',
             'N',
             '#34D399',
@@ -278,8 +286,8 @@ export const SimulationSetup: React.FC<SimulationSetupProps> = ({
             { text: `${station.nodes.length}`, tone: 'idle' },
             station.nodes.map((n) => (n.enabled ? '#34D399' : '#64748B'))
           )}
-          {tile('Reset', '↺', '#94A3B8', 'kapsam: her test', { kind: 'station' })}
-          {tile(t("Operatör"), 'O', '#FB923C', 'manual-step popup', { kind: 'psu' })}
+          {!live && tile('Reset', '↺', '#94A3B8', 'kapsam: her test', { kind: 'station' })}
+          {(!live || !live.hasPower) && tile(t("Operatör"), 'O', '#FB923C', live ? t('güç kaynağı yok: aç / kapa operatöre sorulur') : 'manual-step popup', live ? { kind: 'station' } : { kind: 'psu' })}
         </div>
         <button
           type="button"

@@ -36,6 +36,14 @@ interface RulesViewProps {
   variantError?: string;
   /** Canlı: kural kod olarak dosyaya yazılır (ortak kurallar, suite ya da test @rules). */
   liveAdd?: { tests: TestCaseSpec[]; commonSpec?: string; onWritten: (path: string) => void };
+  /** Canlı: açık Bench'te kuralı askıya alma / izin verme. Bench kapalıysa düğmeler kapalıdır. */
+  liveControl?: {
+    open: boolean;
+    suspended: string[];
+    allowed: string[];
+    onSuspend: (key: string, on: boolean) => void;
+    onAllow: (key: string, on: boolean) => void;
+  };
 }
 
 export const RulesView: React.FC<RulesViewProps> = ({
@@ -48,8 +56,11 @@ export const RulesView: React.FC<RulesViewProps> = ({
   variant,
   variantError,
   liveAdd,
+  liveControl,
 }) => {
   const t = useT();
+  const isSuspended = (r: RuleDefinition) => (liveControl ? liveControl.suspended.includes(r.name) : r.state === 'suspended');
+  const isAllowed = (r: RuleDefinition) => (liveControl ? liveControl.allowed.includes(r.name) : r.state === 'allowed');
   const [name, setName] = useState('');
   const [kind, setKind] = useState('Range');
   const [conditionText, setConditionText] = useState('');
@@ -228,7 +239,7 @@ export const RulesView: React.FC<RulesViewProps> = ({
               {t("Aktif:")} <strong className="text-slate-900 dark:text-white">{rules.filter((r) => r.state === 'active').length}</strong>
             </span>
             <span>
-              {t("Askıda:")} <strong className="text-amber-500">{rules.filter((r) => r.state === 'suspended').length}</strong>
+              {t("Askıda:")} <strong className="text-amber-500">{rules.filter(isSuspended).length}</strong>
             </span>
             <span>
               {t("İhlal:")} <strong className="text-rose-500">{violations.length}</strong>
@@ -281,15 +292,20 @@ export const RulesView: React.FC<RulesViewProps> = ({
                         <div className="inline-flex items-center gap-1">
                           <button
                             type="button"
-                            disabled
-                            title={r.state === 'suspended' ? `Kodda askıda: with bench.rules.suspended("${r.name}")` : t("Kodda askıya almak için: with bench.rules.suspended(\"…\")")}
-                            className={`cursor-help px-2 py-1 text-[11px] font-mono rounded border transition-colors inline-flex items-center gap-1 ${
-                              r.state === 'suspended'
+                            disabled={!!liveControl && !liveControl.open}
+                            onClick={() => {
+                              const on = !isSuspended(r);
+                              if (liveControl) liveControl.onSuspend(r.name, on);
+                              else onChangeRuleState(r.id, on ? 'suspended' : 'active');
+                            }}
+                            title={liveControl && !liveControl.open ? t("Bench açıkken askıya alınabilir. Kodda: with bench.rules.suspended(\"…\")") : isSuspended(r) ? t('Askıda: tıklayınca yeniden denetlenir') : t('Tıklayınca bu kural açık Bench kapanana kadar denetlenmez')}
+                            className={`px-2 disabled:opacity-50 disabled:cursor-not-allowed py-1 text-[11px] font-mono rounded border transition-colors inline-flex items-center gap-1 ${
+                              isSuspended(r)
                                 ? 'border-amber-500/50 bg-amber-500/10 text-amber-500'
                                 : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                             }`}
                           >
-                            {r.state === 'suspended' ? (
+                            {isSuspended(r) ? (
                               <>
                                 <Play className="w-3 h-3" /> suspended
                               </>
@@ -301,10 +317,15 @@ export const RulesView: React.FC<RulesViewProps> = ({
                           </button>
                           <button
                             type="button"
-                            disabled
-                            title={r.state === 'allowed' ? `Bu testte izinli: @allow("${r.name}")` : t("İzin vermek için testte: @allow(\"…\")")}
-                            className={`cursor-help px-2 py-1 text-[11px] font-mono rounded border transition-colors ${
-                              r.state === 'allowed'
+                            disabled={!!liveControl && !liveControl.open}
+                            onClick={() => {
+                              const on = !isAllowed(r);
+                              if (liveControl) liveControl.onAllow(r.name, on);
+                              else onChangeRuleState(r.id, on ? 'allowed' : 'active');
+                            }}
+                            title={liveControl && !liveControl.open ? t("Bench açıkken izin verilebilir. Testte: @allow(\"…\")") : isAllowed(r) ? t('İzinli: ihlal yalnızca uyarı olur. Tıklayınca geri alınır') : t('Tıklayınca bu kuralın ihlali Bench kapanana kadar yalnızca uyarı olur')}
+                            className={`px-2 disabled:opacity-50 disabled:cursor-not-allowed py-1 text-[11px] font-mono rounded border transition-colors ${
+                              isAllowed(r)
                                 ? 'border-sky-500/50 bg-sky-500/10 text-sky-500'
                                 : 'border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
                             }`}

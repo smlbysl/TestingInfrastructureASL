@@ -12,6 +12,7 @@ API (JSON):
     GET  /api/project                   root, [tool.asl], stations folder, log folder
     GET  /api/stations                  every station file (lines, via sections, power, nodes, dut; secrets as ***)
     POST /api/stations/<name>/check     the station check (what a Bench does when it is made) as OK / problem items
+    POST /api/stations/import           a station file from elsewhere -> stations/<name>.toml (checked)
     GET  /api/schema                    what the station editor offers (vias, settings, power types ...)
     GET  /api/stations/<name>/file      the file as written, and its text
     POST /api/stations/<name>/validate  the station check on the file as it is: problems, project channels
@@ -547,11 +548,14 @@ class Handler(BaseHTTPRequestHandler):
                 if app.bench.testing:
                     return self._json(app.bench.stop_tests())
                 return self._json(app.runner.stop())
-            editing = parts[1:] in (["stations"], ["default-station"]) or (
+            editing = parts[1:] in (["stations"], ["default-station"], ["stations", "import"]) or (
                 len(parts) == 4 and parts[1] == "stations" and (
                     parts[3] == "variant" or parts[3] == "save" and not body.get("dry_run")))
             if editing and (app.runner.status()["busy"] or app.bench.is_open):
                 raise Busy("a run is going: station files are locked until it ends")
+            if parts[1:] == ["stations", "import"]:
+                return self._json(station_edit.import_text(app.project, str(body.get("name") or ""),
+                                                           str(body.get("text") or ""), force=bool(body.get("force"))))
             if parts[1:] == ["stations"]:
                 return self._json(station_edit.create(app.project, str(body.get("name") or ""),
                                                       str(body.get("copy_from") or "")))

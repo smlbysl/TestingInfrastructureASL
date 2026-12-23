@@ -357,6 +357,22 @@ Kullanıcı isteği: düzen aynı kalsın, ekrandaki düğmeler gerçekten çal�
   `has_results`; `report.html` ve `test_report.docx` koşu dosyası olarak açılır.
 - **İstasyon dosyası:** bölüm kartları açılır kapanır, başlıkta sağ tık ekleme menüsü.
 
+## Sahte düğme kalmadı (23 Aralık gece)
+
+- **Sağ panel ayarları istasyon dosyasına yazar:** `components/LiveStationFields.tsx`, dosyadaki bir tabloyu
+  (`['interfaces', kanal]`, `[via]`, `['power']`, `['power','output','1']`, `['dut']`, `['nodes']`) anahtar / değer olarak
+  düzenler; Kaydet → `POST stations/<ad>/save` (kontrol, yedek; Bench açıkken ve koşu sürerken 409 kilidi). Değer
+  türü dosyadaki eski değerden (sayı / bool / liste), yeni anahtarda metinden.
+- **Rules askıya al / allow:** worker `rule_state {key, suspended?, allowed?}` (`rules.suspended(key)` bağlamı açık
+  tutulur, `rules.allow` / yeni `RuleEngine.disallow`); `status()` → `rule_state`; sınır satırları `RULE_SUSPENDED`,
+  `RULE_RESUMED`, `RULE_ALLOWED`, `RULE_DISALLOWED`. Bench kapanınca kalkar; Bench içindeki koşular bu durumla başlar.
+- **İçe aktar → istasyon dosyası:** `POST /api/stations/import {name, text, force}` (`station_edit.import_text`):
+  TOML okunur, kontrol edilir, `stations/<ad>.toml` yazılır; var olan dosyanın üstüne yazmaz.
+- İstasyonda olmayan DUT, güç, node, variant canlıda kartlarda, CANoe şemasında (`SimulationSetup live`) ve sağ
+  panelde görünmez; güç yoksa Operatör kartı. DUT kartı açık Bench'teki durumu ve sınıfı gösterir; sağ panelde
+  `go_<DURUM>` istekleri. Canlıda gösterilmeyen demo alanları: etiket / açıklama, splitter, filtre, Reset, heartbeat /
+  boot alanları, bozuk paket, rapor ve trafik içe aktarma, local.toml menüsü.
+
 ## Plan durumu
 
 U1-U8 yapıldı: taşıma, istasyon düzenleyici, koşu ve özellik paneli, Trace, Measurement, etkileşimli Bench, rapor,

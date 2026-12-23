@@ -543,6 +543,11 @@ class RuleEngine:
         with self._lock:
             self._allowed.update(names)
 
+    def disallow(self, *names: str) -> None:
+        """Takes back allow(...): the rules / groups count again with their own severity."""
+        with self._lock:
+            self._allowed.difference_update(names)
+
     def expect_violation(self, name: str, count: Optional[int] = None) -> None:
         """This test must see a violation of the rule / group: count times (None: at least once)."""
         with self._lock:

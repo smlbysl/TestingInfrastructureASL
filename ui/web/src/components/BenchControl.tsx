@@ -24,6 +24,7 @@ export interface BenchState {
   question: string;
   channels?: { channel: string; adapter: string; connected: boolean }[];
   services?: { name: string; on: boolean }[];
+  rule_state?: { suspended: string[]; allowed: string[] };
 }
 export interface BenchSessionStatus {
   open: boolean;

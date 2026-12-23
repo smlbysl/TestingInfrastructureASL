@@ -100,13 +100,13 @@ export const RunReport: React.FC<Props> = ({ runs, run, report, onSelectRun, fil
   return (
     <div className="flex-1 flex min-h-0 overflow-hidden">
       <main className="flex-1 min-w-0 flex flex-col min-h-0 overflow-hidden">
-        <div className="px-4 h-10 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101622] flex items-center justify-between gap-3 shrink-0 text-xs">
+        <div className="px-4 min-h-10 py-1.5 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101622] flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 shrink-0 text-xs">
           <div className="flex items-center gap-2 min-w-0">
             <span className="text-slate-400">{t('Koşu')}</span>
             <select
               value={run}
               onChange={(e) => onSelectRun(e.target.value)}
-              className="px-2 py-1 font-mono text-[11px] rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131A27] text-slate-800 dark:text-slate-200 max-w-[340px]"
+              className="px-2 py-1 font-mono text-[11px] rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131A27] text-slate-800 dark:text-slate-200 max-w-[300px]"
             >
               {runs.map((r) => (
                 <option key={r.id} value={r.id}>
@@ -223,7 +223,7 @@ export const RunReport: React.FC<Props> = ({ runs, run, report, onSelectRun, fil
                       <tr key={`${req}-${x.name}-${i}`} onClick={() => setSelected(x.name)} className={`cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/30 ${selected === x.name ? 'bg-sky-500/10' : ''}`}>
                         <td className="py-2 px-4 text-slate-900 dark:text-white">{req}</td>
                         <td className="py-2 px-4 text-sky-600 dark:text-sky-400">{x.spec?.id || '—'}</td>
-                        <td className="py-2 px-4 text-slate-700 dark:text-slate-200 truncate max-w-[340px]" title={x.name}>{short(x.name)}</td>
+                        <td className="py-2 px-4 text-slate-700 dark:text-slate-200 truncate max-w-[300px]" title={x.name}>{short(x.name)}</td>
                         <td className="py-2 px-4 text-slate-500">{x.spec?.type || '—'}</td>
                         <td className="py-2 px-4 text-right text-slate-500">{x.rx} / {x.tx}</td>
                         <td className="py-2 px-4 text-right text-slate-500">{x.duration_s != null ? `${x.duration_s.toFixed(2)} s` : '—'}</td>
