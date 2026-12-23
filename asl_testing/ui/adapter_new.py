@@ -228,6 +228,53 @@ def create_dut(project, cls: str, heartbeat: str = "", ready: str = "OPERATIONAL
     return {"file": path.relative_to(project.root).as_posix(), "module": module, "class": cls, "spec": f"{module}:{cls}"}
 
 
+def render_node(cls: str, scenario: str = "normal") -> str:
+    return f'''"""{cls}: a simulated unit of this project, given in [nodes] of a station (bench.node("<name>")).
+
+messages() gives the node's own message objects (direction TX); @on(MESSAGE) answers a received message;
+self.every(period, fn) sends periodically from on_open. What a test sets on the node (scenario) goes back at its end.
+"""
+
+from asl_testing import Node, on
+# from <project>.messages import <message class>
+
+
+class {cls}(Node):
+    scenario = {json.dumps(scenario)}             # a test may change it; the next test starts with {json.dumps(scenario)} again
+
+    def messages(self):
+        return {{}}                          # e.g. {{"answer": comut(DEST, SRC, 0x20, direction=Direction.TX)}}
+
+    def on_open(self):
+        pass                                # e.g. self.every(0.05, self.send_status)
+
+    def on_reset(self):
+        pass                                # what does not reach the next test
+
+    # @on(REQUEST)
+    # def answer(self, values):
+    #     if self.scenario != "no_answer":
+    #         self.play(self.msg["answer"])
+'''
+
+
+def create_node(project, cls: str, scenario: str = "normal") -> dict:
+    """Writes an empty Node skeleton beside the header (nodes/<snake>.py, or <snake>.py); refuses a file that is there."""
+    cls, scenario = str(cls).strip(), (str(scenario or "").strip() or "normal")
+    if not cls.isidentifier() or keyword.iskeyword(cls) or not cls[0].isupper():
+        raise AdapterSkeletonError("class: a Python class name starting with a capital (MotorNode)")
+    if not re.fullmatch(r"[A-Za-z_]\w*", scenario):
+        raise AdapterSkeletonError("scenario: a name (normal)")
+    package, folder = _package(project)
+    path = folder / f"{_snake(cls)}.py"
+    if path.exists():
+        raise AdapterSkeletonError(f"{path.relative_to(project.root)} is there already")
+    folder.mkdir(parents=True, exist_ok=True)
+    path.write_text(render_node(cls, scenario), encoding="utf-8")
+    module = ".".join([*(package.split(".") if package else []), path.stem])
+    return {"file": path.relative_to(project.root).as_posix(), "module": module, "class": cls, "spec": f"{module}:{cls}"}
+
+
 # ------------------------------------------------------------------------ what the editor shows of a class
 
 def describe(spec: str) -> dict:

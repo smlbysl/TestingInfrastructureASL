@@ -30,6 +30,8 @@ API (JSON):
     POST /api/adapter/new               {name, kind: link|raw, line_keys, required, settings, description}: writes an
                                         adapter skeleton beside the header (adapters/<name>.py), gives its module:Class
     GET  /api/parts                     Dut and Node subclasses of the project (ast): [dut] class, [nodes] name = class
+    POST /api/variants/new              {name, kind: own|base, base, dry_run}: a template row in VARIANTS (+ files)
+    POST /api/node/new                  {class, scenario}: writes an empty Node skeleton beside the header
     POST /api/dut/new                   {class, heartbeat: "module:NAME", ready}: writes a Dut skeleton beside the header
     GET  /api/rules                     default rules + the project's common rules ([tool.asl] rules)
     GET  /api/runs/<run>                summary; /report: results (TEST_END), spec.csv, errors.log, violations
@@ -85,7 +87,7 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import parse_qs, unquote, urlparse
 
-from asl_testing.ui import adapter_new, decorators, header_edit, instance, launcher, rules_edit, scaffold, station_edit
+from asl_testing.ui import adapter_new, decorators, header_edit, instance, launcher, rules_edit, scaffold, station_edit, variant_new
 from asl_testing.ui.project import Project, StationError, find_root
 from asl_testing.ui.runner import Busy, Runner
 from asl_testing.ui.bench_session import BenchSession
@@ -504,6 +506,22 @@ class Handler(BaseHTTPRequestHandler):
                     raise Busy("a run or the bench is going: project files are locked until it ends")
                 return self._json(adapter_new.create_dut(app.project, str(body.get("class") or ""),
                                                          str(body.get("heartbeat") or ""), str(body.get("ready") or "")))
+            if parts[1:] == ["variants", "new"]:
+                args = dict(name=str(body.get("name") or ""), kind=str(body.get("kind") or "own"),
+                            base=str(body.get("base") or ""))
+                if body.get("dry_run", True):
+                    result = variant_new.plan(app.project, **args)
+                    return self._json({k: v for k, v in result.items() if k != "table_text"})
+                if app.busy():
+                    raise Busy("a run or the bench is going: project files are locked until it ends")
+                result = variant_new.apply(app.project, backup_dir=app.project.results / ".source-backup", **args)
+                app._variants = None                    # read again with the new row
+                return self._json({k: v for k, v in result.items() if k != "table_text"})
+            if parts[1:] == ["node", "new"]:
+                if app.busy():
+                    raise Busy("a run or the bench is going: project files are locked until it ends")
+                return self._json(adapter_new.create_node(app.project, str(body.get("class") or ""),
+                                                          str(body.get("scenario") or "")))
             if parts[1:] == ["messages", "add"]:
                 if app.busy():
                     raise Busy("a run or the bench is going: pyproject.toml is locked until it ends")

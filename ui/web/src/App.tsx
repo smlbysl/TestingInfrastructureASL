@@ -2001,6 +2001,7 @@ export default function App() {
               defaults: (project?.tool_asl as Record<string, any>) ?? {},
               onStationsChanged: async () => {
                 await loadStations();
+                loadVariants();
                 try {
                   setProject(await L.api<L.ServerProject>('project'));
                 } catch {

@@ -140,6 +140,7 @@ export const BenchPartsDialog: React.FC<{
     );
   }, [parts, start]);
   const [extraNode, setExtraNode] = useState({ name: '', spec: '' });
+  const [newNode, setNewNode] = useState({ name: '', cls: '' });
 
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -190,6 +191,12 @@ export const BenchPartsDialog: React.FC<{
         else Object.keys(n).forEach((k) => n[k] === spec && delete n[k]);
       });
       if (extraNode.name.trim() && extraNode.spec.trim()) n[extraNode.name.trim()] = extraNode.spec.trim();
+      if (newNode.name.trim() || newNode.cls.trim()) {
+        if (!newNode.name.trim() || !newNode.cls.trim()) throw new Error(t('Yeni node için ad ve sınıf adı gerekli'));
+        if (n[newNode.name.trim()]) throw new Error(tt('{n} adında node var', { n: newNode.name.trim() }));
+        const r = await L.api<{ spec: string; file: string }>('node/new', { class: newNode.cls.trim() });
+        n[newNode.name.trim()] = r.spec;
+      }
       if (Object.keys(n).length) d.nodes = n;
       else delete d.nodes;
     }
@@ -443,6 +450,12 @@ export const BenchPartsDialog: React.FC<{
                 <input className={`${input} !w-32`} placeholder={t('ad')} value={extraNode.name} onChange={(e) => setExtraNode({ ...extraNode, name: e.target.value })} />
                 <input className={input} placeholder="modül:Sınıf" value={extraNode.spec} onChange={(e) => setExtraNode({ ...extraNode, spec: e.target.value })} />
               </div>
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] text-slate-400 w-16">{t('yeni sınıf')}</span>
+                <input className={`${input} !w-32`} placeholder={t('ad')} value={newNode.name} onChange={(e) => setNewNode({ ...newNode, name: e.target.value.trim() })} />
+                <input className={input} placeholder="MotorNode" value={newNode.cls} onChange={(e) => setNewNode({ ...newNode, cls: e.target.value.trim() })} />
+              </div>
+              <div className="text-[10px] text-slate-400">{t("Yeni sınıf: header modülünün yanına boş bir Node şablonu (messages, on_open, @on örneği) yazılır ve [nodes]'a eklenir; davranışı kodda doldurursun.")}</div>
             </div>
           )}
 

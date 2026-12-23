@@ -118,6 +118,7 @@ Test ve conftest dosyaları her koşuda yeniden okunur, `lib` modülleri okunmaz
 | `header_edit.py`, `header_probe.py` | Header düzenleyici ve etki analizi; `layout()` dosyadaki sınıfın gerçek boyu ve ofsetleri |
 | `messages_probe.py` | Mesaj sınıfları ve nesneleri (Mesajlar paneli) |
 | `adapter_new.py` | Yeni adaptör iskeleti, adaptör sınıfının satır / bölüm / config ayarları |
+| `variant_new.py` | Yeni variant şablonu: VARIANTS satırı, `variant_<ad>/` paketi ya da `base=` (`POST /api/variants/new`) |
 | `variantinfo.py` | Variant adları, kanalları, `has_signal` (`GET /api/variants`) |
 | `rules_edit.py` | Kural ekleme (ifade üretme, import, ortak listeye ya da `@rules`'a yazma) |
 | `uts_service.py` | HttpCom (RealUtsAdapter) servisini başlatma / durdurma / durum |
@@ -134,3 +135,7 @@ döndürür. Rapor: `POST /api/runs/<koşu>/make_report`; kılavuzlar: `GET /api
 `rule_state {key, suspended?, allowed?}` kuralı açık Bench'te askıya alır / izin verir (`RuleEngine.disallow` izni
 geri alır); `status()` → `rule_state`. Sağ paneldeki ayarlar `LiveStationFields` ile `stations/<ad>/save`'e gider
 (Bench açıkken kilitli). İçe aktar: `POST /api/stations/import {name, text, force}`.
+`filter {channel, op: get|set|clear, kind, groups}` kanalın adaptör filtresini açık Bench'te okur / yazar
+(`bench.adapters`, test kapsamı geri alır). Şablonlar: `POST /api/node/new` (boş Node), `POST /api/dut/new` (boş Dut),
+`POST /api/variants/new` (`ui/variant_new.py`: VARIANTS satırı + `variant_<ad>/` paketi ya da `base=`). Hata
+enjeksiyonu arayüzde yok (kullanıcı kararı).

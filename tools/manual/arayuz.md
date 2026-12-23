@@ -676,6 +676,23 @@ Alanları değiştirince **Kaydet** düğmesi çıkar. Kayıt istasyon dosyası 
 
 Demo veriye özgü olup canlı projede gösterilmeyenler: Bench etiketi ve açıklaması, splitter, adaptör filtresi, Reset kartı, DUT'un heartbeat / boot süresi alanları (bunlar DUT sınıfının kodunda), bozuk paket gönderme (kodda `msg.inject(Fault...)`), geçmiş rapor ve trafik kaydını içe aktarma (koşular Report ve Trace'te seçilir).
 
+## Adaptör filtresi, yeni node ve yeni variant
+
+- **Adaptör filtresi:** Bench açıkken kanala tıkla, sağ paneldeki "Adaptör filtresi"nden NONE / INCLUSIVE /
+  EXCLUSIVE seç; gruplar VEYA, bir grubun `[bayt] == değer` koşulları VE. "Adaptöre yaz" filtreyi adaptöre yazar
+  (Trace'te `FILTER_SET`), NONE temizler (`FILTER_CLEAR`). Bench kapanana kadar geçerli; Bench içindeki bir test
+  değiştirirse test sonunda geri alınır. Yalnızca HttpCom ve sim filtre destekler. Testte aynı iş:
+  `bench.adapters.set_filter(kanal, [[(0, 0x34)]])` ya da `add_filter(mesaj)`.
+- **Yeni node:** Ekle → Node → "yeni sınıf": ad ve sınıf adı (MotorNode). Header modülünün yanına boş bir Node
+  şablonu (`messages`, `on_open`, `on_reset`, `@on` örneği) yazılır ve istasyonun `[nodes]`'ına eklenir.
+- **Yeni DUT:** Ekle → DUT → "Yeni DUT sınıfı yaz" boş bir Dut şablonu yazar ve `[dut] class`'a koyar.
+- **Yeni variant:** İstasyon sağ paneli → "Yeni variant (şablon)". "Kendi mesajları": VARIANTS tablosuna
+  `"C": Variant(signals=..., values={...})` satırı (değerler ilk variant'tan kopyalanır) ve `variant_c/` paketi
+  (boş `SignalsC.build()`, ortak adlar `None` olarak listelenir; `messages.py`). "Başka bir variant gibi":
+  `Variant(base="A", values={})`. Önce fark gösterilir, sonra yazılır; tablo dosyası yedeklenir. Projede variant
+  yoksa `variants.py` ve `[tool.asl] variants` satırı da yazılır. Variant'ı seçmek için istasyona `variant = "C"`.
+  Şablondaki gruplar doldurulana kadar o variant'ta bu gruplara dokunan testler hata verir.
+
 ## Sorun giderme
 
 | Gördüğünüz | Nedeni ve çözümü |

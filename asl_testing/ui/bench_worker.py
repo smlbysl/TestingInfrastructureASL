@@ -259,6 +259,32 @@ class Worker:
             self._quiet.__exit__(None, None, None)
             self._quiet = None
 
+    def filter(self, channel_name: str, op: str, req: dict) -> dict:
+        """The adapter filter of a channel on the open bench: get / set {kind, groups} / clear. groups is a list of
+        groups (OR), a group a list of [byte position, value] (AND). Goes through bench.adapters, so a test run in
+        this bench puts back what it changes; the page's filter stays until it is cleared or the bench closes.
+        Only adapters with filters (HttpCom) take it; the others answer 'filters not supported'."""
+        b = self.bench
+        ch = next((c for c in b.adapters.channels if str(c) == channel_name), None)
+        if ch is None:
+            raise ValueError(f"no channel {channel_name!r} on the bench")
+        if op == "set":
+            kind = str(req.get("kind") or "INCLUSIVE").upper()
+            if kind not in ("INCLUSIVE", "EXCLUSIVE"):
+                raise ValueError("kind: INCLUSIVE or EXCLUSIVE")
+            groups = [[(int(pos), int(value)) for pos, value in group] for group in req.get("groups") or []]
+            if not groups or any(not g for g in groups):
+                raise ValueError("a filter needs at least one group with at least one (byte, value)")
+            b.adapters.set_filter(ch, groups, kind)
+            b.marker("FILTER_SET", f"{ch} {kind} {groups}")
+        elif op == "clear":
+            b.adapters.clear_filter(ch)
+            b.marker("FILTER_CLEAR", str(ch))
+        elif op != "get":
+            raise ValueError("op: get, set or clear")
+        kind, groups = b.adapters.get_filter(ch)
+        return {"channel": str(ch), "kind": kind, "groups": [[list(e) for e in g] for g in groups]}
+
     def rule_state(self, key: str, suspended=None, allowed=None) -> dict:
         """Suspends / allows a rule (its name, group or key) on the open bench until the page takes it back or the
         bench closes. Tests run in this bench start with this state: a suspended rule stays off in them too."""
@@ -484,6 +510,8 @@ class Worker:
             return self.link(str(req["channel"]), bool(req.get("connect")))
         if cmd == "service":
             return self.service(str(req["name"]), bool(req.get("on")))
+        if cmd == "filter":
+            return self.filter(str(req["channel"]), str(req.get("op") or "get"), req)
         if cmd == "rule_state":
             return self.rule_state(str(req["key"]), req.get("suspended"), req.get("allowed"))
         if cmd == "node_set":

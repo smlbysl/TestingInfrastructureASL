@@ -373,6 +373,15 @@ Kullanıcı isteği: düzen aynı kalsın, ekrandaki düğmeler gerçekten çal�
   `go_<DURUM>` istekleri. Canlıda gösterilmeyen demo alanları: etiket / açıklama, splitter, filtre, Reset, heartbeat /
   boot alanları, bozuk paket, rapor ve trafik içe aktarma, local.toml menüsü.
 
+## Adaptör filtresi ve şablonlar (23 Aralık gece)
+
+- Kanal sağ paneli → Adaptör filtresi: worker `filter {channel, op: get|set|clear, kind, groups}` →
+  `bench.adapters.set_filter / clear_filter` (`FILTER_SET/CLEAR` işaretleri; test kapsamı geri alır).
+- `POST /api/node/new {class, scenario}` → `adapter_new.create_node` (header yanına boş Node şablonu); Ekle → Node.
+- `POST /api/variants/new {name, kind: own|base, base, dry_run}` → `ui/variant_new.py` (VARIANTS'a satır, kendi
+  paketi, gerekirse `variants.py` + `[tool.asl] variants`; yedek `<logs>/.source-backup`).
+- Hata enjeksiyonu kullanıcı kararıyla arayüzde YOK (testte `msg.inject(...)`).
+
 ## Plan durumu
 
 U1-U8 yapıldı: taşıma, istasyon düzenleyici, koşu ve özellik paneli, Trace, Measurement, etkileşimli Bench, rapor,

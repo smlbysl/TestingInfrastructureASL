@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { LiveStationFields } from './LiveStationFields';
+import { AdapterFilterBox } from './AdapterFilterBox';
+import { NewVariantBox } from './NewVariantBox';
 import * as L from '../live';
 import {
   Activity,
@@ -2070,6 +2072,9 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
                 </div>
               </div>
               )}
+              {liveEditor && (
+                <NewVariantBox variants={variants} locked={runOwner !== 'idle' || benchOpen} onWritten={() => editor?.onStationsChanged?.()} />
+              )}
 
               <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
                 <button
@@ -2738,6 +2743,7 @@ export const StationBenchView: React.FC<StationBenchViewProps> = ({
               {liveEditor && (<>
                 <LiveStationFields station={station.id} locked={runOwner !== 'idle' || benchOpen} onSaved={editor?.onStationsChanged} path={['interfaces', selectedChannel.name]} title={t('Kanal satırı')} choices={{ via: Object.keys(liveSchema?.vias ?? {}) }} suggest={[...(liveSchema?.vias?.[liveVia(selectedChannel.name)]?.line_keys ?? []), 'config']} />
                 {liveVia(selectedChannel.name) && <LiveStationFields station={station.id} locked={runOwner !== 'idle' || benchOpen} onSaved={editor?.onStationsChanged} path={[liveVia(selectedChannel.name)]} title={`[${liveVia(selectedChannel.name)}]`} suggest={(liveSchema?.vias?.[liveVia(selectedChannel.name)]?.section ?? []).map((k: any) => k.name)} />}
+                <AdapterFilterBox channel={selectedChannel.name} benchOpen={benchOpen} locked={runOwner !== 'idle'} />
               </>)}
             </div>
           )}
