@@ -92,7 +92,7 @@ asl-ui new <klasör> --name <proje> --channel CONTROL=rs422.p0:rs422:0 --no-exam
 |---|---|
 | `settings.py` | `ENDIAN = "little"` ya da `"big"`: projenin bayt sırası, tek yer |
 | `types.py` | Özel alanlar: `class Length16(LengthType, endian=ENDIAN)`, `class Counter8(CounterType, endian=ENDIAN)`, `class CRC16(ChecksumType, endian=ENDIAN)` + `compute()`, `AsciiType`, bit alanlı `FieldType` (`on_init`, `after_send`) |
-| `framing.py` | Gerekirse mesajın dışındaki zarf (`Envelope`: `on_send`, `on_receive`, `offset`) |
+| `framing.py` | Gerekirse mesajın dışındaki zarf (`Envelope`: `on_send`, `on_receive`, `offset`); doğrudan COM portundan okunan kanalda `LengthSplitter` |
 | `channels.py` | `class Channels(ChannelSet)`: `CONTROL = Channel("rs422.p0")`, `DIAG = Channel("ethernet.p1", Framing(...))`, 1553'te `Channel("mil1553.p0", byte_order=...)`. Kanal yalnızca addır; protokol ve interface numarası yazılmaz |
 | `stations/<ad>.toml` | `[interfaces]`: her kanal için `via` ve hattın ayarı (`protocol`, `interface`, `port` ...); `[power]`, `[nodes]`, `[dut]` |
 | `header.py` | `class ProjectBase(BaseMessageStructure, endian=ENDIAN)`: ortak header alanları, `_channel`, `_direction`, `_timing`, `__init__`; aileler: `_signature = Signature("alan1", "alan2")` ya da `_signature = None` (kanala göre bulunur) |

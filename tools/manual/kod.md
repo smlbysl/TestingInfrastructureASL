@@ -133,21 +133,33 @@ class MyChannels(ChannelSet):
 ```
 :::
 
-::: ornek Tek okumada gelen birden çok paketi ayırmak
+::: ornek Seri porttan gelen mesajları ayırmak ve birleştirmek
+Seri hatta paket sınırı yoktur. Bir mesaj iki okumaya bölünebilir ya da iki mesaj tek okumada gelebilir. `LengthSplitter` eksik baytları bekletir ve mesajı header'daki uzunluğa göre tamamlar.
+
 ```python
-from asl_testing import Channel, Framing, Splitter
+from asl_testing import Channel, Framing, LengthSplitter
 
-class FixedSize(Splitter):
-    def __init__(self, size):
-        self.size = size
-
-    def split(self, data):
-        return [data[i:i + self.size] for i in range(0, len(data), self.size)]
-
-SER = Channel("rs422.p2", Framing(splitter=FixedSize(26)))
+SER = Channel("rs422.p2", Framing(splitter=LengthSplitter(
+    length_at=2,                # uzunluk alanı paketin 2. baytında
+    sync=b"\xA5\x5A",           # her paketin ilk baytları (yoksa yazma)
+    max_length=256)))           # olabilecek en uzun paket
 ```
 
-Splitter okumalar arasında bayt saklamaz. Paketin yarısı bir okumada, yarısı sonrakinde gelirse birleştirilmez.
+Uzunluk alanı 2 bayt ve little-endian kabul edilir; `length_size` ve `endian` ile değişir. Alan tüm paketi saymıyorsa eksik kalan bayt sayısı `length_adds` ile verilir.
+
+Yarım kalan paket, 0,5 saniye yeni bayt gelmezse bilinmeyen paket olarak görünür (`timeout`). UTS ve UDP hatlarında ayırıcı gerekmez.
+:::
+
+::: ornek Uzunluk alanı olmayan sabit boylu paketler
+```python
+from asl_testing import Channel, Framing, StreamSplitter
+
+class Fixed26(StreamSplitter):
+    def length(self, buffer):
+        return 26
+
+SER = Channel("rs422.p2", Framing(splitter=Fixed26()))
+```
 :::
 
 ## Header ve aileler

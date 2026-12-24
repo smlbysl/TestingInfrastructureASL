@@ -135,7 +135,8 @@ UdpAdapter({MyChannels.DIAG: {"ip": "192.168.1.50", "port": 5000, "local_port": 
   `bytesize` (8), `parity` ("N"), `stopbits` (1).
 - UDP satırı: `ip`, `port` (cihaz, zorunlu), `local_port` (zorunlu), `local_ip` ("0.0.0.0"). Bir datagram bir pakettir.
 - Bir port tek kanala verilir. Port açılamazsa `comm.open()` `AdapterError` verir.
-- Seri hatta iki okumaya bölünen paket iki parça olarak gelir: kanalın splitter'ı her okumayı ayrı görür.
+- Seri hatta paket sınırı yoktur: mesaj iki okumaya bölünebilir ya da iki mesaj tek okumada gelebilir. Kanala
+  `LengthSplitter` ver (bkz. Başlık ve akış); vermezsen her okuma tek paket sayılır.
 - Yeni bir adaptör: `Adapter`'dan türet, `send` ve `receive` yaz (gerekirse `connect` / `disconnect`); okuma thread'i,
   `manual`, `flush` tabandadır. Doğrudan port açan bir adaptör için `LinkAdapter` (`open_port`, `read_port`,
   `write_port`).
@@ -1061,7 +1062,21 @@ class rt30_status(Bus1553):
 ### Başlık ve akış (framing)
 
 - `Envelope.on_send` gönderimde başlık ekler, `Envelope.on_receive` alımda başlığı kontrol edip çıkarır. Paket bu kanala ait değilse `None` döner.
-- `Splitter` UTS'ten gelen akışı paketlere böler (ör. RS422'de bir GET öğesinde birden fazla paket). Protokol çözdükten sonra çalışır.
+- `Splitter` okunan baytları paketlere böler. Varsayılan: her okuma bir paket (UTS ve UDP için yeterli).
+- `LengthSplitter` seri hat içindir: eksik mesajın baytlarını saklar, uzunluk alanına göre tamamlanınca teslim eder,
+  yapışık gelen mesajları ayırır.
+
+```python
+SER = Channel("rs422.p2", Framing(splitter=LengthSplitter(length_at=2, sync=b"\xA5\x5A", max_length=256)))
+```
+
+  `length_at` uzunluk alanının paketteki yeri, `length_size` boyu (2), `endian` bayt sırası ("little"), `length_adds`
+  değere eklenen (0: alan tüm paketi sayar), `sync` paketin sabit ilk baytları (yoksa verme), `max_length` olabilecek
+  en uzun paket (4096), `timeout` yarım paketten vazgeçme süresi (yeni bayt gelmeden 0,5 s).
+- Atlanan ya da yarım kalan baytlar kaybolmaz: ayrı paket olarak bilinmeyen / bozuk görünür. `sync` varsa ayırıcı
+  bozuk veriden sonra bir sonraki `sync`'ten devam eder; `max_length`'i en uzun mesaja yakın ver.
+- Uzunluk alanı yoksa `StreamSplitter`'dan türet, `length(buffer)` yaz (paketin boyu; henüz belli değilse `None`).
+- Her kanalın ayırıcısı kendisinindir; iki kanala aynı nesne verilirse `ValueError`.
 - Envelope'u kabul etmeyen paket, geldiği kanalda bilinmeyen paket olur (`UnknownReceived`, `comm.unknown`).
 - RX mesajı olmayan bir kanalın paketleri de görünür: adaptör satırlarındaki her kanalı okur (eşleşmeyen paket `UnknownReceived`).
 

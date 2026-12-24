@@ -21,7 +21,17 @@ class Channels(ChannelSet):               # lib/project/channels.py
 `Framing(splitter=Splitter(), envelope=Envelope())` → mesaj ile hat arasındaki baytlar.
 
 - `Envelope.on_send(data) -> bytes`, `on_receive(wire) -> bytes | None`, `offset` (UTS filtresi için header boyu).
-- `Splitter.split(data) -> list[bytes]` → bir adresin baytlarını paketlere böler (varsayılan: tek paket).
+- `Splitter.split(data) -> list[bytes]` → okunan baytları paketlere böler (varsayılan: her okuma tek paket; UTS, UDP).
+- `LengthSplitter(length_at=, length_size=2, endian="little", length_adds=0, sync=b"", max_length=4096, timeout=0.5)`
+  → **`via = "serial"` kanalında gerekir**: bölünen mesajı birleştirir, yapışanları ayırır. `length_adds=0`: uzunluk
+  alanı tüm paketi sayar. `length_at` hattaki ilk bayttan sayılır (envelope varsa onun başından).
+- `StreamSplitter` → uzunluk alanı olmayan akış için taban: `length(buffer) -> int | None` yaz (`None`: bayt eksik).
+- Bekleyen baytlar: `splitter.waiting`; `timeout` boyunca yeni bayt gelmezse `expired()` onları ayrı paket olarak verir
+  (`UnknownReceived` / `InvalidReceived`), `reset()` adaptör açılırken çağrılır. Bir ayırıcı tek kanalındır.
+
+```python
+SER = Channel("rs422.p2", Framing(splitter=LengthSplitter(length_at=2, sync=b"\xA5\x5A", max_length=256)))
+```
 
 ```python
 class EthHeader(Envelope):

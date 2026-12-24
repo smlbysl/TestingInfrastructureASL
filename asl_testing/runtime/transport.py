@@ -36,10 +36,13 @@ class Transport:
 
 def frames_of(channel: Channel, polled: Polled, host_time: float) -> list[RxFrame]:
     """What the adapter received on a channel -> frames: splitter, then envelope of each packet."""
+    splitter, envelope = channel.framing.splitter, channel.framing.envelope
+    packets = [(wire, received.timestamp) for received in polled.received for wire in splitter.split(received.data)]
+    if not polled.received:
+        packets = [(wire, None) for wire in splitter.expired()]
     frames = []
-    for received in polled.received:
-        for wire in channel.framing.splitter.split(received.data):
-            data = channel.framing.envelope.on_receive(wire)
-            accepted = data is not None
-            frames.append(RxFrame(channel, data if accepted else wire, wire, received.timestamp, host_time, accepted))
+    for wire, timestamp in packets:
+        data = envelope.on_receive(wire)
+        accepted = data is not None
+        frames.append(RxFrame(channel, data if accepted else wire, wire, timestamp, host_time, accepted))
     return frames

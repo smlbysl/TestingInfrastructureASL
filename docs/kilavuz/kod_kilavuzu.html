@@ -162,17 +162,22 @@ SRC, DEST = <i class="n">0x0001</i>, <i class="n">0x0002</i>                    
 
 <i class="k">class</i> MyChannels(ChannelSet):
     DIAG = Channel(<i class="s">"ethernet.p1"</i>, Framing(envelope=EthHeader()))</code></pre></div></div></details>
-<details class="ornek"><summary><span class="tag">Örnek</span> <span>Tek okumada gelen birden çok paketi ayırmak</span></summary><div class="in"><div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">from</i> asl_testing <i class="k">import</i> Channel, Framing, Splitter
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Seri porttan gelen mesajları ayırmak ve birleştirmek</span></summary><div class="in"><p>Seri hatta paket sınırı yoktur. Bir mesaj iki okumaya bölünebilir ya da iki mesaj tek okumada gelebilir. <code>LengthSplitter</code> eksik baytları bekletir ve mesajı header'daki uzunluğa göre tamamlar.</p>
+<div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">from</i> asl_testing <i class="k">import</i> Channel, Framing, LengthSplitter
 
-<i class="k">class</i> FixedSize(Splitter):
-    <i class="k">def</i> __init__(self, size):
-        self.size = size
+SER = Channel(<i class="s">"rs422.p2"</i>, Framing(splitter=LengthSplitter(
+    length_at=<i class="n">2</i>,                <i class="c"># uzunluk alanı paketin 2. baytında</i>
+    sync=<i class="s">b"\xA5\x5A"</i>,           <i class="c"># her paketin ilk baytları (yoksa yazma)</i>
+    max_length=<i class="n">256</i>)))           <i class="c"># olabilecek en uzun paket</i></code></pre></div>
+<p>Uzunluk alanı 2 bayt ve little-endian kabul edilir; <code>length_size</code> ve <code>endian</code> ile değişir. Alan tüm paketi saymıyorsa eksik kalan bayt sayısı <code>length_adds</code> ile verilir.</p>
+<p>Yarım kalan paket, 0,5 saniye yeni bayt gelmezse bilinmeyen paket olarak görünür (<code>timeout</code>). UTS ve UDP hatlarında ayırıcı gerekmez.</p></div></details>
+<details class="ornek"><summary><span class="tag">Örnek</span> <span>Uzunluk alanı olmayan sabit boylu paketler</span></summary><div class="in"><div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">from</i> asl_testing <i class="k">import</i> Channel, Framing, StreamSplitter
 
-    <i class="k">def</i> split(self, data):
-        <i class="k">return</i> [data[i:i + self.size] <i class="k">for</i> i <i class="k">in</i> range(<i class="n">0</i>, len(data), self.size)]
+<i class="k">class</i> Fixed26(StreamSplitter):
+    <i class="k">def</i> length(self, buffer):
+        <i class="k">return</i> <i class="n">26</i>
 
-SER = Channel(<i class="s">"rs422.p2"</i>, Framing(splitter=FixedSize(<i class="n">26</i>)))</code></pre></div>
-<p>Splitter okumalar arasında bayt saklamaz. Paketin yarısı bir okumada, yarısı sonrakinde gelirse birleştirilmez.</p></div></details></section>
+SER = Channel(<i class="s">"rs422.p2"</i>, Framing(splitter=Fixed26()))</code></pre></div></div></details></section>
 <section id="proje/header-ve-aileler"><h2>Header ve aileler</h2>
 <dl><div class="api"><dt><code>BaseMessageStructure</code></dt><dd>Bütün mesajların tabanı. Header alanları, bayt sırası ve varsayılanlar burada verilir.</dd></div><div class="api"><dt><code>Signature(<i class="s">"alan1"</i>, <i class="s">"alan2"</i>)</code></dt><dd>Gelen paketin hangi mesaj olduğunu belirleyen alanlar.</dd></div><div class="api"><dt><code>_signature = <i class="k">None</i></code></dt><dd>Paket kanalından tanınır. Kanalda bu aileden tek RX mesajı olabilir.</dd></div><div class="api"><dt><code>_channel, _direction, _timing</code></dt><dd>Varsayılan kanal, yön ve zamanlama. Nesne oluştururken değiştirilebilir.</dd></div></dl>
 <div class="code"><button class="copy">Kopyala</button><pre tabindex="0"><code><i class="k">from</i> ctypes <i class="k">import</i> c_uint32

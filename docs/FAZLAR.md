@@ -348,3 +348,14 @@ Dışarıda: arayüzden hata enjekte etme.
 Kullanım: `docs/local-ai/kullanim/16_rapor_doors.md`. Gerçek DOORS'ta ve şirket modülüyle denenmedi.
 
 Ek (kullanıcı isteği): `verify_wait` / `soft_verify_wait` (`testing/verify.py`): bekleme doğrulama olarak raporda, DOORS'ta ve prosedürde. `wait_for` aynı.
+
+## Seri hatta parçalı paketler
+
+| Dosya | Değişiklik |
+|---|---|
+| `asl_testing/channel/framing.py` | `StreamSplitter` (eksik paketin baytlarını saklar), `LengthSplitter` (uzunluk alanı, `sync`, `max_length`, `timeout`) |
+| `asl_testing/runtime/transport.py`, `adapter/base.py` | Yarım kalan paket süre dolunca bilinmeyen / bozuk olarak bildirilir; açılışta ayırıcı boşaltılır |
+| `asl_testing/channel/channel.py` | İki kanal aynı ayırıcıyı paylaşamaz (`ValueError`) |
+| `tests/test_splitter.py` | Her noktadan bölme, yapışma, bozuk veri, seri port (`loop://`) |
+
+Ayırıcı verilmeyen kanallarda davranış aynıdır. Gerçek COM portunda denenmedi.
