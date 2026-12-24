@@ -25,6 +25,9 @@ API (JSON):
     GET  /api/runs/<run>/results        results.jsonl: steps, checks, rule violations and log lines per ended test
     GET  /api/messages                  message classes (fields, offsets) and the objects project modules make; "missing":
                                         modules with messages that no [tool.asl] setting reaches
+    POST /api/messages/class            {file, class}: its fields as written, editable or why not (message_edit.py)
+    POST /api/messages/edit             {op: add|edit, file, class, base, fields, doc, object, dry_run, sha}: diff,
+                                        lines using a removed field; written with a backup
     POST /api/messages/add              {modules}: adds them to [tool.asl] messages of pyproject.toml (.bak first)
     POST /api/via/describe              {classes: ["module:Class"]}: line_keys, required, [<via>] settings, config_keys
     POST /api/adapter/new               {name, kind: link|raw, line_keys, required, settings, description}: writes an
@@ -87,7 +90,7 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import parse_qs, unquote, urlparse
 
-from asl_testing.ui import adapter_new, decorators, header_edit, instance, launcher, rules_edit, scaffold, station_edit, variant_new
+from asl_testing.ui import adapter_new, decorators, header_edit, instance, launcher, rules_edit, scaffold, station_edit, variant_new, message_edit
 from asl_testing.ui.project import Project, StationError, find_root
 from asl_testing.ui.runner import Busy, Runner
 from asl_testing.ui.bench_session import BenchSession
@@ -522,6 +525,29 @@ class Handler(BaseHTTPRequestHandler):
                     raise Busy("a run or the bench is going: project files are locked until it ends")
                 return self._json(adapter_new.create_node(app.project, str(body.get("class") or ""),
                                                           str(body.get("scenario") or "")))
+            if parts[1:] == ["messages", "class"]:
+                return self._json(message_edit.read(app.project, str(body.get("file") or ""), str(body.get("class") or "")))
+            if parts[1:] == ["messages", "edit"]:
+                op, rel, cls = str(body.get("op") or ""), str(body.get("file") or ""), str(body.get("class") or "")
+                if op == "edit":
+                    planned = message_edit.plan_edit(app.project, rel, cls, body.get("fields") or [], body.get("doc"))
+                elif op == "add":
+                    planned = message_edit.plan_add(app.project, rel, cls, str(body.get("base") or ""),
+                                                    body.get("fields") or [], str(body.get("doc") or ""),
+                                                    body.get("object") or None)
+                else:
+                    raise ValueError('op: "add" or "edit"')
+                if body.get("dry_run", True):
+                    out = {k: v for k, v in planned.items() if k != "text"}
+                    if "object" in out:
+                        out["object"] = {k: v for k, v in out["object"].items() if k != "text"}
+                    return self._json(out)
+                if app.busy():
+                    raise Busy("a run or the bench is going: the files are locked until it ends")
+                result = message_edit.apply(app.project, planned, str(body.get("sha") or ""),
+                                            app.project.results / ".source-backup", str(body.get("object_sha") or ""))
+                app._tests = None
+                return self._json(result)
             if parts[1:] == ["messages", "add"]:
                 if app.busy():
                     raise Busy("a run or the bench is going: pyproject.toml is locked until it ends")

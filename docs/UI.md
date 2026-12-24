@@ -382,6 +382,12 @@ Kullanıcı isteği: düzen aynı kalsın, ekrandaki düğmeler gerçekten çal�
   paketi, gerekirse `variants.py` + `[tool.asl] variants`; yedek `<logs>/.source-backup`).
 - Hata enjeksiyonu kullanıcı kararıyla arayüzde YOK (testte `msg.inject(...)`).
 
+## Mesaj ekleme / düzenleme (23 Aralık gece, kullanıcı "bu sınırla ekle")
+
+`ui/message_edit.py` (ast, import yok): `POST /api/messages/class` (alanlar, düzenlenebilir mi), `POST /api/messages/edit`
+{op: add|edit, ..., dry_run, sha, object_sha}. Düz `_fields_` sınıfları yeniden yazılır, diğerleri salt okunur; etki:
+kaldırılan alanı kullanan satırlar (.ad, "ad", ad=); yedek `<logs>/.source-backup`. Arayüz `MessageEditor.tsx`.
+
 ## Plan durumu
 
 U1-U8 yapıldı: taşıma, istasyon düzenleyici, koşu ve özellik paneli, Trace, Measurement, etkileşimli Bench, rapor,

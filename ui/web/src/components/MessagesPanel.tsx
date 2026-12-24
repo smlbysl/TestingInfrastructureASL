@@ -3,6 +3,7 @@ import { AlertTriangle, Copy, FileCode, Filter, Plus, RefreshCw, Search, Send } 
 import * as L from '../live';
 import { fill, useT } from '../i18n';
 import { copyText, MenuItem, useContextMenu } from './ContextMenu';
+import { EditTarget, MessageEditor } from './MessageEditor';
 
 /** GET /api/messages (asl_testing.ui.messages_probe). */
 export interface ServerMessages {
@@ -55,6 +56,7 @@ export const MessagesPanel: React.FC<{
   const [pick, setPick] = useState<Pick>(null);
   const [chosen, setChosen] = useState<Record<string, boolean>>({});
   const [menu, openMenu] = useContextMenu();
+  const [editing, setEditing] = useState<EditTarget | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -112,7 +114,17 @@ export const MessagesPanel: React.FC<{
   };
   const moduleFile = (module: string) => module.replace(/\./g, '/') + '.py';
 
+  const newMessage = () =>
+    setEditing({
+      mode: 'add',
+      files: Array.from(new Set((data?.classes || []).map((c) => c.file).filter(Boolean))),
+      families: Array.from(new Set((data?.classes || []).map((c) => c.family).filter(Boolean))),
+      objectFiles: Array.from(new Set((data?.objects || []).map((o) => moduleFile(o.module)))),
+    });
+  const editClass = (c: ServerMessages['classes'][number]) => c.file && setEditing({ mode: 'edit', file: c.file, cls: c.name });
+
   const classMenu = (c: ServerMessages['classes'][number]): MenuItem[] => [
+    { label: t('Düzenle'), disabled: !c.file, onClick: () => editClass(c) },
     { label: t('Ayrıntıyı göster'), onClick: () => setPick({ kind: 'class', name: c.name }) },
     { label: t("VS Code'da aç"), icon: <FileCode className="w-3 h-3" />, disabled: !c.file, onClick: () => vscode(c.file, c.line) },
     'sep',
@@ -148,6 +160,18 @@ export const MessagesPanel: React.FC<{
   return (
     <div className="flex-1 min-h-0 flex flex-col p-4 gap-3 overflow-hidden">
       {menu}
+      {editing && (
+        <MessageEditor
+          target={editing}
+          locked={locked}
+          onClose={() => setEditing(null)}
+          onWritten={(text) => {
+            notify(text);
+            setEditing(null);
+            load();
+          }}
+        />
+      )}
       <div className="flex items-center gap-2 text-xs">
         <div className="relative flex-1 max-w-sm">
           <Search className="w-3.5 h-3.5 absolute left-2 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -161,6 +185,9 @@ export const MessagesPanel: React.FC<{
         <span className="text-slate-400">
           {tt('{c} sınıf · {o} nesne', { c: data?.classes.length ?? 0, o: data?.objects.length ?? 0 })}
         </span>
+        <button type="button" className={btn} onClick={newMessage} disabled={!data?.classes.length}>
+          <Plus className="w-3 h-3" /> {t('Yeni mesaj')}
+        </button>
         <button type="button" className={btn} onClick={load} disabled={loading}>
           <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} /> {t('Yenile')}
         </button>
@@ -302,6 +329,9 @@ export const MessagesPanel: React.FC<{
                   {shown.variable ? ` · ${t('değişken boy')}` : ''}
                 </span>
                 <div className="flex-1" />
+                <button type="button" className={btn} disabled={!shown.file} onClick={() => editClass(shown)}>
+                  {t('Düzenle')}
+                </button>
                 <button type="button" className={btn} disabled={!shown.file} onClick={() => vscode(shown.file, shown.line)}>
                   <FileCode className="w-3 h-3" /> {shown.file ? `${shown.file}:${shown.line}` : '—'}
                 </button>

@@ -119,6 +119,7 @@ Test ve conftest dosyaları her koşuda yeniden okunur, `lib` modülleri okunmaz
 | `messages_probe.py` | Mesaj sınıfları ve nesneleri (Mesajlar paneli) |
 | `adapter_new.py` | Yeni adaptör iskeleti, adaptör sınıfının satır / bölüm / config ayarları |
 | `variant_new.py` | Yeni variant şablonu: VARIANTS satırı, `variant_<ad>/` paketi ya da `base=` (`POST /api/variants/new`) |
+| `message_edit.py` | Mesaj sınıfı ekleme / düz `_fields_` düzenleme (`POST /api/messages/class`, `/api/messages/edit`) |
 | `variantinfo.py` | Variant adları, kanalları, `has_signal` (`GET /api/variants`) |
 | `rules_edit.py` | Kural ekleme (ifade üretme, import, ortak listeye ya da `@rules`'a yazma) |
 | `uts_service.py` | HttpCom (RealUtsAdapter) servisini başlatma / durdurma / durum |
@@ -139,3 +140,5 @@ geri alır); `status()` → `rule_state`. Sağ paneldeki ayarlar `LiveStationFie
 (`bench.adapters`, test kapsamı geri alır). Şablonlar: `POST /api/node/new` (boş Node), `POST /api/dut/new` (boş Dut),
 `POST /api/variants/new` (`ui/variant_new.py`: VARIANTS satırı + `variant_<ad>/` paketi ya da `base=`). Hata
 enjeksiyonu arayüzde yok (kullanıcı kararı).
+Mesajlar: `POST /api/messages/class` / `messages/edit` (`ui/message_edit.py`): yeni sınıf (+ isteğe bağlı nesne),
+düz `_fields_` sınıflarının alanları; kendi kodu olan sınıf salt okunur. Fark + kullanım listesi + yedek + sha.

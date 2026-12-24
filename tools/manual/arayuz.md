@@ -693,6 +693,17 @@ Demo veriye özgü olup canlı projede gösterilmeyenler: Bench etiketi ve açı
   yoksa `variants.py` ve `[tool.asl] variants` satırı da yazılır. Variant'ı seçmek için istasyona `variant = "C"`.
   Şablondaki gruplar doldurulana kadar o variant'ta bu gruplara dokunan testler hata verir.
 
+## Mesaj ekleme ve düzenleme
+
+Bench → Mesajlar. "Yeni mesaj": sınıf adı, aile (header'dan), modül dosyası, açıklama ve alanlar (tip: `c_uint16`,
+`c_uint8 * 4` ya da modülde import edilmiş bir tip, ör. `CRC16`). İstersen bir nesne de yazılır
+(`TEMP = temp_msg(0x0001, 0x0002, 0x0004)`, `instances.py`'ye; değerleri yaz, modülde tanımlı olmayan ad kabul edilmez).
+Sınıfa tıkla → "Düzenle" (ya da sağ tık): alan ekle, sil, adını / tipini değiştir, sırala. Yalnızca gövdesi docstring
+ve düz `_fields_` listesi olan sınıflar düzenlenir; kendi kodu olanlar (`_defaults`, metot, değişken boy) salt okunur
+kalır ve nedeni yazılır. "Önizle" farkı ve kaldırılan / adı değişen alanı kullanan satırları (dosya:satır) gösterir;
+bu satırlar değiştirilmez. "Yaz" eski dosyayı `<logs>/.source-backup`'a kopyalar; önizlemeden sonra dosya
+değiştiyse yazmaz. Bench açıkken yazmak kilitli.
+
 ## Sorun giderme
 
 | Gördüğünüz | Nedeni ve çözümü |

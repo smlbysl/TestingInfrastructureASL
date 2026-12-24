@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 from asl_testing import AdapterSet, FakeUtsAdapter
-from asl_testing.ui import adapter_new, variant_new
+from asl_testing.ui import adapter_new, message_edit, variant_new
 from asl_testing.ui.adapter_new import AdapterSkeletonError
 from asl_testing.ui.bench_worker import Worker
 from asl_testing.ui.project import Project
@@ -88,6 +88,42 @@ class TemplateTests(unittest.TestCase):
         self.assertEqual(Project(p.root).settings["variants"], "lib.project.variants:VARIANTS")
         self.imports(p.root, "lib.project.variants")
         self.assertEqual(list(sys.modules["lib.project.variants"].VARIANTS), ["A"])
+
+    def test_message_edit_and_add(self):
+        p = self.project()
+        rel = "lib/icd/messages.py"
+        self.assertTrue(message_edit.read(p, rel, "example_status")["editable"])
+        planned = message_edit.plan_edit(p, rel, "example_status",
+                                         [{"name": "level", "type": "c_uint16"}, {"name": "flags", "type": "c_uint8 * 2"},
+                                          {"name": "checksum", "type": "CRC16"}])
+        self.assertEqual(planned["removed"], ["value"])
+        used = {(u["file"], u["line"]) for u in planned["uses"]}
+        self.assertIn(("test_cases/test_example.py", 17), used)          # value=7
+        self.assertIn(("test_cases/test_example.py", 19), used)          # STATUS.value
+        message_edit.apply(p, planned, planned["sha"], self.tmp / "bk")
+        added = message_edit.plan_add(p, rel, "temp_msg", "Family1", [{"name": "temp", "type": "c_int16"},
+                                                                     {"name": "checksum", "type": "CRC16"}], "Temperature",
+                                      {"file": "lib/icd/instances.py", "name": "TEMP", "args": "0x0001, 0x0002, 0x0004"})
+        with self.assertRaises(message_edit.MessageEditError):           # the preview is old now
+            message_edit.apply(p, planned, planned["sha"], self.tmp / "bk")
+        message_edit.apply(p, added, added["sha"], self.tmp / "bk", added["object"]["sha"])
+        self.imports(p.root, "lib.icd.instances")
+        mod = sys.modules["lib.icd.messages"]
+        self.assertEqual([f[0] for f in mod.example_status._fields_], ["level", "flags", "checksum"])
+        self.assertEqual(type(sys.modules["lib.icd.instances"].TEMP).__name__, "temp_msg")
+        for bad in (("x", "Nope", [{"name": "a", "type": "c_uint8"}]), ("y", "Family1", [{"name": "a", "type": "foo"}]),
+                    ("temp_msg", "Family1", [{"name": "a", "type": "c_uint8"}])):
+            with self.assertRaises(message_edit.MessageEditError):
+                message_edit.plan_add(p, rel, *bad)
+
+    def test_message_with_its_own_code_is_read_only(self):
+        p = self.project()
+        path = p.root / "lib/icd/messages.py"
+        path.write_text(path.read_text(encoding="utf-8") + '    _defaults = {"value": 1}\n', encoding="utf-8")
+        info = message_edit.read(p, "lib/icd/messages.py", "example_status")
+        self.assertFalse(info["editable"])
+        with self.assertRaises(message_edit.MessageEditError):
+            message_edit.plan_edit(p, "lib/icd/messages.py", "example_status", [{"name": "a", "type": "c_uint8"}])
 
 
 if __name__ == "__main__":
